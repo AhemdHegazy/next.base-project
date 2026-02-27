@@ -1,0 +1,71 @@
+# Cursor Rules for Youthful Monorepo (Frontend + Laravel Backend)
+
+## High-level
+- This repo is a monorepo:
+  - Frontend: Vite + TypeScript (existing)
+  - Backend: Laravel in /backend
+  - Database: MySQL
+- Treat frontend and backend as separate deployables, but share API contracts.
+
+## Architecture Rules
+- Frontend must talk ONLY to backend via HTTP API.
+- No direct DB access from frontend.
+- Backend is the source of truth for business rules, validation, permissions.
+- Use OpenAPI (or at minimum a versioned API contract doc) to avoid drift.
+
+## Coding Standards
+- Prefer small, composable modules.
+- Always include types (TS) and strict validation (Laravel FormRequest).
+- Any new feature must include:
+  - API contract update
+  - unit tests (where applicable)
+  - basic error handling + telemetry hooks
+
+## Frontend Rules (Vite/TS)
+- Use a single API client module (e.g., src/services/api).
+- Token handling:
+  - Access token in memory
+  - Refresh token in httpOnly cookie (preferred) OR secure storage if not possible
+- All mutations that must work offline:
+  - go through OfflineQueue (never call fetch directly)
+  - must be idempotent (include Idempotency-Key header)
+- Use service worker with:
+  - precaching app shell
+  - runtime caching for GET
+  - background sync for queued mutations
+- Never store sensitive secrets in localStorage.
+
+## Backend Rules (Laravel)
+- All write endpoints MUST be idempotent (support Idempotency-Key).
+- Use FormRequest for validation.
+- Use Policies/Gates for authorization.
+- JWT auth with short-lived access token + refresh strategy.
+- Provide /health endpoint for CI/CD checks.
+
+## API Rules
+- Prefix all endpoints with /api/v1
+- Response envelope:
+  - success boolean
+  - data
+  - error { code, message, details? }
+- Pagination: { data, meta: { page, per_page, total } }
+
+## Database
+- MySQL with migrations only (no manual schema edits).
+- Use soft deletes where user data is involved.
+- Add indexes for foreign keys + common filters.
+
+## CI/CD Rules
+- CI must run fast:
+  - lint + typecheck + unit tests
+  - build artifacts
+- CD:
+  - separate workflows for frontend and backend
+  - run migrations safely before switching traffic (blue/green if possible)
+
+## Documentation
+- Keep docs updated:
+  - ARCHITECTURE_RULES.md
+  - CI_STYLE_GUIDE.md
+  - DEVELOPER_GUIDELINES.md
+- When changing API, update the contract + add a migration note if needed.

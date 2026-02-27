@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Http\Traits;
+
+use Illuminate\Http\JsonResponse;
+
+trait ApiResponse
+{
+    /**
+     * Return a successful JSON response
+     *
+     * @param mixed $data
+     * @param string|null $message
+     * @param int $statusCode
+     * @return JsonResponse
+     */
+    protected function successResponse($data = null, ?string $message = null, int $statusCode = 200): JsonResponse
+    {
+        $response = [
+            'success' => true,
+            'data' => $data,
+        ];
+
+        if ($message) {
+            $response['message'] = $message;
+        }
+
+        return response()->json($response, $statusCode);
+    }
+
+    /**
+     * Return an error JSON response
+     *
+     * @param string $message
+     * @param string|null $code
+     * @param mixed $details
+     * @param int $statusCode
+     * @return JsonResponse
+     */
+    protected function errorResponse(
+        string $message,
+        ?string $code = null,
+        $details = null,
+        int $statusCode = 400
+    ): JsonResponse {
+        $response = [
+            'success' => false,
+            'error' => [
+                'message' => $message,
+            ],
+        ];
+
+        if ($code) {
+            $response['error']['code'] = $code;
+        }
+
+        if ($details !== null) {
+            $response['error']['details'] = $details;
+        }
+
+        return response()->json($response, $statusCode);
+    }
+}
+

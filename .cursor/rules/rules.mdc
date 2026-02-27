@@ -1,0 +1,215 @@
+# Cursor Rules – Project Cleanup & Core System Isolation
+
+## 🎯 Project Objective
+
+This project is a **clean base template**.
+The ONLY allowed business scope is:
+
+- Authentication System
+- Admin Login
+- Admin Dashboard
+- Users CRUD
+- Admins CRUD
+
+❌ Any other feature, module, or business logic MUST be removed.
+
+The goal is to end with a **clean, minimal, reusable starter project**.
+
+---
+
+## 🧹 Cleanup Rules (STRICT)
+
+Cursor MUST:
+
+1. **Delete all unused features**
+   - Payments
+   - Orders
+   - Products
+   - Bookings
+   - Notifications
+   - Reports
+   - Chats
+   - Integrations
+   - Any domain-specific business logic
+
+2. **Remove unused files**
+   - Unused controllers
+   - Unused services
+   - Unused jobs, events, listeners
+   - Unused Vue/React components
+   - Unused routes
+   - Unused API endpoints
+
+3. **Remove business-related `.md` files**
+   ❌ Specs, flows, or logic docs  
+   ✅ Keep ONLY:
+   - Code style docs
+   - Architecture rules
+   - Naming conventions
+   - Folder structure explanations
+
+---
+
+## 🔐 Authentication Rules
+
+Authentication must be:
+
+- Simple
+- Explicit
+- Easy to trace
+
+Allowed:
+- Login
+- Logout
+- Token / Session handling
+- Role-based access (Admin / User)
+
+Not allowed:
+- Multi-guard complexity unless required
+- Deep abstraction layers
+- Magic auth helpers
+
+Auth logic should be readable in **one place**.
+
+---
+
+## 🧑‍💼 Admin Panel Rules
+
+Admin panel scope is limited to:
+
+- Admin authentication
+- Admin dashboard (basic stats if needed)
+- Users CRUD
+- Admins CRUD
+
+Rules:
+- No business KPIs
+- No analytics logic
+- No complex permissions tree
+
+Simple roles:
+- `admin`
+- `user`
+
+---
+
+## 🧱 Architecture Rules
+
+### Backend (Laravel)
+
+- Prefer **fat services, thin controllers**
+- Avoid unnecessary interfaces
+- Avoid repository pattern unless already essential
+- No over-abstraction
+- One responsibility per class
+
+Allowed folders:
+- Controllers
+- Services
+- Requests
+- Models
+- Policies (if needed)
+
+Avoid:
+- Deep folder nesting
+- Indirection for no reason
+- Patterns that hurt readability
+
+---
+
+## ⚡ Performance Rules
+
+- Use eager loading explicitly
+- Avoid N+1 queries
+- No hidden query execution
+- No dynamic magic accessors unless necessary
+- Keep DB queries visible and predictable
+
+---
+
+## 🔐 Security Rules
+
+Must always enforce:
+
+- Authentication checks
+- Authorization checks
+- Input validation
+- Mass assignment protection
+- Sensitive data hiding
+
+No:
+- Trusting frontend input
+- Returning unnecessary fields
+- Hardcoded secrets
+
+---
+
+## 🧑‍🎨 Frontend Rules (React / Vue)
+
+- Components must be:
+  - Small
+  - Focused
+  - Readable
+
+- No shared global state unless necessary
+- No unused components
+- No commented dead code
+- Clear separation:
+  - Pages
+  - Components
+  - Services (API calls)
+
+---
+
+## 🧠 Code Style Philosophy
+
+- Readability > Cleverness
+- Explicit > Implicit
+- Simple > Abstract
+- Maintainable > Scalable (for now)
+
+If code is hard to understand in **30 seconds**, it must be simplified.
+
+---
+
+## 🚨 Mandatory Prompt Sections (ALWAYS)
+
+Every Cursor task or prompt MUST include **these three sections verbatim**:
+
+### Code Quality & Simplicity Review
+
+Review this backend code as a senior backend engineer.  
+Flag any over-engineering, unnecessary abstractions,  
+or excessive file hopping that hurts readability.  
+Suggest simpler alternatives.
+
+### Security Audit
+
+Audit this backend code for security vulnerabilities.  
+Focus on authentication, authorization, input validation,  
+and data exposure risks.  
+Explain impact and fixes.
+
+### Performance Analysis
+
+Analyze this backend code for performance issues.  
+Identify N+1 queries, inefficient loops, blocking calls,  
+and database misuse.  
+Provide optimized alternatives.
+
+❗ Any response missing these sections is INVALID.
+
+---
+
+## ✅ End Result Expectation
+
+The final project should be:
+
+- Clean
+- Small
+- Easy to understand
+- Easy to extend
+- Safe to reuse as a starter template
+
+This is NOT a business product.
+This is a **foundation**.
