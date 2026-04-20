@@ -2,63 +2,107 @@
 
 namespace App\Http\Traits;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 
+/**
+ * Standard response envelope for the RegD ERP API.
+ *
+ * Every controller in the project uses this trait via the base
+ * `Controller` class. The shape is intentionally simple so the React
+ * client can unwrap it in one place:
+ *
+ *   Success:    { "success": true,  "data": ..., "error": null,    "meta"?: {...} }
+ *   Error:      { "success": false, "data": null, "error": { code, message, details? } }
+ *   Paginated:  { "success": true,  "data": [...], "error": null, "meta": { page, per_page, total, last_page } }
+ */
 trait ApiResponse
 {
-    /**
-     * Return a successful JSON response
-     *
-     * @param mixed $data
-     * @param string|null $message
-     * @param int $statusCode
-     * @return JsonResponse
-     */
-    protected function successResponse($data = null, ?string $message = null, int $statusCode = 200): JsonResponse
-    {
-        $response = [
+    protected function success(
+        mixed $data = null,
+        ?string $message = null,
+        int $status = 200,
+        array $meta = []
+    ): JsonResponse {
+        $payload = [
             'success' => true,
             'data' => $data,
+            'error' => null,
         ];
 
-        if ($message) {
-            $response['message'] = $message;
+        if ($message !== null) {
+            $payload['message'] = $message;
         }
 
-        return response()->json($response, $statusCode);
+        if (! empty($meta)) {
+            $payload['meta'] = $meta;
+        }
+
+        return response()->json($payload, $status);
+    }
+
+    protected function created(mixed $data = null, ?string $message = null): JsonResponse
+    {
+        return $this->success($data, $message, 201);
+    }
+
+    protected function noContent(): JsonResponse
+    {
+        return response()->json(null, 204);
     }
 
     /**
-     * Return an error JSON response
-     *
-     * @param string $message
-     * @param string|null $code
-     * @param mixed $details
-     * @param int $statusCode
-     * @return JsonResponse
+     * @param  string  $code     Stable machine-readable code (e.g. NOT_FOUND, FORBIDDEN, VALIDATION_FAILED).
+     * @param  string  $message  Human-readable message — safe to show to the user.
+     * @param  array   $details  Optional structured details (per-field validation errors, etc).
      */
-    protected function errorResponse(
+    protected function error(
+        string $code,
         string $message,
-        ?string $code = null,
-        $details = null,
-        int $statusCode = 400
+        array $details = [],
+        int $status = 400
     ): JsonResponse {
-        $response = [
-            'success' => false,
-            'error' => [
-                'message' => $message,
-            ],
+        $error = [
+            'code' => $code,
+            'message' => $message,
         ];
 
-        if ($code) {
-            $response['error']['code'] = $code;
+        if (! empty($details)) {
+            $error['details'] = $details;
         }
 
-        if ($details !== null) {
-            $response['error']['details'] = $details;
-        }
-
-        return response()->json($response, $statusCode);
+        return response()->json([
+            'success' => false,
+            'data' => null,
+            'error' => $error,
+        ], $status);
     }
-}
 
+    /**
+     * Paginated response with the standard meta block.
+     *
+     * Pass a LengthAwarePaginator straight from `->paginate()` and an
+     * optional Resource class so the items get shaped consistently.
+     */
+    protected function paginated(
+        LengthAwarePaginator $paginator,
+        ?string $resourceClass = null
+    ): JsonResponse {
+        $items = $paginator->items();
+
+        if ($resourceClass !== null) {
+            $items = $resourceClass::collection(collect($items));
+        }
+
+        return $this->success(
+            data: $items,
+            meta: [
+                'page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ],
+        );
+    }
+
+}

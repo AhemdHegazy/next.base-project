@@ -1,24 +1,75 @@
 /**
  * Admin Gateway
  * 
- * Simplified for authentication + admin template.
+ * Simplified for RigD ERP | Admin Login.
  * Only includes dashboard stats and user management.
  */
 
-import { laravelGet, laravelPost, laravelPut, laravelDelete } from '@/integrations/laravel/client';
+import {
+  laravelGet,
+  laravelGetPaginated,
+  laravelPost,
+  laravelPut,
+  laravelDelete,
+  type LaravelPaginated,
+} from '@/integrations/laravel/client';
 
 /**
- * Dashboard statistics
+ * Dashboard statistics — mirrors `AnalyticsController::overview()`.
+ * Headline counters + the three series that feed the Recharts
+ * components on the admin dashboard.
  */
 export interface DashboardStats {
+  // Headline user counters
   totalUsers: number;
   totalAdmins: number;
+  totalManagers: number;
+  totalEngineers: number;
   usersToday: number;
   usersThisWeek: number;
+
+  // Entity totals
+  totalEmployees: number;
+  totalProjects: number;
+  totalClients: number;
+  totalServices: number;
+  totalProjectKinds: number;
+  totalDepartments: number;
+  totalPositions: number;
+  totalEmployeeTypes: number;
+
+  // Chart series
+  userRoleBreakdown: Array<{ role: 'admin' | 'manager' | 'user'; count: number }>;
+  projectStatusBreakdown: Array<{ status: string; count: number }>;
+  userGrowth6Months: Array<{ month: string; label: string; count: number }>;
+  projectsPerKind: Array<{ code: string; name: string; count: number }>;
 }
 
+const EMPTY_STATS: DashboardStats = {
+  totalUsers: 0,
+  totalAdmins: 0,
+  totalManagers: 0,
+  totalEngineers: 0,
+  usersToday: 0,
+  usersThisWeek: 0,
+  totalEmployees: 0,
+  totalProjects: 0,
+  totalClients: 0,
+  totalServices: 0,
+  totalProjectKinds: 0,
+  totalDepartments: 0,
+  totalPositions: 0,
+  totalEmployeeTypes: 0,
+  userRoleBreakdown: [],
+  projectStatusBreakdown: [],
+  userGrowth6Months: [],
+  projectsPerKind: [],
+};
+
 /**
- * Get dashboard statistics
+ * Get dashboard statistics.
+ * Falls back to an empty shape so the page renders even if the
+ * endpoint is unreachable.
  */
 export async function getDashboardStats(): Promise<DashboardStats> {
   try {
@@ -26,30 +77,18 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     return response;
   } catch (error) {
     console.warn('Dashboard stats endpoint not available:', error);
-    return {
-      totalUsers: 0,
-      totalAdmins: 0,
-      usersToday: 0,
-      usersThisWeek: 0,
-    };
+    return EMPTY_STATS;
   }
 }
 
 /**
- * Get users list with pagination
+ * Get users list with pagination — uses the shared LaravelPaginated<T>
+ * envelope so callers receive `{ data, meta }` at the top level.
  */
-export interface PaginatedUsersResponse {
-  data: unknown[];
-  meta: {
-    current_page: number;
-    per_page: number;
-    total: number;
-    last_page: number;
-  };
-}
+export type PaginatedUsersResponse = LaravelPaginated<unknown>;
 
 export async function getUsers(params?: {
-  role?: 'user' | 'admin' | 'provider';
+  role?: 'user' | 'manager' | 'admin';
   status?: 'active' | 'suspended';
   search?: string;
   page?: number;
@@ -57,8 +96,7 @@ export async function getUsers(params?: {
   sort_by?: string;
   sort_order?: 'asc' | 'desc';
 }): Promise<PaginatedUsersResponse> {
-  const response = await laravelGet<PaginatedUsersResponse>('/admin/users', params);
-  return response;
+  return laravelGetPaginated<unknown>('/admin/users', params);
 }
 
 /**
@@ -80,7 +118,7 @@ export async function createUser(data: {
   name: string;
   email: string;
   password: string;
-  role?: 'user' | 'admin' | 'provider';
+  role?: 'user' | 'manager' | 'admin';
   phone?: string;
 }): Promise<unknown> {
   return await laravelPost('/admin/users', data);
@@ -93,7 +131,7 @@ export async function updateUser(userId: string, data: {
   name?: string;
   email?: string;
   phone?: string;
-  role?: 'user' | 'admin' | 'provider';
+  role?: 'user' | 'manager' | 'admin';
 }): Promise<unknown> {
   return await laravelPut(`/admin/users/${userId}`, data);
 }

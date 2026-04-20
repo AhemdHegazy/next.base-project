@@ -24,8 +24,12 @@ import {
   hasRefreshToken,
   forgotPassword as authForgotPassword,
   resetPasswordWithOtp as authResetPasswordWithOtp,
+  getImpersonation,
+  startImpersonation,
+  stopImpersonation as stopImpersonationService,
   type LaravelUser,
 } from '@/services/authService';
+import { impersonateUser as impersonateUserApi } from '@/services/adminUsersGateway';
 import { LaravelApiError } from '@/integrations/laravel/client';
 
 /**
@@ -48,13 +52,14 @@ export interface Profile {
 }
 
 /**
- * User interface (compatible with existing code)
+ * User interface (compatible with existing code).
+ * Roles are exactly the three RegD ERP roles.
  */
 export interface User {
   id: string;
   email: string;
   name?: string;
-  role?: 'user' | 'admin' | 'provider';
+  role?: 'user' | 'manager' | 'admin';
   phone?: string | null;
   avatar_url?: string | null;
 }
@@ -72,6 +77,10 @@ interface AuthContextType {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
+  /** True when an admin is impersonating another user. */
+  isImpersonating: boolean;
+  /** Name of the admin doing the impersonating (for the banner). */
+  impersonatingAdminName: string | null;
   signUp: (email: string, password: string, fullName?: string, phone?: string) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null; profileCompletion: { is_complete: boolean; completed_steps: string[]; next_step: string | null } | null }>;
   signOut: () => Promise<void>;
@@ -80,6 +89,10 @@ interface AuthContextType {
   updateProfile: (updates: Partial<Profile>) => Promise<{ error: Error | null }>;
   refreshProfile: () => Promise<void>;
   reloadSession: () => Promise<void>;
+  /** Admin impersonation — switch to another user's session. */
+  impersonate: (userId: string) => Promise<void>;
+  /** Stop impersonating — restore the admin's original session. */
+  stopImpersonating: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -91,12 +104,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
+  // Impersonation state
+  const impersonationState = getImpersonation();
+  const [isImpersonating, setIsImpersonating] = useState(!!impersonationState);
+  const [impersonatingAdminName, setImpersonatingAdminName] = useState<string | null>(
+    impersonationState?.adminName ?? null,
+  );
+
   /**
    * Convert Laravel user to User interface
    */
   const laravelUserToUser = (laravelUser: LaravelUser): User => {
     return {
-      id: laravelUser.id.toString(),
+      id: laravelUser.id, // already a UUID string in the ERP
       email: laravelUser.email,
       name: laravelUser.name,
       role: laravelUser.role,
@@ -169,15 +189,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const laravelUserToProfile = (laravelUser: LaravelUser): Profile => {
     return {
-      id: laravelUser.id.toString(),
-      user_id: laravelUser.id.toString(),
+      id: laravelUser.id,
+      user_id: laravelUser.id,
       full_name: laravelUser.name || null,
       avatar_url: laravelUser.avatar_url || null,
       phone: laravelUser.phone || null,
       onboarding_completed: true, // Always true for template (no onboarding)
       next_onboarding_step: null,
       preferred_areas: [],
-      interests: laravelUser.interests || [],
+      // Legacy field — kept on the Profile type for now to avoid touching
+      // every consumer in this pass. Always empty after the
+      // drop_legacy_user_columns migration.
+      interests: [],
       university: null,
       graduation_status: null,
       career: null,
@@ -542,12 +565,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // State setters are stable and don't need to be in deps
 
+  // ---------------------------------------------------------------
+  // Impersonation
+  // ---------------------------------------------------------------
+
+  const impersonate = useCallback(async (userId: string) => {
+    const adminName = user?.name ?? 'Admin';
+    const result = await impersonateUserApi(userId);
+
+    // Save admin token, swap in the target user's token.
+    startImpersonation(result.token, result.expires_in, adminName);
+    setIsImpersonating(true);
+    setImpersonatingAdminName(adminName);
+
+    // Reload session to pick up the new user.
+    window.location.href = '/';
+  }, [user?.name]);
+
+  const stopImpersonatingFn = useCallback(() => {
+    stopImpersonationService();
+    setIsImpersonating(false);
+    setImpersonatingAdminName(null);
+
+    // Full reload to re-init as the admin.
+    window.location.href = '/admin';
+  }, []);
+
   return (
     <AuthContext.Provider value={{
       user,
       session,
       profile,
       loading,
+      isImpersonating,
+      impersonatingAdminName,
       signUp,
       signIn,
       signOut,
@@ -556,6 +607,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateProfile,
       refreshProfile,
       reloadSession,
+      impersonate,
+      stopImpersonating: stopImpersonatingFn,
     }}>
       {children}
     </AuthContext.Provider>

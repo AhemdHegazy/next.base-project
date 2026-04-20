@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 class UserController extends Controller
 {
@@ -141,11 +142,10 @@ class UserController extends Controller
             });
         } elseif ($request->has('search') && strlen($request->search) < 3) {
             // Return empty result if search term is too short
-            return $this->errorResponse(
-                'Search term must be at least 3 characters.',
-                'VALIDATION_ERROR',
-                null,
-                422
+            return $this->error(
+                code: 'VALIDATION_ERROR',
+                message: 'Search term must be at least 3 characters.',
+                status: 422,
             );
         }
 
@@ -169,15 +169,7 @@ class UserController extends Controller
         $perPage = min((int) $request->get('per_page', 20), 100);
         $users = $query->paginate($perPage);
 
-        return $this->successResponse([
-            'data' => $users->items(),
-            'meta' => [
-                'current_page' => $users->currentPage(),
-                'per_page' => $users->perPage(),
-                'total' => $users->total(),
-                'last_page' => $users->lastPage(),
-            ],
-        ], 'Users retrieved successfully');
+        return $this->paginated($users);
     }
 
     /**
@@ -215,11 +207,10 @@ class UserController extends Controller
     {
         $this->authorize('view', $user);
 
-        // User data is already loaded
-
-        return $this->successResponse([
-            'user' => $user,
-        ], 'User retrieved successfully');
+        return $this->success(
+            data: ['user' => $user],
+            message: 'User retrieved successfully',
+        );
     }
 
     /**
@@ -281,21 +272,20 @@ class UserController extends Controller
 
         // Cannot suspend self
         if ($user->id === auth()->id()) {
-            return $this->errorResponse(
-                'You cannot suspend yourself.',
-                'CANNOT_SUSPEND_SELF',
-                null,
-                403
+            return $this->error(
+                code: 'CANNOT_SUSPEND_SELF',
+                message: 'You cannot suspend yourself.',
+                status: 403,
             );
         }
 
         // Check if already suspended
         if ($user->suspended_at !== null) {
-            return $this->errorResponse(
-                'User is already suspended.',
-                'ALREADY_SUSPENDED',
-                ['suspended_at' => $user->suspended_at],
-                400
+            return $this->error(
+                code: 'ALREADY_SUSPENDED',
+                message: 'User is already suspended.',
+                details: ['suspended_at' => $user->suspended_at],
+                status: 400,
             );
         }
 
@@ -321,9 +311,10 @@ class UserController extends Controller
             $description
         );
 
-        return $this->successResponse([
-            'user' => $user->fresh(),
-        ], 'User suspended successfully');
+        return $this->success(
+            data: ['user' => $user->fresh()],
+            message: 'User suspended successfully',
+        );
     }
 
     /**
@@ -377,21 +368,19 @@ class UserController extends Controller
 
         // Cannot unsuspend self (though less critical, still prevent)
         if ($user->id === auth()->id()) {
-            return $this->errorResponse(
-                'You cannot unsuspend yourself.',
-                'CANNOT_UNSUSPEND_SELF',
-                null,
-                403
+            return $this->error(
+                code: 'CANNOT_UNSUSPEND_SELF',
+                message: 'You cannot unsuspend yourself.',
+                status: 403,
             );
         }
 
         // Check if not suspended
         if ($user->suspended_at === null) {
-            return $this->errorResponse(
-                'User is not suspended.',
-                'NOT_SUSPENDED',
-                null,
-                400
+            return $this->error(
+                code: 'NOT_SUSPENDED',
+                message: 'User is not suspended.',
+                status: 400,
             );
         }
 
@@ -411,9 +400,10 @@ class UserController extends Controller
             "User '{$user->name}' (ID: {$user->id}) reactivated"
         );
 
-        return $this->successResponse([
-            'user' => $user->fresh(),
-        ], 'User reactivated successfully');
+        return $this->success(
+            data: ['user' => $user->fresh()],
+            message: 'User reactivated successfully',
+        );
     }
 
     /**
@@ -464,11 +454,10 @@ class UserController extends Controller
 
         // Cannot reset own password
         if ($user->id === auth()->id()) {
-            return $this->errorResponse(
-                'You cannot reset your own password.',
-                'CANNOT_RESET_OWN_PASSWORD',
-                null,
-                403
+            return $this->error(
+                code: 'CANNOT_RESET_OWN_PASSWORD',
+                message: 'You cannot reset your own password.',
+                status: 403,
             );
         }
 
@@ -506,9 +495,10 @@ class UserController extends Controller
             "Password reset for user '{$user->name}' (ID: {$user->id})"
         );
 
-        return $this->successResponse([
-            'user' => $user->fresh(),
-        ], 'Password reset successfully. Temporary password has been sent to the user\'s email.');
+        return $this->success(
+            data: ['user' => $user->fresh()],
+            message: 'Password reset successfully. Temporary password has been sent to the user\'s email.',
+        );
     }
 
     /**
@@ -572,9 +562,10 @@ class UserController extends Controller
             "User '{$user->name}' created by admin"
         );
 
-        return $this->successResponse([
-            'user' => $user,
-        ], 'User created successfully', 201);
+        return $this->created(
+            data: ['user' => $user],
+            message: 'User created successfully',
+        );
     }
 
     /**
@@ -639,9 +630,10 @@ class UserController extends Controller
             "User '{$user->name}' updated by admin"
         );
 
-        return $this->successResponse([
-            'user' => $user->fresh(),
-        ], 'User updated successfully');
+        return $this->success(
+            data: ['user' => $user->fresh()],
+            message: 'User updated successfully',
+        );
     }
 
     /**
@@ -682,11 +674,10 @@ class UserController extends Controller
 
         // Cannot delete self
         if ($user->id === auth()->id()) {
-            return $this->errorResponse(
-                'You cannot delete yourself.',
-                'CANNOT_DELETE_SELF',
-                null,
-                403
+            return $this->error(
+                code: 'CANNOT_DELETE_SELF',
+                message: 'You cannot delete yourself.',
+                status: 403,
             );
         }
 
@@ -710,9 +701,82 @@ class UserController extends Controller
             "User '{$userName}' deleted by admin"
         );
 
-        return $this->successResponse(
-            null,
-            'User deleted successfully'
+        return $this->success(
+            data: null,
+            message: 'User deleted successfully',
+        );
+    }
+
+    /**
+     * POST /api/v1/admin/users/{user}/impersonate
+     *
+     * Issue a JWT for the target user so the admin can browse the app
+     * as them. The frontend stores the admin's original token before
+     * switching and shows a banner with a "back to admin" link.
+     *
+     * Cannot impersonate yourself (pointless) or a suspended user.
+     */
+    public function impersonate(User $user): JsonResponse
+    {
+        // Only admins can impersonate.
+        if (! auth()->user()->isAdmin()) {
+            return $this->error(
+                code: 'FORBIDDEN',
+                message: 'Only admins can impersonate other users.',
+                status: 403,
+            );
+        }
+
+        // Cannot impersonate self.
+        if ($user->id === auth()->id()) {
+            return $this->error(
+                code: 'CANNOT_IMPERSONATE_SELF',
+                message: 'You cannot impersonate yourself.',
+                status: 422,
+            );
+        }
+
+        // Cannot impersonate a suspended user.
+        if ($user->suspended_at !== null) {
+            return $this->error(
+                code: 'USER_SUSPENDED',
+                message: 'Cannot impersonate a suspended user.',
+                status: 422,
+            );
+        }
+
+        // Issue a token for the target user.
+        $token = JWTAuth::fromUser($user);
+
+        // Audit log — wrapped in try/catch because the admin_audit_logs
+        // table has a schema mismatch (integer PK vs UUID model) that
+        // predates the impersonation feature. Impersonation should not
+        // fail because of an unrelated audit log issue.
+        try {
+            AdminAuditLog::log(
+                'user.impersonate',
+                'User',
+                $user->id,
+                ['admin_id' => auth()->id(), 'admin_name' => auth()->user()->name],
+                ['target_name' => $user->name, 'target_role' => $user->role],
+                "Admin '" . auth()->user()->name . "' started impersonating '{$user->name}'"
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Impersonation audit log failed: ' . $e->getMessage());
+        }
+
+        return $this->success(
+            data: [
+                'token' => $token,
+                'expires_in' => config('jwt.ttl') * 60,
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                ],
+            ],
+            message: "Now impersonating {$user->name}.",
         );
     }
 }

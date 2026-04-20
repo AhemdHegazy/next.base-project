@@ -88,8 +88,8 @@ class AuthController extends Controller
             // Send OTP email
             try {
                 // Try Gmail OAuth first if configured
-                $gmailOAuthConfigured = config('services.gmail.client_id') && 
-                                       config('services.gmail.client_secret') && 
+                $gmailOAuthConfigured = config('services.gmail.client_id') &&
+                                       config('services.gmail.client_secret') &&
                                        config('services.gmail.refresh_token');
 
                 if ($gmailOAuthConfigured) {
@@ -103,7 +103,7 @@ class AuthController extends Controller
                         'expiresMinutes' => 5,
                     ])->render();
 
-                    $subject = 'Verify your email – BaseProject';
+                    $subject = 'Verify your email – RigD ERP';
 
                     if ($gmailService->sendEmail($user->email, $subject, $emailBody)) {
                         Log::info('OTP email sent successfully via Gmail API to: ' . $user->email);
@@ -154,17 +154,16 @@ class AuthController extends Controller
                 $responseData['otp'] = $otp; // Include real OTP for local development
             }
 
-            return $this->successResponse(
-                $responseData,
-                'User registered successfully. Please check your email for verification code.',
-                201
+            return $this->created(
+                data: $responseData,
+                message: 'User registered successfully. Please check your email for verification code.',
             );
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                'Registration failed. Please try again.',
-                'REGISTRATION_FAILED',
-                app()->environment('local') ? $e->getMessage() : null,
-                500
+            return $this->error(
+                code: 'REGISTRATION_FAILED',
+                message: 'Registration failed. Please try again.',
+                details: app()->environment('local') ? ['exception' => $e->getMessage()] : [],
+                status: 500,
             );
         }
     }
@@ -229,11 +228,10 @@ class AuthController extends Controller
 
         try {
             if (!$token = JWTAuth::attempt($credentials)) {
-                return $this->errorResponse(
-                    'Invalid email or password.',
-                    'INVALID_CREDENTIALS',
-                    null,
-                    401
+                return $this->error(
+                    code: 'INVALID_CREDENTIALS',
+                    message: 'Invalid email or password.',
+                    status: 401,
                 );
             }
 
@@ -243,29 +241,31 @@ class AuthController extends Controller
             if ($user->isSuspended()) {
                 // Invalidate token immediately
                 JWTAuth::invalidate($token);
-                return $this->errorResponse(
-                    'Your account has been suspended. Please contact support.',
-                    'ACCOUNT_SUSPENDED',
-                    ['suspended_at' => $user->suspended_at?->toIso8601String()],
-                    403
+                return $this->error(
+                    code: 'ACCOUNT_SUSPENDED',
+                    message: 'Your account has been suspended. Please contact support.',
+                    details: ['suspended_at' => $user->suspended_at?->toIso8601String()],
+                    status: 403,
                 );
             }
 
             $refreshToken = $this->generateRefreshToken($user);
 
-            return $this->successResponse([
-                'user' => $user,
-                'access_token' => $token,
-                'refresh_token' => $refreshToken,
-                'token_type' => 'bearer',
-                'expires_in' => config('jwt.ttl') * 60, // in seconds
-            ], 'Login successful');
+            return $this->success(
+                data: [
+                    'user' => $user,
+                    'access_token' => $token,
+                    'refresh_token' => $refreshToken,
+                    'token_type' => 'bearer',
+                    'expires_in' => config('jwt.ttl') * 60, // in seconds
+                ],
+                message: 'Login successful',
+            );
         } catch (JWTException $e) {
-            return $this->errorResponse(
-                'Could not create token.',
-                'TOKEN_CREATION_FAILED',
-                null,
-                500
+            return $this->error(
+                code: 'TOKEN_CREATION_FAILED',
+                message: 'Could not create token.',
+                status: 500,
             );
         }
     }
@@ -314,11 +314,10 @@ class AuthController extends Controller
             $refreshToken = request()->input('refresh_token');
 
             if (!$refreshToken) {
-                return $this->errorResponse(
-                    'Refresh token is required.',
-                    'REFRESH_TOKEN_REQUIRED',
-                    null,
-                    400
+                return $this->error(
+                    code: 'REFRESH_TOKEN_REQUIRED',
+                    message: 'Refresh token is required.',
+                    status: 400,
                 );
             }
 
@@ -326,11 +325,10 @@ class AuthController extends Controller
             $user = $this->validateRefreshToken($refreshToken);
 
             if (!$user) {
-                return $this->errorResponse(
-                    'Invalid or expired refresh token.',
-                    'INVALID_REFRESH_TOKEN',
-                    null,
-                    401
+                return $this->error(
+                    code: 'INVALID_REFRESH_TOKEN',
+                    message: 'Invalid or expired refresh token.',
+                    status: 401,
                 );
             }
 
@@ -338,18 +336,20 @@ class AuthController extends Controller
             $token = JWTAuth::fromUser($user);
             $newRefreshToken = $this->generateRefreshToken($user);
 
-            return $this->successResponse([
-                'access_token' => $token,
-                'refresh_token' => $newRefreshToken,
-                'token_type' => 'bearer',
-                'expires_in' => config('jwt.ttl') * 60, // in seconds
-            ], 'Token refreshed successfully');
+            return $this->success(
+                data: [
+                    'access_token' => $token,
+                    'refresh_token' => $newRefreshToken,
+                    'token_type' => 'bearer',
+                    'expires_in' => config('jwt.ttl') * 60, // in seconds
+                ],
+                message: 'Token refreshed successfully',
+            );
         } catch (JWTException $e) {
-            return $this->errorResponse(
-                'Could not refresh token.',
-                'TOKEN_REFRESH_FAILED',
-                null,
-                500
+            return $this->error(
+                code: 'TOKEN_REFRESH_FAILED',
+                message: 'Could not refresh token.',
+                status: 500,
             );
         }
     }
@@ -400,13 +400,12 @@ class AuthController extends Controller
                 $this->invalidateRefreshToken($refreshToken);
             }
 
-            return $this->successResponse(null, 'Successfully logged out');
+            return $this->success(data: null, message: 'Successfully logged out');
         } catch (JWTException $e) {
-            return $this->errorResponse(
-                'Failed to logout, please try again.',
-                'LOGOUT_FAILED',
-                null,
-                500
+            return $this->error(
+                code: 'LOGOUT_FAILED',
+                message: 'Failed to logout, please try again.',
+                status: 500,
             );
         }
     }
@@ -445,23 +444,22 @@ class AuthController extends Controller
             $user = Auth::user();
 
             if (!$user) {
-                return $this->errorResponse(
-                    'User not found.',
-                    'USER_NOT_FOUND',
-                    null,
-                    404
+                return $this->error(
+                    code: 'USER_NOT_FOUND',
+                    message: 'User not found.',
+                    status: 404,
                 );
             }
 
-            return $this->successResponse([
-                'user' => $user,
-            ], 'User retrieved successfully');
+            return $this->success(
+                data: ['user' => $user],
+                message: 'User retrieved successfully',
+            );
         } catch (JWTException $e) {
-            return $this->errorResponse(
-                'Could not get user information.',
-                'USER_RETRIEVAL_FAILED',
-                null,
-                500
+            return $this->error(
+                code: 'USER_RETRIEVAL_FAILED',
+                message: 'Could not get user information.',
+                status: 500,
             );
         }
     }
@@ -527,9 +525,9 @@ class AuthController extends Controller
 
     /**
      * Request password reset OTP.
-     * 
+     *
      * POST /api/v1/auth/forgot-password
-     * 
+     *
      * @param Request $request
      * @return JsonResponse
      */
@@ -544,11 +542,11 @@ class AuthController extends Controller
 
         if (RateLimiter::tooManyAttempts($key, $maxAttempts)) {
             $seconds = RateLimiter::availableIn($key);
-            return $this->errorResponse(
-                "Too many password reset requests. Please try again in " . ceil($seconds / 60) . " minutes.",
-                'RATE_LIMIT_EXCEEDED',
-                ['retry_after' => $seconds],
-                429
+            return $this->error(
+                code: 'RATE_LIMIT_EXCEEDED',
+                message: "Too many password reset requests. Please try again in " . ceil($seconds / 60) . " minutes.",
+                details: ['retry_after' => $seconds],
+                status: 429,
             );
         }
 
@@ -559,11 +557,10 @@ class AuthController extends Controller
         if (!$user) {
             // Still consume rate limit to prevent enumeration
             RateLimiter::hit($key, $decayMinutes * 60);
-            
-            return $this->successResponse(
-                null,
-                'If the email exists, a reset code has been sent.',
-                200
+
+            return $this->success(
+                data: null,
+                message: 'If the email exists, a reset code has been sent.',
             );
         }
 
@@ -591,8 +588,8 @@ class AuthController extends Controller
         // Send OTP email
         try {
             // Try Gmail OAuth first if configured
-            $gmailOAuthConfigured = config('services.gmail.client_id') && 
-                                   config('services.gmail.client_secret') && 
+            $gmailOAuthConfigured = config('services.gmail.client_id') &&
+                                   config('services.gmail.client_secret') &&
                                    config('services.gmail.refresh_token');
 
             if ($gmailOAuthConfigured) {
@@ -606,7 +603,7 @@ class AuthController extends Controller
                     'expiresMinutes' => 10,
                 ])->render();
 
-                $subject = 'Reset your password – BaseProject';
+                $subject = 'Reset your password – RigD ERP';
 
                 if ($gmailService->sendEmail($user->email, $subject, $emailBody)) {
                     Log::info('Password reset OTP email sent successfully via Gmail API to: ' . $user->email);
@@ -635,18 +632,17 @@ class AuthController extends Controller
         RateLimiter::hit($key, $decayMinutes * 60);
 
         // Always return success message (security: don't reveal user existence)
-        return $this->successResponse(
-            null,
-            'If the email exists, a reset code has been sent.',
-            200
+        return $this->success(
+            data: null,
+            message: 'If the email exists, a reset code has been sent.',
         );
     }
 
     /**
      * Verify OTP and reset password.
-     * 
+     *
      * POST /api/v1/auth/reset-password
-     * 
+     *
      * @param Request $request
      * @return JsonResponse
      */
@@ -665,41 +661,37 @@ class AuthController extends Controller
 
         // Check if OTP exists
         if (!$passwordResetOtp) {
-            return $this->errorResponse(
-                'Invalid or expired reset code. Please request a new one.',
-                'INVALID_OR_EXPIRED_OTP',
-                null,
-                400
+            return $this->error(
+                code: 'INVALID_OR_EXPIRED_OTP',
+                message: 'Invalid or expired reset code. Please request a new one.',
+                status: 400,
             );
         }
 
         // Verify OTP
         if (!Hash::check($otpInput, $passwordResetOtp->otp_code)) {
-            return $this->errorResponse(
-                'Invalid reset code. Please check and try again.',
-                'INVALID_OTP',
-                null,
-                400
+            return $this->error(
+                code: 'INVALID_OTP',
+                message: 'Invalid reset code. Please check and try again.',
+                status: 400,
             );
         }
 
         // Check if OTP has been used
         if ($passwordResetOtp->isUsed()) {
-            return $this->errorResponse(
-                'This reset code has already been used. Please request a new one.',
-                'OTP_ALREADY_USED',
-                null,
-                400
+            return $this->error(
+                code: 'OTP_ALREADY_USED',
+                message: 'This reset code has already been used. Please request a new one.',
+                status: 400,
             );
         }
 
         // Check if OTP is expired
         if ($passwordResetOtp->isExpired()) {
-            return $this->errorResponse(
-                'Reset code has expired. Please request a new one.',
-                'OTP_EXPIRED',
-                null,
-                400
+            return $this->error(
+                code: 'OTP_EXPIRED',
+                message: 'Reset code has expired. Please request a new one.',
+                status: 400,
             );
         }
 
@@ -707,11 +699,10 @@ class AuthController extends Controller
         $user = User::find($passwordResetOtp->user_id);
 
         if (!$user) {
-            return $this->errorResponse(
-                'User not found.',
-                'USER_NOT_FOUND',
-                null,
-                404
+            return $this->error(
+                code: 'USER_NOT_FOUND',
+                message: 'User not found.',
+                status: 404,
             );
         }
 
@@ -734,10 +725,9 @@ class AuthController extends Controller
 
         Log::info('Password reset successful for user: ' . $user->email);
 
-        return $this->successResponse(
-            null,
-            'Password has been reset successfully. You can now login with your new password.',
-            200
+        return $this->success(
+            data: null,
+            message: 'Password has been reset successfully. You can now login with your new password.',
         );
     }
 

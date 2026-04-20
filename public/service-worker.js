@@ -1,14 +1,13 @@
 /**
- * Service Worker for BaseProject PWA
- * Version: 1.0.0
- * 
- * Caching Strategy:
- * - Cache-first for static assets (app shell)
- * - Stale-while-revalidate for public listing data (GET /api/v1/listings*)
- * - Network-first for write operations (bookings, outcomes, auth)
+ * Service Worker for RigD ERP PWA
+ *
+ * The CACHE_VERSION token below is replaced at build time by the
+ * `rigderp-build-version` Vite plugin (see vite.config.ts). Every production
+ * build emits a unique version string (e.g. "1.0.0-202604201830") so old
+ * caches are automatically purged on the next activation.
  */
 
-const CACHE_VERSION = 'v1.0.0';
+const CACHE_VERSION = '%BUILD_VERSION%';
 const APP_SHELL_CACHE = `app-shell-${CACHE_VERSION}`;
 const LISTINGS_CACHE = `listings-${CACHE_VERSION}`;
 const API_CACHE = `api-${CACHE_VERSION}`;

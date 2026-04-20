@@ -109,6 +109,134 @@ export interface LaravelRequestOptions {
 export type LaravelGetOptions = LaravelRequestOptions;
 
 /**
+ * Paginated response shape returned by `laravelGetPaginated`.
+ *
+ * The backend wraps list endpoints in `{ success, data: [...], meta }`
+ * — `laravelGet` unwraps `data` and silently drops `meta`, which is fine
+ * for scalar/object responses but wrong for paginated lists. This type
+ * preserves both sides of the envelope.
+ */
+export interface LaravelPaginated<T> {
+  data: T[];
+  meta: {
+    page: number;
+    per_page: number;
+    total: number;
+    last_page: number;
+  };
+}
+
+/**
+ * GET a paginated list endpoint and return the full `{ data, meta }`
+ * envelope. Use this for every endpoint that calls `->paginate()` on
+ * the backend — otherwise `laravelGet` drops the pagination metadata.
+ */
+export async function laravelGetPaginated<T = unknown>(
+  path: string,
+  params?: LaravelGetParams,
+  options?: LaravelRequestOptions
+): Promise<LaravelPaginated<T>> {
+  const baseUrl = getBaseUrl();
+  const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
+
+  const url = new URL(buildUrl(baseUrl, path));
+
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        url.searchParams.append(key, String(value));
+      }
+    });
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const accessToken = getAccessToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...options?.headers,
+    };
+
+    if (accessToken) {
+      headers['Authorization'] = `Bearer ${accessToken}`;
+    }
+
+    const response = await fetch(url.toString(), {
+      method: 'GET',
+      headers,
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.status === 422) {
+      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
+      throw new LaravelApiError(
+        'VALIDATION_ERROR',
+        validationData.message || 'Validation failed',
+        response.status,
+        validationData.errors
+      );
+    }
+
+    const envelope: LaravelApiResponse<T[]> = await response.json();
+
+    if (!response.ok || !envelope.success) {
+      throw new LaravelApiError(
+        envelope.error?.code || 'UNKNOWN_ERROR',
+        envelope.error?.message || `Request failed with status ${response.status}`,
+        response.status,
+        envelope.error?.details
+      );
+    }
+
+    const meta = envelope.meta ?? {};
+    return {
+      data: (envelope.data ?? []) as T[],
+      meta: {
+        // Backend sends `page`; older Laravel paginators sometimes send
+        // `current_page`. Accept either so gateways don't have to care.
+        page: meta.current_page ?? (meta as { page?: number }).page ?? 1,
+        per_page: meta.per_page ?? 0,
+        total: meta.total ?? 0,
+        last_page: meta.last_page ?? 1,
+      },
+    };
+  } catch (error) {
+    clearTimeout(timeoutId);
+
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new LaravelApiError('TIMEOUT', `Request timed out after ${timeout}ms`, 0);
+    }
+
+    if (error instanceof LaravelApiError) {
+      throw error;
+    }
+
+    if (error instanceof TypeError && error.message.includes('fetch')) {
+      throw new LaravelApiError(
+        'NETWORK_ERROR',
+        'Network request failed. Please check your connection.',
+        0
+      );
+    }
+
+    if (error instanceof SyntaxError) {
+      throw new LaravelApiError('PARSE_ERROR', 'Failed to parse response as JSON', 0);
+    }
+
+    throw new LaravelApiError(
+      'UNKNOWN_ERROR',
+      error instanceof Error ? error.message : 'An unknown error occurred',
+      0
+    );
+  }
+}
+
+/**
  * Make a GET request to Laravel API.
  */
 export async function laravelGet<T = unknown>(
@@ -305,6 +433,104 @@ export async function laravelPost<T = unknown>(
       'UNKNOWN_ERROR',
       error instanceof Error ? error.message : 'An unknown error occurred',
       0
+    );
+  }
+}
+
+/**
+ * Upload a file via `multipart/form-data`.
+ *
+ * Distinct from `laravelPost` because:
+ *  - the body is a `FormData` instance, not JSON
+ *  - we MUST NOT set `Content-Type` explicitly — the browser needs to
+ *    add the boundary parameter automatically
+ *  - timeout is bumped to 60s since file uploads take longer than JSON
+ *
+ * Callers pass a prebuilt FormData so they can add as many fields as
+ * they need in one call.
+ */
+export async function laravelUpload<T = unknown>(
+  path: string,
+  formData: FormData,
+  options?: LaravelRequestOptions,
+): Promise<T> {
+  const baseUrl = getBaseUrl();
+  const url = new URL(buildUrl(baseUrl, path));
+  const timeout = options?.timeout ?? 60_000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const accessToken = getAccessToken();
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...options?.headers,
+    };
+    // Note: do NOT set Content-Type — the browser sets
+    // `multipart/form-data; boundary=...` automatically based on the
+    // FormData body. Setting it by hand strips the boundary.
+
+    if (accessToken) {
+      headers['Authorization'] = `Bearer ${accessToken}`;
+    }
+
+    const response = await fetch(url.toString(), {
+      method: 'POST',
+      headers,
+      body: formData,
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.status === 422) {
+      const validationData = (await response.json()) as {
+        message: string;
+        errors: Record<string, string[]>;
+      };
+      throw new LaravelApiError(
+        'VALIDATION_ERROR',
+        validationData.message || 'Validation failed',
+        response.status,
+        validationData.errors,
+      );
+    }
+
+    const data: LaravelApiResponse<T> = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new LaravelApiError(
+        data.error?.code || 'UNKNOWN_ERROR',
+        data.error?.message || `Request failed with status ${response.status}`,
+        response.status,
+        data.error?.details,
+      );
+    }
+
+    return data.data as T;
+  } catch (error) {
+    clearTimeout(timeoutId);
+
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new LaravelApiError('TIMEOUT', `Upload timed out after ${timeout}ms`, 0);
+    }
+    if (error instanceof LaravelApiError) {
+      throw error;
+    }
+    if (error instanceof TypeError && error.message.includes('fetch')) {
+      throw new LaravelApiError(
+        'NETWORK_ERROR',
+        'Upload failed. Please check your connection.',
+        0,
+      );
+    }
+    if (error instanceof SyntaxError) {
+      throw new LaravelApiError('PARSE_ERROR', 'Failed to parse response as JSON', 0);
+    }
+    throw new LaravelApiError(
+      'UNKNOWN_ERROR',
+      error instanceof Error ? error.message : 'Upload failed',
+      0,
     );
   }
 }

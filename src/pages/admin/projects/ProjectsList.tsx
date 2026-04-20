@@ -1,0 +1,638 @@
+/**
+ * Phase 1 — Projects list page
+ *
+ * - Header with "Add project" CTA
+ * - Debounced search + status + kind filters
+ * - Sortable column headers
+ * - Shared DataTablePagination footer (mandatory per CLAUDE.md)
+ * - Loading / empty / error states
+ * - Row action menu: view, edit, toggle status, archive (soft-delete)
+ *
+ * Role scoping is enforced server-side by `ProjectPolicy`. Everyone
+ * can read; only admins can mutate. The dropdown action items are
+ * still shown to non-admins — the API will return 403 if they try to
+ * submit, matching the same pattern as the Employees page.
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronsUpDown,
+  Download,
+  Eye,
+  FolderKanban,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  PowerOff,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { toast } from 'sonner';
+
+import { AdminLayout } from '@/components/admin/AdminLayout';
+import { DataTablePagination } from '@/components/common/DataTablePagination';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+
+import {
+  useDeleteProject,
+  useProjectsList,
+  useToggleProjectStatus,
+} from '@/hooks/useProjects';
+import { useActiveProjectKindsOptions } from '@/hooks/useProjectKinds';
+import { useActiveClientsOptions } from '@/hooks/useClients';
+import { useActiveServicesOptions } from '@/hooks/useServices';
+import { exportRowsToCsv } from '@/utils/csv';
+import {
+  PROJECT_STATUS_LABELS,
+  type Project,
+  type ProjectListParams,
+} from '@/types/project';
+
+type SortKey = NonNullable<ProjectListParams['sort']>;
+
+const STATUS_VARIANTS: Record<
+  Project['status'],
+  'default' | 'secondary' | 'outline' | 'destructive'
+> = {
+  active: 'default',
+  archived: 'secondary',
+};
+
+export default function ProjectsListPage() {
+  const navigate = useNavigate();
+
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [status, setStatus] = useState<Project['status'] | 'all'>('all');
+  const [projectKindId, setProjectKindId] = useState<string | 'all'>('all');
+  const [clientId, setClientId] = useState<string | 'all'>('all');
+  const [serviceId, setServiceId] = useState<string | 'all'>('all');
+  const [sort, setSort] = useState<SortKey>('created_at');
+  const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
+
+  // Debounce search → 300 ms
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [searchInput]);
+
+  const params = useMemo<ProjectListParams>(
+    () => ({
+      search: debouncedSearch || undefined,
+      status: status === 'all' ? undefined : status,
+      project_kind_id: projectKindId === 'all' ? undefined : projectKindId,
+      client_id: clientId === 'all' ? undefined : clientId,
+      service_id: serviceId === 'all' ? undefined : serviceId,
+      sort,
+      direction,
+      page,
+      per_page: perPage,
+    }),
+    [debouncedSearch, status, projectKindId, clientId, serviceId, sort, direction, page, perPage],
+  );
+
+  const { data, isLoading, isError, refetch, isFetching } = useProjectsList(params);
+  const kindsQuery = useActiveProjectKindsOptions();
+  const clientsQuery = useActiveClientsOptions();
+  const servicesQuery = useActiveServicesOptions();
+  const deleteMutation = useDeleteProject();
+  const toggleStatusMutation = useToggleProjectStatus();
+
+  const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
+
+  const handleSort = (key: SortKey) => {
+    if (sort === key) {
+      setDirection(direction === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSort(key);
+      setDirection('asc');
+    }
+    setPage(1);
+  };
+
+  const handleDelete = () => {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    deleteMutation.mutate(target.id, {
+      onSuccess: () => {
+        toast.success(`${target.code} archived.`);
+        setPendingDelete(null);
+      },
+      onError: error => {
+        toast.error(error instanceof Error ? error.message : 'Failed to archive project.');
+      },
+    });
+  };
+
+  const handleToggleStatus = (project: Project) => {
+    toggleStatusMutation.mutate(project.id, {
+      onSuccess: updated => {
+        toast.success(`${updated.code} marked as ${PROJECT_STATUS_LABELS[updated.status]}.`);
+      },
+      onError: error => {
+        toast.error(error instanceof Error ? error.message : 'Failed to update status.');
+      },
+    });
+  };
+
+  const projects = data?.data ?? [];
+  const totalPages = data?.meta?.last_page ?? 1;
+  const total = data?.meta?.total ?? 0;
+
+  // CSV export — current page, respecting active filters. Bump
+  // per_page to 100 for a fuller export.
+  const handleExport = () => {
+    if (projects.length === 0) {
+      toast.info('Nothing to export on this page.');
+      return;
+    }
+    exportRowsToCsv('projects', projects, [
+      { header: 'Code', value: p => p.code },
+      { header: 'Name', value: p => p.name },
+      { header: 'Client', value: p => p.client?.name_en ?? '' },
+      { header: 'Service', value: p => p.service?.name_en ?? '' },
+      { header: 'Sector', value: p => p.project_kind?.name ?? '' },
+      { header: 'Status', value: p => p.status },
+      { header: 'Created', value: p => p.created_at },
+    ]);
+    toast.success(`Exported ${projects.length} ${projects.length === 1 ? 'project' : 'projects'}.`);
+  };
+
+  return (
+    <AdminLayout title="Projects">
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">
+            {isLoading
+              ? 'Loading…'
+              : `${total} ${total === 1 ? 'project' : 'projects'} total`}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={handleExport}>
+              <Download className="mr-2 h-4 w-4" />
+              Export
+            </Button>
+            <Button asChild>
+              <Link to="/admin/projects/new">
+                <Plus className="mr-2 h-4 w-4" />
+                Add project
+              </Link>
+            </Button>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <Card>
+          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <div className="relative xl:col-span-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search by code, name, client…"
+                value={searchInput}
+                onChange={event => setSearchInput(event.target.value)}
+                className="pl-9"
+                aria-label="Search projects"
+              />
+            </div>
+
+            <Select
+              value={status}
+              onValueChange={value => {
+                setStatus(value as Project['status'] | 'all');
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Filter by status">
+                <SelectValue placeholder="All statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="archived">Archived</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={projectKindId}
+              onValueChange={value => {
+                setProjectKindId(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Filter by project sector">
+                <SelectValue placeholder="All sectors" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All sectors</SelectItem>
+                {kindsQuery.data?.data.map(kind => (
+                  <SelectItem key={kind.id} value={kind.id}>
+                    {kind.name} ({kind.code})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={clientId}
+              onValueChange={value => {
+                setClientId(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Filter by client">
+                <SelectValue placeholder="All clients" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All clients</SelectItem>
+                {clientsQuery.data?.data.map(client => (
+                  <SelectItem key={client.id} value={client.id}>
+                    {client.name_en}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={serviceId}
+              onValueChange={value => {
+                setServiceId(value);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Filter by service">
+                <SelectValue placeholder="All services" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All services</SelectItem>
+                {servicesQuery.data?.data.map(service => (
+                  <SelectItem key={service.id} value={service.id}>
+                    {service.name_en}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
+        {/* Table / states */}
+        <Card>
+          <CardContent className="p-0">
+            {isLoading ? (
+              <ListSkeleton />
+            ) : isError ? (
+              <ErrorState onRetry={() => refetch()} />
+            ) : projects.length === 0 ? (
+              <EmptyState
+                filtered={Boolean(
+                  debouncedSearch ||
+                    status !== 'all' ||
+                    projectKindId !== 'all' ||
+                    clientId !== 'all' ||
+                    serviceId !== 'all',
+                )}
+              />
+            ) : (
+              <div className={cn('overflow-x-auto', isFetching && 'opacity-70 transition-opacity')}>
+                <Table className="hidden text-sm md:table [&_th]:h-9 [&_th]:px-3 [&_th]:py-0 [&_td]:px-3 [&_td]:py-1.5">
+                  <TableHeader>
+                    <TableRow>
+                      <SortableHead
+                        label="Code"
+                        sortKey="code"
+                        current={sort}
+                        direction={direction}
+                        onSort={handleSort}
+                      />
+                      <SortableHead
+                        label="Name"
+                        sortKey="name"
+                        current={sort}
+                        direction={direction}
+                        onSort={handleSort}
+                      />
+                      <TableHead>Client</TableHead>
+                      <TableHead>Service</TableHead>
+                      <TableHead>Sector</TableHead>
+                      <SortableHead
+                        label="Status"
+                        sortKey="status"
+                        current={sort}
+                        direction={direction}
+                        onSort={handleSort}
+                      />
+                      <TableHead className="w-[60px]" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {projects.map(project => (
+                      <TableRow
+                        key={project.id}
+                        className="h-10 cursor-pointer"
+                        onClick={() => navigate(`/admin/projects/${project.id}`)}
+                      >
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {project.code}
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-3">
+                            {project.image_url ? (
+                              <img
+                                src={project.image_url}
+                                alt={project.name}
+                                className="h-8 w-8 flex-shrink-0 rounded object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-muted">
+                                <FolderKanban className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                              </div>
+                            )}
+                            <span className="min-w-0 truncate">{project.name}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {project.client?.name_en ?? '—'}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {project.service?.name_en ?? '—'}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">
+                            {project.project_kind?.name ?? '—'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={STATUS_VARIANTS[project.status]}>
+                            {PROJECT_STATUS_LABELS[project.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell onClick={event => event.stopPropagation()}>
+                          <RowActions
+                            project={project}
+                            onToggleStatus={() => handleToggleStatus(project)}
+                            onDelete={() => setPendingDelete(project)}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+
+                {/* Mobile cards */}
+                <div className="space-y-3 p-3 md:hidden">
+                  {projects.map(project => (
+                    <button
+                      key={project.id}
+                      type="button"
+                      onClick={() => navigate(`/admin/projects/${project.id}`)}
+                      className="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="font-mono text-xs text-muted-foreground">
+                            {project.code}
+                          </div>
+                          <div className="mt-1 font-medium">{project.name}</div>
+                        </div>
+                        <Badge variant={STATUS_VARIANTS[project.status]}>
+                          {PROJECT_STATUS_LABELS[project.status]}
+                        </Badge>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span>{project.client?.name_en ?? '—'}</span>
+                        <span>·</span>
+                        <span>{project.service?.name_en ?? '—'}</span>
+                        <span>·</span>
+                        <span>{project.project_kind?.name ?? '—'}</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <DataTablePagination
+                  page={page}
+                  perPage={perPage}
+                  total={total}
+                  totalPages={totalPages}
+                  onPageChange={setPage}
+                  onPerPageChange={setPerPage}
+                  itemLabel={{ singular: 'project', plural: 'projects' }}
+                  disabled={isFetching}
+                />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={open => !open && setPendingDelete(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive project?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will soft-delete <strong>{pendingDelete?.code}</strong> — existing
+              timesheet entries pointing at it stay intact, it just disappears from
+              the default project picker. You can restore it from a database tool if
+              needed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              disabled={deleteMutation.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteMutation.isPending ? 'Archiving…' : 'Archive project'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </AdminLayout>
+  );
+}
+
+function SortableHead({
+  label,
+  sortKey,
+  current,
+  direction,
+  onSort,
+}: {
+  label: string;
+  sortKey: SortKey;
+  current: SortKey;
+  direction: 'asc' | 'desc';
+  onSort: (key: SortKey) => void;
+}) {
+  const isActive = current === sortKey;
+  const Icon = isActive ? (direction === 'asc' ? ArrowUp : ArrowDown) : ChevronsUpDown;
+  return (
+    <TableHead>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={cn(
+          'inline-flex items-center gap-1 text-xs font-medium uppercase tracking-wide transition-colors',
+          isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+        )}
+      >
+        {label}
+        <Icon className="h-3 w-3" />
+      </button>
+    </TableHead>
+  );
+}
+
+function RowActions({
+  project,
+  onToggleStatus,
+  onDelete,
+}: {
+  project: Project;
+  onToggleStatus: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Open project actions">
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem asChild>
+          <Link to={`/admin/projects/${project.id}`}>
+            <Eye className="mr-2 h-4 w-4" />
+            View
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to={`/admin/projects/${project.id}/edit`}>
+            <Pencil className="mr-2 h-4 w-4" />
+            Edit
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onToggleStatus}>
+          <PowerOff className="mr-2 h-4 w-4" />
+          {project.status === 'active' ? 'Archive' : 'Reactivate'}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={onDelete}
+          className="text-destructive focus:text-destructive"
+        >
+          <Trash2 className="mr-2 h-4 w-4" />
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-3 p-4">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-4">
+          <Skeleton className="h-8 w-20" />
+          <Skeleton className="h-8 flex-1" />
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-6 w-16 rounded-full" />
+          <Skeleton className="h-8 w-8 rounded" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ErrorState({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-12 text-center">
+      <p className="text-sm text-muted-foreground">
+        Couldn't load projects. The server may be unreachable.
+      </p>
+      <Button variant="outline" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+function EmptyState({ filtered }: { filtered: boolean }) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-12 text-center">
+      <div className="rounded-full bg-muted p-4">
+        <FolderKanban className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+      </div>
+      <div>
+        <h3 className="font-medium text-foreground">
+          {filtered ? 'No projects match your filters' : 'No projects yet'}
+        </h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {filtered
+            ? 'Try clearing one of the filters above.'
+            : 'Create your first project to start logging hours against it.'}
+        </p>
+      </div>
+      {!filtered && (
+        <Button asChild>
+          <Link to="/admin/projects/new">
+            <Plus className="mr-2 h-4 w-4" />
+            Add first project
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+}

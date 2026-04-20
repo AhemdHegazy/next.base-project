@@ -259,25 +259,31 @@
   animation: slide-down 0.3s ease-out;
 }
 
-/* BaseProject Design System
-   A clean, modern palette for admin templates
-   Primary: Vibrant Teal - trust + energy
-   Accent: Warm Coral - action + excitement
-   All colors in HSL format
+/* RIGID Engineering Consultants — Brand Design System
+   Primary: Teal #42637a — trust, precision, engineering authority
+   Secondary: Brown #6a4c3d — warmth, Prof. Ahmed Ragab identity
+   Accent: Light Teal #c3c7d1 — subtle borders, muted surfaces
+   All colors in HSL format for Tailwind compatibility
 */
 
 @layer base {
   :root {
-    /* Core brand colors */
-    --primary: 174 72% 40%;
-    --primary-foreground: 0 0% 100%;
-    --primary-light: 174 65% 95%;
-    --primary-glow: 174 72% 50%;
+    /* Raw brand hex values — use when HSL conversion is not needed */
+    --brand-teal: #42637a;
+    --brand-light-teal: #c3c7d1;
+    --brand-brown: #6a4c3d;
+    --brand-white: #ffffff;
 
-    /* Accent - Coral for CTAs */
-    --accent: 12 90% 60%;
+    /* Core brand colors */
+    --primary: 201 30% 37%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 201 30% 95%;
+    --primary-glow: 201 30% 47%;
+
+    /* Accent - Brand brown for CTAs and warm highlights */
+    --accent: 19 28% 33%;
     --accent-foreground: 0 0% 100%;
-    --accent-light: 12 90% 95%;
+    --accent-light: 19 28% 95%;
 
     /* Backgrounds */
     --background: 210 20% 98%;
@@ -303,7 +309,7 @@
     /* Borders & inputs */
     --border: 210 15% 88%;
     --input: 210 15% 92%;
-    --ring: 174 72% 40%;
+    --ring: 201 30% 37%;
 
     /* Status colors */
     --success: 152 70% 40%;
@@ -324,18 +330,18 @@
 
     /* Booking status colors */
     --status-pending: 38 95% 50%;
-    --status-confirmed: 174 72% 40%;
+    --status-confirmed: 201 30% 37%;
     --status-completed: 152 70% 40%;
     --status-cancelled: 0 75% 55%;
     --status-refunded: 270 60% 55%;
 
     /* Verified badge */
-    --verified: 174 72% 40%;
+    --verified: 201 30% 37%;
     --verified-foreground: 0 0% 100%;
 
     /* Discount/deal colors */
-    --discount: 12 90% 55%;
-    --discount-light: 12 90% 95%;
+    --discount: 19 28% 33%;
+    --discount-light: 19 28% 95%;
     --original-price: 220 10% 55%;
 
     /* Radius */
@@ -348,33 +354,33 @@
     --shadow-sm: 0 1px 2px 0 hsl(220 25% 10% / 0.05);
     --shadow: 0 4px 12px -2px hsl(220 25% 10% / 0.08);
     --shadow-lg: 0 12px 24px -4px hsl(220 25% 10% / 0.12);
-    --shadow-glow: 0 0 20px hsl(174 72% 40% / 0.15);
+    --shadow-glow: 0 0 20px hsl(201 30% 37% / 0.15);
 
     /* Sidebar (admin) */
-    --sidebar-background: 220 25% 8%;
+    --sidebar-background: 201 30% 18%;
     --sidebar-foreground: 210 20% 90%;
-    --sidebar-primary: 174 72% 50%;
+    --sidebar-primary: 201 30% 50%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 25% 15%;
+    --sidebar-accent: 201 30% 25%;
     --sidebar-accent-foreground: 210 20% 90%;
-    --sidebar-border: 220 25% 18%;
-    --sidebar-ring: 174 72% 50%;
+    --sidebar-border: 201 30% 28%;
+    --sidebar-ring: 201 30% 50%;
 
     /* Bottom nav (mobile) */
     --nav-background: 0 0% 100%;
     --nav-foreground: 220 10% 45%;
-    --nav-active: 174 72% 40%;
+    --nav-active: 201 30% 37%;
   }
 
   .dark {
-    --primary: 174 65% 50%;
+    --primary: 201 30% 55%;
     --primary-foreground: 220 25% 8%;
-    --primary-light: 174 50% 15%;
-    --primary-glow: 174 65% 60%;
+    --primary-light: 201 25% 15%;
+    --primary-glow: 201 30% 65%;
 
-    --accent: 12 85% 55%;
+    --accent: 19 28% 50%;
     --accent-foreground: 0 0% 100%;
-    --accent-light: 12 50% 15%;
+    --accent-light: 19 20% 15%;
 
     --background: 220 25% 6%;
     --foreground: 210 20% 95%;
@@ -394,7 +400,7 @@
 
     --border: 220 20% 18%;
     --input: 220 20% 18%;
-    --ring: 174 65% 50%;
+    --ring: 201 30% 55%;
 
     --success: 152 65% 45%;
     --success-light: 152 40% 15%;
@@ -410,7 +416,130 @@
 
     --nav-background: 220 25% 8%;
     --nav-foreground: 210 15% 60%;
-    --nav-active: 174 65% 50%;
+    --nav-active: 201 30% 55%;
+  }
+
+  /* ---------------------------------------------------------------
+   * Accent color presets.
+   *
+   * The default "teal" accent uses the base :root / .dark variables
+   * above — no override block needed. Each other accent overrides
+   * --primary, --primary-foreground, --primary-light, --primary-glow,
+   * --ring, --nav-active, and sidebar-related variables in both
+   * light and dark scopes.
+   *
+   * Activated via data-accent="<name>" on <html>, set by
+   * ThemeContext.tsx and the anti-flash inline script in index.html.
+   * --------------------------------------------------------------- */
+
+  /* — Blue — */
+  :root[data-accent="blue"] {
+    --primary: 217 91% 50%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 217 40% 92%;
+    --primary-glow: 217 91% 60%;
+    --ring: 217 91% 50%;
+    --nav-active: 217 91% 50%;
+    --sidebar-primary: 217 91% 50%;
+    --sidebar-ring: 217 91% 50%;
+  }
+  .dark[data-accent="blue"] {
+    --primary: 217 91% 60%;
+    --primary-foreground: 220 25% 8%;
+    --primary-light: 217 40% 15%;
+    --primary-glow: 217 91% 70%;
+    --ring: 217 91% 60%;
+    --nav-active: 217 91% 60%;
+    --sidebar-primary: 217 91% 60%;
+    --sidebar-ring: 217 91% 60%;
+  }
+
+  /* — Brown (#6a4c3d) — */
+  :root[data-accent="brown"] {
+    --primary: 19 28% 33%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 19 15% 92%;
+    --primary-glow: 19 28% 45%;
+    --ring: 19 28% 33%;
+    --nav-active: 19 28% 33%;
+    --sidebar-primary: 19 28% 33%;
+    --sidebar-ring: 19 28% 33%;
+  }
+  .dark[data-accent="brown"] {
+    --primary: 19 28% 50%;
+    --primary-foreground: 220 25% 8%;
+    --primary-light: 19 20% 15%;
+    --primary-glow: 19 28% 60%;
+    --ring: 19 28% 50%;
+    --nav-active: 19 28% 50%;
+    --sidebar-primary: 19 28% 50%;
+    --sidebar-ring: 19 28% 50%;
+  }
+
+  /* — Green — */
+  :root[data-accent="green"] {
+    --primary: 152 70% 35%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 152 30% 92%;
+    --primary-glow: 152 70% 45%;
+    --ring: 152 70% 35%;
+    --nav-active: 152 70% 35%;
+    --sidebar-primary: 152 70% 35%;
+    --sidebar-ring: 152 70% 35%;
+  }
+  .dark[data-accent="green"] {
+    --primary: 152 65% 45%;
+    --primary-foreground: 220 25% 8%;
+    --primary-light: 152 30% 15%;
+    --primary-glow: 152 65% 55%;
+    --ring: 152 65% 45%;
+    --nav-active: 152 65% 45%;
+    --sidebar-primary: 152 65% 45%;
+    --sidebar-ring: 152 65% 45%;
+  }
+
+  /* — Amber — */
+  :root[data-accent="amber"] {
+    --primary: 38 92% 40%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 38 40% 92%;
+    --primary-glow: 38 92% 50%;
+    --ring: 38 92% 40%;
+    --nav-active: 38 92% 40%;
+    --sidebar-primary: 38 92% 40%;
+    --sidebar-ring: 38 92% 40%;
+  }
+  .dark[data-accent="amber"] {
+    --primary: 38 90% 50%;
+    --primary-foreground: 220 25% 8%;
+    --primary-light: 38 40% 15%;
+    --primary-glow: 38 90% 60%;
+    --ring: 38 90% 50%;
+    --nav-active: 38 90% 50%;
+    --sidebar-primary: 38 90% 50%;
+    --sidebar-ring: 38 90% 50%;
+  }
+
+  /* — Rose — */
+  :root[data-accent="rose"] {
+    --primary: 346 77% 50%;
+    --primary-foreground: 0 0% 100%;
+    --primary-light: 346 40% 92%;
+    --primary-glow: 346 77% 60%;
+    --ring: 346 77% 50%;
+    --nav-active: 346 77% 50%;
+    --sidebar-primary: 346 77% 50%;
+    --sidebar-ring: 346 77% 50%;
+  }
+  .dark[data-accent="rose"] {
+    --primary: 346 77% 60%;
+    --primary-foreground: 220 25% 8%;
+    --primary-light: 346 40% 15%;
+    --primary-glow: 346 77% 70%;
+    --ring: 346 77% 60%;
+    --nav-active: 346 77% 60%;
+    --sidebar-primary: 346 77% 60%;
+    --sidebar-ring: 346 77% 60%;
   }
 }
 
@@ -492,7 +621,7 @@
     }
   }
 
-  /* Verified badge glow */
+  /* Verified badge glow — uses brand teal */
   .verified-glow {
     box-shadow: 0 0 12px hsl(var(--verified) / 0.3);
   }

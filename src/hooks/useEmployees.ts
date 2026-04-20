@@ -1,0 +1,197 @@
+/**
+ * TanStack Query hooks for the Employee module.
+ *
+ * Every page in the Employee section consumes these — components
+ * never call the gateway directly. The mutation hooks invalidate
+ * both the list and the affected detail key on success so the UI
+ * stays in sync without manual refetches.
+ */
+
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import {
+  createEmployee,
+  createEmployeeAccount,
+  deleteEmployee,
+  deleteEmployeeAvatar,
+  getEmployee,
+  getEmployeeProjects,
+  getEmployeeTimesheets,
+  getEmployees,
+  getMyEmployee,
+  toggleEmployeeStatus,
+  updateEmployee,
+  uploadEmployeeAvatar,
+} from '@/services/employeesGateway';
+import { useAuth } from '@/contexts/AuthContext';
+import type {
+  EmployeeCreatePayload,
+  EmployeeListParams,
+  EmployeeUpdatePayload,
+} from '@/types/employee';
+
+const EMPLOYEES_KEY = ['employees'] as const;
+
+const employeeKey = (id: string) => ['employees', id] as const;
+
+export function useEmployeesList(params: EmployeeListParams = {}) {
+  return useQuery({
+    queryKey: [...EMPLOYEES_KEY, 'list', params],
+    queryFn: () => getEmployees(params),
+    staleTime: 60 * 1000,
+    placeholderData: previous => previous, // smooth pagination
+  });
+}
+
+export function useEmployee(id: string | undefined) {
+  return useQuery({
+    queryKey: id ? employeeKey(id) : ['employees', 'undefined'],
+    queryFn: () => getEmployee(id!),
+    enabled: !!id,
+    staleTime: 60 * 1000,
+  });
+}
+
+/**
+ * Projects this employee is assigned to — powers the Projects tab on
+ * the employee detail page.
+ */
+export function useEmployeeProjects(
+  id: string | undefined,
+  params: { page?: number; per_page?: number } = {},
+) {
+  return useQuery({
+    queryKey: id ? [...EMPLOYEES_KEY, id, 'projects', params] : ['employees', 'undefined', 'projects'],
+    queryFn: () => getEmployeeProjects(id!, params),
+    enabled: !!id,
+    staleTime: 60 * 1000,
+    placeholderData: previous => previous,
+  });
+}
+
+/**
+ * Weekly timesheets owned by this employee — powers the Timesheets
+ * tab on the employee detail page.
+ */
+export function useEmployeeTimesheets(
+  id: string | undefined,
+  params: { page?: number; per_page?: number; year?: number; status?: string } = {},
+) {
+  return useQuery({
+    queryKey: id
+      ? [...EMPLOYEES_KEY, id, 'timesheets', params]
+      : ['employees', 'undefined', 'timesheets'],
+    queryFn: () => getEmployeeTimesheets(id!, params),
+    enabled: !!id,
+    staleTime: 60 * 1000,
+    placeholderData: previous => previous,
+  });
+}
+
+/**
+ * The authenticated user's own employee record. Used by the engineer
+ * self-service `/me` page. Disabled until the user is signed in.
+ */
+export function useMyEmployee() {
+  const { user } = useAuth();
+
+  return useQuery({
+    queryKey: ['employees', 'me'],
+    queryFn: getMyEmployee,
+    enabled: !!user,
+    staleTime: 5 * 60 * 1000,
+    retry: false, // a 404 means "not provisioned" — don't hammer it
+  });
+}
+
+export function useCreateEmployee() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: EmployeeCreatePayload) => createEmployee(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+    },
+  });
+}
+
+export function useUpdateEmployee() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: EmployeeUpdatePayload }) =>
+      updateEmployee(id, payload),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+      queryClient.invalidateQueries({ queryKey: employeeKey(variables.id) });
+    },
+  });
+}
+
+export function useDeleteEmployee() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => deleteEmployee(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+    },
+  });
+}
+
+export function useToggleEmployeeStatus() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => toggleEmployeeStatus(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+      queryClient.invalidateQueries({ queryKey: employeeKey(id) });
+    },
+  });
+}
+
+export function useCreateEmployeeAccount() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: string;
+      payload: { email: string; role: 'user' | 'manager' | 'admin'; password?: string };
+    }) => createEmployeeAccount(id, payload),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+      queryClient.invalidateQueries({ queryKey: employeeKey(variables.id) });
+    },
+  });
+}
+
+export function useUploadEmployeeAvatar() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => uploadEmployeeAvatar(id, file),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+      queryClient.invalidateQueries({ queryKey: employeeKey(variables.id) });
+    },
+  });
+}
+
+export function useDeleteEmployeeAvatar() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => deleteEmployeeAvatar(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+      queryClient.invalidateQueries({ queryKey: employeeKey(id) });
+    },
+  });
+}

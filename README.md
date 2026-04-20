@@ -1,319 +1,247 @@
-# Authentication + Admin Template
+# RegD ERP
 
-A reusable template project providing:
-- **JWT Authentication** (register, login, password reset, email verification)
-- **Admin Panel** (dashboard, user management, admin user management)
-- **Modern Stack** (React + TypeScript + Laravel)
+The in-house ERP system for **RIGID Engineering Consultants** (Prof. Ahmed Ragab & Co.) — a structural and steel design consultancy. Replaces the company's existing Excel-based workflows for timesheets, payroll, project tracking, attendance, and leave management with a single web application.
+
+> **New here?** Read [CLAUDE.md](CLAUDE.md) before writing any code — it's the project guide. Then open [specs/README.md](specs/README.md) for the phase + task breakdown.
 
 ---
 
-## Quick Start
+## What it does
+
+| Module | Replaces | Status |
+| ------ | -------- | :----: |
+| Employee Management | HR spreadsheets — profiles, departments, reporting lines | 🚧 Phase 1 |
+| Time Tracking       | The weekly per-engineer timesheet Excel files | 🟡 Phase 2 |
+| Attendance          | Manual sign-in book, with WFO / WFH / flexible-hours support | 🟡 Phase 3 |
+| Leave Management    | Email-based leave requests | 🟡 Phase 4 |
+| Payroll             | Monthly salary calculation Excel files (basic + overtime) | 🟡 Phase 5 |
+| Project Management  | Wrike / scattered project tracking docs | 🟡 Phase 6 |
+| Reports & Dashboard | Hand-built monthly summary spreadsheets | 🟡 Phase 7 |
+
+Legend: 🟢 done · 🚧 in progress · 🟡 planned
+
+---
+
+## Tech stack
+
+| Layer        | Choice |
+| ------------ | ------ |
+| Backend API  | Laravel 12 · PHP 8.2+ |
+| Auth         | JWT (`tymon/jwt-auth`) |
+| Database     | MySQL 8.0+ |
+| Frontend     | React 18 · TypeScript · Vite |
+| UI           | Tailwind CSS · shadcn/ui · Radix |
+| Data fetch   | TanStack Query |
+| Forms        | react-hook-form + zod |
+| Tables       | TanStack Table |
+| Charts       | Recharts |
+| i18n         | react-i18next (Arabic + English, RTL aware) |
+| Excel export | maatwebsite/laravel-excel |
+| PDF export   | barryvdh/laravel-dompdf |
+
+The repo is a monorepo: backend lives in [`backend/`](backend/), frontend in [`src/`](src/). They are independent deployables but share the JSON API contract.
+
+---
+
+## Roles
+
+The ERP has **exactly three** roles:
+
+| Role      | Who          | Sees |
+| --------- | ------------ | ---- |
+| `admin`   | Owner / HR   | Everything in every module |
+| `manager` | Project lead | Own data + direct reports + projects they manage; approves timesheets and leave |
+| `user`    | Engineer     | Own data only — own timesheets, leave, attendance, profile, assigned projects |
+
+The full role-vs-module matrix is in [specs/README.md](specs/README.md).
+
+---
+
+## Quick start
 
 ### Prerequisites
-- Node.js 18+ (or Bun)
-- PHP 8.2+
-- Composer
-- MySQL 8.0+
+- **Node 18+** or **Bun** (the lockfile is `bun.lockb` — Bun is the day-to-day driver)
+- **PHP 8.2+** with `php-mysql`, `php-mbstring`, `php-bcmath`, `php-xml`
+- **Composer 2+**
+- **MySQL 8.0+**
 
-### Frontend Setup
+### 1. Frontend
 
 ```bash
-# Install dependencies
-npm install
-# or
-bun install
-
-# Start development server
-npm run dev
-# or
-bun dev
+bun install                  # or: npm install
+cp .env.example .env         # set VITE_LARAVEL_API_BASE_URL=http://localhost:8000/api/v1
+bun run dev                  # http://localhost:5173
 ```
 
-Frontend runs at `http://localhost:5173`
-
-### Backend Setup
+### 2. Backend
 
 ```bash
 cd backend
-
-# Install dependencies
 composer install
-
-# Configure environment
 cp .env.example .env
 php artisan key:generate
+php artisan jwt:secret
 
-# Update .env with your database credentials
-# DB_CONNECTION=mysql
-# DB_HOST=127.0.0.1
-# DB_PORT=3306
-# DB_DATABASE=your_database
-# DB_USERNAME=your_username
-# DB_PASSWORD=your_password
-
-# Run migrations
-php artisan migrate
-
-# Start server
-php artisan serve
+# Edit backend/.env — set DB_DATABASE / DB_USERNAME / DB_PASSWORD
+php artisan migrate:fresh --seed
+php artisan serve            # http://localhost:8000
 ```
 
-Backend runs at `http://localhost:8000`
+After `migrate:fresh --seed` you have three local accounts (password is `password` for all three):
 
-### Environment Variables
+| Email                 | Role     |
+| --------------------- | -------- |
+| `admin@regd.local`    | admin    |
+| `manager@regd.local`  | manager  |
+| `engineer@regd.local` | user     |
 
-**Frontend (.env):**
-```
-VITE_API_BASE_URL=http://localhost:8000/api/v1
-```
+### 3. Combined dev (one terminal)
 
-**Backend (backend/.env):**
+From `backend/`:
+```bash
+composer dev
 ```
-APP_URL=http://localhost:8000
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=your_database
-DB_USERNAME=your_username
-DB_PASSWORD=your_password
-JWT_SECRET=your_jwt_secret
-
-# Mail configuration (for OTP emails)
-MAIL_MAILER=smtp
-MAIL_HOST=smtp.mailtrap.io
-MAIL_PORT=2525
-MAIL_USERNAME=your_username
-MAIL_PASSWORD=your_password
-MAIL_FROM_ADDRESS=noreply@example.com
-MAIL_FROM_NAME="${APP_NAME}"
-```
+Runs `php artisan serve`, the queue worker, `pail` for live logs, and `vite` concurrently.
 
 ---
 
-## Features
-
-### Authentication
-- ✅ User registration with email verification (OTP)
-- ✅ Login with JWT tokens
-- ✅ Password reset via OTP
-- ✅ Token refresh mechanism
-- ✅ Role-based access control (user, admin)
-
-### Admin Panel
-- ✅ Admin login
-- ✅ Admin dashboard with statistics
-- ✅ Users CRUD (Create, Read, Update, Delete)
-- ✅ Admins CRUD (same as users, filtered by role)
-- ✅ User suspension/unsuspension
-- ✅ Password reset for users
-- ✅ Admin audit logging
-
----
-
-## Project Structure
+## Repository layout
 
 ```
-nxt.base/
-├── backend/              # Laravel API
+bis.rigderp/
+├── CLAUDE.md                  # ← project guide (read first)
+├── BRAND_IDENTITY.md          # RIGID brand colours, fonts, voice
+├── README.md                  # ← you are here
+│
+├── specs/                     # Engineering plan (phases + tasks)
+│   ├── README.md
+│   └── phases/
+│       ├── 00-foundation.md
+│       ├── 01-employee-management.md
+│       ├── 02-time-tracking.md
+│       ├── 03-attendance.md
+│       ├── 04-leave-management.md
+│       ├── 05-payroll.md
+│       ├── 06-project-management.md
+│       └── 07-reports-dashboard.md
+│
+├── project-specs/             # Background research, customer Excel samples,
+│                              # original Arabic SRS, proposal docs
+│
+├── backend/                   # Laravel 12 API
 │   ├── app/
-│   │   ├── Http/
-│   │   │   ├── Controllers/Api/V1/
-│   │   │   │   ├── AuthController.php
-│   │   │   │   ├── OtpVerificationController.php
-│   │   │   │   ├── HealthController.php
-│   │   │   │   └── Admin/
-│   │   │   │       ├── UserController.php
-│   │   │   │       └── AnalyticsController.php
-│   │   │   ├── Middleware/RoleMiddleware.php
-│   │   │   └── Requests/      # Form validation
-│   │   ├── Models/
-│   │   │   ├── User.php
-│   │   │   ├── PasswordResetOtp.php
-│   │   │   └── AdminAuditLog.php
-│   │   ├── Policies/UserPolicy.php
-│   │   └── Mail/              # Email templates
+│   │   ├── Enums/             # Typed PHP enums (EmployeeStatus, ...)
+│   │   ├── Http/Controllers/Api/V1/
+│   │   ├── Http/Requests/<Module>/   # FormRequests grouped by module
+│   │   ├── Http/Resources/    # API resources
+│   │   ├── Http/Traits/ApiResponse.php
+│   │   ├── Models/            # Eloquent models
+│   │   ├── Policies/          # Authorization
+│   │   └── Services/          # Business logic
+│   ├── database/migrations/
+│   ├── database/seeders/
 │   ├── routes/api.php
-│   └── database/migrations/
+│   └── tests/Feature/
 │
-├── src/                   # Frontend (React + TypeScript)
-│   ├── pages/
-│   │   ├── Auth.tsx
-│   │   ├── ResetPassword.tsx
-│   │   ├── VerifyPhone.tsx
-│   │   ├── NotFound.tsx
-│   │   └── admin/
-│   │       ├── Login.tsx
-│   │       ├── Dashboard.tsx
-│   │       ├── Users.tsx
-│   │       ├── AdminUsers.tsx
-│   │       ├── NewUser.tsx
-│   │       └── NewAdminUser.tsx
-│   ├── components/
-│   │   ├── admin/         # Admin components
-│   │   ├── form/          # Form components
-│   │   └── ui/            # UI components (shadcn/ui)
-│   ├── services/          # API clients
-│   │   ├── authService.ts
-│   │   ├── adminGateway.ts
-│   │   └── adminUsersGateway.ts
-│   ├── contexts/
-│   │   └── AuthContext.tsx
-│   └── hooks/             # Custom React hooks
-│
-├── docs/                  # Documentation
-├── ARCHITECTURE.md        # Architecture documentation
-├── FRONTEND_STRUCTURE.md  # Frontend documentation
-├── CODING_GUIDELINES.md   # Coding standards
-├── DEVELOPER_GUIDELINES.md # Setup instructions
-└── BRANCHING_STRATEGY.md  # Git workflow
+└── src/                       # React frontend
+    ├── pages/
+    ├── components/
+    │   ├── ui/                # shadcn primitives — do not edit
+    │   ├── layout/
+    │   └── <module>/
+    ├── services/              # API gateways
+    ├── hooks/                 # TanStack Query hooks
+    ├── contexts/              # AuthContext
+    ├── integrations/laravel/  # JWT-aware API client
+    ├── store/
+    ├── types/
+    ├── i18n/
+    └── utils/
 ```
 
 ---
 
-## API Endpoints
+## API contract
 
-### Authentication
-- `POST /api/v1/auth/register` - Register new user
-- `POST /api/v1/auth/login` - Login
-- `POST /api/v1/auth/logout` - Logout
-- `POST /api/v1/auth/refresh` - Refresh token
-- `GET /api/v1/auth/me` - Get current user
-- `POST /api/v1/auth/verify-otp` - Verify OTP
-- `POST /api/v1/auth/forgot-password` - Request password reset
-- `POST /api/v1/auth/reset-password` - Reset password
+Every endpoint lives under `/api/v1/`. Every JSON response uses the same envelope:
 
-### Admin (requires admin role)
-- `GET /api/v1/admin/users` - List users
-- `POST /api/v1/admin/users` - Create user
-- `GET /api/v1/admin/users/{id}` - Get user
-- `PUT /api/v1/admin/users/{id}` - Update user
-- `DELETE /api/v1/admin/users/{id}` - Delete user
-- `POST /api/v1/admin/users/{id}/suspend` - Suspend user
-- `POST /api/v1/admin/users/{id}/unsuspend` - Unsuspend user
-- `POST /api/v1/admin/users/{id}/reset-password` - Reset password
-- `GET /api/v1/admin/analytics/overview` - Dashboard stats
+**Success**
+```json
+{ "success": true, "data": { ... }, "error": null, "meta": { "page": 1, "per_page": 25, "total": 100 } }
+```
 
-### Health
-- `GET /api/v1/health` - Health check
-- `GET /api/v1/ready` - Readiness check (DB + migrations)
+**Error**
+```json
+{
+  "success": false,
+  "data": null,
+  "error": { "code": "VALIDATION_FAILED", "message": "...", "details": { "field": ["..."] } }
+}
+```
+
+The base controller pulls in `App\Http\Traits\ApiResponse` which provides `success()`, `created()`, `noContent()`, `error()`, and `paginated()`. New controllers should never `return response()->json(...)` directly.
+
+Money is **always** stored and exchanged as integer **piasters** (1 EGP = 100 piasters). The frontend formats EGP for display.
 
 ---
 
-## Documentation
+## Module checklist
 
-- **[ARCHITECTURE.md](./ARCHITECTURE.md)** - System architecture and design
-- **[FRONTEND_STRUCTURE.md](./FRONTEND_STRUCTURE.md)** - Frontend structure and patterns
-- **[CODING_GUIDELINES.md](./CODING_GUIDELINES.md)** - Coding standards and best practices
-- **[DEVELOPER_GUIDELINES.md](./DEVELOPER_GUIDELINES.md)** - Setup and development workflow
-- **[BRANCHING_STRATEGY.md](./BRANCHING_STRATEGY.md)** - Git workflow and branching
-- **[ARCHITECTURE_REFACTORING_REPORT.md](./ARCHITECTURE_REFACTORING_REPORT.md)** - Refactoring audit report
-- **[CODE_REVIEW_REPORT.md](./CODE_REVIEW_REPORT.md)** - Code quality and security audit
-
----
-
-## Technology Stack
-
-### Frontend
-- React 18
-- TypeScript
-- Vite
-- Tailwind CSS
-- shadcn/ui (Radix UI components)
-- React Router v6
-- React Query (TanStack Query)
+When shipping a new module:
 
 ### Backend
-- Laravel 11
-- PHP 8.2+
-- MySQL 8.0+
-- JWT Authentication (tymon/jwt-auth)
-
----
-
-## Development
-
-### Running Tests
-
-**Backend:**
-```bash
-cd backend
-php artisan test
-```
-
-**Frontend:**
-```bash
-npm test
-# or
-bun test
-```
-
-### Code Quality
-
-**Backend:**
-```bash
-cd backend
-composer run lint
-composer run static-analysis
-```
-
-**Frontend:**
-```bash
-npm run lint
-npm run typecheck
-```
-
----
-
-## Deployment
-
-See `docs/ci/CI_STYLE_GUIDE.md` for CI/CD and deployment instructions.
+- [ ] Migration runs forward and backward (`migrate:fresh`)
+- [ ] FormRequest covers every input
+- [ ] Policy enforces the role matrix
+- [ ] API Resource shapes the response
+- [ ] Service owns the business logic; controller stays under ~50 lines
+- [ ] Feature tests for happy path + role denial + validation failure
 
 ### Frontend
-- Build: `npm run build`
-- Deploy `dist/` to static hosting (Vercel, Netlify, etc.)
+- [ ] No `any`; types live in `src/types/<module>.ts`
+- [ ] Gateway in `src/services/<module>Gateway.ts`
+- [ ] TanStack Query hooks in `src/hooks/use<Module>.ts`
+- [ ] Loading + empty + error states are designed, not afterthoughts
+- [ ] Mobile breakpoint works at 375 px
+- [ ] AR + EN labels via i18n keys, RTL flips correctly
+- [ ] Toast feedback on every mutation
+
+Full standards are in [CLAUDE.md](CLAUDE.md).
+
+---
+
+## Useful commands
 
 ### Backend
-- Requirements: PHP 8.2+, MySQL 8.0+
-- Steps:
-  1. `composer install --no-dev`
-  2. `php artisan config:cache`
-  3. `php artisan route:cache`
-  4. `php artisan migrate --force`
-  5. Restart PHP-FPM
+```bash
+cd backend
+composer install
+php artisan migrate:fresh --seed
+php artisan serve
+composer test            # phpunit
+composer lint:fix        # pint
+composer analyze         # phpstan
+```
+
+### Frontend
+```bash
+bun install
+bun run dev
+bun run build
+bun run lint
+```
 
 ---
 
-## Extending the Template
+## Where things live
 
-### Adding New Features
-
-1. **Backend:**
-   - Create migration: `php artisan make:migration create_xxx_table`
-   - Create model: `php artisan make:model Xxx`
-   - Create controller: `php artisan make:controller Api/V1/XxxController`
-   - Create FormRequest: `php artisan make:request XxxRequest`
-   - Add routes to `routes/api.php`
-
-2. **Frontend:**
-   - Create page in `src/pages/`
-   - Create service in `src/services/`
-   - Add route to `src/App.tsx`
-
-See `CODING_GUIDELINES.md` for detailed patterns and examples.
-
----
-
-## License
-
-This is a template project. Customize as needed for your use case.
-
----
-
-## Support
-
-For issues or questions:
-1. Check documentation in `docs/`
-2. Review `ARCHITECTURE.md` and `CODING_GUIDELINES.md`
-3. Check Laravel and React documentation
-
-
+| If you're looking for…                          | Open                                  |
+| ----------------------------------------------- | ------------------------------------- |
+| The plan                                        | [specs/README.md](specs/README.md)    |
+| Coding standards                                | [CLAUDE.md](CLAUDE.md)                |
+| Brand colours / typography                      | [BRAND_IDENTITY.md](BRAND_IDENTITY.md) |
+| The customer's existing Excel files             | [project-specs/](project-specs/)      |
+| The original Arabic SRS                         | [project-specs/SRS.md](project-specs/SRS.md) |
+| Time-tracking grid spec (the flagship screen)   | [specs/phases/02-time-tracking.md](specs/phases/02-time-tracking.md) |
+| Backend response envelope trait                 | [backend/app/Http/Traits/ApiResponse.php](backend/app/Http/Traits/ApiResponse.php) |
+| Frontend API client                             | [src/integrations/laravel/client.ts](src/integrations/laravel/client.ts) |

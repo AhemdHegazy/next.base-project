@@ -1,18 +1,21 @@
 /**
  * Auth Route Guard
- * 
- * Ensures /auth is only accessible to guests (non-authenticated users).
- * Authenticated users are redirected based on their role.
- * 
- * Rules:
- * - Guests → allow access to /auth
- * - Authenticated admins → redirect to /admin
- * - Authenticated users → redirect to /admin (default protected area)
+ *
+ * Wraps the public `/auth` page so it's only accessible to guests.
+ * Already-authenticated users are routed to the right landing page
+ * based on their role:
+ *
+ *  - admin / manager → /admin (the admin layout with the full sidebar)
+ *  - user (engineer) → /me    (the engineer's read-only profile page)
+ *
+ * The pre-RegD-ERP version of this guard sent every authenticated
+ * user to /admin regardless of role, which caused engineers to enter
+ * an infinite redirect loop with `AdminRouteGuard`. Don't go back.
  */
 
 import { Navigate } from 'react-router-dom';
-import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface AuthRouteGuardProps {
   children: React.ReactNode;
@@ -21,7 +24,6 @@ interface AuthRouteGuardProps {
 export function AuthRouteGuard({ children }: AuthRouteGuardProps) {
   const { user, loading: authLoading } = useAuth();
 
-  // Show loading while auth session is loading
   if (authLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -30,21 +32,15 @@ export function AuthRouteGuard({ children }: AuthRouteGuardProps) {
     );
   }
 
-  // If not authenticated, allow access to auth page
   if (!user) {
     return <>{children}</>;
   }
 
-  // ROLE-BASED ROUTING
-  if (user.role === 'admin') {
+  if (user.role === 'admin' || user.role === 'manager') {
     return <Navigate to="/admin" replace />;
   }
 
-  // Regular users - redirect to admin (default protected area)
-  if (user.role === 'user') {
-    return <Navigate to="/admin" replace />;
-  }
-
-  // Fallback - redirect to admin
-  return <Navigate to="/admin" replace />;
+  // Engineers (`user` role) and any unknown role land on the
+  // self-service profile.
+  return <Navigate to="/me" replace />;
 }

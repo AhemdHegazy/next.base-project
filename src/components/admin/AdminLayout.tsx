@@ -1,111 +1,108 @@
-import { ReactNode, useState, useEffect } from 'react';
+import { Fragment, ReactNode, useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Users, 
+import {
+  LayoutDashboard,
+  Users,
   LogOut,
   Menu,
   X,
   ChevronRight,
   Shield,
-  ChevronDown,
-  Cog
+  Clock,
+  FileBarChart,
+  FolderKanban,
+  ToggleLeft,
+  UserCog,
+  Building2,
+  Briefcase,
+  IdCard,
+  BadgeCheck,
+  Tag,
+  Globe,
+  Wrench,
+  Timer,
+  ListChecks,
+  User as UserIcon,
 } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Feature } from '@/components/common/Feature';
+import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
+import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/lib/utils';
+import type { FeatureKey } from '@/types/featureFlags';
 
 interface AdminLayoutProps {
   children: ReactNode;
   title?: string;
 }
 
-// Main navigation items
-const mainNavItems = [
+// Main navigation items.
+//
+// `flags` is an array with AND semantics: the item is only visible when
+// EVERY listed flag is enabled. Leave it out entirely for items that
+// should always be visible (Dashboard, Users, Admins, Modules).
+//
+// Examples:
+//   flags: ['employees']                        — hidden if Employees is off
+//   flags: ['time_tracking']                    — hidden if Time Tracking is off
+//   flags: ['time_tracking', 'reports']         — hidden if EITHER is off
+type MainNavItem = {
+  icon: typeof LayoutDashboard;
+  label: string;
+  path: string;
+  flags?: FeatureKey[];
+};
+
+// Flat sidebar — every admin page is a top-level entry. No dropdowns.
+const mainNavItems: MainNavItem[] = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/admin' },
   { icon: Users, label: 'Users', path: '/admin/users' },
-];
 
-// System Settings dropdown items (system-level content management)
-const systemSettingsItems = [
+  // Employee Management — flat group
+  { icon: UserCog, label: 'Employees', path: '/admin/employees', flags: ['employees'] },
+  { icon: Briefcase, label: 'Departments', path: '/admin/departments', flags: ['employees'] },
+  { icon: IdCard, label: 'Positions', path: '/admin/positions', flags: ['employees'] },
+  { icon: BadgeCheck, label: 'Employment types', path: '/admin/employee-types', flags: ['employees'] },
+
+  // Project Management — flat group
+  { icon: FolderKanban, label: 'Projects', path: '/admin/projects', flags: ['projects'] },
+  { icon: Building2, label: 'Clients', path: '/admin/clients', flags: ['projects'] },
+  { icon: Wrench, label: 'Services', path: '/admin/services', flags: ['projects'] },
+  { icon: Tag, label: 'Project sectors', path: '/admin/project-kinds', flags: ['projects'] },
+  { icon: Globe, label: 'Countries', path: '/admin/countries', flags: ['projects'] },
+
+  // Time tracking — Monthly Summary and Work rules are both gated by
+  // `time_tracking` so turning off the module hides its entire surface.
+  // Monthly Summary is additionally gated by `reports` so admins who
+  // want to hide the report itself without touching time tracking can.
+  { icon: Clock, label: 'Timesheets', path: '/admin/timesheets', flags: ['time_tracking'] },
+  { icon: FileBarChart, label: 'Monthly Summary', path: '/admin/timesheets/summary', flags: ['time_tracking', 'reports'] },
+  { icon: Timer, label: 'Work rules', path: '/admin/settings/work-rules', flags: ['time_tracking'] },
+  { icon: ListChecks, label: 'Non-billable categories', path: '/admin/non-billable-categories', flags: ['time_tracking'] },
+
+  // System-level (always visible, no flag)
   { icon: Shield, label: 'Admins', path: '/admin/admin-users' },
+  { icon: ToggleLeft, label: 'Modules', path: '/admin/settings/modules' },
 ];
 
-
-// System Settings Dropdown Component
-function SystemSettingsDropdown({ 
-  location, 
-  onNavigate 
-}: { 
-  location: ReturnType<typeof useLocation>; 
-  onNavigate: (path: string) => void;
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  
-  // Check if any system settings item is active
-  const hasActiveSystemSetting = systemSettingsItems.some(item => 
-    location.pathname === item.path || 
-    (item.path !== '/admin' && location.pathname.startsWith(item.path))
-  );
-
-  // Auto-open if a system settings item is active
-  useEffect(() => {
-    if (hasActiveSystemSetting) {
-      setIsOpen(true);
-    }
-  }, [hasActiveSystemSetting]);
-
-  return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <CollapsibleTrigger
-        className={cn(
-          'w-full flex items-center justify-between rounded-lg text-sm font-medium transition-all duration-200 px-3 py-2.5',
-          hasActiveSystemSetting
-            ? 'bg-primary text-primary-foreground shadow-sm'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <div className="flex items-center gap-3">
-          <Cog className="h-5 w-5 flex-shrink-0" />
-          <span>System Settings</span>
-        </div>
-        <ChevronDown className={cn(
-          "h-4 w-4 transition-transform duration-200",
-          isOpen && "rotate-180"
-        )} />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="mt-1 space-y-1 pl-8">
-        {systemSettingsItems.map((item) => {
-          const isActive = location.pathname === item.path || 
-            (item.path !== '/admin' && location.pathname.startsWith(item.path));
-          
-          return (
-            <button
-              key={item.path}
-              onClick={() => onNavigate(item.path)}
-              className={cn(
-                'w-full flex items-center gap-3 rounded-lg text-sm font-medium transition-all duration-200 px-3 py-2',
-                isActive 
-                  ? 'bg-primary/10 text-primary font-medium' 
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              )}
-            >
-              <item.icon className="h-4 w-4 flex-shrink-0" />
-              {item.label}
-            </button>
-          );
-        })}
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
 
 function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { signOut } = useAuth();
+  const { resolvedMode } = useTheme();
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -122,14 +119,24 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
       {/* Logo */}
       <div className={cn(
         "flex items-center border-b border-border",
-        collapsed ? "h-16 justify-center px-2" : "h-16 px-6"
+        collapsed ? "h-16 justify-center px-2" : "h-16 px-4"
       )}>
         {collapsed ? (
-          <span className="text-xl font-display font-bold text-primary">Y</span>
+          <img
+            src={resolvedMode === 'dark'
+              ? '/assets/brand/logos/logo-icon-white-on-teal.png'
+              : '/assets/brand/logos/logo-icon-teal-on-white.png'}
+            alt="RegD ERP"
+            className="h-8 w-8 object-contain"
+          />
         ) : (
-          <h1 className="text-xl font-display font-bold">
-            BaseProject <span className="text-primary">Admin</span>
-          </h1>
+          <img
+            src={resolvedMode === 'dark'
+              ? '/assets/brand/logos/logo-full-dark-bg.png'
+              : '/assets/brand/logos/logo-full-horizontal.png'}
+            alt="RegD ERP Admin"
+            className="h-9 object-contain"
+          />
         )}
       </div>
 
@@ -138,10 +145,24 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
         <nav className={cn("space-y-1", collapsed ? "px-2" : "px-3")}>
           {/* Main Navigation Items */}
           {mainNavItems.map((item) => {
-            const isActive = location.pathname === item.path || 
-              (item.path !== '/admin' && location.pathname.startsWith(item.path));
-            
-            return (
+            // Active when the current path matches this item exactly,
+            // OR is a descendant — UNLESS another nav item with a longer
+            // path is also a match. This stops `/admin/timesheets/summary`
+            // from highlighting both "Timesheets" and "Monthly Summary".
+            const isExact = location.pathname === item.path;
+            const isDescendant =
+              item.path !== '/admin' &&
+              location.pathname.startsWith(item.path + '/');
+            const moreSpecificSibling = mainNavItems.some(
+              other =>
+                other !== item &&
+                other.path.length > item.path.length &&
+                (location.pathname === other.path ||
+                  location.pathname.startsWith(other.path + '/')),
+            );
+            const isActive = (isExact || isDescendant) && !moreSpecificSibling;
+
+            const button = (
               <button
                 key={item.path}
                 onClick={() => handleNavigate(item.path)}
@@ -149,8 +170,8 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
                 className={cn(
                   'w-full flex items-center gap-3 rounded-lg text-sm font-medium transition-all duration-200',
                   collapsed ? 'justify-center p-3' : 'px-3 py-2.5',
-                  isActive 
-                    ? 'bg-primary text-primary-foreground shadow-sm' 
+                  isActive
+                    ? 'bg-primary text-primary-foreground shadow-sm'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 )}
               >
@@ -158,27 +179,24 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
                 {!collapsed && item.label}
               </button>
             );
+
+            // Wrap items with their feature flags — AND semantics, so a
+            // multi-flag item (e.g. Monthly Summary under both `time_tracking`
+            // and `reports`) is only visible when every listed flag is on.
+            // `reduceRight` nests the <Feature> wrappers from the inside out
+            // so the innermost child is the button and each flag adds one
+            // gate around it. The outer Fragment carries the React key so
+            // the .map() below stays stable.
+            if (item.flags && item.flags.length > 0) {
+              const wrapped = item.flags.reduceRight<ReactNode>(
+                (child, flag) => <Feature flag={flag}>{child}</Feature>,
+                button,
+              );
+              return <Fragment key={item.path}>{wrapped}</Fragment>;
+            }
+            return button;
           })}
 
-          {/* Divider */}
-          {!collapsed && <div className="h-px bg-border my-2" />}
-
-          {/* System Settings Dropdown */}
-          {collapsed ? (
-            // Collapsed: Show as single button (opens first item or shows tooltip)
-            <button
-              onClick={() => handleNavigate(systemSettingsItems[0].path)}
-              title="System Settings"
-              className="w-full flex items-center justify-center p-3 rounded-lg text-sm font-medium transition-all duration-200 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Cog className="h-5 w-5 flex-shrink-0" />
-            </button>
-          ) : (
-            <SystemSettingsDropdown 
-              location={location} 
-              onNavigate={handleNavigate}
-            />
-          )}
         </nav>
       </ScrollArea>
 
@@ -202,10 +220,26 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
 }
 
 export function AdminLayout({ children, title }: AdminLayoutProps) {
+  usePageTitle(title);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+
+  const handleHeaderSignOut = async () => {
+    await signOut();
+    navigate('/');
+  };
+
+  // Short initials for the avatar fallback — "RegD Admin" → "RA".
+  const initials = (user?.name || user?.email || '?')
+    .split(/\s+/)
+    .map(part => part.charAt(0))
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   // Generate breadcrumbs from path
   const pathSegments = location.pathname.split('/').filter(Boolean);
@@ -309,11 +343,56 @@ export function AdminLayout({ children, title }: AdminLayoutProps) {
               )}
             </div>
 
-            {/* Header Actions */}
+            {/* Header Actions — theme toggle + user menu */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground hidden sm:block">
-                Admin Panel
-              </span>
+              <ThemeSwitcher />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex items-center gap-2 rounded-full p-1 pr-2 transition-colors hover:bg-muted"
+                    aria-label="Open user menu"
+                  >
+                    <Avatar className="h-8 w-8">
+                      <AvatarImage src={user?.avatar_url ?? undefined} alt={user?.name ?? ''} />
+                      <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary">
+                        {initials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="hidden text-left leading-tight sm:block">
+                      <div className="text-xs font-medium text-foreground">
+                        {user?.name ?? 'User'}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {user?.email ?? ''}
+                      </div>
+                    </div>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="flex flex-col space-y-0.5">
+                    <span className="text-sm font-medium leading-none">
+                      {user?.name ?? 'User'}
+                    </span>
+                    <span className="text-xs font-normal leading-none text-muted-foreground">
+                      {user?.email ?? ''}
+                    </span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => navigate('/admin/me')}>
+                    <UserIcon className="mr-2 h-4 w-4" />
+                    My profile
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={handleHeaderSignOut}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
@@ -333,7 +412,7 @@ export function AdminLayout({ children, title }: AdminLayoutProps) {
         {/* Footer */}
         <footer className="border-t border-border py-4 px-6">
           <p className="text-xs text-muted-foreground text-center">
-            © {new Date().getFullYear()} BaseProject Admin. All rights reserved.
+            © {new Date().getFullYear()} RigD ERP Admin. All rights reserved.
           </p>
         </footer>
       </div>

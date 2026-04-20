@@ -100,7 +100,7 @@ class HealthController extends Controller
      *     @OA\JsonContent(
      *       @OA\Property(property="success", type="boolean", example=true),
      *       @OA\Property(property="data", type="object",
-     *         @OA\Property(property="app_name", type="string", example="BaseProject"),
+     *         @OA\Property(property="app_name", type="string", example="RigD ERP"),
      *         @OA\Property(property="app_env", type="string", example="production"),
      *         @OA\Property(property="app_debug", type="boolean", example=false),
      *         @OA\Property(property="laravel_version", type="string", example="11.0.0"),
@@ -144,7 +144,7 @@ class HealthController extends Controller
         try {
             // Try reading from .git/HEAD or .git/refs/heads/main
             $gitDir = base_path('.git');
-            
+
             if (!is_dir($gitDir)) {
                 return null;
             }
@@ -153,7 +153,7 @@ class HealthController extends Controller
             $headFile = $gitDir . '/HEAD';
             if (file_exists($headFile)) {
                 $headContent = trim(file_get_contents($headFile));
-                
+
                 // If HEAD points to a branch, resolve it
                 if (preg_match('/^ref: (.+)$/', $headContent, $matches)) {
                     $refFile = $gitDir . '/' . $matches[1];

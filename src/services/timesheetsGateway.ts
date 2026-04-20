@@ -1,0 +1,126 @@
+/**
+ * Timesheets Gateway
+ *
+ * Wraps the `/timesheets` endpoints with typed methods. Components and
+ * hooks should call these — never axios or `laravelGet` directly.
+ */
+
+import {
+  laravelDelete,
+  laravelDownload,
+  laravelGet,
+  laravelGetPaginated,
+  laravelPost,
+} from '@/integrations/laravel/client';
+import { triggerBlobDownload } from '@/utils/downloadFile';
+import type { Project } from '@/types/project';
+import type {
+  BulkSaveRow,
+  MonthlySummaryRow,
+  Timesheet,
+  TimesheetListParams,
+  TimesheetListResponse,
+} from '@/types/timesheet';
+
+/**
+ * GET /api/v1/timesheets — paginated list, role-scoped server-side.
+ *
+ * Uses `laravelGetPaginated` so the top-level `meta` from the backend
+ * envelope (page / per_page / total / last_page) survives; `laravelGet`
+ * would silently drop it.
+ */
+export async function getTimesheets(
+  params: TimesheetListParams = {},
+): Promise<TimesheetListResponse> {
+  return laravelGetPaginated<Timesheet>(
+    '/timesheets',
+    params as Record<string, string | number | boolean | undefined | null>,
+  );
+}
+
+/** GET /api/v1/timesheets/{id} — full timesheet with entries + project info. */
+export async function getTimesheet(id: string): Promise<Timesheet> {
+  return await laravelGet<Timesheet>(`/timesheets/${id}`);
+}
+
+/**
+ * POST /api/v1/timesheets — idempotent. Returns the existing
+ * timesheet for the (employee, week) pair if one exists, otherwise
+ * creates a fresh draft.
+ */
+export async function createOrGetTimesheet(payload: {
+  week_start_date: string;
+  employee_id?: string;
+}): Promise<Timesheet> {
+  return await laravelPost<Timesheet>('/timesheets', payload);
+}
+
+/** DELETE /api/v1/timesheets/{id} — only allowed for `draft` timesheets. */
+export async function deleteTimesheet(id: string): Promise<void> {
+  await laravelDelete(`/timesheets/${id}`);
+}
+
+/**
+ * POST /api/v1/timesheets/{id}/entries/bulk — wipe-and-replace.
+ * The grid sends every row on every save; the server runs the
+ * transaction and recomputes parent totals.
+ */
+export async function bulkSaveEntries(
+  timesheetId: string,
+  rows: BulkSaveRow[],
+): Promise<Timesheet> {
+  return await laravelPost<Timesheet>(`/timesheets/${timesheetId}/entries/bulk`, { rows });
+}
+
+export async function submitTimesheet(id: string): Promise<Timesheet> {
+  return await laravelPost<Timesheet>(`/timesheets/${id}/submit`);
+}
+
+export async function approveTimesheet(id: string): Promise<Timesheet> {
+  return await laravelPost<Timesheet>(`/timesheets/${id}/approve`);
+}
+
+export async function rejectTimesheet(id: string, reason: string): Promise<Timesheet> {
+  return await laravelPost<Timesheet>(`/timesheets/${id}/reject`, { reason });
+}
+
+/** GET /api/v1/timesheets/my-projects — projects the engineer is assigned to. */
+export async function getMyAssignedProjects(): Promise<Project[]> {
+  return await laravelGet<Project[]>('/timesheets/my-projects');
+}
+
+/** GET /api/v1/timesheets/summary/{year}/{month} — admin/manager only. */
+export async function getMonthlySummary(
+  year: number,
+  month: number,
+): Promise<MonthlySummaryRow[]> {
+  const raw = await laravelGet<MonthlySummaryRow[]>(`/timesheets/summary/${year}/${month}`);
+  // Laravel serializes MySQL DECIMAL columns as JSON strings. The frontend
+  // type says `number` (and the render path calls `.toFixed(1)`), so coerce
+  // at the boundary — one cast here beats scattering `Number(...)` guards
+  // across every consumer and a `string + string` concat producing a
+  // surprise `.toFixed is not a function` crash downstream.
+  return raw.map(row => ({
+    ...row,
+    total_hours: Number(row.total_hours) || 0,
+    total_overtime: Number(row.total_overtime) || 0,
+  }));
+}
+
+/**
+ * Download the monthly summary as Excel. Streams via the standard
+ * laravel client (JWT injected automatically) and triggers a browser
+ * save with the filename returned by the backend Content-Disposition.
+ *
+ * Gated server-side by both `time_tracking` and `reports` flags.
+ */
+export async function downloadMonthlySummaryExcel(year: number, month: number): Promise<void> {
+  const { blob, filename } = await laravelDownload(`/timesheets/export/excel/${year}/${month}`);
+  triggerBlobDownload(blob, filename);
+}
+
+/** Download the same monthly summary as a printable A4 landscape PDF. */
+export async function downloadMonthlySummaryPdf(year: number, month: number): Promise<void> {
+  const { blob, filename } = await laravelDownload(`/timesheets/export/pdf/${year}/${month}`);
+  triggerBlobDownload(blob, filename);
+}

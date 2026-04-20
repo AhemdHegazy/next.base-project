@@ -74,7 +74,7 @@ export function generateGoogleCalendarUrl(event: CalendarEvent): string {
  */
 export function generateICSFile(event: CalendarEvent): string {
   // Generate unique ID for the event
-  const uid = `booking-${Date.now()}-${Math.random().toString(36).substring(2, 9)}@baseproject.app`;
+  const uid = `booking-${Date.now()}-${Math.random().toString(36).substring(2, 9)}@RigD ERP.app`;
   
   // Format date/time for ICS (YYYYMMDDTHHmmss)
   function formatDateForICS(date: Date): string {
@@ -103,7 +103,7 @@ export function generateICSFile(event: CalendarEvent): string {
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//BaseProject//Booking Calendar//EN',
+    'PRODID:-//RigD ERP//Booking Calendar//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',

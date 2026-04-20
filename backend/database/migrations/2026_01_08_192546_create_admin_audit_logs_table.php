@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('admin_audit_logs', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('admin_id')->constrained('users')->onDelete('cascade');
+            $table->foreignUuid('admin_id')->constrained('users')->onDelete('cascade');
             $table->string('action'); // e.g., 'provider.approve', 'listing.feature', 'booking.status_update'
             $table->string('resource_type'); // e.g., 'Provider', 'Listing', 'Booking', 'Review'
             $table->unsignedBigInteger('resource_id')->nullable(); // ID of the affected resource

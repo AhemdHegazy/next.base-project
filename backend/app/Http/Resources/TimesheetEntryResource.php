@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\TimesheetEntry;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin TimesheetEntry
+ */
+class TimesheetEntryResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'timesheet_id' => $this->timesheet_id,
+            'project_id' => $this->project_id,
+            'project' => $this->whenLoaded('project', fn () => $this->project ? [
+                'id' => $this->project->id,
+                'code' => $this->project->code,
+                'name' => $this->project->name,
+                // Client/service/kind are FKs now — flatten the joined
+                // display name so existing grid consumers keep working.
+                'client_name' => $this->project->client?->name_en,
+                'service_name' => $this->project->service?->name_en,
+                'project_kind' => $this->project->projectKind?->code,
+            ] : null),
+            'work_date' => $this->work_date?->toDateString(),
+            'hours' => (float) $this->hours,
+            'overtime_hours' => (float) $this->overtime_hours,
+            'is_billable' => (bool) $this->is_billable,
+            'non_billable_category' => $this->non_billable_category?->value,
+            'notes' => $this->notes,
+        ];
+    }
+}

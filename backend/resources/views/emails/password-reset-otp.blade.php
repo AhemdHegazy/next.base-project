@@ -72,7 +72,7 @@
 <body>
     <div class="container">
         <div class="header">
-            <div class="logo">BaseProject</div>
+            <div class="logo">RigD ERP</div>
             <h1>Reset Your Password</h1>
         </div>
 
@@ -99,7 +99,7 @@
 
         <div class="footer">
             <p>This is an automated message. Please do not reply to this email.</p>
-            <p>&copy; {{ date('Y') }} BaseProject. All rights reserved.</p>
+            <p>&copy; {{ date('Y') }} RigD ERP. All rights reserved.</p>
         </div>
     </div>
 </body>

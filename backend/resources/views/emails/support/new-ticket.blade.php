@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>New Support Ticket – BaseProject</title>
+    <title>New Support Ticket – RigD ERP</title>
     <!--[if mso]>
     <style type="text/css">
         body, table, td {font-family: Arial, Helvetica, sans-serif !important;}
@@ -20,24 +20,24 @@
                     <!-- Header -->
                     <tr>
                         <td align="center" style="padding: 40px 40px 20px 40px;">
-                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">BaseProject</div>
+                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">RigD ERP</div>
                         </td>
                     </tr>
-                    
+
                     <!-- Title -->
                     <tr>
                         <td style="padding: 0 40px 20px 40px;">
                             <h1 style="margin: 0; font-size: 24px; font-weight: bold; color: #1A1A1A; line-height: 1.4;">New Support Ticket Created 🎫</h1>
                         </td>
                     </tr>
-                    
+
                     <!-- Message -->
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
                             <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">A new support ticket has been submitted and requires your attention.</p>
                         </td>
                     </tr>
-                    
+
                     <!-- Ticket Details Box -->
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
@@ -89,7 +89,7 @@
                             </table>
                         </td>
                     </tr>
-                    
+
                     <!-- Description -->
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
@@ -97,7 +97,7 @@
                             <div style="margin-top: 8px; padding: 16px; background-color: #F9FAFB; border-radius: 8px; font-size: 15px; line-height: 1.6; color: #1A1A1A; white-space: pre-wrap;">{{ $ticket->description }}</div>
                         </td>
                     </tr>
-                    
+
                     <!-- CTA Button -->
                     <tr>
                         <td align="center" style="padding: 0 40px 30px 40px;">
@@ -110,12 +110,12 @@
                             </table>
                         </td>
                     </tr>
-                    
+
                     <!-- Footer -->
                     <tr>
                         <td style="padding: 30px 40px; border-top: 1px solid #E5E7EB;">
-                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated notification from BaseProject Support System.</p>
-                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} BaseProject. All rights reserved.</p>
+                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated notification from RigD ERP Support System.</p>
+                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} RigD ERP. All rights reserved.</p>
                         </td>
                     </tr>
                 </table>

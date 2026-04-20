@@ -11,8 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // RegD ERP roles: admin / manager / user. The legacy 'provider'
+        // role from the marketplace project this repo used to host has
+        // been removed entirely — no production data exists to migrate.
         Schema::table('users', function (Blueprint $table) {
-            $table->enum('role', ['user', 'provider', 'admin'])->default('user')->after('email');
+            $table->enum('role', ['user', 'manager', 'admin'])->default('user')->after('email');
         });
 
         // Add index for role-based queries

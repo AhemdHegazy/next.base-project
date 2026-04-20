@@ -23,18 +23,19 @@ const ACCESS_TOKEN_STORAGE_KEY = 'laravel_access_token'; // Store access token p
 const TOKEN_EXPIRY_STORAGE_KEY = 'laravel_token_expiry'; // Store token expiry
 
 /**
- * Laravel User type (matches backend User model)
+ * Laravel User type (matches the RegD ERP backend User model).
+ *
+ * Roles are exactly the three RegD ERP roles. The legacy `provider`
+ * role and the marketplace-era `interests`/`area`/`is_student` columns
+ * were removed alongside the `drop_legacy_user_columns` migration.
  */
 export interface LaravelUser {
-  id: number;
+  id: string; // UUID
   name: string;
   email: string;
-  role: 'user' | 'admin' | 'provider';
+  role: 'user' | 'manager' | 'admin';
   phone?: string | null;
   avatar_url?: string | null;
-  interests?: string[] | null;
-  area?: string | null;
-  is_student?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -455,6 +456,84 @@ export async function getCurrentUser(): Promise<{
     }
     return { user: null, error: error instanceof Error ? error : new Error('Failed to get user') };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Impersonation — admin logs in as another user
+// ---------------------------------------------------------------------------
+
+const IMPERSONATION_KEY = 'regd-impersonation';
+
+export interface ImpersonationState {
+  /** The admin's original JWT token so we can switch back. */
+  adminToken: string;
+  adminTokenExpiry: number;
+  /** Name + role of the admin for the banner display. */
+  adminName: string;
+}
+
+/** Whether the current session is an impersonation. */
+export function getImpersonation(): ImpersonationState | null {
+  try {
+    const raw = sessionStorage.getItem(IMPERSONATION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Start impersonating — store the admin's current token, then swap
+ * in the target user's token.
+ */
+export function startImpersonation(
+  targetToken: string,
+  targetExpiresIn: number,
+  adminName: string,
+): void {
+  const currentToken = getAccessToken();
+  const currentExpiry = tokenExpiry;
+  if (!currentToken || !currentExpiry) {
+    throw new Error('No active admin session to save.');
+  }
+
+  // Save admin's token so we can restore it later.
+  try {
+    sessionStorage.setItem(
+      IMPERSONATION_KEY,
+      JSON.stringify({
+        adminToken: currentToken,
+        adminTokenExpiry: currentExpiry,
+        adminName,
+      } satisfies ImpersonationState),
+    );
+  } catch {
+    throw new Error('Failed to save admin session.');
+  }
+
+  // Swap in the target user's token.
+  setAccessToken(targetToken, targetExpiresIn);
+}
+
+/**
+ * Stop impersonating — restore the admin's original token.
+ * Returns true if successful, false if there was no impersonation.
+ */
+export function stopImpersonation(): boolean {
+  const state = getImpersonation();
+  if (!state) return false;
+
+  // Restore admin token.
+  setAccessToken(state.adminToken, Math.max(0, (state.adminTokenExpiry - Date.now()) / 1000));
+
+  // Clean up.
+  try {
+    sessionStorage.removeItem(IMPERSONATION_KEY);
+  } catch {
+    // Non-critical.
+  }
+
+  return true;
 }
 
 /**

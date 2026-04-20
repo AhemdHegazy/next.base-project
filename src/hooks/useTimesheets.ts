@@ -1,0 +1,145 @@
+/**
+ * TanStack Query hooks for the Time Tracking module.
+ *
+ * Mutations invalidate both the list query and the affected detail
+ * key so the UI stays in sync after submit / approve / reject.
+ */
+
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  approveTimesheet,
+  bulkSaveEntries,
+  createOrGetTimesheet,
+  deleteTimesheet,
+  getMonthlySummary,
+  getMyAssignedProjects,
+  getTimesheet,
+  getTimesheets,
+  rejectTimesheet,
+  submitTimesheet,
+} from '@/services/timesheetsGateway';
+import type { BulkSaveRow, TimesheetListParams } from '@/types/timesheet';
+
+const TIMESHEETS_KEY = ['timesheets'] as const;
+const timesheetKey = (id: string) => ['timesheets', id] as const;
+
+export function useTimesheetsList(params: TimesheetListParams = {}) {
+  return useQuery({
+    queryKey: [...TIMESHEETS_KEY, 'list', params],
+    queryFn: () => getTimesheets(params),
+    staleTime: 60 * 1000,
+    placeholderData: previous => previous,
+  });
+}
+
+export function useTimesheet(id: string | undefined) {
+  return useQuery({
+    queryKey: id ? timesheetKey(id) : ['timesheets', 'undefined'],
+    queryFn: () => getTimesheet(id!),
+    enabled: !!id,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useCreateOrGetTimesheet() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: createOrGetTimesheet,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: TIMESHEETS_KEY });
+    },
+  });
+}
+
+export function useDeleteTimesheet() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => deleteTimesheet(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: TIMESHEETS_KEY });
+    },
+  });
+}
+
+/**
+ * Save (or auto-save) the grid. Returns the updated timesheet so the
+ * caller can update local state with the recomputed totals.
+ */
+export function useBulkSaveEntries() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ timesheetId, rows }: { timesheetId: string; rows: BulkSaveRow[] }) =>
+      bulkSaveEntries(timesheetId, rows),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: timesheetKey(variables.timesheetId) });
+      queryClient.invalidateQueries({ queryKey: TIMESHEETS_KEY });
+    },
+  });
+}
+
+export function useSubmitTimesheet() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => submitTimesheet(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: timesheetKey(id) });
+      queryClient.invalidateQueries({ queryKey: TIMESHEETS_KEY });
+    },
+  });
+}
+
+export function useApproveTimesheet() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => approveTimesheet(id),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: timesheetKey(id) });
+      queryClient.invalidateQueries({ queryKey: TIMESHEETS_KEY });
+    },
+  });
+}
+
+export function useRejectTimesheet() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => rejectTimesheet(id, reason),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: timesheetKey(variables.id) });
+      queryClient.invalidateQueries({ queryKey: TIMESHEETS_KEY });
+    },
+  });
+}
+
+/**
+ * Projects the authenticated engineer is assigned to. Used by the
+ * grid to populate the "add project" dropdown.
+ */
+export function useMyAssignedProjects() {
+  const { user } = useAuth();
+
+  return useQuery({
+    queryKey: ['my-assigned-projects'],
+    queryFn: getMyAssignedProjects,
+    enabled: !!user,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useMonthlySummary(year: number, month: number) {
+  return useQuery({
+    queryKey: ['timesheets', 'summary', year, month],
+    queryFn: () => getMonthlySummary(year, month),
+    staleTime: 60 * 1000,
+  });
+}

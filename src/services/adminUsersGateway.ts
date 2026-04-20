@@ -5,41 +5,39 @@
  * Replaces Supabase-based admin user calls.
  */
 
-import { laravelGet, laravelPost, laravelPut, laravelDelete } from '@/integrations/laravel/client';
+import {
+  laravelGet,
+  laravelGetPaginated,
+  laravelPost,
+  laravelPut,
+  laravelDelete,
+  type LaravelPaginated,
+} from '@/integrations/laravel/client';
 
 /**
- * User interface matching Laravel User model
+ * User interface matching the RegD ERP backend User model.
+ *
+ * The legacy marketplace-era related-data fields (provider, bookings,
+ * reviews, savedItems) and the `interests`/`provider` role were removed
+ * alongside the `drop_legacy_user_columns` migration.
  */
 export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  role: 'user' | 'provider' | 'admin';
+  role: 'user' | 'manager' | 'admin';
   phone?: string | null;
   avatar_url?: string | null;
-  interests?: string[] | null;
   suspended_at?: string | null;
   created_at: string;
   updated_at: string;
-  // Related data (when loaded)
-  provider?: unknown;
-  bookings?: unknown[];
-  reviews?: unknown[];
-  savedItems?: unknown[];
 }
 
 /**
- * Paginated users response
+ * Paginated users response — thin alias over the shared
+ * LaravelPaginated<T> envelope so callers keep a stable type name.
  */
-export interface PaginatedUsersResponse {
-  data: AdminUser[];
-  meta: {
-    current_page: number;
-    per_page: number;
-    total: number;
-    last_page: number;
-  };
-}
+export type PaginatedUsersResponse = LaravelPaginated<AdminUser>;
 
 /**
  * Single user response
@@ -72,7 +70,7 @@ export interface ResetPasswordResponse {
  * @returns Paginated users response
  */
 export async function getUsers(params?: {
-  role?: 'user' | 'provider' | 'admin';
+  role?: 'user' | 'manager' | 'admin';
   status?: 'active' | 'suspended';
   created_at_from?: string;
   created_at_to?: string;
@@ -82,8 +80,7 @@ export async function getUsers(params?: {
   per_page?: number;
   page?: number;
 }): Promise<PaginatedUsersResponse> {
-  const response = await laravelGet<PaginatedUsersResponse>('/admin/users', params);
-  return response;
+  return laravelGetPaginated<AdminUser>('/admin/users', params);
 }
 
 /**
@@ -207,5 +204,18 @@ export async function updateAdminUser(
  */
 export async function deleteAdminUser(userId: string): Promise<void> {
   await laravelDelete(`/admin/users/${userId}`);
+}
+
+/**
+ * Impersonate a user — returns a JWT for the target user.
+ *
+ * POST /api/v1/admin/users/{id}/impersonate
+ */
+export async function impersonateUser(userId: string): Promise<{
+  token: string;
+  expires_in: number;
+  user: { id: string; name: string; email: string; role: string };
+}> {
+  return await laravelPost(`/admin/users/${userId}/impersonate`);
 }
 

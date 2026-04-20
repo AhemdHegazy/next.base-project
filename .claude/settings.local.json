@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bun run:*)",
+      "Bash(npx --yes tsc --noEmit)",
+      "Read(//c/Users/ahmed/.claude/projects/d--Projects-Devolopment-bis-rigderp/**)",
+      "Read(//c/Users/ahmed/.claude/projects//**)",
+      "Bash(php -l app/Http/Controllers/Api/V1/ProjectController.php app/Services/ProjectService.php app/Policies/ProjectPolicy.php app/Http/Requests/Project/StoreProjectRequest.php app/Http/Requests/Project/UpdateProjectRequest.php app/Providers/AuthServiceProvider.php routes/api.php)",
+      "Bash(php -l app/Http/Controllers/Api/V1/ProjectController.php app/Http/Controllers/Api/V1/ClientController.php app/Http/Controllers/Api/V1/ServiceController.php app/Http/Controllers/Api/V1/ProjectKindController.php app/Http/Controllers/Api/V1/TimesheetController.php app/Http/Controllers/Api/V1/TimesheetEntryController.php app/Services/ProjectService.php app/Services/ClientService.php app/Services/TimesheetService.php app/Models/Project.php app/Models/Client.php app/Models/Service.php app/Models/ProjectKind.php app/Http/Resources/ProjectResource.php app/Http/Resources/ClientResource.php app/Http/Resources/ServiceResource.php app/Http/Resources/ProjectKindResource.php app/Http/Resources/TimesheetEntryResource.php app/Http/Requests/Project/StoreProjectRequest.php app/Http/Requests/Project/UpdateProjectRequest.php app/Http/Requests/Client/StoreClientRequest.php app/Http/Requests/Client/UpdateClientRequest.php app/Http/Requests/Service/StoreServiceRequest.php app/Http/Requests/Service/UpdateServiceRequest.php app/Http/Requests/ProjectKind/StoreProjectKindRequest.php app/Http/Requests/ProjectKind/UpdateProjectKindRequest.php app/Policies/ClientPolicy.php app/Policies/ServicePolicy.php app/Policies/ProjectKindPolicy.php app/Providers/AuthServiceProvider.php routes/api.php database/seeders/ProjectSeeder.php database/seeders/ProjectKindSeeder.php database/seeders/ClientSeeder.php database/seeders/ServiceSeeder.php database/seeders/DatabaseSeeder.php database/factories/ProjectFactory.php database/factories/ClientFactory.php database/factories/ServiceFactory.php database/factories/ProjectKindFactory.php database/migrations/2026_04_11_125700_create_project_kinds_table.php database/migrations/2026_04_11_125800_create_clients_table.php database/migrations/2026_04_11_125900_create_services_table.php database/migrations/2026_04_11_130000_create_projects_table.php)",
+      "Bash(php -l app/Models/Department.php app/Models/Position.php app/Models/EmployeeType.php app/Http/Resources/DepartmentResource.php app/Http/Resources/PositionResource.php app/Http/Resources/EmployeeTypeResource.php app/Http/Requests/Department/StoreDepartmentRequest.php app/Http/Requests/Department/UpdateDepartmentRequest.php app/Http/Requests/Position/StorePositionRequest.php app/Http/Requests/Position/UpdatePositionRequest.php app/Http/Requests/EmployeeType/StoreEmployeeTypeRequest.php app/Http/Requests/EmployeeType/UpdateEmployeeTypeRequest.php app/Policies/DepartmentPolicy.php app/Policies/PositionPolicy.php app/Policies/EmployeeTypePolicy.php app/Http/Controllers/Api/V1/DepartmentController.php app/Http/Controllers/Api/V1/PositionController.php app/Http/Controllers/Api/V1/EmployeeTypeController.php app/Providers/AuthServiceProvider.php routes/api.php database/seeders/DepartmentSeeder.php database/seeders/PositionSeeder.php database/seeders/EmployeeTypeSeeder.php database/seeders/DatabaseSeeder.php database/migrations/2026_04_11_124000_create_departments_table.php database/migrations/2026_04_11_124100_create_positions_table.php database/migrations/2026_04_11_124200_create_employee_types_table.php)",
+      "Bash(php -l app/Http/Controllers/Api/V1/Admin/AnalyticsController.php)",
+      "Bash(php -l app/Http/Controllers/Api/V1/ProjectKindController.php app/Http/Controllers/Api/V1/ClientController.php app/Http/Controllers/Api/V1/ServiceController.php app/Http/Controllers/Api/V1/DepartmentController.php app/Http/Controllers/Api/V1/PositionController.php app/Http/Controllers/Api/V1/EmployeeTypeController.php app/Http/Controllers/Api/V1/Admin/AnalyticsController.php app/Http/Controllers/Api/V1/EmployeeController.php app/Services/TimesheetService.php app/Services/EmployeeService.php app/Models/Employee.php app/Http/Resources/EmployeeResource.php app/Http/Requests/Employee/StoreEmployeeRequest.php app/Http/Requests/Employee/UpdateEmployeeRequest.php database/seeders/EmployeeSeeder.php database/factories/EmployeeFactory.php database/factories/PositionFactory.php database/migrations/2026_04_11_120100_create_employees_table.php)",
+      "Bash(php -l app/Http/Controllers/Api/V1/EmployeeController.php routes/api.php)",
+      "Bash(php -l app/Http/Controllers/Api/V1/ProjectController.php app/Http/Resources/ProjectResource.php app/Models/Project.php app/Services/ProjectService.php app/Http/Requests/Project/StoreProjectRequest.php app/Http/Requests/Project/UpdateProjectRequest.php database/migrations/2026_04_11_130000_create_projects_table.php routes/api.php)",
+      "Bash(php -l app/Http/Controllers/Api/V1/ServiceController.php app/Http/Controllers/Api/V1/ProjectKindController.php app/Http/Controllers/Api/V1/DepartmentController.php app/Http/Controllers/Api/V1/PositionController.php app/Http/Controllers/Api/V1/EmployeeTypeController.php app/Http/Traits/HandlesReorder.php routes/api.php)",
+      "Bash(composer update:*)",
+      "Bash(composer require:*)",
+      "Bash(php -r \"require 'vendor/autoload.php'; echo class_exists\\('Mpdf\\\\\\\\Mpdf'\\) ? 'mpdf OK' : 'mpdf MISSING'; echo PHP_EOL;\")",
+      "Bash(php -l app/Http/Controllers/Api/V1/TimesheetController.php)",
+      "Bash(php artisan:*)",
+      "Bash(php -l app/Models/Country.php)",
+      "Bash(php -l app/Http/Controllers/Api/V1/CountryController.php)",
+      "Bash(php -l app/Http/Resources/CountryResource.php)",
+      "Bash(php -l app/Policies/CountryPolicy.php)",
+      "Bash(php -l app/Http/Requests/Country/StoreCountryRequest.php)",
+      "Bash(php -l app/Models/Project.php)",
+      "Bash(php -l app/Models/Employee.php)",
+      "Bash(php -l app/Services/ProjectService.php)",
+      "Bash(php -l app/Services/EmployeeService.php)",
+      "Bash(php -l app/Http/Resources/ProjectResource.php)",
+      "Bash(xargs grep:*)",
+      "Bash(find d:/Projects/Devolopment/bis.rigderp/backend/database/migrations -name \"*timesheet*\" -exec basename {} \\\\;)"
+    ]
+  }
+}

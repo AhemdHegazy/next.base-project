@@ -28,7 +28,7 @@ class PasswordResetOtpMail extends Mailable
     public function envelope(): \Illuminate\Mail\Mailables\Envelope
     {
         return new \Illuminate\Mail\Mailables\Envelope(
-            subject: 'Reset your password – BaseProject',
+            subject: 'Reset your password – RigD ERP',
         );
     }
 
@@ -52,7 +52,7 @@ class PasswordResetOtpMail extends Mailable
      */
     public function build()
     {
-        return $this->subject('Reset your password – BaseProject')
+        return $this->subject('Reset your password – RigD ERP')
                     ->view('emails.auth.reset-password-otp', [
                         'otp' => $this->otp,
                         'userName' => $this->userName,

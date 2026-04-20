@@ -1,10 +1,3 @@
-/**
- * SEO Component
- * 
- * Dynamically applies SEO meta tags to the document head.
- * Updates meta tags, Open Graph, Twitter Card, and document title.
- */
-
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
@@ -15,78 +8,85 @@ interface SEOProps {
   noindex?: boolean;
 }
 
+const SITE_NAME = 'RigD ERP';
+const DEFAULT_TITLE = `${SITE_NAME} | RIGID Engineering Consultants`;
+const DEFAULT_DESCRIPTION =
+  'RigD ERP is the in-house platform for RIGID Engineering Consultants, unifying employee management, timesheets, projects, attendance, payroll, and reporting.';
+const DEFAULT_IMAGE = '/assets/brand/projects/bim-engineering.png';
+const DEFAULT_IMAGE_ALT =
+  'Engineer reviewing a BIM model for RIGID Engineering Consultants';
+
+function toAbsoluteUrl(value: string) {
+  return new URL(value, window.location.origin).toString();
+}
+
 export function SEO({ title, description, image, noindex = false }: SEOProps) {
   const location = useLocation();
 
   useEffect(() => {
-    // Default site title
-    const siteTitle = 'Authentication + Admin Template';
-    const metaTitle = title || siteTitle;
-    const metaDescription = description || 'A reusable authentication and admin template built with React and Laravel.';
-    const ogImage = image || '';
+    const pageUrl = window.location.href;
+    const metaTitle = title ? `${title} | ${SITE_NAME}` : DEFAULT_TITLE;
+    const metaDescription = description || DEFAULT_DESCRIPTION;
+    const ogImage = toAbsoluteUrl(image || DEFAULT_IMAGE);
 
-    // Update document title
-    document.title = metaTitle.length > 60 ? metaTitle.substring(0, 57) + '...' : metaTitle;
+    if (title) {
+      document.title = metaTitle.length > 60 ? `${metaTitle.substring(0, 57)}...` : metaTitle;
+    }
 
-    // Helper function to update or create meta tag
     const updateMetaTag = (property: string, content: string, isProperty = false) => {
-      const selector = isProperty ? `meta[property="${property}"]` : `meta[name="${property}"]`;
-      let meta = document.querySelector(selector) as HTMLMetaElement;
-      
+      const selector = isProperty
+        ? `meta[property="${property}"]`
+        : `meta[name="${property}"]`;
+
+      let meta = document.querySelector(selector) as HTMLMetaElement | null;
+
       if (!meta) {
         meta = document.createElement('meta');
+
         if (isProperty) {
           meta.setAttribute('property', property);
         } else {
           meta.setAttribute('name', property);
         }
+
         document.head.appendChild(meta);
       }
-      
+
       meta.setAttribute('content', content);
     };
 
-    // Helper function to update or create link tag
     const updateLinkTag = (rel: string, href: string) => {
-      let link = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement;
-      
+      let link = document.querySelector(`link[rel="${rel}"]`) as HTMLLinkElement | null;
+
       if (!link) {
         link = document.createElement('link');
         link.setAttribute('rel', rel);
         document.head.appendChild(link);
       }
-      
+
       link.setAttribute('href', href);
     };
 
-    // Update meta tags
-    if (metaDescription) {
-      updateMetaTag('description', metaDescription);
-    }
+    updateMetaTag('description', metaDescription);
+    updateMetaTag('author', 'RIGID Engineering Consultants');
 
-    // Update Open Graph tags
     updateMetaTag('og:title', metaTitle, true);
-    if (metaDescription) {
-      updateMetaTag('og:description', metaDescription, true);
-    }
-    if (ogImage) {
-      updateMetaTag('og:image', ogImage, true);
-    }
+    updateMetaTag('og:description', metaDescription, true);
+    updateMetaTag('og:image', ogImage, true);
+    updateMetaTag('og:image:alt', DEFAULT_IMAGE_ALT, true);
     updateMetaTag('og:type', 'website', true);
-    updateMetaTag('og:url', window.location.href, true);
-    updateMetaTag('og:site_name', siteTitle, true);
+    updateMetaTag('og:url', pageUrl, true);
+    updateMetaTag('og:site_name', SITE_NAME, true);
+    updateMetaTag('og:locale', 'en_US', true);
 
-    // Update Twitter Card tags
     updateMetaTag('twitter:card', 'summary_large_image');
     updateMetaTag('twitter:title', metaTitle);
-    if (metaDescription) {
-      updateMetaTag('twitter:description', metaDescription);
-    }
-    if (ogImage) {
-      updateMetaTag('twitter:image', ogImage);
-    }
+    updateMetaTag('twitter:description', metaDescription);
+    updateMetaTag('twitter:image', ogImage);
+    updateMetaTag('twitter:image:alt', DEFAULT_IMAGE_ALT);
 
-    // Update noindex
+    updateLinkTag('canonical', pageUrl);
+
     if (noindex) {
       updateMetaTag('robots', 'noindex, nofollow');
     } else {
@@ -97,5 +97,5 @@ export function SEO({ title, description, image, noindex = false }: SEOProps) {
     }
   }, [location, title, description, image, noindex]);
 
-  return null; // This component doesn't render anything
+  return null;
 }

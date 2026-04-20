@@ -19,9 +19,12 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Http\Middleware\HandleCors::class,
         ]);
 
-        // Register role middleware aliases
+        // Register middleware aliases used by routes/api.php.
+        // - `role:admin,manager` enforces the role matrix
+        // - `feature:employees` gates a module behind a feature flag
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'feature' => \App\Http\Middleware\EnsureFeatureEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

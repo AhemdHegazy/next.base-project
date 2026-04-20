@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\Timesheet;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Timesheet
+ */
+class TimesheetResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'employee_id' => $this->employee_id,
+            'employee' => $this->whenLoaded('employee', fn () => $this->employee ? [
+                'id' => $this->employee->id,
+                'employee_code' => $this->employee->employee_code,
+                'display_name' => $this->employee->display_name,
+                'department' => $this->employee->department,
+            ] : null),
+            'week_start_date' => $this->week_start_date?->toDateString(),
+            'week_end_date' => $this->week_end_date?->toDateString(),
+            'month' => (int) $this->month,
+            'year' => (int) $this->year,
+            'status' => $this->status?->value,
+            'total_hours' => (float) $this->total_hours,
+            'total_overtime' => (float) $this->total_overtime,
+            'submitted_at' => $this->submitted_at?->toIso8601String(),
+            'approved_by' => $this->approved_by,
+            'approver' => $this->whenLoaded('approver', fn () => $this->approver ? [
+                'id' => $this->approver->id,
+                'name' => $this->approver->name,
+            ] : null),
+            'approved_at' => $this->approved_at?->toIso8601String(),
+            'rejection_reason' => $this->rejection_reason,
+            'entries' => TimesheetEntryResource::collection($this->whenLoaded('entries')),
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+        ];
+    }
+}

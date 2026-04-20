@@ -2,15 +2,28 @@
  * PR #9: Migrated to Laravel API - Supabase calls removed.
  */
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EgyptianPhoneInput } from '@/components/forms/EgyptianPhoneInput';
 import { useAuth } from '@/contexts/AuthContext';
-import { ArrowLeft, Mail, Lock, User, Eye, EyeOff, Loader2, Phone, Shield } from 'lucide-react';
+import { ArrowLeft, Mail, Lock, User, Eye, EyeOff, Loader2, Phone, Shield, LogIn } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { z } from 'zod';
 import { ValidationError } from '@/utils/ValidationError';
+
+const BRAND = {
+  logo: '/assets/brand/logos/logo-full-horizontal.png',
+  heroBg: '/assets/brand/backgrounds/skyline.jpg',
+} as const;
+
+const NAV_LINKS = [
+  { label: 'Home', href: '/' },
+  { label: 'About', href: '/#about' },
+  { label: 'Services', href: '/#services' },
+  { label: 'Why Us', href: '/#why' },
+  { label: 'Contact', href: '/#contact' },
+];
 
 const emailSchema = z.string().email('Please enter a valid email address');
 const passwordSchema = z.string()
@@ -318,29 +331,80 @@ const AuthPage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="px-4 py-3">
-        <button 
-          onClick={() => mode === 'login' ? navigate('/') : setMode('login')} 
-          className="p-2 -ml-2 hover:bg-muted rounded-full"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </button>
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* ── Site Header (matches Landing) ── */}
+      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link to="/" className="flex items-center">
+            <img
+              src={BRAND.logo}
+              alt="RegD Engineering Consultants"
+              className="h-9 w-auto"
+            />
+          </Link>
+
+          <nav className="hidden items-center gap-7 md:flex">
+            {NAV_LINKS.map(link => (
+              <Link
+                key={link.href}
+                to={link.href}
+                className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+              <Link to="/auth">Employee</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/admin/login">
+                <LogIn className="mr-2 h-4 w-4" />
+                Sign in
+              </Link>
+            </Button>
+          </div>
+        </div>
       </header>
 
-      <div className="px-8 py-6">
-        <h1 className="text-2xl font-display font-bold mb-2">
-          {mode === 'login' && 'Welcome back'}
-          {mode === 'signup' && 'Create your account'}
-          {mode === 'forgot' && 'Reset password'}
-          {mode === 'reset' && 'Enter reset code'}
-        </h1>
-        <p className="text-muted-foreground mb-8">
-          {mode === 'login' && 'Sign in to continue your journey'}
-          {mode === 'signup' && 'Join thousands discovering new experiences'}
-          {mode === 'forgot' && 'We\'ll send you a reset code via email'}
-          {mode === 'reset' && 'Enter the 6-digit code we sent to your email'}
-        </p>
+      {/* ── Hero banner with bg image ── */}
+      <section
+        className="relative h-48 w-full bg-cover bg-center sm:h-56 md:h-64"
+        style={{ backgroundImage: `url(${BRAND.heroBg})` }}
+      >
+        <div className="absolute inset-0 bg-gradient-to-r from-primary/90 via-primary/70 to-primary/30" />
+        <div className="relative mx-auto flex h-full max-w-7xl items-center px-4 sm:px-6 lg:px-8">
+          <div className="text-primary-foreground">
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              {mode === 'login' && 'Welcome back'}
+              {mode === 'signup' && 'Create your account'}
+              {mode === 'forgot' && 'Reset password'}
+              {mode === 'reset' && 'Enter reset code'}
+            </h1>
+            <p className="mt-2 text-base opacity-90 sm:text-lg">
+              {mode === 'login' && 'Sign in to continue your journey'}
+              {mode === 'signup' && 'Join thousands discovering new experiences'}
+              {mode === 'forgot' && 'We\'ll send you a reset code via email'}
+              {mode === 'reset' && 'Enter the 6-digit code we sent to your email'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Form section ── */}
+      <main className="flex-1">
+        <div className="mx-auto max-w-md px-4 py-10 sm:px-6 lg:px-8">
+          {mode !== 'login' && (
+            <button
+              onClick={() => setMode('login')}
+              className="mb-6 flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to sign in
+            </button>
+          )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'signup' && (
@@ -612,7 +676,7 @@ const AuthPage = () => {
           ) : (
             <>
               Didn't receive code?{' '}
-              <button 
+              <button
                 onClick={async () => {
                   setLoading(true);
                   const { error } = await resetPassword(email);
@@ -649,7 +713,37 @@ const AuthPage = () => {
             </>
           )}
         </p>
-      </div>
+        </div>
+      </main>
+
+      {/* ── Site Footer (matches Landing) ── */}
+      <footer className="border-t border-border/60 bg-card py-10">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
+            <img
+              src={BRAND.logo}
+              alt="RegD Engineering Consultants"
+              className="h-8 w-auto"
+            />
+
+            <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              {NAV_LINKS.map(link => (
+                <Link
+                  key={link.href}
+                  to={link.href}
+                  className="transition-colors hover:text-foreground"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+
+            <p className="text-xs text-muted-foreground">
+              &copy; {new Date().getFullYear()} RegD. All rights reserved.
+            </p>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };

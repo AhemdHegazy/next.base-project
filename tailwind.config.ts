@@ -23,8 +23,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        display: ["Plus Jakarta Sans", "Inter", "system-ui", "sans-serif"],
+        sans: ["Cairo", "system-ui", "sans-serif"],
+        display: ["Montserrat", "Cairo", "system-ui", "sans-serif"],
+        body: ["Source Sans Pro", "Cairo", "system-ui", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -99,6 +100,12 @@ export default {
           DEFAULT: "hsl(var(--nav-background))",
           foreground: "hsl(var(--nav-foreground))",
           active: "hsl(var(--nav-active))",
+        },
+        brand: {
+          teal: "#42637a",
+          "light-teal": "#c3c7d1",
+          brown: "#6a4c3d",
+          white: "#FFFFFF",
         },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",

@@ -13,8 +13,7 @@ return new class extends Migration
     {
         Schema::create('password_reset_otps', function (Blueprint $table) {
             $table->id();
-            $table->uuid('user_id');
-            $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
+            $table->foreignUuid('user_id')->constrained('users')->onDelete('cascade');
             $table->string('email', 255);
             $table->string('otp_code', 255); // Hashed OTP
             $table->timestamp('expires_at');

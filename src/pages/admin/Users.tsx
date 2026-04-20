@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, MoreHorizontal, Eye, Ban, Plus, KeyRound, Unlock } from 'lucide-react';
+import { Search, MoreHorizontal, Eye, Ban, Plus, KeyRound, LogIn, Unlock } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { LaravelApiError } from '@/integrations/laravel/client';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -43,14 +45,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { getUsers, suspendUser, unsuspendUser, resetUserPassword, type AdminUser } from '@/services/adminUsersGateway';
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from '@/components/ui/pagination';
+import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   Select,
   SelectContent,
@@ -58,33 +53,57 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Download } from 'lucide-react';
+import { exportRowsToCsv } from '@/utils/csv';
+import { format as formatDate } from 'date-fns';
 
 interface UserProfile {
   id: string;
   name: string;
   email: string;
-  role: 'user' | 'provider' | 'admin';
+  role: 'user' | 'manager' | 'admin';
   avatar_url: string | null;
   phone: string | null;
   created_at: string;
   suspended_at: string | null;
 }
 
+/** Role badge styling — all derived from the active theme accent so
+ *  they adapt when the admin switches accent color from the theme menu. */
+const ROLE_BADGE_VARIANT: Record<string, 'default' | 'secondary' | 'outline' | 'destructive'> = {
+  admin: 'default',    // solid primary
+  manager: 'outline',  // outlined, tinted primary
+  user: 'secondary',   // muted neutral
+};
+
+const ROLE_BADGE_CLASS: Record<string, string> = {
+  admin: '',  // default variant already uses primary
+  manager: 'border-primary/40 bg-primary/10 text-primary',
+  user: '',   // secondary variant already uses muted
+};
+
 export default function AdminUsers() {
   const navigate = useNavigate();
+  const { user: currentUser, impersonate } = useAuth();
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [suspendDialogOpen, setSuspendDialogOpen] = useState(false);
   const [unsuspendDialogOpen, setUnsuspendDialogOpen] = useState(false);
   const [resetPasswordDialogOpen, setResetPasswordDialogOpen] = useState(false);
+  const [viewDetailsDialogOpen, setViewDetailsDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
+  // Filter state — both are passed through to the backend's existing
+  // `role` / `status` query params on the /admin/users endpoint.
+  const [roleFilter, setRoleFilter] = useState<'all' | 'user' | 'manager' | 'admin'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
+
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const [perPage, setPerPage] = useState<string | number>(10);
+  const [perPage, setPerPage] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
 
@@ -93,11 +112,17 @@ export default function AdminUsers() {
       setLoading(true);
       const params: any = {
         page: currentPage,
-        per_page: perPage === 'all' ? 999999 : perPage,
+        per_page: perPage,
       };
 
       if (search) {
         params.search = search;
+      }
+      if (roleFilter !== 'all') {
+        params.role = roleFilter;
+      }
+      if (statusFilter !== 'all') {
+        params.status = statusFilter;
       }
 
       const result = await getUsers(params);
@@ -127,7 +152,7 @@ export default function AdminUsers() {
 
   useEffect(() => {
     fetchUsers();
-  }, [currentPage, perPage]);
+  }, [currentPage, perPage, roleFilter, statusFilter]);
 
   // Debounce search
   useEffect(() => {
@@ -141,6 +166,24 @@ export default function AdminUsers() {
 
     return () => clearTimeout(timer);
   }, [search]);
+
+  // CSV export — dumps the currently-loaded page. To export more,
+  // bump page size to 100 and click again.
+  const handleExport = () => {
+    if (users.length === 0) {
+      toast.info('Nothing to export on this page.');
+      return;
+    }
+    exportRowsToCsv('users', users, [
+      { header: 'Name', value: u => u.name },
+      { header: 'Email', value: u => u.email },
+      { header: 'Phone', value: u => u.phone ?? '' },
+      { header: 'Role', value: u => u.role },
+      { header: 'Joined', value: u => formatDate(new Date(u.created_at), 'yyyy-MM-dd') },
+      { header: 'Status', value: u => (u.suspended_at ? 'Suspended' : 'Active') },
+    ]);
+    toast.success(`Exported ${users.length} ${users.length === 1 ? 'user' : 'users'}.`);
+  };
 
   const handleSuspend = async () => {
     if (!selectedUser) return;
@@ -250,9 +293,9 @@ export default function AdminUsers() {
   return (
     <AdminLayout title="Users">
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row gap-4 justify-between">
-          <div className="relative flex-1 max-w-sm">
+        {/* Header — search + filters + export + add */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative flex-1 sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search users..."
@@ -261,10 +304,52 @@ export default function AdminUsers() {
               className="pl-10"
             />
           </div>
-          <Button onClick={() => navigate('/admin/users/new')} className="gap-2">
-            <Plus className="h-4 w-4" />
-            Add User
-          </Button>
+
+          <Select
+            value={roleFilter}
+            onValueChange={value => {
+              setRoleFilter(value as 'all' | 'user' | 'manager' | 'admin');
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="sm:w-[160px]" aria-label="Filter by role">
+              <SelectValue placeholder="All roles" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All roles</SelectItem>
+              <SelectItem value="admin">Admin</SelectItem>
+              <SelectItem value="manager">Manager</SelectItem>
+              <SelectItem value="user">Engineer</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={statusFilter}
+            onValueChange={value => {
+              setStatusFilter(value as 'all' | 'active' | 'suspended');
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="sm:w-[160px]" aria-label="Filter by status">
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="suspended">Suspended</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <div className="flex items-center gap-2 sm:ml-auto">
+            <Button variant="outline" onClick={handleExport} className="gap-2">
+              <Download className="h-4 w-4" />
+              Export
+            </Button>
+            <Button onClick={() => navigate('/admin/users/new')} className="gap-2">
+              <Plus className="h-4 w-4" />
+              Add User
+            </Button>
+          </div>
         </div>
 
         {/* Users Table */}
@@ -323,8 +408,13 @@ export default function AdminUsers() {
                       <TableCell className="hidden md:table-cell text-muted-foreground">
                         {user.phone || '-'}
                       </TableCell>
-                      <TableCell className="hidden lg:table-cell text-muted-foreground">
-                        <Badge variant="outline">{user.role}</Badge>
+                      <TableCell className="hidden lg:table-cell">
+                        <Badge
+                          variant={ROLE_BADGE_VARIANT[user.role] ?? 'outline'}
+                          className={ROLE_BADGE_CLASS[user.role] ?? ''}
+                        >
+                          {user.role}
+                        </Badge>
                       </TableCell>
                       <TableCell className="hidden sm:table-cell text-muted-foreground">
                         {format(new Date(user.created_at), 'MMM d, yyyy')}
@@ -344,32 +434,63 @@ export default function AdminUsers() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSelectedUser(user);
+                                setViewDetailsDialogOpen(true);
+                              }}
+                            >
                               <Eye className="h-4 w-4 mr-2" />
                               View Details
                             </DropdownMenuItem>
-                            {isSuspended(user) ? (
+
+                            {/* Login as — impersonate this user. Hidden for self. */}
+                            {user.id !== currentUser?.id && (
                               <DropdownMenuItem
-                                onClick={() => {
-                                  setSelectedUser(user);
-                                  setUnsuspendDialogOpen(true);
+                                onClick={async () => {
+                                  try {
+                                    await impersonate(user.id);
+                                  } catch (error) {
+                                    toast.error(
+                                      error instanceof LaravelApiError
+                                        ? error.message
+                                        : 'Failed to impersonate user.',
+                                    );
+                                  }
                                 }}
                               >
-                                <Unlock className="h-4 w-4 mr-2" />
-                                Unsuspend User
-                              </DropdownMenuItem>
-                            ) : (
-                              <DropdownMenuItem
-                                className="text-destructive"
-                                onClick={() => {
-                                  setSelectedUser(user);
-                                  setSuspendDialogOpen(true);
-                                }}
-                              >
-                                <Ban className="h-4 w-4 mr-2" />
-                                Suspend User
+                                <LogIn className="h-4 w-4 mr-2" />
+                                Login as
                               </DropdownMenuItem>
                             )}
+
+                            {/* Suspend/Unsuspend — hidden for the current admin
+                                so they can't lock themselves out. */}
+                            {user.id !== currentUser?.id && (
+                              isSuspended(user) ? (
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    setSelectedUser(user);
+                                    setUnsuspendDialogOpen(true);
+                                  }}
+                                >
+                                  <Unlock className="h-4 w-4 mr-2" />
+                                  Unsuspend User
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem
+                                  className="text-destructive"
+                                  onClick={() => {
+                                    setSelectedUser(user);
+                                    setSuspendDialogOpen(true);
+                                  }}
+                                >
+                                  <Ban className="h-4 w-4 mr-2" />
+                                  Suspend User
+                                </DropdownMenuItem>
+                              )
+                            )}
+
                             <DropdownMenuItem
                               onClick={() => {
                                 setSelectedUser(user);
@@ -475,69 +596,85 @@ export default function AdminUsers() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        {/* View Details Dialog — read-only summary of the user row. */}
+        <Dialog open={viewDetailsDialogOpen} onOpenChange={setViewDetailsDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>User details</DialogTitle>
+              <DialogDescription>
+                Read-only view. Use the action menu on the row to suspend or reset the password.
+              </DialogDescription>
+            </DialogHeader>
+
+            {selectedUser && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <Avatar className="h-12 w-12">
+                    <AvatarImage src={selectedUser.avatar_url ?? undefined} alt={selectedUser.name} />
+                    <AvatarFallback>{getInitials(selectedUser.name)}</AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <div className="font-medium truncate">{selectedUser.name}</div>
+                    <div className="text-xs text-muted-foreground truncate">{selectedUser.email}</div>
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
+                  <dt className="text-muted-foreground">Role</dt>
+                  <dd className="col-span-2">
+                    <Badge variant="outline">{selectedUser.role}</Badge>
+                  </dd>
+
+                  <dt className="text-muted-foreground">Status</dt>
+                  <dd className="col-span-2">
+                    <Badge variant={isSuspended(selectedUser) ? 'destructive' : 'default'}>
+                      {isSuspended(selectedUser) ? 'Suspended' : 'Active'}
+                    </Badge>
+                  </dd>
+
+                  <dt className="text-muted-foreground">Phone</dt>
+                  <dd className="col-span-2">{selectedUser.phone || '—'}</dd>
+
+                  <dt className="text-muted-foreground">Joined</dt>
+                  <dd className="col-span-2">
+                    {format(new Date(selectedUser.created_at), 'MMM d, yyyy')}
+                  </dd>
+
+                  {isSuspended(selectedUser) && selectedUser.suspended_at && (
+                    <>
+                      <dt className="text-muted-foreground">Suspended</dt>
+                      <dd className="col-span-2">
+                        {format(new Date(selectedUser.suspended_at), 'MMM d, yyyy')}
+                      </dd>
+                    </>
+                  )}
+
+                  <dt className="text-muted-foreground">User ID</dt>
+                  <dd className="col-span-2 font-mono text-xs break-all">{selectedUser.id}</dd>
+                </dl>
+              </div>
+            )}
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setViewDetailsDialogOpen(false)}>
+                Close
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         {/* Pagination */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="text-sm text-muted-foreground">
-            Showing {perPage === 'all' ? 1 : (currentPage - 1) * Number(perPage) + 1} to {perPage === 'all' ? total : Math.min(currentPage * Number(perPage), total)} of {total} users
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">Per page:</span>
-              <Select value={perPage.toString()} onValueChange={(v) => { setPerPage(v === 'all' ? 'all' : Number(v)); setCurrentPage(1); }}>
-                <SelectTrigger className="w-[80px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="10">10</SelectItem>
-                  <SelectItem value="20">20</SelectItem>
-                  <SelectItem value="50">50</SelectItem>
-                  <SelectItem value="100">100</SelectItem>
-                  <SelectItem value="all">All</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <Pagination>
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevious 
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
-                  />
-                </PaginationItem>
-                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                  let pageNum: number;
-                  if (totalPages <= 5) {
-                    pageNum = i + 1;
-                  } else if (currentPage <= 3) {
-                    pageNum = i + 1;
-                  } else if (currentPage >= totalPages - 2) {
-                    pageNum = totalPages - 4 + i;
-                  } else {
-                    pageNum = currentPage - 2 + i;
-                  }
-                  
-                  return (
-                    <PaginationItem key={pageNum}>
-                      <PaginationLink
-                        onClick={() => setCurrentPage(pageNum)}
-                        isActive={currentPage === pageNum}
-                        className="cursor-pointer"
-                      >
-                        {pageNum}
-                      </PaginationLink>
-                    </PaginationItem>
-                  );
-                })}
-                <PaginationItem>
-                  <PaginationNext 
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-          </div>
-        </div>
+        <DataTablePagination
+          page={currentPage}
+          perPage={perPage}
+          total={total}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          onPerPageChange={setPerPage}
+          itemLabel={{ singular: 'user', plural: 'users' }}
+          disabled={loading}
+        />
       </div>
     </AdminLayout>
   );

@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\EmployeeStatus;
+use App\Models\Employee;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+/**
+ * Business logic for the Employee module.
+ *
+ * Controllers stay thin — they hand a validated array to one of these
+ * methods and let the service own the transaction, the user-account
+ * provisioning, and the employee_code generation.
+ */
+class EmployeeService
+{
+    /**
+     * Paginated, filtered employee list. Used by `EmployeeController@index`.
+     *
+     * @param  array{search?: string, department?: string, status?: string, employment_type?: string, sort?: string, direction?: string, per_page?: int}  $filters
+     */
+    public function list(array $filters = []): LengthAwarePaginator
+    {
+        $query = Employee::query()
+            ->with(['user', 'manager', 'position']);
+
+        $query->when($filters['search'] ?? null, fn (Builder $q, $term) => $q->search($term));
+        $query->when($filters['department'] ?? null, fn (Builder $q, $dept) => $q->inDepartment($dept));
+        $query->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status));
+        $query->when($filters['employment_type'] ?? null, fn (Builder $q, $type) => $q->where('employment_type', $type));
+
+        $allowedSorts = ['employee_code', 'full_name_en', 'department', 'hire_date', 'created_at', 'status'];
+        $sort = in_array($filters['sort'] ?? null, $allowedSorts, true) ? $filters['sort'] : 'created_at';
+        $direction = strtolower($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        $query->orderBy($sort, $direction);
+
+        $perPage = min(max((int) ($filters['per_page'] ?? 25), 1), 100);
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * Create an employee row, optionally provisioning a login at the
+     * same time. Wrapped in a single DB transaction so a half-failed
+     * create never leaves orphan rows.
+     */
+    public function createEmployee(array $data, ?array $accountData = null): Employee
+    {
+        return DB::transaction(function () use ($data, $accountData): Employee {
+            $userId = null;
+
+            if ($accountData !== null) {
+                $user = $this->provisionUser($accountData);
+                $userId = $user->id;
+            }
+
+            $employee = Employee::create([
+                'user_id' => $userId,
+                'employee_code' => $data['employee_code'] ?? $this->generateEmployeeCode(),
+                'full_name_en' => $data['full_name_en'],
+                'full_name_ar' => $data['full_name_ar'],
+                'department' => $data['department'],
+                'position_id' => $data['position_id'] ?? null,
+                'employment_type' => $data['employment_type'],
+                'hire_date' => $data['hire_date'],
+                'graduation_date' => $data['graduation_date'] ?? null,
+                'basic_salary' => $data['basic_salary'],
+                'phone' => $data['phone'] ?? null,
+                'address' => $data['address'] ?? null,
+                'national_id' => $data['national_id'] ?? null,
+                'status' => $data['status'] ?? EmployeeStatus::Active->value,
+                'manager_id' => $data['manager_id'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            return $employee->fresh(['user', 'manager', 'position']);
+        });
+    }
+
+    public function updateEmployee(Employee $employee, array $data): Employee
+    {
+        $employee->update($data);
+
+        return $employee->fresh(['user', 'manager', 'position']);
+    }
+
+    public function toggleStatus(Employee $employee): Employee
+    {
+        $employee->update([
+            'status' => $employee->status === EmployeeStatus::Active
+                ? EmployeeStatus::Inactive->value
+                : EmployeeStatus::Active->value,
+        ]);
+
+        return $employee->fresh();
+    }
+
+    /**
+     * Provision a User account for an existing employee row.
+     *
+     * Throws if the employee already has a linked user — link is 1:1.
+     */
+    public function createAccountForEmployee(Employee $employee, array $accountData): Employee
+    {
+        if ($employee->user_id !== null) {
+            throw new \DomainException('Employee already has a linked user account.');
+        }
+
+        return DB::transaction(function () use ($employee, $accountData): Employee {
+            $user = $this->provisionUser(array_merge($accountData, [
+                'name' => $employee->full_name_en,
+            ]));
+
+            $employee->update(['user_id' => $user->id]);
+
+            return $employee->fresh(['user']);
+        });
+    }
+
+    /**
+     * Generates the next sequential code in the form `RGD-0042`.
+     *
+     * Uses a count + zero-pad scheme. Race-safe enough for HR
+     * (creates are infrequent and serialised by the transaction); a
+     * future migration to a sequence table is fine if it ever matters.
+     */
+    private function generateEmployeeCode(): string
+    {
+        $next = Employee::withTrashed()->count() + 1;
+
+        return sprintf('RGD-%04d', $next);
+    }
+
+    private function provisionUser(array $accountData): User
+    {
+        return User::create([
+            'name' => $accountData['name'] ?? $accountData['email'],
+            'email' => $accountData['email'],
+            'password' => Hash::make($accountData['password'] ?? Str::random(16)),
+            'role' => $accountData['role'],
+            'email_verified_at' => now(),
+        ]);
+    }
+}

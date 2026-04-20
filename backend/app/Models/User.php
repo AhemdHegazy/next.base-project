@@ -31,6 +31,10 @@ class User extends Authenticatable implements JWTSubject
      * The attributes that are mass assignable.
      *
      * @var array<int, string>
+     *
+     * Valid roles for the RegD ERP: 'admin' | 'manager' | 'user'.
+     * The legacy 'provider' role is migrated to 'user' in
+     * 2026_04_11_120000_update_users_role_enum_for_erp.
      */
     protected $fillable = [
         'name',
@@ -135,23 +139,35 @@ class User extends Authenticatable implements JWTSubject
 
     /**
      * Check if user is an admin.
-     *
-     * @return bool
      */
     public function isAdmin(): bool
     {
         return $this->hasRole('admin');
     }
 
+    /**
+     * Check if user is a manager (project lead with approval rights).
+     */
+    public function isManager(): bool
+    {
+        return $this->hasRole('manager');
+    }
 
     /**
-     * Check if user is a regular user.
-     *
-     * @return bool
+     * Check if user is a regular user (engineer in RegD ERP terms).
      */
     public function isUser(): bool
     {
         return $this->hasRole('user');
+    }
+
+    /**
+     * The associated employee record (if HR has provisioned one).
+     * Declared even before Phase 1 ships so route bindings can resolve it.
+     */
+    public function employee()
+    {
+        return $this->hasOne(Employee::class);
     }
 
     /**

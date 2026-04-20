@@ -1,71 +1,89 @@
-# Cursor Rules for Youthful Monorepo (Frontend + Laravel Backend)
+# Cursor Rules — RegD ERP
 
-## High-level
-- This repo is a monorepo:
-  - Frontend: Vite + TypeScript (existing)
-  - Backend: Laravel in /backend
-  - Database: MySQL
-- Treat frontend and backend as separate deployables, but share API contracts.
+> **Read [CLAUDE.md](CLAUDE.md) and [specs/README.md](specs/README.md) before writing any code.**
+> The plan is more important than any single ticket — if a request contradicts those docs, ask before improvising.
 
-## Architecture Rules
-- Frontend must talk ONLY to backend via HTTP API.
-- No direct DB access from frontend.
-- Backend is the source of truth for business rules, validation, permissions.
-- Use OpenAPI (or at minimum a versioned API contract doc) to avoid drift.
+## What this repo is
 
-## Coding Standards
-- Prefer small, composable modules.
-- Always include types (TS) and strict validation (Laravel FormRequest).
-- Any new feature must include:
-  - API contract update
-  - unit tests (where applicable)
-  - basic error handling + telemetry hooks
+A monorepo for **RegD ERP** — the in-house ERP for **RIGID Engineering Consultants**, replacing their Excel-based timesheet, payroll, attendance, leave, and project workflows.
 
-## Frontend Rules (Vite/TS)
-- Use a single API client module (e.g., src/services/api).
-- Token handling:
-  - Access token in memory
-  - Refresh token in httpOnly cookie (preferred) OR secure storage if not possible
-- All mutations that must work offline:
-  - go through OfflineQueue (never call fetch directly)
-  - must be idempotent (include Idempotency-Key header)
-- Use service worker with:
-  - precaching app shell
-  - runtime caching for GET
-  - background sync for queued mutations
-- Never store sensitive secrets in localStorage.
+| Layer       | Lives in       | Stack |
+| ----------- | -------------- | ----- |
+| Backend API | `backend/`     | Laravel 12 · PHP 8.2+ · MySQL 8 · JWT (`tymon/jwt-auth`) |
+| Frontend    | `src/`         | React 18 · TypeScript · Vite · Tailwind · shadcn/ui |
+| Plan        | `specs/`       | Phase + task breakdown (the source of truth) |
+| Background  | `project-specs/` | Customer Excel files, original Arabic SRS, proposal docs |
 
-## Backend Rules (Laravel)
-- All write endpoints MUST be idempotent (support Idempotency-Key).
-- Use FormRequest for validation.
-- Use Policies/Gates for authorization.
-- JWT auth with short-lived access token + refresh strategy.
-- Provide /health endpoint for CI/CD checks.
+The frontend talks to the backend over HTTP **only**. Never call the database from the frontend. Backend is the source of truth for validation, business rules, and authorization.
 
-## API Rules
-- Prefix all endpoints with /api/v1
-- Response envelope:
-  - success boolean
-  - data
-  - error { code, message, details? }
-- Pagination: { data, meta: { page, per_page, total } }
+## Roles
 
-## Database
-- MySQL with migrations only (no manual schema edits).
-- Use soft deletes where user data is involved.
-- Add indexes for foreign keys + common filters.
+Three roles, no more, no less: `admin`, `manager`, `user`. The `user` role represents an engineer.
 
-## CI/CD Rules
-- CI must run fast:
-  - lint + typecheck + unit tests
-  - build artifacts
-- CD:
-  - separate workflows for frontend and backend
-  - run migrations safely before switching traffic (blue/green if possible)
+| Role      | Sees                                                        |
+| --------- | ----------------------------------------------------------- |
+| `admin`   | Everything in every module                                  |
+| `manager` | Own data + direct reports + projects they manage; approves timesheets and leave |
+| `user`    | Own data only — own timesheets, leave, attendance, profile, assigned projects |
 
-## Documentation
-- Keep docs updated:
-  - ARCHITECTURE_RULES.md
-  - CI_STYLE_GUIDE.md
-  - DEVELOPER_GUIDELINES.md
-- When changing API, update the contract + add a migration note if needed.
+## Backend rules (Laravel)
+
+- **Versioning:** every endpoint under `/api/v1/`. Never add an unversioned route.
+- **Auth:** all endpoints except `auth.*` and `health` use the `auth:api` middleware (JWT).
+- **Authorization:** enforce with `role:admin`, `role:admin,manager`, or `Policy` calls. Never check `$user->role === 'admin'` inline in a controller.
+- **Validation:** every write endpoint takes a dedicated `FormRequest` under `app/Http/Requests/<Module>/`. No inline `$request->validate()`.
+- **Response envelope:** every response goes through `App\Http\Traits\ApiResponse` (`success()`, `created()`, `noContent()`, `error()`, `paginated()`). Never `return response()->json(...)` directly.
+- **Idempotency:** write endpoints accept `Idempotency-Key`. Service methods that mutate must be safe to retry.
+- **Pagination:** default `per_page=25`, max `100`. Always return `meta.page / per_page / total / last_page`.
+- **Money:** stored and exchanged as **integer piasters**. Never float, never decimal columns. The frontend formats EGP for display.
+- **Architecture:** controllers are thin — they accept a `FormRequest`, call a `Service`, return a `Resource`. Business logic lives in `app/Services/`. Models hold relationships, scopes, and casts.
+- **Enums:** typed PHP enums under `app/Enums/`, used in casts and validation rules.
+- **Tests:** every controller has a `Tests/Feature/<Module>/<Controller>Test.php` covering happy path + auth/role denial + validation failure for every endpoint.
+
+## Frontend rules (React + TypeScript)
+
+- **No `any`.** Generate types from the API contract or hand-write them in `src/types/`.
+- **One gateway file per module** under `src/services/<module>Gateway.ts` — wraps the typed Laravel API client. Components never call `fetch` or `axios` directly.
+- **One TanStack Query hooks file per module** under `src/hooks/use<Module>.ts` — wraps queries + mutations with proper invalidation.
+- **Forms:** `react-hook-form` + `zod` resolver. Schemas live next to the form file (e.g. `employeeFormSchema.ts`).
+- **Tables:** TanStack Table with shadcn primitives.
+- **State:** TanStack Query for everything server-side. Zustand only for cross-page client state (auth, UI prefs).
+- **Loading + empty + error states are mandatory** on every page — no infinite spinners.
+- **Mobile breakpoints are mandatory.** Test at 375 px.
+- **i18n:** every user-facing string goes through `t('namespace.key')` (`react-i18next`). Never hard-code Arabic or English in JSX. The app must flip between LTR and RTL cleanly.
+- **Toast feedback** on every mutation (success or error).
+- **Visual design** follows `BRAND_IDENTITY.md` and the Tailwind theme tokens. Primary `brand-teal #42637a`. One primary CTA per screen.
+- **Destructive actions** require an `AlertDialog` confirmation.
+
+## API client
+
+Use `@/integrations/laravel/client` (`laravelGet`, `laravelPost`, `laravelPut`, `laravelDelete`, `laravelPatch`, `laravelDownload`). It already handles JWT injection, refresh-on-401, the response envelope, validation errors, and timeouts. **Don't replace it.** Don't introduce a second HTTP client.
+
+## Time-tracking grid is the flagship
+
+The weekly timesheet grid (Phase 2 / `specs/phases/02-time-tracking.md`) replaces every engineer's Excel file. It must feel as fast as Excel — keyboard navigation (Tab / Enter / Shift+Enter), auto-save, no jank with 30+ rows. Treat it as a flagship feature, not a CRUD form.
+
+## Definition of done
+
+A task is done only when **every** box is ticked:
+- ✅ Migration runs forward and backward (`migrate:fresh`).
+- ✅ FormRequest covers every input.
+- ✅ Policy enforces the role matrix.
+- ✅ API Resource shapes the response.
+- ✅ Service owns the logic; controller stays under ~50 lines.
+- ✅ Feature test covers happy path + role denial + validation failure.
+- ✅ Frontend page has loading + empty + error states.
+- ✅ Mobile breakpoint works at 375 px.
+- ✅ AR + EN labels via i18n keys, RTL flips correctly.
+- ✅ No console errors. PHPStan stays at or below baseline.
+
+## Things to never do
+
+- Never store sensitive secrets in `localStorage`.
+- Never bypass `FormRequest` validation by calling `$request->validate()` inline.
+- Never delete legacy code without checking call sites first (use Grep, not vibes).
+- Never amend a published commit. Create a new one.
+- Never push to `master` directly without a PR.
+- Never use `--no-verify`, `--no-gpg-sign`, or any hook-skipping flag unless explicitly asked.
+- Never run `git reset --hard` or `git push --force` without explicit approval.
+- Never add a feature flag, fallback, or "improvement" beyond what the task asked for.

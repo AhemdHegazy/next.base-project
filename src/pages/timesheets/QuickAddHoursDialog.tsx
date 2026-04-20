@@ -1,0 +1,284 @@
+/**
+ * Quick Add Hours Dialog — lets engineers add hours for any day
+ * without opening the full grid. Triggered from the "Add hours"
+ * button on the MyTimesheets page.
+ *
+ * Flow: createOrGetTimesheet → getTimesheet → merge entry → bulkSaveEntries.
+ */
+
+import { useEffect, useState } from 'react';
+import { format, startOfWeek } from 'date-fns';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Button } from '@/components/ui/button';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+
+import { useMyAssignedProjects } from '@/hooks/useTimesheets';
+import { useActiveNonBillableCategories } from '@/hooks/useNonBillableCategories';
+import {
+  bulkSaveEntries,
+  createOrGetTimesheet,
+  getTimesheet,
+} from '@/services/timesheetsGateway';
+import type { NonBillableCategory } from '@/types/timesheet';
+import { entriesToBulkRows, mergeNewEntry } from './timesheetUtils';
+
+type EntryType = 'project' | 'non_billable';
+
+interface QuickAddHoursDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSuccess: () => void;
+  /** Pre-fill the date picker (e.g. when clicking a calendar day). */
+  initialDate?: Date;
+}
+
+export function QuickAddHoursDialog({
+  open,
+  onOpenChange,
+  onSuccess,
+  initialDate,
+}: QuickAddHoursDialogProps) {
+  const { data: assignedProjects = [] } = useMyAssignedProjects();
+  const { data: nbCategoriesData } = useActiveNonBillableCategories();
+  const nbCategories = nbCategoriesData?.data ?? [];
+
+  const [selectedDate, setSelectedDate] = useState<Date>(initialDate ?? new Date());
+  const [entryType, setEntryType] = useState<EntryType>('project');
+  const [projectId, setProjectId] = useState('');
+  const [nbCategory, setNbCategory] = useState('');
+  const [hours, setHours] = useState('');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Sync date when initialDate changes (e.g. calendar day click)
+  useEffect(() => {
+    if (initialDate) setSelectedDate(initialDate);
+  }, [initialDate]);
+
+  const reset = () => {
+    setSelectedDate(new Date());
+    setEntryType('project');
+    setProjectId('');
+    setNbCategory('');
+    setHours('');
+    setNotes('');
+  };
+
+  const handleTypeChange = (value: EntryType) => {
+    setEntryType(value);
+    setProjectId('');
+    setNbCategory('');
+  };
+
+  const handleSubmit = async () => {
+    const selectedProjectId = entryType === 'project' ? projectId : null;
+    const selectedCategory = entryType === 'non_billable' ? (nbCategory as NonBillableCategory) : null;
+
+    if ((!selectedProjectId && !selectedCategory) || !hours) return;
+
+    const parsedHours = parseFloat(hours);
+    if (isNaN(parsedHours) || parsedHours <= 0 || parsedHours > 24) {
+      toast.error('Hours must be between 0.1 and 24.');
+      return;
+    }
+
+    const workDate = format(selectedDate, 'yyyy-MM-dd');
+    const weekStart = format(startOfWeek(selectedDate, { weekStartsOn: 0 }), 'yyyy-MM-dd');
+
+    setSaving(true);
+    try {
+      // 1. Get or create the timesheet for the selected date's week
+      const timesheet = await createOrGetTimesheet({ week_start_date: weekStart });
+
+      // 2. Fetch current entries (need full picture for wipe-and-replace)
+      const full = await getTimesheet(timesheet.id);
+      const existingRows = entriesToBulkRows(full.entries ?? []);
+
+      // 3. Merge the new entry
+      const merged = mergeNewEntry(existingRows, {
+        project_id: selectedProjectId,
+        non_billable_category: selectedCategory,
+        work_date: workDate,
+        hours: parsedHours,
+        notes: notes.trim() || null,
+      });
+
+      // 4. Save
+      await bulkSaveEntries(timesheet.id, merged);
+
+      toast.success(`Added ${parsedHours}h on ${format(selectedDate, 'EEE, d MMM')}.`);
+      reset();
+      onOpenChange(false);
+      onSuccess();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to add hours.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const hasSelection = entryType === 'project' ? !!projectId : !!nbCategory;
+  const isValid = hasSelection && hours && parseFloat(hours) > 0;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={val => {
+        if (!val) reset();
+        onOpenChange(val);
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add hours</DialogTitle>
+          <DialogDescription>
+            Quickly log hours without opening the full grid.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* Date picker */}
+          <div className="space-y-2">
+            <Label>Date</Label>
+            <DatePickerInput
+              value={selectedDate}
+              onChange={date => { if (date) setSelectedDate(date); }}
+              maxDate={new Date()}
+              placeholder="Pick a date"
+            />
+          </div>
+
+          {/* Type toggle: Project vs Non-billable */}
+          <div className="space-y-3">
+            <Label>Type</Label>
+            <RadioGroup
+              value={entryType}
+              onValueChange={v => handleTypeChange(v as EntryType)}
+              className="flex gap-4"
+            >
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="project" id="type-project" />
+                <Label htmlFor="type-project" className="font-normal cursor-pointer">
+                  Project
+                </Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="non_billable" id="type-non-billable" />
+                <Label htmlFor="type-non-billable" className="font-normal cursor-pointer">
+                  Non-billable
+                </Label>
+              </div>
+            </RadioGroup>
+          </div>
+
+          {/* Project dropdown */}
+          {entryType === 'project' && (
+            <div className="space-y-2">
+              <Label htmlFor="quick-add-project">Project</Label>
+              <Select value={projectId} onValueChange={setProjectId}>
+                <SelectTrigger id="quick-add-project">
+                  <SelectValue placeholder="Choose a project" />
+                </SelectTrigger>
+                <SelectContent className="z-[200] max-h-72">
+                  {assignedProjects.length > 0 ? (
+                    assignedProjects.map(p => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name} — {p.code}
+                      </SelectItem>
+                    ))
+                  ) : (
+                    <div className="px-3 py-6 text-center text-sm text-muted-foreground">
+                      No projects assigned to you.
+                    </div>
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {/* Non-billable category dropdown */}
+          {entryType === 'non_billable' && (
+            <div className="space-y-2">
+              <Label htmlFor="quick-add-category">Category</Label>
+              <Select value={nbCategory} onValueChange={setNbCategory}>
+                <SelectTrigger id="quick-add-category">
+                  <SelectValue placeholder="Choose a category" />
+                </SelectTrigger>
+                <SelectContent className="z-[200] max-h-72">
+                  {nbCategories.map(cat => (
+                    <SelectItem key={cat.key} value={cat.key}>
+                      {cat.name_en}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {/* Hours */}
+          <div className="space-y-2">
+            <Label htmlFor="quick-add-hours">Hours</Label>
+            <Input
+              id="quick-add-hours"
+              type="number"
+              step="0.5"
+              min="0.1"
+              max="24"
+              placeholder="e.g. 4"
+              value={hours}
+              onChange={e => setHours(e.target.value)}
+            />
+          </div>
+
+          {/* Notes */}
+          <div className="space-y-2">
+            <Label htmlFor="quick-add-notes">
+              Description <span className="text-muted-foreground font-normal">(optional)</span>
+            </Label>
+            <Textarea
+              dir="auto"
+              id="quick-add-notes"
+              value={notes}
+              onChange={e => setNotes(e.target.value)}
+              placeholder="What did you work on?"
+              rows={3}
+              maxLength={1000}
+              className="text-sm"
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={handleSubmit} disabled={!isValid || saving}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {saving ? 'Saving...' : 'Add hours'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
