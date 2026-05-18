@@ -7,11 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TeacherStudent extends Model
 {
-    public $timestamps = false;
-
     protected $table = 'teacher_student';
 
-    protected $fillable = ['teacher_id', 'student_id', 'assigned_at'];
+    protected $fillable = ['teacher_id', 'student_id', 'assigned_by', 'assigned_at'];
 
     protected function casts(): array
     {
@@ -26,5 +24,10 @@ class TeacherStudent extends Model
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function assignedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_by');
     }
 }

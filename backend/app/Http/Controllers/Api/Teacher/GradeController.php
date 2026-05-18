@@ -116,4 +116,26 @@ class GradeController extends Controller
 
         return $this->successResponse($grade->load(['student:id,name', 'activity']));
     }
+
+    public function studentGrades(User $student): JsonResponse
+    {
+        $teacher = auth()->user();
+        abort_unless($teacher->students()->where('users.id', $student->id)->exists(), 403);
+
+        return $this->successResponse(
+            StudentGrade::where('student_id', $student->id)
+                ->with('activity')
+                ->get()
+        );
+    }
+
+    public function teacherReport(): JsonResponse
+    {
+        $teacher = auth()->user();
+        $grades = StudentGrade::where('teacher_id', $teacher->id)
+            ->with(['student:id,name', 'activity:id,title_ar,title_en,station'])
+            ->get();
+
+        return $this->successResponse($grades);
+    }
 }

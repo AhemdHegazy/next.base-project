@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Domain\Users\Actions\CreateUser;
+use App\Domain\Users\Actions\DeleteUser;
+use App\Domain\Users\Actions\SetUserActive;
+use App\Domain\Users\Actions\UpdateUser;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreUserRequest;
+use App\Http\Requests\Admin\UpdateUserRequest;
+use App\Http\Resources\UserResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
 {
@@ -17,85 +21,59 @@ class UserController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $perPage = min((int) ($request->per_page ?? 25), 100);
+
         $query = User::with(['area', 'department', 'school']);
 
         if ($request->role) $query->where('role', $request->role);
         if ($request->area_id) $query->where('area_id', $request->area_id);
         if ($request->department_id) $query->where('department_id', $request->department_id);
         if ($request->school_id) $query->where('school_id', $request->school_id);
+        if ($request->has('is_active')) $query->where('is_active', (bool) $request->is_active);
         if ($request->search) {
-            $query->where(fn ($q) => $q->where('name', 'like', "%{$request->search}%")
-                ->orWhere('email', 'like', "%{$request->search}%"));
+            $query->where(fn ($q) =>
+                $q->where('name', 'like', "%{$request->search}%")
+                  ->orWhere('email', 'like', "%{$request->search}%")
+            );
         }
 
-        return $this->successResponse($query->paginate(25));
+        return $this->paginatedResponse($query->paginate($perPage), UserResource::class);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreUserRequest $request, CreateUser $action): JsonResponse
     {
-        $data = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users',
-            'password' => ['required', Password::min(8)],
-            'role' => ['required', Rule::in(['manager', 'teacher', 'student'])],
-            'phone' => 'nullable|string|max:20',
-            'address' => 'nullable|string|max:500',
-            'area_id' => 'nullable|exists:areas,id',
-            'department_id' => 'nullable|exists:departments,id',
-            'school_id' => 'nullable|exists:schools,id',
-        ]);
-
-        $data['password'] = Hash::make($data['password']);
-        $user = User::create($data);
-
-        return $this->successResponse($user->load(['area', 'department', 'school']), null, 201);
+        $user = $action->execute($request->validated());
+        $user->load(['area', 'department', 'school']);
+        return response()->json(['success' => true, 'data' => new UserResource($user)], 201);
     }
 
     public function show(User $user): JsonResponse
     {
-        return $this->successResponse($user->load(['area', 'department', 'school']));
+        $user->load(['area', 'department', 'school']);
+        return response()->json(['success' => true, 'data' => new UserResource($user)]);
     }
 
-    public function update(Request $request, User $user): JsonResponse
+    public function update(UpdateUserRequest $request, User $user, UpdateUser $action): JsonResponse
     {
-        $data = $request->validate([
-            'name' => 'sometimes|string|max:255',
-            'email' => ['sometimes', 'email', Rule::unique('users')->ignore($user->id)],
-            'password' => ['sometimes', Password::min(8)],
-            'phone' => 'nullable|string|max:20',
-            'address' => 'nullable|string|max:500',
-            'area_id' => 'nullable|exists:areas,id',
-            'department_id' => 'nullable|exists:departments,id',
-            'school_id' => 'nullable|exists:schools,id',
-        ]);
-
-        if (isset($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
-        }
-
-        $user->update($data);
-
-        return $this->successResponse($user->load(['area', 'department', 'school']));
+        $user = $action->execute($user, $request->validated());
+        return response()->json(['success' => true, 'data' => new UserResource($user)]);
     }
 
-    public function destroy(User $user): JsonResponse
+    public function destroy(User $user, DeleteUser $action): JsonResponse
     {
-        $user->delete();
-
-        return $this->successResponse(null, 'User deleted');
+        $action->execute($user);
+        return response()->json(['success' => true, 'data' => null]);
     }
 
-    public function activate(User $user): JsonResponse
+    public function activate(User $user, SetUserActive $action): JsonResponse
     {
-        $user->update(['is_active' => true]);
-
-        return $this->successResponse(null, 'User activated');
+        $action->execute($user, true);
+        return response()->json(['success' => true, 'data' => null, 'message' => 'User activated']);
     }
 
-    public function deactivate(User $user): JsonResponse
+    public function deactivate(User $user, SetUserActive $action): JsonResponse
     {
-        $user->update(['is_active' => false]);
-
-        return $this->successResponse(null, 'User deactivated');
+        $action->execute($user, false);
+        return response()->json(['success' => true, 'data' => null, 'message' => 'User deactivated']);
     }
 }

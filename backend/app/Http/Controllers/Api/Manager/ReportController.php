@@ -12,18 +12,22 @@ class ReportController extends Controller
 {
     use ApiResponse;
 
-    public function index(): JsonResponse
+    public function overview(): JsonResponse
     {
         $areaId = auth()->user()->area_id;
 
-        $data = [
-            'teachers' => User::where('role', 'teacher')->where('area_id', $areaId)->count(),
-            'students' => User::where('role', 'student')->where('area_id', $areaId)->count(),
+        return $this->successResponse([
+            'teachers'        => User::where('role', 'teacher')->where('area_id', $areaId)->count(),
+            'students'        => User::where('role', 'student')->where('area_id', $areaId)->count(),
             'graded_students' => StudentGrade::whereHas('student', fn ($q) => $q->where('area_id', $areaId))
                 ->distinct('student_id')
                 ->count(),
-        ];
+        ]);
+    }
 
-        return $this->successResponse($data);
+    public function export(): JsonResponse
+    {
+        // Phase 9 implementation
+        abort(501, 'Export not yet implemented.');
     }
 }

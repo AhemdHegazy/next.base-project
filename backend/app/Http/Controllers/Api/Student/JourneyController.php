@@ -53,4 +53,24 @@ class JourneyController extends Controller
 
         return $this->successResponse($assignment?->teacher);
     }
+
+    public function progress(): JsonResponse
+    {
+        $student = auth()->user();
+        $activities = Activity::all();
+        $grades = $student->grades()->get();
+
+        $total = $activities->count();
+        $graded = $grades->count();
+        $passed = $grades->filter(fn ($g) => $g->score >= optional(
+            $activities->firstWhere('id', $g->activity_id)
+        )->min_score)->count();
+
+        return $this->successResponse([
+            'total_activities'  => $total,
+            'graded'            => $graded,
+            'passed'            => $passed,
+            'completion_percent' => $total > 0 ? round(($graded / $total) * 100, 1) : 0,
+        ]);
+    }
 }

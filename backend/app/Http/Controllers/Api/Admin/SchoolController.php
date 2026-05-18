@@ -2,7 +2,13 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Domain\Geography\Actions\CreateSchool;
+use App\Domain\Geography\Actions\DeleteSchool;
+use App\Domain\Geography\Actions\UpdateSchool;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\StoreSchoolRequest;
+use App\Http\Requests\Admin\UpdateSchoolRequest;
+use App\Http\Resources\SchoolResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\School;
 use Illuminate\Http\JsonResponse;
@@ -14,51 +20,46 @@ class SchoolController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $perPage = min((int) ($request->per_page ?? 25), 100);
+
         $query = School::with(['area', 'department']);
 
         if ($request->area_id) $query->where('area_id', $request->area_id);
         if ($request->department_id) $query->where('department_id', $request->department_id);
 
-        return $this->successResponse($query->get());
+        if ($request->search) {
+            $query->where(fn ($q) =>
+                $q->where('name_ar', 'like', "%{$request->search}%")
+                  ->orWhere('name_en', 'like', "%{$request->search}%")
+            );
+        }
+
+        return $this->paginatedResponse($query->paginate($perPage), SchoolResource::class);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreSchoolRequest $request, CreateSchool $action): JsonResponse
     {
-        $data = $request->validate([
-            'department_id' => 'required|exists:departments,id',
-            'area_id' => 'required|exists:areas,id',
-            'name_ar' => 'required|string|max:255',
-            'name_en' => 'required|string|max:255',
-            'address' => 'nullable|string|max:500',
-        ]);
-
-        return $this->successResponse(School::create($data), null, 201);
+        $school = $action->execute($request->validated());
+        $school->load(['area', 'department']);
+        return response()->json(['success' => true, 'data' => new SchoolResource($school)], 201);
     }
 
     public function show(School $school): JsonResponse
     {
-        return $this->successResponse($school->load(['area', 'department']));
+        $school->load(['area', 'department']);
+        return response()->json(['success' => true, 'data' => new SchoolResource($school)]);
     }
 
-    public function update(Request $request, School $school): JsonResponse
+    public function update(UpdateSchoolRequest $request, School $school, UpdateSchool $action): JsonResponse
     {
-        $data = $request->validate([
-            'department_id' => 'sometimes|exists:departments,id',
-            'area_id' => 'sometimes|exists:areas,id',
-            'name_ar' => 'sometimes|string|max:255',
-            'name_en' => 'sometimes|string|max:255',
-            'address' => 'nullable|string|max:500',
-        ]);
-
-        $school->update($data);
-
-        return $this->successResponse($school);
+        $school = $action->execute($school, $request->validated());
+        $school->load(['area', 'department']);
+        return response()->json(['success' => true, 'data' => new SchoolResource($school)]);
     }
 
-    public function destroy(School $school): JsonResponse
+    public function destroy(School $school, DeleteSchool $action): JsonResponse
     {
-        $school->delete();
-
-        return $this->successResponse(null, 'School deleted');
+        $action->execute($school);
+        return response()->json(['success' => true, 'data' => null]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Traits;
 
 use Illuminate\Http\JsonResponse;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 trait ApiResponse
 {
@@ -59,6 +60,24 @@ trait ApiResponse
         }
 
         return response()->json($response, $statusCode);
+    }
+
+    protected function paginatedResponse(LengthAwarePaginator $paginator, $resource = null): JsonResponse
+    {
+        $items = $resource
+            ? $resource::collection($paginator->items())
+            : $paginator->items();
+
+        return response()->json([
+            'success' => true,
+            'data' => $items,
+            'meta' => [
+                'page'      => $paginator->currentPage(),
+                'per_page'  => $paginator->perPage(),
+                'total'     => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ],
+        ]);
     }
 }
 

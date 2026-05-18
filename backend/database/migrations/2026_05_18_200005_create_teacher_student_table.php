@@ -12,7 +12,9 @@ return new class extends Migration
             $table->id();
             $table->foreignId('teacher_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('student_id')->unique()->constrained('users')->cascadeOnDelete();
+            $table->unsignedBigInteger('assigned_by')->nullable();
             $table->timestamp('assigned_at')->useCurrent();
+            $table->timestamps();
 
             $table->index('teacher_id');
         });

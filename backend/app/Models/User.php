@@ -72,6 +72,22 @@ class User extends Authenticatable
         return $this->hasMany(StudentGrade::class, 'teacher_id');
     }
 
+    public function assignedStudents(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'teacher_student', 'teacher_id', 'student_id')
+            ->withPivot('assigned_at', 'assigned_by');
+    }
+
+    public function isAtCapacity(): bool
+    {
+        return $this->assignedStudents()->count() >= 100;
+    }
+
+    public function hasAnyRole(array $roles): bool
+    {
+        return in_array($this->role, $roles);
+    }
+
     public function isAdmin(): bool { return $this->role === 'admin'; }
     public function isManager(): bool { return $this->role === 'manager'; }
     public function isTeacher(): bool { return $this->role === 'teacher'; }
