@@ -1,0 +1,30 @@
+[
+  {
+    "code": "communication",
+    "name_ar": "التواصل والتأثير",
+    "name_en": "Communication & Influence",
+    "description_ar": "مهارات إيصال الأفكار، الإقناع، والاستماع الفاعل.",
+    "sort_order": 1
+  },
+  {
+    "code": "critical_thinking",
+    "name_ar": "التفكير الناقد وحل المشكلات",
+    "name_en": "Critical Thinking & Problem Solving",
+    "description_ar": "تحليل الأدلة، اتخاذ القرار القائم على البيانات، وتصميم الحلول.",
+    "sort_order": 2
+  },
+  {
+    "code": "collaboration",
+    "name_ar": "العمل الجماعي والقيادة",
+    "name_en": "Collaboration & Leadership",
+    "description_ar": "العمل ضمن فريق، إدارة الذات، وقيادة الأقران نحو هدف مشترك.",
+    "sort_order": 3
+  },
+  {
+    "code": "innovation",
+    "name_ar": "الإبداع والابتكار",
+    "name_en": "Creativity & Innovation",
+    "description_ar": "توليد الأفكار، التجريب، وتحويل المعرفة إلى منتج ملموس.",
+    "sort_order": 4
+  }
+]

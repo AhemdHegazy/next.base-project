@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(update-config)",
+      "Skill(update-config:*)",
+      "Bash(grep -E \"\\\\.\\(json|md|schema\\)$\")",
+      "Bash(xargs grep *)",
+      "Bash(find /c/Users/ahmed/.claude/plugins -type f -name \"*.md\" -exec grep -l \"tengu_keybinding\\\\|keybindings\\\\|keyboard.*mode\" {} \\\\;)",
+      "Bash(grep -v \"^--$\")",
+      "Skill(keybindings-help)",
+      "Skill(keybindings-help:*)",
+      "Bash(php --version)",
+      "Bash(composer --version)",
+      "Bash(pnpm --version)",
+      "Bash(docker --version)",
+      "Bash(docker-compose --version)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)"
+    ],
+    "additionalDirectories": [
+      "C:\\Users\\ahmed\\.claude"
+    ]
+  }
+}

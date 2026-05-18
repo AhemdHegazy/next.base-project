@@ -1,0 +1,184 @@
+{
+  "program": {
+    "code": "SIJ-V1",
+    "name_ar": "رحلة المؤثر المهاري",
+    "name_en": "Skill Influencer Journey",
+    "version": "1.0.0",
+    "total_hours": 35,
+    "status": "published"
+  },
+  "stations": [
+    {
+      "code": "discovery",
+      "name_ar": "الاكتشاف والحافزية",
+      "name_en": "Discovery & Motivation",
+      "total_hours": 4,
+      "sort_order": 1,
+      "activities": [
+        {
+          "code": "intro_meeting",
+          "name_ar": "اللقاء التعريفي",
+          "name_en": "Introductory Meeting",
+          "kind": "live",
+          "modality": "lecture",
+          "default_duration_minutes": 60,
+          "required_role": "facilitator",
+          "sort_order": 1,
+          "completion_rule": {"type": "attendance", "threshold_pct": 75},
+          "metadata": {
+            "description_ar": "لقاء تعريفي بالمشروع يُقدم للطلاب الموهوبين من قبل ميسري المبادرة بإشراف المنسقين.",
+            "audience": ["student"]
+          }
+        },
+        {
+          "code": "ambassadors_council",
+          "name_ar": "مجالس السفراء",
+          "name_en": "Ambassadors Council",
+          "kind": "live",
+          "modality": "peer_session",
+          "default_duration_minutes": 60,
+          "required_role": "ambassador",
+          "sort_order": 2,
+          "completion_rule": {"type": "attendance", "threshold_pct": 75},
+          "metadata": {
+            "description_ar": "لقاءات قبلية يقدمها سفراء المهارات حول أثر المعرفة بالمهارات على شخصياتهم وحياتهم العلمية.",
+            "audience": ["student"]
+          }
+        },
+        {
+          "code": "pre_skill_assessment",
+          "name_ar": "القياس المهاري القبلي",
+          "name_en": "Pre-Skill Assessment",
+          "kind": "self_paced",
+          "modality": "assessment",
+          "default_duration_minutes": 60,
+          "required_role": "student",
+          "sort_order": 3,
+          "completion_rule": {"type": "submission", "ref": "assessment_template.pre_v1"},
+          "metadata": {
+            "description_ar": "قياس مهاري قبلي يقوم به الطالب بشكل ذاتي على المنصة بغرض تقييم مهارات المستقبل."
+          }
+        },
+        {
+          "code": "reflection_space",
+          "name_ar": "مساحات التأمل",
+          "name_en": "Reflection Space",
+          "kind": "live",
+          "modality": "peer_session",
+          "default_duration_minutes": 60,
+          "required_role": "facilitator",
+          "sort_order": 4,
+          "completion_rule": {"type": "submission", "ref": "reflection_note"},
+          "metadata": {
+            "description_ar": "قراءة تأملية لنتائج القياس المهاري بإشراف وتوجيه الميسرين حول استثمار نقاط القوة ومعالجة نقاط التحسين."
+          }
+        }
+      ]
+    },
+    {
+      "code": "acquisition",
+      "name_ar": "الفهم والاكتساب",
+      "name_en": "Understanding & Acquisition",
+      "total_hours": 14,
+      "sort_order": 2,
+      "activities": [
+        {
+          "code": "guided_reading",
+          "name_ar": "القراءة الموجهة",
+          "name_en": "Guided Reading",
+          "kind": "self_paced",
+          "modality": "self_study",
+          "default_duration_minutes": 240,
+          "required_role": "student",
+          "sort_order": 1,
+          "completion_rule": {"type": "lesson_progress", "threshold_pct": 100, "min_reflection_or_quiz": 1},
+          "metadata": {
+            "description_ar": "ممارسة تفاعلية داخل المنصة لاستكشاف المحتوى المعرفي لمهارات المستقبل، مع قناة أسئلة موجهة لسفراء المهارات والميسرين."
+          }
+        },
+        {
+          "code": "qualification_workshop",
+          "name_ar": "ورش التأهيل التفاعلية",
+          "name_en": "Interactive Qualification Workshops",
+          "kind": "live",
+          "modality": "lecture",
+          "default_duration_minutes": 120,
+          "required_role": "facilitator",
+          "sort_order": 2,
+          "completion_rule": {"type": "submission_accepted_count", "count": 4},
+          "metadata": {
+            "description_ar": "أربع ورش تأهيلية بقيادة الميسرين بدعم سفراء المهارات حول مجالات المهارات الأربع.",
+            "occurrences_per_cohort": 4
+          }
+        },
+        {
+          "code": "approved_skill_plan",
+          "name_ar": "الخطط المهارية المعتمدة",
+          "name_en": "Approved Skill Plan",
+          "kind": "self_paced",
+          "modality": "submission",
+          "default_duration_minutes": 120,
+          "required_role": "student",
+          "sort_order": 3,
+          "completion_rule": {"type": "state_reached", "ref": "skill_plan.approved"},
+          "metadata": {
+            "description_ar": "خطة رقمية تنفذ من قبل الطالب بشكل ذاتي يشرف عليها الميسر وتُعتمد منه."
+          }
+        }
+      ]
+    },
+    {
+      "code": "impact",
+      "name_ar": "الانعكاس والتأثير",
+      "name_en": "Reflection & Impact",
+      "total_hours": 17,
+      "sort_order": 3,
+      "activities": [
+        {
+          "code": "application_community",
+          "name_ar": "مجتمعات التطبيق المهاري",
+          "name_en": "Skill Application Community",
+          "kind": "live",
+          "modality": "community",
+          "default_duration_minutes": 360,
+          "required_role": "facilitator",
+          "sort_order": 1,
+          "completion_rule": {"type": "submission_accepted", "ref": "community_project"},
+          "metadata": {
+            "description_ar": "لقاءات رقمية تفاعلية تجمع الطلاب لاختيار مشكلة ووضع الحلول لها وتقديم التغذية الراجعة."
+          }
+        },
+        {
+          "code": "knowledge_product",
+          "name_ar": "منتجات المعرفة (بودكاست)",
+          "name_en": "Knowledge Products (Podcasts)",
+          "kind": "hybrid",
+          "modality": "podcast",
+          "default_duration_minutes": 600,
+          "required_role": "student",
+          "sort_order": 2,
+          "completion_rule": {"type": "podcast_published_or_accepted"},
+          "metadata": {
+            "description_ar": "خمس بودكاست مرشحة من قبل الإدارات وفق معايير ترشيح معتمدة تحقق هدف البرنامج.",
+            "max_nominations_per_cohort": 5,
+            "scoring_rubric": {"10": "بودكاست متفوق", "9": "أعلى من المتوسط", "8": "جيد"}
+          }
+        },
+        {
+          "code": "post_skill_assessment",
+          "name_ar": "القياس المهاري البعدي",
+          "name_en": "Post-Skill Assessment",
+          "kind": "self_paced",
+          "modality": "assessment",
+          "default_duration_minutes": 60,
+          "required_role": "student",
+          "sort_order": 3,
+          "completion_rule": {"type": "submission", "ref": "assessment_template.post_v1"},
+          "metadata": {
+            "description_ar": "قياس مهاري بعدي يقوم به الطالب بشكل ذاتي بغرض ملاحظة مستوى التقدم."
+          }
+        }
+      ]
+    }
+  ]
+}

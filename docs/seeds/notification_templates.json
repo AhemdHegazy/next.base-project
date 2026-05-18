@@ -1,0 +1,82 @@
+[
+  {
+    "code": "user_invited",
+    "channel": "mail",
+    "subject_ar": "دعوتك للانضمام إلى منصة المعرفة المهارية",
+    "body_ar": "مرحبًا {name},\n\nتمت دعوتك للانضمام إلى منصة المعرفة المهارية بدور: {role}.\nاضغط الرابط أدناه لتفعيل حسابك خلال 72 ساعة.\n\n{activation_url}\n\nفريق وارف المعرفة",
+    "subject_en": "You're invited to Future Skills Club",
+    "body_en": "Hi {name},\n\nYou've been invited to join Future Skills Club as {role}.\nClick the link below to activate your account (valid 72 hours).\n\n{activation_url}\n\nWarif Al-Marifa team"
+  },
+  {
+    "code": "session_reminder_24h",
+    "channel": "mail",
+    "subject_ar": "تذكير: جلسة {session_title} غدًا",
+    "body_ar": "مرحبًا {name},\nهذه دعوة للجلسة \"{session_title}\" المقررة في {starts_at_ar}.\nرابط الانضمام: {join_url}\nتأكد من تجهيز سماعتك ومكان هادئ."
+  },
+  {
+    "code": "session_reminder_1h",
+    "channel": "mail",
+    "subject_ar": "جلسة {session_title} تبدأ بعد ساعة",
+    "body_ar": "مرحبًا {name},\nجلسة \"{session_title}\" تبدأ بعد ساعة في {starts_at_ar}.\nرابط الانضمام: {join_url}"
+  },
+  {
+    "code": "session_reminder_15m",
+    "channel": "in_app",
+    "subject_ar": "جلسة {session_title} تبدأ بعد ١٥ دقيقة",
+    "body_ar": "جلسة \"{session_title}\" تبدأ بعد ١٥ دقيقة. اضغط للانضمام الآن: {join_url}"
+  },
+  {
+    "code": "assessment_unlocked",
+    "channel": "in_app",
+    "subject_ar": "تم فتح القياس المهاري",
+    "body_ar": "أصبح القياس المهاري {kind} متاحًا لك الآن. مدة الجلسة المتوقعة ٦٠ دقيقة."
+  },
+  {
+    "code": "assessment_scored",
+    "channel": "in_app",
+    "subject_ar": "نتيجة قياسك المهاري جاهزة",
+    "body_ar": "تمت معالجة نتيجة قياسك. يمكنك الآن مراجعة نتائج المهارات وتأمل نقاط القوة والتحسين قبل بناء خطتك."
+  },
+  {
+    "code": "skill_plan_submitted",
+    "channel": "in_app",
+    "subject_ar": "خطة مهارية بانتظار اعتمادك",
+    "body_ar": "الطالب/ة {student_name} قدّم/ت خطته المهارية للاعتماد."
+  },
+  {
+    "code": "skill_plan_approved",
+    "channel": "in_app",
+    "subject_ar": "تم اعتماد خطتك المهارية",
+    "body_ar": "تم اعتماد خطتك من قبل {facilitator_name}. تبدأ الآن المحطة الثانية: الفهم والاكتساب."
+  },
+  {
+    "code": "workshop_reviewed",
+    "channel": "in_app",
+    "subject_ar": "تم تقييم تسليمك للورشة",
+    "body_ar": "تم تقييم تسليمك للورشة \"{workshop_title}\": الحالة = {state}.\n{notes}"
+  },
+  {
+    "code": "podcast_nominated",
+    "channel": "in_app",
+    "subject_ar": "تم ترشيح بودكاستك",
+    "body_ar": "تم ترشيح بودكاستك \"{podcast_title}\" من قبل {coordinator_name} للمراجعة النهائية."
+  },
+  {
+    "code": "podcast_published",
+    "channel": "in_app",
+    "subject_ar": "تم نشر بودكاستك",
+    "body_ar": "تهانينا! تم نشر بودكاستك \"{podcast_title}\". الرابط العام: {public_url}"
+  },
+  {
+    "code": "passport_issued",
+    "channel": "mail",
+    "subject_ar": "تم إصدار جوازك المعرفي",
+    "body_ar": "تهانينا {name}!\nتم إصدار جوازك المعرفي بنجاح. يمكنك مشاركته من خلال الرابط التالي:\n{passport_url}\nسيرافقك هذا الجواز كوثيقة معتمدة لإنجازك."
+  },
+  {
+    "code": "passport_revoked",
+    "channel": "mail",
+    "subject_ar": "تنبيه: تم تعليق جوازك المعرفي",
+    "body_ar": "تم تعليق جوازك المعرفي للسبب التالي: {reason}.\nيرجى التواصل مع منسق إدارتك إن كان لديك استفسار."
+  }
+]
