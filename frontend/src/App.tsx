@@ -22,6 +22,20 @@ const AssignmentsPage = lazy(() => import('@/pages/admin/AssignmentsPage'))
 const ActivitiesPage  = lazy(() => import('@/pages/admin/ActivitiesPage'))
 const AdminReportsPage = lazy(() => import('@/pages/admin/ReportsPage'))
 
+// Manager
+const ManagerDashboard      = lazy(() => import('@/pages/manager/ManagerDashboard'))
+const ManagerDepartmentsPage = lazy(() => import('@/pages/manager/DepartmentsPage'))
+const ManagerSchoolsPage     = lazy(() => import('@/pages/manager/SchoolsPage'))
+const ManagerTeachersPage    = lazy(() => import('@/pages/manager/TeachersPage'))
+const ManagerStudentsPage    = lazy(() => import('@/pages/manager/StudentsPage'))
+const ManagerReportsPage     = lazy(() => import('@/pages/manager/ReportsPage'))
+
+// Teacher
+const TeacherDashboard  = lazy(() => import('@/pages/teacher/TeacherDashboard'))
+const TeacherStudentsPage = lazy(() => import('@/pages/teacher/StudentsPage'))
+const TeacherJourneyPage  = lazy(() => import('@/pages/teacher/JourneyPage'))
+const TeacherReportsPage  = lazy(() => import('@/pages/teacher/ReportsPage'))
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 })
@@ -62,14 +76,26 @@ function App() {
               </Route>
             </Route>
 
-            {/* Manager (shell added in Phase 7) */}
+            {/* Manager */}
             <Route element={<RoleGuard roles={['manager']} />}>
-              <Route path="/manager/*" element={<div className="p-8">Manager Dashboard</div>} />
+              <Route element={<AppShell />}>
+                <Route path="/manager" element={<ManagerDashboard />} />
+                <Route path="/manager/departments" element={<ManagerDepartmentsPage />} />
+                <Route path="/manager/schools" element={<ManagerSchoolsPage />} />
+                <Route path="/manager/teachers" element={<ManagerTeachersPage />} />
+                <Route path="/manager/students" element={<ManagerStudentsPage />} />
+                <Route path="/manager/reports" element={<ManagerReportsPage />} />
+              </Route>
             </Route>
 
-            {/* Teacher (shell added in Phase 7) */}
+            {/* Teacher */}
             <Route element={<RoleGuard roles={['teacher']} />}>
-              <Route path="/teacher/*" element={<div className="p-8">Teacher Dashboard</div>} />
+              <Route element={<AppShell />}>
+                <Route path="/teacher" element={<TeacherDashboard />} />
+                <Route path="/teacher/students" element={<TeacherStudentsPage />} />
+                <Route path="/teacher/journey" element={<TeacherJourneyPage />} />
+                <Route path="/teacher/reports" element={<TeacherReportsPage />} />
+              </Route>
             </Route>
 
             {/* Student (shell added in Phase 8) */}

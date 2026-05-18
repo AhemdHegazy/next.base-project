@@ -155,6 +155,10 @@
     "byTeacher": "Breakdown by Teacher",
     "avgGrade": "Avg Grade"
   },
+  "teacher": {
+    "gradedActivities": "Graded Activities",
+    "selectStudentToGrade": "Select a student to enter grades"
+  },
   "grades": {
     "score": "Score",
     "notes": "Notes",

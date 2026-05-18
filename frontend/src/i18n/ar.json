@@ -155,6 +155,10 @@
     "byTeacher": "توزيع حسب الميسر",
     "avgGrade": "متوسط الدرجات"
   },
+  "teacher": {
+    "gradedActivities": "الأنشطة المُقيَّمة",
+    "selectStudentToGrade": "اختر طالباً لإدخال درجاته"
+  },
   "grades": {
     "score": "الدرجة",
     "notes": "الملاحظات",
