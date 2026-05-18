@@ -34,7 +34,11 @@
       "Bash(git stash *)",
       "Bash(./vendor/bin/pest --list)",
       "Bash(./vendor/bin/pest tests/Feature/Manager tests/Feature/Teacher tests/Feature/Student tests/Feature/Admin/ActivityConfigTest.php)",
-      "Bash(./vendor/bin/pest tests/Feature/Teacher/TeacherGradingTest.php --filter \"teacher can update a grade\")"
+      "Bash(./vendor/bin/pest tests/Feature/Teacher/TeacherGradingTest.php --filter \"teacher can update a grade\")",
+      "Bash(git push *)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(list\\(d.keys\\(\\)\\)\\)\")",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('landing' in d, 'landing' in d and list\\(d['landing'].keys\\(\\)\\)\\)\")",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); files=[k for k in d.get\\('program',{}\\).get\\('fileNames',[]\\) if 'MobileLayout' in k or 'color-picker' in k]; print\\(files\\)\")"
     ]
   }
 }
