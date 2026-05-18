@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [master]
+
+jobs:
+  backend-tests:
+    name: Backend (Pest)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: bis_futureskill_test
+          MYSQL_USER: bis
+          MYSQL_PASSWORD: secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, xml, bcmath
+          coverage: none
+
+      - name: Install Composer dependencies
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Copy .env
+        working-directory: backend
+        run: |
+          cp .env.example .env.testing
+          echo "DB_DATABASE=bis_futureskill_test" >> .env.testing
+          echo "DB_USERNAME=bis" >> .env.testing
+          echo "DB_PASSWORD=secret" >> .env.testing
+
+      - name: Generate key
+        working-directory: backend
+        run: php artisan key:generate --env=testing
+
+      - name: Run migrations
+        working-directory: backend
+        run: php artisan migrate --env=testing --force
+
+      - name: Run Pest tests
+        working-directory: backend
+        run: ./vendor/bin/pest --env=testing
+
+  frontend-typecheck:
+    name: Frontend (TypeScript)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Type check
+        working-directory: frontend
+        run: ./node_modules/.bin/tsc --project ./tsconfig.app.json --noEmit
+
+      - name: Build
+        working-directory: frontend
+        run: pnpm build
+
+  docker-validate:
+    name: Docker Compose Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate docker-compose
+        run: docker compose config --quiet
