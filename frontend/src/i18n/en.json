@@ -23,7 +23,10 @@
     "error": "Error",
     "success": "Success",
     "warning": "Warning",
-    "export": "Export"
+    "export": "Export",
+    "total": "{{count}} results",
+    "prevPage": "Previous page",
+    "nextPage": "Next page"
   },
   "auth": {
     "login": "Login",

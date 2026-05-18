@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocaleStore } from '@/stores/locale'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -39,12 +40,16 @@ export default function DataTable<T extends { id: number }>({
   actions,
 }: Props<T>) {
   const { t } = useTranslation()
+  const { dir } = useLocaleStore()
   const [query, setQuery] = useState('')
 
   const handleSearch = (v: string) => {
     setQuery(v)
     onSearch?.(v)
   }
+
+  const PrevIcon = dir === 'rtl' ? ChevronRight : ChevronLeft
+  const NextIcon = dir === 'rtl' ? ChevronLeft : ChevronRight
 
   return (
     <div className="space-y-4">
@@ -102,24 +107,26 @@ export default function DataTable<T extends { id: number }>({
       </div>
       {meta && meta.last_page > 1 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>{meta.total} {t('common.noData').replace('لا توجد', '').trim()}</span>
+          <span>{t('common.total', { count: meta.total })}</span>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="icon"
+              aria-label={t('common.prevPage')}
               disabled={meta.page === 1}
               onClick={() => onPage?.(meta.page - 1)}
             >
-              <ChevronRight className="h-4 w-4" />
+              <PrevIcon className="h-4 w-4" />
             </Button>
             <span>{meta.page} / {meta.last_page}</span>
             <Button
               variant="outline"
               size="icon"
+              aria-label={t('common.nextPage')}
               disabled={meta.page === meta.last_page}
               onClick={() => onPage?.(meta.page + 1)}
             >
-              <ChevronLeft className="h-4 w-4" />
+              <NextIcon className="h-4 w-4" />
             </Button>
           </div>
         </div>
