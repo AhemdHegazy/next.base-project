@@ -3,175 +3,77 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Str;
-use Tymon\JWTAuth\Contracts\JWTSubject;
+use Laravel\Sanctum\HasApiTokens;
 
-class User extends Authenticatable implements JWTSubject
+class User extends Authenticatable
 {
-    use HasFactory, Notifiable, SoftDeletes;
+    use HasApiTokens, HasFactory, Notifiable;
 
-    /**
-     * Boot the model.
-     */
-    protected static function boot()
-    {
-        parent::boot();
-
-        static::creating(function ($user) {
-            if (empty($user->id)) {
-                $user->id = (string) Str::uuid();
-            }
-        });
-    }
-
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
     protected $fillable = [
-        'name',
-        'email',
-        'password',
-        'role',
-        'phone',
-        'phone_verified_at',
-        'avatar_url',
-        'suspended_at',
-        'otp_code',
-        'otp_expires_at',
-        'otp_verified_at',
+        'name', 'email', 'password', 'role',
+        'phone', 'address',
+        'area_id', 'department_id', 'school_id',
+        'is_active',
     ];
 
-    /**
-     * Indicates if the IDs are auto-incrementing.
-     *
-     * @var bool
-     */
-    public $incrementing = false;
+    protected $hidden = ['password', 'remember_token'];
 
-    /**
-     * The "type" of the primary key ID.
-     *
-     * @var string
-     */
-    protected $keyType = 'string';
-
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var array<int, string>
-     */
-    protected $hidden = [
-        'password',
-        'remember_token',
-    ];
-
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-        protected function casts(): array
-        {
-            return [
-                'email_verified_at' => 'datetime',
-                'phone_verified_at' => 'datetime',
-                'password' => 'hashed',
-                'deleted_at' => 'datetime',
-                'suspended_at' => 'datetime',
-                'otp_expires_at' => 'datetime',
-                'otp_verified_at' => 'datetime',
-            ];
-        }
-
-    /**
-     * Set the phone attribute - store as-is (validation handles format)
-     *
-     * @param string|null $value
-     * @return void
-     */
-    public function setPhoneAttribute(?string $value): void
-    {
-        $this->attributes['phone'] = $value ?: null;
-        }
-
-
-    /**
-     * Get the identifier that will be stored in the subject claim of the JWT.
-     *
-     * @return mixed
-     */
-    public function getJWTIdentifier()
-    {
-        return $this->getKey();
-    }
-
-    /**
-     * Return a key value array, containing any custom claims to be added to the JWT.
-     *
-     * @return array
-     */
-    public function getJWTCustomClaims()
+    protected function casts(): array
     {
         return [
-            'role' => $this->role,
+            'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 
-    /**
-     * Check if user has a specific role.
-     *
-     * @param string $role
-     * @return bool
-     */
-    public function hasRole(string $role): bool
+    public function area(): BelongsTo
     {
-        return $this->role === $role;
+        return $this->belongsTo(Area::class);
     }
 
-    /**
-     * Check if user is an admin.
-     *
-     * @return bool
-     */
-    public function isAdmin(): bool
+    public function department(): BelongsTo
     {
-        return $this->hasRole('admin');
+        return $this->belongsTo(Department::class);
     }
 
-
-    /**
-     * Check if user is a regular user.
-     *
-     * @return bool
-     */
-    public function isUser(): bool
+    public function school(): BelongsTo
     {
-        return $this->hasRole('user');
+        return $this->belongsTo(School::class);
     }
 
-    /**
-     * Check if user has any of the given roles.
-     *
-     * @param array $roles
-     * @return bool
-     */
-    public function hasAnyRole(array $roles): bool
+    public function students(): BelongsToMany
     {
-        return in_array($this->role, $roles);
+        return $this->belongsToMany(User::class, 'teacher_student', 'teacher_id', 'student_id')
+            ->withPivot('assigned_at');
     }
 
-    /**
-     * Check if user is suspended.
-     *
-     * @return bool
-     */
-    public function isSuspended(): bool
+    public function teacher(): BelongsTo
     {
-        return $this->suspended_at !== null;
+        return $this->belongsTo(User::class, 'teacher_id');
     }
+
+    public function teacherAssignment()
+    {
+        return $this->hasOne(TeacherStudent::class, 'student_id');
+    }
+
+    public function grades(): HasMany
+    {
+        return $this->hasMany(StudentGrade::class, 'student_id');
+    }
+
+    public function gradedGrades(): HasMany
+    {
+        return $this->hasMany(StudentGrade::class, 'teacher_id');
+    }
+
+    public function isAdmin(): bool { return $this->role === 'admin'; }
+    public function isManager(): bool { return $this->role === 'manager'; }
+    public function isTeacher(): bool { return $this->role === 'teacher'; }
+    public function isStudent(): bool { return $this->role === 'student'; }
 }
