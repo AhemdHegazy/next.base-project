@@ -5,6 +5,7 @@
     "delete": "Delete",
     "edit": "Edit",
     "create": "Create",
+    "add": "Add",
     "search": "Search",
     "filter": "Filter",
     "loading": "Loading...",
@@ -123,9 +124,14 @@
   "users": {
     "name": "Name",
     "email": "Email",
+    "password": "Password",
+    "leaveBlank": "Leave blank to keep current",
     "phone": "Phone",
     "address": "Address",
     "role": "Role",
+    "status": "Status",
+    "activate": "Activate account",
+    "deactivate": "Deactivate account",
     "area": "Region",
     "department": "Department",
     "school": "School",
@@ -135,6 +141,19 @@
       "teacher": "Teacher / Facilitator",
       "student": "Student"
     }
+  },
+  "assignments": {
+    "selectStudent": "Select a student"
+  },
+  "activities": {
+    "title": "Activity Title",
+    "duration": "Duration",
+    "rubric": "Rubric"
+  },
+  "reports": {
+    "byArea": "Breakdown by Area",
+    "byTeacher": "Breakdown by Teacher",
+    "avgGrade": "Avg Grade"
   },
   "grades": {
     "score": "Score",

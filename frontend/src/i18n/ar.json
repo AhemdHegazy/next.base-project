@@ -5,6 +5,7 @@
     "delete": "حذف",
     "edit": "تعديل",
     "create": "إنشاء",
+    "add": "إضافة",
     "search": "بحث",
     "filter": "تصفية",
     "loading": "جارٍ التحميل...",
@@ -123,9 +124,14 @@
   "users": {
     "name": "الاسم",
     "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "leaveBlank": "اتركه فارغاً للإبقاء على الحالي",
     "phone": "رقم الهاتف",
     "address": "العنوان",
     "role": "الدور",
+    "status": "الحالة",
+    "activate": "تفعيل الحساب",
+    "deactivate": "إيقاف الحساب",
     "area": "المنطقة",
     "department": "الإدارة التعليمية",
     "school": "المدرسة",
@@ -135,6 +141,19 @@
       "teacher": "الميسر",
       "student": "الطالب"
     }
+  },
+  "assignments": {
+    "selectStudent": "اختر طالباً"
+  },
+  "activities": {
+    "title": "عنوان النشاط",
+    "duration": "المدة",
+    "rubric": "سلم التقييم"
+  },
+  "reports": {
+    "byArea": "توزيع حسب المنطقة",
+    "byTeacher": "توزيع حسب الميسر",
+    "avgGrade": "متوسط الدرجات"
   },
   "grades": {
     "score": "الدرجة",

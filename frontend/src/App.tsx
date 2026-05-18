@@ -3,11 +3,24 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from 'sonner'
 import RoleGuard from '@/components/shared/RoleGuard'
+import AppShell from '@/components/layout/AppShell'
 
-const LandingPage = lazy(() => import('@/pages/public/LandingPage'))
-const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
-const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
-const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'))
+const LandingPage           = lazy(() => import('@/pages/public/LandingPage'))
+const LoginPage             = lazy(() => import('@/pages/auth/LoginPage'))
+const ForgotPasswordPage    = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
+const ResetPasswordPage     = lazy(() => import('@/pages/auth/ResetPasswordPage'))
+
+// Admin
+const AdminDashboard  = lazy(() => import('@/pages/admin/AdminDashboard'))
+const AreasPage       = lazy(() => import('@/pages/admin/AreasPage'))
+const DepartmentsPage = lazy(() => import('@/pages/admin/DepartmentsPage'))
+const SchoolsPage     = lazy(() => import('@/pages/admin/SchoolsPage'))
+const ManagersPage    = lazy(() => import('@/pages/admin/UsersPage').then((m) => ({ default: () => m.default({ role: 'manager' }) })))
+const TeachersAdminPage = lazy(() => import('@/pages/admin/UsersPage').then((m) => ({ default: () => m.default({ role: 'teacher' }) })))
+const StudentsAdminPage = lazy(() => import('@/pages/admin/UsersPage').then((m) => ({ default: () => m.default({ role: 'student' }) })))
+const AssignmentsPage = lazy(() => import('@/pages/admin/AssignmentsPage'))
+const ActivitiesPage  = lazy(() => import('@/pages/admin/ActivitiesPage'))
+const AdminReportsPage = lazy(() => import('@/pages/admin/ReportsPage'))
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -27,26 +40,43 @@ function App() {
       <BrowserRouter>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            {/* Public auth routes */}
+            {/* Public */}
+            <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-            {/* Protected role routes (shells added in later phases) */}
+            {/* Admin */}
             <Route element={<RoleGuard roles={['admin']} />}>
-              <Route path="/admin/*" element={<div className="p-8">Admin Dashboard</div>} />
+              <Route element={<AppShell />}>
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/areas" element={<AreasPage />} />
+                <Route path="/admin/departments" element={<DepartmentsPage />} />
+                <Route path="/admin/schools" element={<SchoolsPage />} />
+                <Route path="/admin/managers" element={<ManagersPage />} />
+                <Route path="/admin/teachers" element={<TeachersAdminPage />} />
+                <Route path="/admin/students" element={<StudentsAdminPage />} />
+                <Route path="/admin/assignments" element={<AssignmentsPage />} />
+                <Route path="/admin/activities" element={<ActivitiesPage />} />
+                <Route path="/admin/reports" element={<AdminReportsPage />} />
+              </Route>
             </Route>
+
+            {/* Manager (shell added in Phase 7) */}
             <Route element={<RoleGuard roles={['manager']} />}>
               <Route path="/manager/*" element={<div className="p-8">Manager Dashboard</div>} />
             </Route>
+
+            {/* Teacher (shell added in Phase 7) */}
             <Route element={<RoleGuard roles={['teacher']} />}>
               <Route path="/teacher/*" element={<div className="p-8">Teacher Dashboard</div>} />
             </Route>
+
+            {/* Student (shell added in Phase 8) */}
             <Route element={<RoleGuard roles={['student']} />}>
               <Route path="/student/*" element={<div className="p-8">Student Dashboard</div>} />
             </Route>
 
-            <Route path="/" element={<LandingPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
