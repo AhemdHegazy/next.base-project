@@ -3,7 +3,6 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Console\Scheduling\Schedule;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -14,18 +13,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Configure CORS for API routes
         $middleware->api(prepend: [
             \Illuminate\Http\Middleware\HandleCors::class,
         ]);
 
-        // Register role middleware aliases
         $middleware->alias([
             'role' => \App\Http\Middleware\RoleMiddleware::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // Handle API exceptions with unified JSON format
         $exceptions->render(function (\Illuminate\Validation\ValidationException $e, $request) {
             if ($request->is('api/*')) {
                 return response()->json([
@@ -39,47 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'error' => [
-                        'code' => 'UNAUTHENTICATED',
-                        'message' => 'Unauthenticated.',
-                    ],
-                ], 401);
-            }
-        });
-
-        // Handle JWT exceptions
-        $exceptions->render(function (\Tymon\JWTAuth\Exceptions\TokenExpiredException $e, $request) {
-            if ($request->is('api/*')) {
-                return response()->json([
-                    'success' => false,
-                    'error' => [
-                        'code' => 'TOKEN_EXPIRED',
-                        'message' => 'Token has expired.',
-                    ],
-                ], 401);
-            }
-        });
-
-        $exceptions->render(function (\Tymon\JWTAuth\Exceptions\TokenInvalidException $e, $request) {
-            if ($request->is('api/*')) {
-                return response()->json([
-                    'success' => false,
-                    'error' => [
-                        'code' => 'TOKEN_INVALID',
-                        'message' => 'Token is invalid.',
-                    ],
-                ], 401);
-            }
-        });
-
-        $exceptions->render(function (\Tymon\JWTAuth\Exceptions\JWTException $e, $request) {
-            if ($request->is('api/*')) {
-                return response()->json([
-                    'success' => false,
-                    'error' => [
-                        'code' => 'TOKEN_ERROR',
-                        'message' => 'Token error occurred.',
-                    ],
+                    'error' => ['code' => 'UNAUTHENTICATED', 'message' => 'Unauthenticated.'],
                 ], 401);
             }
         });
@@ -88,10 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'error' => [
-                        'code' => 'UNAUTHORIZED',
-                        'message' => 'This action is unauthorized.',
-                    ],
+                    'error' => ['code' => 'UNAUTHORIZED', 'message' => 'This action is unauthorized.'],
                 ], 403);
             }
         });
@@ -100,10 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'error' => [
-                        'code' => 'NOT_FOUND',
-                        'message' => 'Resource not found.',
-                    ],
+                    'error' => ['code' => 'NOT_FOUND', 'message' => 'Resource not found.'],
                 ], 404);
             }
         });
@@ -112,44 +62,9 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'error' => [
-                        'code' => 'NOT_FOUND',
-                        'message' => 'Route not found.',
-                    ],
+                    'error' => ['code' => 'NOT_FOUND', 'message' => 'Route not found.'],
                 ], 404);
             }
         });
-
-        $exceptions->render(function (\Throwable $e, $request) {
-            if ($request->is('api/*')) {
-                $statusCode = method_exists($e, 'getStatusCode') ? $e->getStatusCode() : 500;
-                $message = app()->environment('production') 
-                    ? 'An error occurred.' 
-                    : $e->getMessage();
-
-                return response()->json([
-                    'success' => false,
-                    'error' => [
-                        'code' => 'INTERNAL_ERROR',
-                        'message' => $message,
-                    ],
-                ], $statusCode);
-            }
-        });
-    })
-    ->withSchedule(function (Schedule $schedule) {
-        // Expire pricing experiments daily at midnight
-        $schedule->command('pricing:expire-experiments')
-            ->daily()
-            ->at('00:00');
-        
-        // Generate monthly billing statements on the 1st of each month
-        $schedule->command('billing:generate-statements')
-            ->monthlyOn(1, '02:00');
-        
-        // Monitor youth value protection daily
-        $schedule->command('youth-value:monitor')
-            ->daily()
-            ->at('03:00');
     })
     ->create();
