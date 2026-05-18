@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class GradeHistory extends Model
 {
+    protected $table = 'grade_history';
     public $timestamps = false;
 
     protected $fillable = [

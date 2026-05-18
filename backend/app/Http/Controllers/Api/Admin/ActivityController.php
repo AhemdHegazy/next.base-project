@@ -25,12 +25,19 @@ class ActivityController extends Controller
     public function update(Request $request, Activity $activity): JsonResponse
     {
         $data = $request->validate([
-            'min_score' => 'sometimes|integer|min:1|max:10',
-            'max_score' => 'sometimes|integer|min:1|max:10',
-            'rubric_json' => 'sometimes|array',
-            'title_ar' => 'sometimes|string|max:255',
-            'title_en' => 'sometimes|string|max:255',
+            'min_score'  => 'sometimes|integer|min:1|max:10',
+            'max_score'  => 'sometimes|integer|min:1|max:10',
+            'rubric_json'=> 'sometimes|array',
+            'title_ar'   => 'sometimes|string|max:255',
+            'title_en'   => 'sometimes|string|max:255',
         ]);
+
+        $minScore = $data['min_score'] ?? $activity->min_score;
+        $maxScore = $data['max_score'] ?? $activity->max_score;
+
+        if ($minScore >= $maxScore) {
+            return $this->errorResponse('min_score must be less than max_score', 'INVALID_SCORE_RANGE', null, 422);
+        }
 
         $activity->update($data);
 
