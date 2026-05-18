@@ -1,56 +1,75 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\V1\HealthController;
-use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Admin\AreaController;
+use App\Http\Controllers\Api\Admin\DepartmentController;
+use App\Http\Controllers\Api\Admin\SchoolController;
+use App\Http\Controllers\Api\Admin\UserController;
+use App\Http\Controllers\Api\Admin\AssignmentController;
+use App\Http\Controllers\Api\Admin\ActivityController;
+use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Api\Manager\ManagerDepartmentController;
+use App\Http\Controllers\Api\Manager\ManagerSchoolController;
+use App\Http\Controllers\Api\Manager\ManagerUserController;
+use App\Http\Controllers\Api\Manager\ReportController as ManagerReportController;
+use App\Http\Controllers\Api\Teacher\StudentController as TeacherStudentController;
+use App\Http\Controllers\Api\Teacher\GradeController;
+use App\Http\Controllers\Api\Student\JourneyController;
+use App\Http\Controllers\Api\Student\StudentGradeController;
+use App\Http\Controllers\Api\Public\LandingController;
 
-Route::prefix('v1')->group(function () {
-    // Public routes - Health checks
-    Route::get('/health', [HealthController::class, 'index']);
-    Route::get('/ready', [HealthController::class, 'ready']); // DB + migrations check
+// ─── Public ──────────────────────────────────────────────────────────────────
+Route::get('/landing', [LandingController::class, 'index']);
 
-    // Auth routes with rate limiting
-    Route::prefix('auth')->group(function () {
-        Route::post('/register', [AuthController::class, 'register'])
-            ->middleware('throttle:15,1');
+// ─── Auth ────────────────────────────────────────────────────────────────────
+Route::prefix('auth')->group(function () {
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
-        Route::post('/login', [AuthController::class, 'login'])
-            ->middleware('throttle:15,1');
-
-        Route::post('/refresh', [AuthController::class, 'refresh'])
-            ->middleware('throttle:10,1');
-
-        Route::post('/logout', [AuthController::class, 'logout'])
-            ->middleware(['auth:api', 'throttle:10,1']);
-
-        Route::get('/me', [AuthController::class, 'me'])
-            ->middleware(['auth:api', 'throttle:60,1']);
-
-        // OTP Verification route
-        Route::post('/verify-otp', [\App\Http\Controllers\Api\V1\OtpVerificationController::class, 'verifyOtp'])
-            ->middleware('throttle:10,1');
-
-        // Password reset endpoints (public, rate limited)
-        Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
-            ->middleware('throttle:15,1');
-
-        Route::post('/reset-password', [AuthController::class, 'resetPassword'])
-            ->middleware('throttle:15,1');
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/me', [AuthController::class, 'me']);
+        Route::post('/logout', [AuthController::class, 'logout']);
     });
+});
 
-    // Admin routes (require admin role)
-    Route::prefix('admin')->middleware(['auth:api', 'role:admin'])->group(function () {
-        // Users CRUD
-        Route::get('users', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'index']);
-        Route::post('users', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'store']);
-        Route::get('users/{user}', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'show']);
-        Route::put('users/{user}', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'update']);
-        Route::delete('users/{user}', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'destroy']);
-        Route::post('users/{user}/suspend', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'suspend']);
-        Route::post('users/{user}/unsuspend', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'unsuspend']);
-        Route::post('users/{user}/reset-password', [\App\Http\Controllers\Api\V1\Admin\UserController::class, 'resetPassword']);
+// ─── Admin ───────────────────────────────────────────────────────────────────
+Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
+    Route::apiResource('areas', AreaController::class);
+    Route::apiResource('departments', DepartmentController::class);
+    Route::apiResource('schools', SchoolController::class);
+    Route::apiResource('users', UserController::class);
+    Route::post('users/{user}/activate', [UserController::class, 'activate']);
+    Route::post('users/{user}/deactivate', [UserController::class, 'deactivate']);
+    Route::post('assignments', [AssignmentController::class, 'store']);
+    Route::delete('assignments/{student}', [AssignmentController::class, 'destroy']);
+    Route::apiResource('activities', ActivityController::class)->only(['index', 'show', 'update']);
+    Route::get('reports', [AdminReportController::class, 'index']);
+});
 
-        // Analytics (dashboard overview only)
-        Route::get('analytics/overview', [\App\Http\Controllers\Api\V1\Admin\AnalyticsController::class, 'overview']);
-    });
+// ─── Manager ─────────────────────────────────────────────────────────────────
+Route::prefix('manager')->middleware(['auth:sanctum', 'role:manager'])->group(function () {
+    Route::apiResource('departments', ManagerDepartmentController::class);
+    Route::apiResource('schools', ManagerSchoolController::class);
+    Route::get('teachers', [ManagerUserController::class, 'teachers']);
+    Route::get('students', [ManagerUserController::class, 'students']);
+    Route::get('reports', [ManagerReportController::class, 'index']);
+});
+
+// ─── Teacher ─────────────────────────────────────────────────────────────────
+Route::prefix('teacher')->middleware(['auth:sanctum', 'role:teacher'])->group(function () {
+    Route::get('students', [TeacherStudentController::class, 'index']);
+    Route::get('students/{student}', [TeacherStudentController::class, 'show']);
+    Route::get('activities', [GradeController::class, 'activities']);
+    Route::get('grades', [GradeController::class, 'index']);
+    Route::post('grades', [GradeController::class, 'store']);
+    Route::put('grades/{grade}', [GradeController::class, 'update']);
+});
+
+// ─── Student ─────────────────────────────────────────────────────────────────
+Route::prefix('student')->middleware(['auth:sanctum', 'role:student'])->group(function () {
+    Route::get('journey', [JourneyController::class, 'index']);
+    Route::get('grades', [StudentGradeController::class, 'index']);
+    Route::get('teacher', [JourneyController::class, 'teacher']);
 });
