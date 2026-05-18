@@ -41,9 +41,7 @@ return [
             'provider' => 'users',
         ],
         'api' => [
-            // PR #9: Only accepts Laravel JWT tokens signed with JWT_SECRET
-            // Supabase JWT tokens are automatically rejected (different secret)
-            'driver' => 'jwt',
+            'driver' => 'sanctum',
             'provider' => 'users',
         ],
     ],
