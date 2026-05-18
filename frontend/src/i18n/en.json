@@ -159,6 +159,10 @@
     "gradedActivities": "Graded Activities",
     "selectStudentToGrade": "Select a student to enter grades"
   },
+  "student": {
+    "gradedCount": "Graded Activities",
+    "noTeacher": "No teacher has been assigned to you yet"
+  },
   "grades": {
     "score": "Score",
     "notes": "Notes",

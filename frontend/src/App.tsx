@@ -36,6 +36,12 @@ const TeacherStudentsPage = lazy(() => import('@/pages/teacher/StudentsPage'))
 const TeacherJourneyPage  = lazy(() => import('@/pages/teacher/JourneyPage'))
 const TeacherReportsPage  = lazy(() => import('@/pages/teacher/ReportsPage'))
 
+// Student
+const StudentDashboard  = lazy(() => import('@/pages/student/StudentDashboard'))
+const StudentJourneyPage = lazy(() => import('@/pages/student/JourneyPage'))
+const StudentGradesPage  = lazy(() => import('@/pages/student/GradesPage'))
+const StudentTeacherPage = lazy(() => import('@/pages/student/TeacherPage'))
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
 })
@@ -98,9 +104,14 @@ function App() {
               </Route>
             </Route>
 
-            {/* Student (shell added in Phase 8) */}
+            {/* Student */}
             <Route element={<RoleGuard roles={['student']} />}>
-              <Route path="/student/*" element={<div className="p-8">Student Dashboard</div>} />
+              <Route element={<AppShell />}>
+                <Route path="/student" element={<StudentDashboard />} />
+                <Route path="/student/journey" element={<StudentJourneyPage />} />
+                <Route path="/student/grades" element={<StudentGradesPage />} />
+                <Route path="/student/teacher" element={<StudentTeacherPage />} />
+              </Route>
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

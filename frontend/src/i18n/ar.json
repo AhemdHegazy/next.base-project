@@ -159,6 +159,10 @@
     "gradedActivities": "الأنشطة المُقيَّمة",
     "selectStudentToGrade": "اختر طالباً لإدخال درجاته"
   },
+  "student": {
+    "gradedCount": "الأنشطة المُقيَّمة",
+    "noTeacher": "لم يُعيَّن لك ميسر بعد"
+  },
   "grades": {
     "score": "الدرجة",
     "notes": "الملاحظات",
