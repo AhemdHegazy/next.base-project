@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { TaskStatusBadge } from './TaskStatusBadge';
-import { isAssignedToMe, myRaciLabel } from './raci';
+import { assigneeNames, isAssignedToMe, myRaciLabel } from './raci';
 import type { Task } from '@/types/task';
 import { format, parseISO } from 'date-fns';
 
@@ -15,7 +15,7 @@ interface TaskCardProps {
 
 export function TaskCard({ task, onClick }: TaskCardProps) {
   const { user } = useAuth();
-  const assigneeCount = task.assignments?.length ?? 0;
+  const { shown: assignees, extra: assigneesExtra } = assigneeNames(task);
   const commentCount  = task.comments_count ?? task.comments?.length ?? 0;
   const attachCount   = task.attachments_count ?? task.attachments?.length ?? 0;
 
@@ -81,13 +81,17 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
           </div>
         )}
 
-        <div className="flex items-center gap-3 text-xs text-muted-foreground pt-1 border-t">
-          {assigneeCount > 0 && (
-            <span className="flex items-center gap-1">
-              <Users className="h-3 w-3" />
-              {assigneeCount}
+        {assignees.length > 0 && (
+          <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Users className="mt-0.5 h-3 w-3 flex-shrink-0" />
+            <span className="line-clamp-1">
+              {assignees.join(', ')}
+              {assigneesExtra > 0 && ` +${assigneesExtra} more`}
             </span>
-          )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-3 text-xs text-muted-foreground pt-1 border-t">
           {commentCount > 0 && (
             <span className="flex items-center gap-1">
               <MessageSquare className="h-3 w-3" />

@@ -39,7 +39,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { TaskStatusBadge } from '@/components/tasks/TaskStatusBadge';
-import { isAssignedToMe, myRaciLabel } from '@/components/tasks/raci';
+import { assigneeNames, isAssignedToMe, myRaciLabel } from '@/components/tasks/raci';
 import { useTasksList, useChangeTaskStatus, useDeleteTask } from '@/hooks/useTasks';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useAuth } from '@/contexts/AuthContext';
@@ -139,6 +139,7 @@ export function TasksTable({
                 Due <SortIcon col="due_date" />
               </TableHead>
               <TableHead>Assignees</TableHead>
+              <TableHead>PM</TableHead>
               <TableHead className="w-[60px]" />
             </TableRow>
           </TableHeader>
@@ -146,14 +147,14 @@ export function TasksTable({
             {isLoading ? (
               SKELETONS.map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 7 }).map((_, j) => (
+                  {Array.from({ length: 8 }).map((_, j) => (
                     <TableCell key={j}><Skeleton className="h-4 w-full" /></TableCell>
                   ))}
                 </TableRow>
               ))
             ) : !data?.data.length ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-12 text-sm text-muted-foreground">
+                <TableCell colSpan={8} className="text-center py-12 text-sm text-muted-foreground">
                   No tasks found.
                 </TableCell>
               </TableRow>
@@ -217,7 +218,19 @@ export function TasksTable({
                       : '—'}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
-                    {task.assignments?.length ?? 0}
+                    {(() => {
+                      const { shown, extra } = assigneeNames(task, 2);
+                      if (shown.length === 0) return '—';
+                      return (
+                        <span className="line-clamp-1">
+                          {shown.join(', ')}
+                          {extra > 0 && ` +${extra} more`}
+                        </span>
+                      );
+                    })()}
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {task.project?.project_manager?.display_name ?? '—'}
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>

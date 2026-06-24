@@ -40,3 +40,22 @@ export function myRaciLabel(
     .map((r) => RACI_ROLE_LABELS[r])
     .join(', ');
 }
+
+/**
+ * Distinct assignee display names for a task, capped to `limit` with a
+ * "+N more" overflow count. Display-only (FEAT-004) — a person holding more
+ * than one RACI role is listed once.
+ */
+export function assigneeNames(
+  task: Pick<Task, 'assignments'>,
+  limit = 2,
+): { shown: string[]; extra: number } {
+  const seen = new Map<string, string>();
+  for (const a of task.assignments ?? []) {
+    const id = a.employee?.id ?? a.employee_id;
+    const name = a.employee?.display_name;
+    if (id && name && !seen.has(id)) seen.set(id, name);
+  }
+  const all = Array.from(seen.values());
+  return { shown: all.slice(0, limit), extra: Math.max(0, all.length - limit) };
+}

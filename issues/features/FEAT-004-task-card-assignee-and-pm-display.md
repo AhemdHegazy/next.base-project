@@ -30,12 +30,20 @@ Tasks need to show who's working on them and who the project's manager is, every
 - `src/types/task.ts`
 
 ## Acceptance criteria
-- [ ] Board card shows assignee name(s), not just a count.
-- [ ] Table view shows assignee name(s) and project manager.
-- [ ] Card-list view shows assignee name(s) and project manager.
-- [ ] Behavior verified on `/admin/tasks`, `/manager/tasks`, and `/tasks` (same shared component, but confirm no role-specific override hides it).
-- [ ] Mobile breakpoint checked — task cards/rows shouldn't overflow with longer name lists.
-- [ ] AR + EN labels for any new copy (e.g. "+N more").
+- [x] Board card shows assignee name(s), not just a count (TaskCard now lists names with "+N more").
+- [x] Table view shows assignee name(s) and project manager (Assignees cell → names; new PM column).
+- [x] Card-list view shows assignee name(s) and PM (TasksCards renders TaskCard).
+- [x] Verified across `/admin/tasks`, `/manager/tasks`, `/tasks` (all use the shared TaskCard/TasksTable; no role override) — and the new By-Employee view inherits it too.
+- [x] Mobile breakpoint — names use `line-clamp-1` so longer lists don't overflow.
+- [~] English "+N more" copy. **AR N/A** — no i18n infrastructure.
+
+## Implementation note
+Display-only; the data (`assignments.employee`, `project.project_manager`) was
+already eager-loaded by `TaskService::list` + `TaskResource`. Added an
+`assigneeNames(task, limit)` helper to `raci.ts` (distinct names, capped with
+"+N more"); TaskCard shows it (replacing the bare count) plus the existing PM
+line; TasksTable's Assignees cell shows names and a new PM column (colSpan /
+skeleton counts bumped 7→8).
 
 ## Notes
 Reported against:
