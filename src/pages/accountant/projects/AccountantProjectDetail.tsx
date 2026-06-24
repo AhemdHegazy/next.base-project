@@ -17,11 +17,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-import { FilesTab } from '@/components/projects/FilesTab';
 import { PaymentsTab } from '@/components/projects/PaymentsTab';
-import { HoursTab } from '@/components/projects/HoursTab';
 import { InvoicesTab } from '@/components/projects/InvoicesTab';
 import { FinanceSummaryCard } from '@/components/projects/FinanceSummaryCard';
+import { ProjectMetricsCard } from '@/pages/admin/projects/ProjectMetricsCard';
 import { useProject } from '@/hooks/useProjects';
 import { useFeature } from '@/hooks/useFeatureFlags';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
@@ -102,16 +101,16 @@ export default function AccountantProjectDetail() {
           </CardHeader>
         </Card>
 
-        {/* Finance Summary */}
+        {/* Finance Summary + profitability metrics (money cards; Hours card
+            is hidden for accountants inside ProjectMetricsCard). */}
         <FinanceSummaryCard projectId={project.id} />
+        <ProjectMetricsCard projectId={project.id} />
 
-        {/* Tabs */}
+        {/* Tabs — finance-only: no Files / Hours tabs for the accountant view. */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className={`grid w-full ${invoicingEnabled ? 'grid-cols-5' : 'grid-cols-4'} lg:w-auto`}>
+          <TabsList className={`grid w-full ${invoicingEnabled ? 'grid-cols-3' : 'grid-cols-2'} lg:w-auto`}>
             <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="files">Files</TabsTrigger>
             <TabsTrigger value="payments">Payments</TabsTrigger>
-            <TabsTrigger value="hours">Hours</TabsTrigger>
             {invoicingEnabled && <TabsTrigger value="invoices">Invoices</TabsTrigger>}
           </TabsList>
 
@@ -152,10 +151,6 @@ export default function AccountantProjectDetail() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="files">
-            <FilesTab projectId={project.id} mode="accountant" />
-          </TabsContent>
-
           <TabsContent value="payments">
             <PaymentsTab
               projectId={project.id}
@@ -163,10 +158,6 @@ export default function AccountantProjectDetail() {
               nextPaymentDate={project.next_payment_date}
               nextPaymentValuePiasters={project.next_payment_value_piasters}
             />
-          </TabsContent>
-
-          <TabsContent value="hours">
-            <HoursTab projectId={project.id} />
           </TabsContent>
 
           {invoicingEnabled && (

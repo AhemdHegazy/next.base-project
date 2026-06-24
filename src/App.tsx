@@ -85,6 +85,7 @@ import { FeatureRoute } from "@/components/common/FeatureRoute";
 
 // Accountant shell
 import AccountantDashboard from "./pages/accountant/Dashboard";
+import AccountantProjectsList from "./pages/accountant/projects/AccountantProjectsList";
 import AccountantProjectDetail from "./pages/accountant/projects/AccountantProjectDetail";
 
 // Admin deletion requests
@@ -807,7 +808,7 @@ const App = () => (
               path="/accountant/projects"
               element={
                 <AccountantRouteGuard>
-                  <AccountantDashboard />
+                  <AccountantProjectsList />
                 </AccountantRouteGuard>
               }
             />

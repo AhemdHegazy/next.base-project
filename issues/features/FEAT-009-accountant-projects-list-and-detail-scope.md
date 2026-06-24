@@ -48,13 +48,21 @@ This is almost entirely a **frontend** task.
 - `src/pages/accountant/ProjectDetail.tsx` — **dead file, not routed anywhere** (confirmed via import grep); do not build on it, and consider deleting it in this same change since it's unused legacy cruft adjacent to the area being touched (flag if removing feels out of scope, but it's a one-line `rm` with zero references).
 
 ## Acceptance criteria
-- [ ] `/accountant/projects` shows a real, paginated list of only the projects where `accountant_id` matches the logged-in accountant.
-- [ ] Clicking a project opens `/accountant/projects/:id` with Overview, Payments, and (if enabled) Invoices tabs only — no Files, no Hours, no Tasks.
-- [ ] Detail page shows `FinanceSummaryCard` and `ProjectMetricsCard`'s Actual cost / Expected price cards; the Hours-worked card is hidden.
-- [ ] Admin's view of the same `ProjectMetricsCard` (on `/admin/projects/:id`) is unchanged — all three cards still show for admin.
-- [ ] Loading/empty/error states on the new list page; mobile breakpoint checked at 375px.
-- [ ] AR + EN strings for any new copy.
-- [ ] Feature test: accountant token hitting `GET /api/v1/projects` only sees their own projects (likely already covered by existing tests — confirm, don't duplicate if so).
+- [x] `/accountant/projects` shows a real, paginated list of only the projects where `accountant_id` matches the logged-in accountant (new `AccountantProjectsList`, `useProjectsList`, `DataTablePagination`; backend already scopes).
+- [x] Clicking a project opens `/accountant/projects/:id` with Overview, Payments, and (if enabled) Invoices tabs only — Files and Hours tabs removed; no Tasks tab ever existed.
+- [x] Detail page shows `FinanceSummaryCard` and `ProjectMetricsCard`'s Actual cost / Expected price cards; the Hours-worked card is hidden (new `hideHours` for `role === 'accountant'`).
+- [x] Admin's view of the same `ProjectMetricsCard` is unchanged — admin has `hideMoney=false` & `hideHours=false`, so all three cards still show.
+- [x] Loading/empty/error states on the new list page; mobile breakpoint (md:table + mobile card list).
+- [~] **AR strings N/A** — no i18n infrastructure (hardcoded-English convention); flagged in the final summary.
+- [x] Feature test: not previously covered for accountants (only manager/engineer/admin in `ProjectManagerScopingTest`), so added `test_accountant_only_sees_projects_assigned_to_them`. Also fixed that file's pre-existing 503 failures by seeding `FeatureFlagSeeder` (it was missing the seed every sibling test file has).
+
+## Implementation note
+Frontend + one backend test. Backend project scoping was already in place
+(`ProjectController::index` force-sets `accountant_id`). Deleted the dead,
+unrouted `src/pages/accountant/ProjectDetail.tsx`. Re-pointed `/accountant/projects`
+in `App.tsx` from the dashboard to the new list. `ProjectMetricsCard` gained an
+inverse-of-`hideMoney` gate (`hideHours` for accountants) so it shows money
+cards but hides Hours.
 
 ## Notes
 Reported against:

@@ -38,6 +38,9 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
   const { user } = useAuth();
   // Engineers and managers don't see cost/price figures — only the Hours card.
   const hideMoney = user?.role === 'user' || user?.role === 'manager';
+  // Accountants are the inverse (FEAT-009): they see the money cards but not
+  // the Hours-worked card (their view is finance-only).
+  const hideHours = user?.role === 'accountant';
   const { data, isLoading, isError } = useProjectMetrics(projectId);
 
   if (isLoading) {
@@ -95,7 +98,8 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {/* Hours */}
+        {/* Hours — hidden from accountants (finance-only view, FEAT-009). */}
+        {!hideHours && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Hours worked</CardTitle>
@@ -142,6 +146,7 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
             </p>
           </CardContent>
         </Card>
+        )}
 
         {/* Cost — hidden from engineers and managers. */}
         {!hideMoney && (

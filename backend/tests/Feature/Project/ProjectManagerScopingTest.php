@@ -5,6 +5,7 @@ namespace Tests\Feature\Project;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\User;
+use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -23,6 +24,11 @@ class ProjectManagerScopingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Projects routes are gated by feature:projects, which fails closed in
+        // tests — seed the flags so the endpoint is reachable (matches the
+        // Task/Employee/Payroll feature tests).
+        $this->seed(FeatureFlagSeeder::class);
 
         $this->admin = User::create([
             'name' => 'Admin',
@@ -99,6 +105,28 @@ class ProjectManagerScopingTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertCount(4, $response->json('data'));
+    }
+
+    public function test_accountant_only_sees_projects_assigned_to_them(): void
+    {
+        // FEAT-009 — the accountant projects list relies on the index
+        // force-narrowing to projects.accountant_id = the caller.
+        $accountant = User::create([
+            'name' => 'Accountant',
+            'email' => 'acc@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $mine = Project::factory()->create(['accountant_id' => $accountant->id]);
+        Project::factory()->count(3)->create(); // other/unassigned — must not leak
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($accountant)])
+            ->getJson('/api/v1/projects');
+
+        $response->assertStatus(200);
+        $ids = collect($response->json('data'))->pluck('id')->all();
+        $this->assertSame([$mine->id], $ids);
     }
 
     public function test_manager_view_endpoint_includes_team_metadata(): void
