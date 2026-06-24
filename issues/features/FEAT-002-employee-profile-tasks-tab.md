@@ -30,12 +30,18 @@ On the employee profile (`/admin/employees/:id`), there's no way to see which ta
 - `src/components/common/DataTablePagination.tsx`
 
 ## Acceptance criteria
-- [ ] New "Tasks" tab visible on employee profile, paginated.
-- [ ] Filtering tasks by employee works server-side (not a client-side filter of an unbounded list).
-- [ ] Loading/empty/error states present.
-- [ ] Clicking a task navigates to its detail page.
-- [ ] Mobile breakpoint (375px) checked.
-- [ ] AR + EN labels.
+- [x] New "Tasks" tab visible on employee profile, paginated via `DataTablePagination`.
+- [x] Filtering tasks by employee works server-side — reuses the existing `assignee_employee_id` filter (ListTasksRequest/TaskService); added `test_filter_by_assignee_employee_id`.
+- [x] Loading/empty/error states present.
+- [x] Clicking a task opens the shared `TaskDetail` sheet (the app's task detail surface).
+- [x] Mobile breakpoint — `overflow-x-auto` table.
+- [~] English labels. **AR N/A** — no i18n infrastructure.
+
+## Implementation note
+Frontend-only (the `assignee_employee_id` filter already existed). New
+`EmployeeTasksTab` reuses `useTasksList({ assignee_employee_id })` + the shared
+`TaskDetail`; wired as a tab in `EmployeeDetail` between Projects and Timesheets.
+Added one backend test guarding the assignee filter.
 
 ## Notes
 Reported against: https://rigderp.next-version.net/admin/employees/0fef6345-93e4-4893-9fff-c3bb7f669983

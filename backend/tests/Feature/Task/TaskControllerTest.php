@@ -528,6 +528,23 @@ class TaskControllerTest extends TestCase
     // Filters — due-date range + broadened search
     // ---------------------------------------------------------------------
 
+    public function test_filter_by_assignee_employee_id(): void
+    {
+        // FEAT-002 — the employee profile Tasks tab filters the list endpoint
+        // by assignee_employee_id (any RACI role).
+        $mine  = $this->task($this->admin);
+        $other = $this->task($this->admin);
+        $this->assign($mine, $this->engineerEmployee, TaskRaciRole::Consulted);
+
+        $response = $this->as($this->admin)
+            ->getJson("/api/v1/tasks?assignee_employee_id={$this->engineerEmployee->id}")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data');
+
+        $this->assertSame($mine->id, $response->json('data.0.id'));
+        $this->assertNotContains($other->id, collect($response->json('data'))->pluck('id')->all());
+    }
+
     public function test_due_date_range_filters_on_single_due_date(): void
     {
         $early = $this->task($this->admin, null, ['due_date' => '2026-01-10']);

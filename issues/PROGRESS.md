@@ -8,8 +8,8 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | ID | Title | Type | Status | Commit | Notes |
 | --- | --- | --- | --- | --- | --- |
 | BUG-001 | Can't drag/drop tasks between board columns | Bug | done | 87105bc | FE: preserve dnd draggableProps.style; BE: TaskPolicy denies Informed-only status change + tests |
-| FEAT-001 | Employee ID front/back upload + preview | Feature | done | _pending_ | BE: id_front/back_path migration+model+resource, UploadIdImageRequest, id-image upload/delete routes, +5 tests; FE: gateway/hooks, 2 form uploaders, Info-tab previews |
-| FEAT-002 | Employee profile "Tasks" tab | Feature | pending | | |
+| FEAT-001 | Employee ID front/back upload + preview | Feature | done | 8eccb76 | BE: id_front/back_path migration+model+resource, UploadIdImageRequest, id-image upload/delete routes, +5 tests; FE: gateway/hooks, 2 form uploaders, Info-tab previews |
+| FEAT-002 | Employee profile "Tasks" tab | Feature | done | _pending_ | FE: EmployeeTasksTab reuses assignee_employee_id filter + TaskDetail; +1 BE filter test |
 | FEAT-003 | Employee profile "Salary" tab (mini payroll) | Feature | done | ac4a996 | BE: shared computeEmployeeSalary + admin-only salary-preview endpoint + tests; FE: SalaryTab (month/range). i18n N/A (no infra) |
 | FEAT-004 | Show assignee name(s) + PM on all task views | Feature | pending | | |
 | FEAT-005 | Single "Due Date" field (remove admin/engineer split) | Feature | done | 3552100 | 2 migrations (add+backfill, drop legacy); updated model/requests/resource/service/reminders/notifications/seeder + all FE surfaces + tests |

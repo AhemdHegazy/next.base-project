@@ -101,6 +101,7 @@ import {
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { SalaryTab } from './SalaryTab';
+import { EmployeeTasksTab } from './EmployeeTasksTab';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   Table,
@@ -295,6 +296,7 @@ export default function EmployeeDetailPage() {
           <TabsList>
             <TabsTrigger value="info">Information</TabsTrigger>
             <TabsTrigger value="projects">Projects</TabsTrigger>
+            <TabsTrigger value="tasks">Tasks</TabsTrigger>
             <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
             <TabsTrigger value="leave" disabled>Leave</TabsTrigger>
             {/* Salary is admin-only (BUG-002) — never shown to managers or
@@ -309,6 +311,10 @@ export default function EmployeeDetailPage() {
 
           <TabsContent value="projects">
             <ProjectsTab employeeId={employee.id} />
+          </TabsContent>
+
+          <TabsContent value="tasks">
+            <EmployeeTasksTab employeeId={employee.id} />
           </TabsContent>
 
           <TabsContent value="timesheets">
