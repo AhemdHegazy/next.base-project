@@ -821,6 +821,49 @@ const App = () => (
               }
             />
 
+            {/* Accountant payroll — read-only, project-scoped (FEAT-010).
+                Reuses the admin payroll pages via usePayrollArea. */}
+            <Route
+              path="/accountant/payroll"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="payroll">
+                    <PayrollPeriodsListPage />
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+            <Route
+              path="/accountant/payroll/:periodId"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="payroll">
+                    <PayrollPeriodDetailPage />
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+            <Route
+              path="/accountant/payroll/:periodId/slips/:slipId"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="payroll">
+                    <SalarySlipDetailPage />
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+            <Route
+              path="/accountant/payroll/:periodId/breakdown"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="payroll">
+                    <PayrollBreakdownPage />
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+
             {/* Soft 404 for routes whose feature flag is off */}
             <Route path="/disabled-module" element={<DisabledModulePage />} />
 

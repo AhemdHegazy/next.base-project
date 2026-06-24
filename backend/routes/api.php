@@ -355,26 +355,35 @@ Route::prefix('v1')->group(function () {
 
     // ---------- Phase 5 — Payroll ----------
     Route::prefix('admin')
-        ->middleware(['role:admin', 'feature:payroll'])
+        ->middleware(['feature:payroll'])
         ->group(function () {
-            Route::get('payroll/preview', [PayrollController::class, 'preview']);
-            // Read-only per-employee Salary-tab preview (FEAT-003) — admin only.
-            Route::get('payroll/employees/{employee}/salary-preview', [PayrollController::class, 'employeeSalaryPreview']);
-            Route::get('payroll/periods', [PayrollController::class, 'index']);
-            Route::post('payroll/periods', [PayrollController::class, 'store']);
-            Route::get('payroll/periods/{period}', [PayrollController::class, 'show']);
-            Route::delete('payroll/periods/{period}', [PayrollController::class, 'destroy']);
-            Route::post('payroll/periods/{period}/mark-paid', [PayrollController::class, 'markPaid']);
-            Route::get('payroll/periods/{period}/slips', [PayrollController::class, 'slips']);
-            Route::get('payroll/periods/{period}/slips/{slip}', [PayrollController::class, 'showSlip']);
-            Route::post('payroll/periods/{period}/slips/{slip}/mark-paid', [PayrollController::class, 'markSlipPaid']);
-            Route::get('payroll/periods/{period}/breakdown', [PayrollController::class, 'breakdown']);
-            Route::get('payroll/periods/{period}/breakdown/clients', [PayrollController::class, 'clientBreakdown']);
-            Route::get('payroll/periods/{period}/export/bulk', [PayrollController::class, 'exportBulkExcel']);
-            Route::get('payroll/periods/{period}/export/employees', [PayrollController::class, 'exportEmployeesExcel']);
-            Route::get('payroll/periods/{period}/export/projects', [PayrollController::class, 'exportProjectsExcel']);
-            Route::get('payroll/periods/{period}/export/clients', [PayrollController::class, 'exportClientsExcel']);
-            Route::get('payroll/periods/{period}/export/individual/{slip}', [PayrollController::class, 'exportSlipExcel']);
+            // Read-only — admin + accountant (FEAT-010). Accountant results are
+            // force-scoped to their own projects in the controller; listing
+            // periods is not project-scoped.
+            Route::middleware('role:admin,accountant')->group(function () {
+                Route::get('payroll/periods', [PayrollController::class, 'index']);
+                Route::get('payroll/periods/{period}', [PayrollController::class, 'show']);
+                Route::get('payroll/periods/{period}/slips', [PayrollController::class, 'slips']);
+                Route::get('payroll/periods/{period}/slips/{slip}', [PayrollController::class, 'showSlip']);
+                Route::get('payroll/periods/{period}/breakdown', [PayrollController::class, 'breakdown']);
+                Route::get('payroll/periods/{period}/breakdown/clients', [PayrollController::class, 'clientBreakdown']);
+            });
+
+            // Admin only — generation, mutations, exports, and the
+            // pre-generation + per-employee (FEAT-003) previews.
+            Route::middleware('role:admin')->group(function () {
+                Route::get('payroll/preview', [PayrollController::class, 'preview']);
+                Route::get('payroll/employees/{employee}/salary-preview', [PayrollController::class, 'employeeSalaryPreview']);
+                Route::post('payroll/periods', [PayrollController::class, 'store']);
+                Route::delete('payroll/periods/{period}', [PayrollController::class, 'destroy']);
+                Route::post('payroll/periods/{period}/mark-paid', [PayrollController::class, 'markPaid']);
+                Route::post('payroll/periods/{period}/slips/{slip}/mark-paid', [PayrollController::class, 'markSlipPaid']);
+                Route::get('payroll/periods/{period}/export/bulk', [PayrollController::class, 'exportBulkExcel']);
+                Route::get('payroll/periods/{period}/export/employees', [PayrollController::class, 'exportEmployeesExcel']);
+                Route::get('payroll/periods/{period}/export/projects', [PayrollController::class, 'exportProjectsExcel']);
+                Route::get('payroll/periods/{period}/export/clients', [PayrollController::class, 'exportClientsExcel']);
+                Route::get('payroll/periods/{period}/export/individual/{slip}', [PayrollController::class, 'exportSlipExcel']);
+            });
         });
     });
 

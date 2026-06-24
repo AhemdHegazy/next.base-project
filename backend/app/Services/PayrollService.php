@@ -70,14 +70,25 @@ class PayrollService
      *   - min/max_hours    → regular_hours + overtime_hours range
      *   - min/max_pay_..   → total_pay_piasters range (integer piasters)
      *
+     * When `$restrictProjectIds` is non-null the listing is force-narrowed to
+     * slips with at least one line on one of those projects (accountant
+     * scoping, FEAT-010) — separate from the user-supplied single `project_id`
+     * filter. An empty array matches nothing (zero-projects accountant), never
+     * everything.
+     *
      * @param  array<string, mixed>  $filters
+     * @param  list<string>|null  $restrictProjectIds
      * @return Builder<SalarySlip>
      */
-    public function slipsQuery(PayrollPeriod $period, array $filters = []): Builder
+    public function slipsQuery(PayrollPeriod $period, array $filters = [], ?array $restrictProjectIds = null): Builder
     {
         $query = SalarySlip::query()
             ->where('payroll_period_id', $period->id)
             ->with('employee');
+
+        if ($restrictProjectIds !== null) {
+            $query->whereHas('lines', fn (Builder $q) => $q->whereIn('project_id', $restrictProjectIds));
+        }
 
         if (! empty($filters['search'])) {
             $term = '%'.$filters['search'].'%';
@@ -178,6 +189,42 @@ class PayrollService
             'total_pay_piasters' => (int) ($row->total_pay_piasters ?? 0),
             'count' => (int) ($row->count ?? 0),
         ];
+    }
+
+    /**
+     * Sum of salary-slip-LINE pay for a period restricted to the given
+     * projects — the accountant-scoped equivalent of the period's company-wide
+     * `slips_sum_total_pay_piasters` (FEAT-010). Summed at the line level so a
+     * slip spanning the accountant's project plus others contributes only the
+     * accountant's share. Empty project set ⇒ 0.
+     *
+     * @param  list<string>  $projectIds
+     */
+    public function scopedPeriodTotal(PayrollPeriod $period, array $projectIds): int
+    {
+        if (empty($projectIds)) {
+            return 0;
+        }
+
+        return (int) SalarySlipLine::query()
+            ->whereHas('slip', fn (Builder $q) => $q->where('payroll_period_id', $period->id))
+            ->whereIn('project_id', $projectIds)
+            ->sum('total_pay_piasters');
+    }
+
+    /**
+     * Count of slips in a period the accountant may see (those with ≥1 line on
+     * one of their projects). Empty project set ⇒ 0.
+     *
+     * @param  list<string>  $projectIds
+     */
+    public function scopedSlipCount(PayrollPeriod $period, array $projectIds): int
+    {
+        if (empty($projectIds)) {
+            return 0;
+        }
+
+        return $this->slipsQuery($period, [], $projectIds)->count();
     }
 
     /**
@@ -521,6 +568,7 @@ class PayrollService
         ?string $clientId = null,
         ?string $sort = null,
         string $direction = 'asc',
+        ?array $restrictProjectIds = null,
     ): Collection {
         $query = SalarySlipLine::query()
             ->whereHas('slip', fn ($q) => $q->where('payroll_period_id', $period->id))
@@ -536,6 +584,12 @@ class PayrollService
                 DB::raw('SUM(total_pay_piasters) as total_pay_piasters'),
             ])
             ->groupBy('project_id', 'project_name', 'project_code', 'client_name');
+
+        // Accountant scoping (FEAT-010): only their own project rows. Empty
+        // array matches nothing.
+        if ($restrictProjectIds !== null) {
+            $query->whereIn('project_id', $restrictProjectIds);
+        }
 
         if ($projectId) {
             $query->where('project_id', $projectId);
@@ -575,6 +629,7 @@ class PayrollService
         ?string $clientId = null,
         ?string $sort = null,
         string $direction = 'desc',
+        ?array $restrictProjectIds = null,
     ): Collection {
         $query = SalarySlipLine::query()
             ->whereHas('slip', fn ($q) => $q->where('payroll_period_id', $period->id))
@@ -587,6 +642,12 @@ class PayrollService
                 DB::raw('SUM(total_pay_piasters) as total_pay_piasters'),
             ])
             ->groupBy('client_name');
+
+        // Accountant scoping (FEAT-010): only clients of their own projects.
+        // Empty array matches nothing.
+        if ($restrictProjectIds !== null) {
+            $query->whereIn('project_id', $restrictProjectIds);
+        }
 
         if ($clientId) {
             $query->whereHas('project', fn ($q) => $q->where('client_id', $clientId));

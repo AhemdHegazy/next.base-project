@@ -2,7 +2,6 @@ import { Link, useParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ArrowLeft, Download, Loader2 } from 'lucide-react';
 
-import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,9 +20,11 @@ import { formatEgpFromPiasters, formatHours } from '@/utils/money';
 import { useDownloadSlipExcel, usePayrollPeriod, usePayrollSlip } from '@/hooks/usePayroll';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { PayrollCostBarChart } from '@/components/payroll/PayrollCostBarChart';
+import { usePayrollArea } from './usePayrollArea';
 
 export default function SalarySlipDetail() {
   const { periodId, slipId } = useParams<{ periodId: string; slipId: string }>();
+  const { isAdmin, basePath, Layout } = usePayrollArea();
 
   const { data: slip, isLoading, isError } = usePayrollSlip(periodId, slipId);
   // Period is needed only to label the `:periodId` breadcrumb crumb —
@@ -46,23 +47,23 @@ export default function SalarySlipDetail() {
 
   if (isLoading) {
     return (
-      <AdminLayout>
+      <Layout>
         <div className="space-y-4">
           <Skeleton className="h-8 w-64" />
           <Skeleton className="h-32" />
           <Skeleton className="h-64" />
         </div>
-      </AdminLayout>
+      </Layout>
     );
   }
 
   if (isError || !slip) {
     return (
-      <AdminLayout>
+      <Layout>
         <div className="flex items-center justify-center py-20 text-red-500">
           Failed to load salary slip.
         </div>
-      </AdminLayout>
+      </Layout>
     );
   }
 
@@ -71,13 +72,13 @@ export default function SalarySlipDetail() {
   const lines = slip.lines ?? [];
 
   return (
-    <AdminLayout>
+    <Layout>
       <div className="space-y-6">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Link to="/admin/payroll" className="hover:text-foreground">Payroll</Link>
+          <Link to={basePath} className="hover:text-foreground">Payroll</Link>
           <span>/</span>
-          <Link to={`/admin/payroll/${periodId}`} className="hover:text-foreground">Period</Link>
+          <Link to={`${basePath}/${periodId}`} className="hover:text-foreground">Period</Link>
           <span>/</span>
           <span className="text-foreground">{employeeName}</span>
         </div>
@@ -97,17 +98,19 @@ export default function SalarySlipDetail() {
               <p className="text-sm text-muted-foreground">{slip.employee.employee_code}</p>
             )}
           </div>
-          <Button
-            onClick={() => downloadMutation.mutate({ periodId: periodId!, slipId: slipId! })}
-            disabled={downloadMutation.isPending}
-          >
-            {downloadMutation.isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Download className="mr-2 h-4 w-4" />
-            )}
-            Download Excel
-          </Button>
+          {isAdmin && (
+            <Button
+              onClick={() => downloadMutation.mutate({ periodId: periodId!, slipId: slipId! })}
+              disabled={downloadMutation.isPending}
+            >
+              {downloadMutation.isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-4 w-4" />
+              )}
+              Download Excel
+            </Button>
+          )}
         </div>
 
         {/* Summary cards */}
@@ -215,6 +218,6 @@ export default function SalarySlipDetail() {
           </Card>
         )}
       </div>
-    </AdminLayout>
+    </Layout>
   );
 }

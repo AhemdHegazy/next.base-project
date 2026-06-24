@@ -13,7 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 
-import { AdminLayout } from '@/components/admin/AdminLayout';
+import { usePayrollArea } from './usePayrollArea';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -101,6 +101,7 @@ function toPiasters(value: string): number | undefined {
 export default function PayrollPeriodDetail() {
   const { periodId } = useParams<{ periodId: string }>();
   const navigate = useNavigate();
+  const { isAdmin, basePath, Layout } = usePayrollArea();
   const [confirmMarkPaid, setConfirmMarkPaid] = useState(false);
 
   // ---- Employees-tab filter state ----
@@ -259,26 +260,26 @@ export default function PayrollPeriodDetail() {
 
   if (periodLoading) {
     return (
-      <AdminLayout>
+      <Layout>
         <div className="space-y-4">
           <Skeleton className="h-8 w-48" />
           <Skeleton className="h-32" />
           <Skeleton className="h-64" />
         </div>
-      </AdminLayout>
+      </Layout>
     );
   }
 
   if (periodError || !period) {
     return (
-      <AdminLayout>
+      <Layout>
         <div className="flex flex-col items-center justify-center py-20 text-red-500">
           <p className="text-lg font-medium">Failed to load payroll period.</p>
-          <Button variant="outline" className="mt-4" onClick={() => navigate('/admin/payroll')}>
+          <Button variant="outline" className="mt-4" onClick={() => navigate(basePath)}>
             Back to Payroll
           </Button>
         </div>
-      </AdminLayout>
+      </Layout>
     );
   }
 
@@ -295,11 +296,11 @@ export default function PayrollPeriodDetail() {
   const clientsTotal = clientRows?.reduce((sum, r) => sum + r.total_pay_piasters, 0) ?? 0;
 
   return (
-    <AdminLayout>
+    <Layout>
       <div className="space-y-6">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Link to="/admin/payroll" className="flex items-center gap-1 hover:text-foreground">
+          <Link to={basePath} className="flex items-center gap-1 hover:text-foreground">
             <ArrowLeft className="h-4 w-4" />
             Payroll
           </Link>
@@ -322,25 +323,29 @@ export default function PayrollPeriodDetail() {
               {formatEgpFromPiasters(periodTotalPay)} total
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {period.status !== 'paid' && (
-              <Button variant="outline" onClick={() => setConfirmMarkPaid(true)}>
-                <CheckCircle className="me-2 h-4 w-4" />
-                Mark All Paid
-              </Button>
-            )}
-            <Button
-              onClick={() => downloadBulk.mutate({ periodId: periodId!, filters: slipFilters })}
-              disabled={downloadBulk.isPending}
-            >
-              {downloadBulk.isPending ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Download className="me-2 h-4 w-4" />
+          {/* Mutating controls are admin-only (FEAT-010); accountants get a
+              read-only, project-scoped view. */}
+          {isAdmin && (
+            <div className="flex flex-wrap gap-2">
+              {period.status !== 'paid' && (
+                <Button variant="outline" onClick={() => setConfirmMarkPaid(true)}>
+                  <CheckCircle className="me-2 h-4 w-4" />
+                  Mark All Paid
+                </Button>
               )}
-              Export Workbook
-            </Button>
-          </div>
+              <Button
+                onClick={() => downloadBulk.mutate({ periodId: periodId!, filters: slipFilters })}
+                disabled={downloadBulk.isPending}
+              >
+                {downloadBulk.isPending ? (
+                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="me-2 h-4 w-4" />
+                )}
+                Export Workbook
+              </Button>
+            </div>
+          )}
         </div>
 
         <Tabs defaultValue="employees">
@@ -380,20 +385,22 @@ export default function PayrollPeriodDetail() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-base">Salary Slips</CardTitle>
-                <Button
-                  size="sm"
-                  disabled={downloadEmployees.isPending || filteredCount === 0}
-                  onClick={() =>
-                    downloadEmployees.mutate({ periodId: periodId!, filters: slipFilters })
-                  }
-                >
-                  {downloadEmployees.isPending ? (
-                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Download className="me-2 h-4 w-4" />
-                  )}
-                  Export Excel
-                </Button>
+                {isAdmin && (
+                  <Button
+                    size="sm"
+                    disabled={downloadEmployees.isPending || filteredCount === 0}
+                    onClick={() =>
+                      downloadEmployees.mutate({ periodId: periodId!, filters: slipFilters })
+                    }
+                  >
+                    {downloadEmployees.isPending ? (
+                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="me-2 h-4 w-4" />
+                    )}
+                    Export Excel
+                  </Button>
+                )}
               </CardHeader>
               <CardContent className="p-0">
                 {slipsLoading ? (
@@ -451,23 +458,25 @@ export default function PayrollPeriodDetail() {
                                     size="icon"
                                     title="View slip"
                                     onClick={() =>
-                                      navigate(`/admin/payroll/${periodId}/slips/${slip.id}`)
+                                      navigate(`${basePath}/${periodId}/slips/${slip.id}`)
                                     }
                                   >
                                     <Eye className="h-4 w-4" />
                                   </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    title="Download Excel"
-                                    disabled={downloadSlip.isPending}
-                                    onClick={() =>
-                                      downloadSlip.mutate({ periodId: periodId!, slipId: slip.id })
-                                    }
-                                  >
-                                    <Download className="h-4 w-4" />
-                                  </Button>
-                                  {slip.status !== 'paid' && (
+                                  {isAdmin && (
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      title="Download Excel"
+                                      disabled={downloadSlip.isPending}
+                                      onClick={() =>
+                                        downloadSlip.mutate({ periodId: periodId!, slipId: slip.id })
+                                      }
+                                    >
+                                      <Download className="h-4 w-4" />
+                                    </Button>
+                                  )}
+                                  {isAdmin && slip.status !== 'paid' && (
                                     <Button
                                       variant="ghost"
                                       size="sm"
@@ -535,28 +544,30 @@ export default function PayrollPeriodDetail() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => navigate(`/admin/payroll/${periodId}/breakdown`)}
+                    onClick={() => navigate(`${basePath}/${periodId}/breakdown`)}
                   >
                     <BarChart3 className="me-2 h-4 w-4" />
                     Detailed view
                   </Button>
-                  <Button
-                    size="sm"
-                    disabled={downloadProjects.isPending || !projectRows?.length}
-                    onClick={() =>
-                      downloadProjects.mutate({
-                        periodId: periodId!,
-                        filters: projectBreakdownFilters,
-                      })
-                    }
-                  >
-                    {downloadProjects.isPending ? (
-                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Download className="me-2 h-4 w-4" />
-                    )}
-                    Download Excel
-                  </Button>
+                  {isAdmin && (
+                    <Button
+                      size="sm"
+                      disabled={downloadProjects.isPending || !projectRows?.length}
+                      onClick={() =>
+                        downloadProjects.mutate({
+                          periodId: periodId!,
+                          filters: projectBreakdownFilters,
+                        })
+                      }
+                    >
+                      {downloadProjects.isPending ? (
+                        <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="me-2 h-4 w-4" />
+                      )}
+                      Download Excel
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
               <CardContent className="p-0">
@@ -643,23 +654,25 @@ export default function PayrollPeriodDetail() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-base">Cost by Client</CardTitle>
-                <Button
-                  size="sm"
-                  disabled={downloadClients.isPending || !clientRows?.length}
-                  onClick={() =>
-                    downloadClients.mutate({
-                      periodId: periodId!,
-                      filters: clientBreakdownFilters,
-                    })
-                  }
-                >
-                  {downloadClients.isPending ? (
-                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Download className="me-2 h-4 w-4" />
-                  )}
-                  Download Excel
-                </Button>
+                {isAdmin && (
+                  <Button
+                    size="sm"
+                    disabled={downloadClients.isPending || !clientRows?.length}
+                    onClick={() =>
+                      downloadClients.mutate({
+                        periodId: periodId!,
+                        filters: clientBreakdownFilters,
+                      })
+                    }
+                  >
+                    {downloadClients.isPending ? (
+                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Download className="me-2 h-4 w-4" />
+                    )}
+                    Download Excel
+                  </Button>
+                )}
               </CardHeader>
               <CardContent className="p-0">
                 {clientsLoading ? (
@@ -778,6 +791,6 @@ export default function PayrollPeriodDetail() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AdminLayout>
+    </Layout>
   );
 }

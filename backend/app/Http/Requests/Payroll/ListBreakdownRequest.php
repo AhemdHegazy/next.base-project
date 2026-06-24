@@ -17,7 +17,12 @@ class ListBreakdownRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin') ?? false;
+        // Read access for admin + accountant (FEAT-010). Backs the admin-only
+        // project/client Excel exports too, but those routes carry `role:admin`
+        // middleware that blocks accountants first — widening here is safe.
+        $user = $this->user();
+
+        return (bool) ($user?->hasRole('admin') || $user?->hasRole('accountant'));
     }
 
     /**

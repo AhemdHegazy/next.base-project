@@ -10,6 +10,7 @@ import {
   User as UserIcon,
   Building2,
   FileBarChart,
+  Wallet,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -55,6 +56,7 @@ type NavLeaf = {
 const navItems: NavLeaf[] = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/accountant' },
   { icon: FolderKanban, label: 'My projects', path: '/accountant/projects' },
+  { icon: Wallet, label: 'Payroll', path: '/accountant/payroll', flag: 'payroll' },
   { icon: Building2, label: 'Bank accounts', path: '/admin/settings/bank-accounts', flag: 'invoicing', adminOnly: true },
   { icon: FileBarChart, label: 'Invoice branding', path: '/admin/settings/invoice-branding', flag: 'invoicing', adminOnly: true },
 ];

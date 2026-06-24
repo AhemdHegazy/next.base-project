@@ -18,8 +18,8 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | FEAT-007 | Manager timesheets defaults + Reporting nav cleanup | Feature | pending | | |
 | FEAT-008 | Remove "Assigned to me" task filter shortcut | Feature | pending | | |
 | BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | done | 44ee4a6 | Dashboard grid xl:cols-6→4; themed scrollbar-thin on ui/table wrapper (flagged: ui/ edit) |
-| FEAT-009 | Accountant projects list + finance-only detail view | Feature | done | _pending_ | FE: AccountantProjectsList + finance-only detail (ProjectMetricsCard hideHours); deleted dead ProjectDetail; BE test added (+seeded flags) |
-| FEAT-010 | Accountant-scoped Payroll view | Feature | pending | | |
+| FEAT-009 | Accountant projects list + finance-only detail view | Feature | done | c8a98a9 | FE: AccountantProjectsList + finance-only detail (ProjectMetricsCard hideHours); deleted dead ProjectDetail; BE test added (+seeded flags) |
+| FEAT-010 | Accountant-scoped Payroll view | Feature | done | _pending_ | BE: AccountantScopeService + scoped payroll reads, per-row slip 403, route split, +8 tests; FE: usePayrollArea reuse, read-only gates, /accountant/payroll routes+nav |
 | BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | done | bb9c906 | InvoicingReport KPI grid xl:cols-7→4 |
 | FEAT-011 | Accountant access to Invoicing Reporting (scoped) | Feature | pending | | |
 

@@ -66,13 +66,18 @@ All three need to be updated **consistently** to admit accountants for the read-
 - `src/App.tsx`
 
 ## Acceptance criteria
-- [ ] Accountant can list payroll periods and open one, but `GET .../slips`, `.../breakdown`, `.../breakdown/clients` only return rows touching their own assigned projects.
-- [ ] An accountant with zero assigned projects sees empty payroll data, not the full company data.
-- [ ] Requesting a specific salary slip by ID that has no lines on the accountant's projects returns 403.
-- [ ] Period `show()` totals reflect only the accountant's scoped lines, not the company-wide sum, when viewed by an accountant.
-- [ ] Accountant sees no Generate/Delete/Mark Paid/Export controls anywhere in this view.
-- [ ] Admin's existing payroll experience is completely unchanged.
-- [ ] Feature tests covering: accountant scoped index/slips/breakdown happy path, accountant denied on mutating endpoints, accountant 403 on an out-of-scope slip ID, zero-projects accountant gets empty results.
+- [x] Accountant can list payroll periods and open one, but `GET .../slips`, `.../breakdown`, `.../breakdown/clients` only return rows touching their own assigned projects.
+- [x] An accountant with zero assigned projects sees empty payroll data, not the full company data.
+- [x] Requesting a specific salary slip by ID that has no lines on the accountant's projects returns 403.
+- [x] Period `show()` totals reflect only the accountant's scoped lines, not the company-wide sum, when viewed by an accountant.
+- [x] Accountant sees no Generate/Delete/Mark Paid/Export controls anywhere in this view (FE gated on `isAdmin`; BE 403 via `role:admin` route group).
+- [x] Admin's existing payroll experience is completely unchanged (admin path untouched in services/controller; `isAdmin=true` shows every control).
+- [x] Feature tests covering all of the above — `AccountantPayrollScopeTest` (8 tests); full Payroll suite (38) green after the changes.
+
+## Implementation note
+- Backend: new `AccountantScopeService` (project + employee scoping). `PayrollService` slips/breakdown/clientBreakdown gained a `?array $restrictProjectIds` force-intersect (empty ⇒ matches nothing) + `scopedPeriodTotal`/`scopedSlipCount`. Controller injects the scope service, applies `restrictionFor($user)` to slips/breakdowns, scopes the `show()` total+count, and adds a per-row 403 guard on `showSlip`. `PayrollPolicy` view abilities + `ListSlips/ListBreakdownRequest::authorize` now admit accountants (exports still `role:admin` via route middleware). Route group split into `role:admin,accountant` (reads) and `role:admin` (mutations/exports/previews). `PayrollPeriodResource` now casts the sum to int (consistency with the scoped total + the TS `number` type).
+- Frontend: shared `usePayrollArea` hook (role → Layout + base path + `isAdmin`); the 4 payroll pages (list/detail/slip/breakdown) reuse it — Generate/Delete/Mark-Paid/Export controls wrapped in `{isAdmin && …}`, links use the role base path. New `/accountant/payroll/*` routes (AccountantRouteGuard + `feature:payroll`) and a flag-gated "Payroll" nav entry in `AccountantLayout`.
+- Out of scope (per issue): the pre-existing manager/Policy/route-middleware inconsistency is noted, not fixed. AR labels N/A (no i18n infra).
 
 ## Notes
 Reported against: https://erp.rigid-consultants.com/admin/payroll (accountant needs an equivalent, project-scoped view — not raw access to this exact admin page).

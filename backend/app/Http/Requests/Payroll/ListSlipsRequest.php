@@ -24,7 +24,13 @@ class ListSlipsRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin') ?? false;
+        // Read access for admin + accountant (FEAT-010). This request also backs
+        // the admin-only Excel exports, but those routes carry `role:admin`
+        // middleware that blocks accountants before this runs — so widening here
+        // can't open exports to accountants.
+        $user = $this->user();
+
+        return (bool) ($user?->hasRole('admin') || $user?->hasRole('accountant'));
     }
 
     /**

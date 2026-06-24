@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ArrowLeft, BarChart3, Search } from 'lucide-react';
 
-import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -22,9 +21,11 @@ import { formatEgpFromPiasters, formatHours } from '@/utils/money';
 import { usePayrollBreakdown, usePayrollPeriod } from '@/hooks/usePayroll';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { PayrollCostBarChart } from '@/components/payroll/PayrollCostBarChart';
+import { usePayrollArea } from './usePayrollArea';
 
 export default function PayrollBreakdownView() {
   const { periodId } = useParams<{ periodId: string }>();
+  const { basePath, Layout } = usePayrollArea();
   const [projectFilter, setProjectFilter] = useState('');
 
   const { data: period } = usePayrollPeriod(periodId);
@@ -54,15 +55,15 @@ export default function PayrollBreakdownView() {
   const totalPay = filtered.reduce((sum, r) => sum + r.total_pay_piasters, 0);
 
   return (
-    <AdminLayout>
+    <Layout>
       <div className="space-y-6">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Link to="/admin/payroll" className="hover:text-foreground">Payroll</Link>
+          <Link to={basePath} className="hover:text-foreground">Payroll</Link>
           <span>/</span>
           {period && (
             <>
-              <Link to={`/admin/payroll/${periodId}`} className="hover:text-foreground">
+              <Link to={`${basePath}/${periodId}`} className="hover:text-foreground">
                 {format(parseISO(period.period_start), 'MMM d')} –{' '}
                 {format(parseISO(period.period_end), 'MMM d, yyyy')}
               </Link>
@@ -167,6 +168,6 @@ export default function PayrollBreakdownView() {
           </CardContent>
         </Card>
       </div>
-    </AdminLayout>
+    </Layout>
   );
 }

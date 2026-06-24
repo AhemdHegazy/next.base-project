@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { CalendarDays, Download, Loader2, Plus, Trash2 } from 'lucide-react';
 
-import { AdminLayout } from '@/components/admin/AdminLayout';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   AlertDialog,
@@ -44,6 +43,7 @@ import {
 import type { PayrollPeriod } from '@/types/payroll';
 import { GeneratePayrollDialog } from './GeneratePayrollDialog';
 import { PayrollTrendLineChart } from '@/components/payroll/PayrollTrendLineChart';
+import { usePayrollArea } from './usePayrollArea';
 
 function statusBadge(status: PayrollPeriod['status']) {
   return status === 'paid' ? (
@@ -55,6 +55,7 @@ function statusBadge(status: PayrollPeriod['status']) {
 
 export default function PayrollPeriodsList() {
   const navigate = useNavigate();
+  const { isAdmin, basePath, Layout } = usePayrollArea();
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [page, setPage] = useState(1);
@@ -74,7 +75,7 @@ export default function PayrollPeriodsList() {
   }
 
   return (
-    <AdminLayout>
+    <Layout>
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -96,10 +97,12 @@ export default function PayrollPeriodsList() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={() => setGenerateOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Generate Payroll
-            </Button>
+            {isAdmin && (
+              <Button onClick={() => setGenerateOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" />
+                Generate Payroll
+              </Button>
+            )}
           </div>
         </div>
 
@@ -141,7 +144,7 @@ export default function PayrollPeriodsList() {
                         <TableHead className="text-right">Employees</TableHead>
                         <TableHead className="text-right">Total Pay</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        {isAdmin && <TableHead className="text-right">Actions</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -149,7 +152,7 @@ export default function PayrollPeriodsList() {
                         <TableRow
                           key={period.id}
                           className="cursor-pointer hover:bg-muted/50"
-                          onClick={() => navigate(`/admin/payroll/${period.id}`)}
+                          onClick={() => navigate(`${basePath}/${period.id}`)}
                         >
                           <TableCell className="font-medium">
                             {format(parseISO(period.period_start), 'MMM d, yyyy')}
@@ -165,37 +168,39 @@ export default function PayrollPeriodsList() {
                             {formatEgpFromPiasters(period.slips_sum_total_pay_piasters ?? null)}
                           </TableCell>
                           <TableCell>{statusBadge(period.status)}</TableCell>
-                          <TableCell className="text-right">
-                            <div
-                              className="flex justify-end gap-1"
-                              onClick={e => e.stopPropagation()}
-                            >
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Download bulk Excel"
-                                disabled={downloadMutation.isPending}
-                                onClick={() => downloadMutation.mutate({ periodId: period.id })}
+                          {isAdmin && (
+                            <TableCell className="text-right">
+                              <div
+                                className="flex justify-end gap-1"
+                                onClick={e => e.stopPropagation()}
                               >
-                                {downloadMutation.isPending ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Download className="h-4 w-4" />
-                                )}
-                              </Button>
-                              {period.status !== 'paid' && (
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  title="Delete period"
-                                  className="text-red-500 hover:text-red-700"
-                                  onClick={() => setDeletingId(period.id)}
+                                  title="Download bulk Excel"
+                                  disabled={downloadMutation.isPending}
+                                  onClick={() => downloadMutation.mutate({ periodId: period.id })}
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  {downloadMutation.isPending ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Download className="h-4 w-4" />
+                                  )}
                                 </Button>
-                              )}
-                            </div>
-                          </TableCell>
+                                {period.status !== 'paid' && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title="Delete period"
+                                    className="text-red-500 hover:text-red-700"
+                                    onClick={() => setDeletingId(period.id)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                )}
+                              </div>
+                            </TableCell>
+                          )}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -240,6 +245,6 @@ export default function PayrollPeriodsList() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AdminLayout>
+    </Layout>
   );
 }

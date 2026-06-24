@@ -17,6 +17,8 @@ use App\Http\Resources\SalarySlipResource;
 use App\Models\Employee;
 use App\Models\PayrollPeriod;
 use App\Models\SalarySlip;
+use App\Models\User;
+use App\Services\AccountantScopeService;
 use App\Services\PayrollService;
 use Carbon\Carbon;
 use DomainException;
@@ -27,8 +29,25 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PayrollController extends Controller
 {
-    public function __construct(private readonly PayrollService $payroll)
+    public function __construct(
+        private readonly PayrollService $payroll,
+        private readonly AccountantScopeService $accountantScope,
+    ) {
+    }
+
+    /**
+     * Project-ID restriction for the acting user: an accountant is force-scoped
+     * to their own assigned projects (empty set ⇒ sees nothing); everyone else
+     * (admin) is unrestricted (`null`). Used by the read-only payroll endpoints
+     * that accountants share with admins (FEAT-010).
+     *
+     * @return list<string>|null
+     */
+    private function restrictionFor(?User $user): ?array
     {
+        return $user?->isAccountant()
+            ? $this->accountantScope->scopedProjectIds($user)
+            : null;
     }
 
     /**
@@ -72,11 +91,22 @@ class PayrollController extends Controller
     /**
      * GET /api/v1/admin/payroll/periods/{period}
      */
-    public function show(PayrollPeriod $period): JsonResponse
+    public function show(PayrollPeriod $period, Request $request): JsonResponse
     {
         $this->authorize('view', $period);
 
-        $period->loadCount('slips')->loadSum('slips', 'total_pay_piasters');
+        $user = $request->user();
+
+        if ($user?->isAccountant()) {
+            // A period itself isn't project-scoped, but its company-wide slip
+            // count + pay total would leak the whole company's payroll. Replace
+            // both with the accountant's scoped figures (FEAT-010).
+            $projectIds = $this->accountantScope->scopedProjectIds($user);
+            $period->setAttribute('slips_count', $this->payroll->scopedSlipCount($period, $projectIds));
+            $period->setAttribute('slips_sum_total_pay_piasters', $this->payroll->scopedPeriodTotal($period, $projectIds));
+        } else {
+            $period->loadCount('slips')->loadSum('slips', 'total_pay_piasters');
+        }
 
         return $this->success(new PayrollPeriodResource($period));
     }
@@ -122,7 +152,7 @@ class PayrollController extends Controller
 
         $filters = $request->validated();
 
-        $query = $this->payroll->slipsQuery($period, $filters);
+        $query = $this->payroll->slipsQuery($period, $filters, $this->restrictionFor($request->user()));
         $totals = $this->payroll->slipTotals($query);
 
         $this->payroll->applySlipSort($query, $filters['sort'] ?? null, $filters['direction'] ?? 'asc');
@@ -136,9 +166,20 @@ class PayrollController extends Controller
     /**
      * GET /api/v1/admin/payroll/periods/{period}/slips/{slip}
      */
-    public function showSlip(PayrollPeriod $period, SalarySlip $slip): JsonResponse
+    public function showSlip(PayrollPeriod $period, SalarySlip $slip, Request $request): JsonResponse
     {
         $this->authorize('view', $period);
+
+        // Per-row guard (FEAT-010): list-level scoping alone wouldn't stop an
+        // accountant from deep-linking a stranger's slip by UUID. Require the
+        // slip to touch at least one of their projects (empty set ⇒ none ⇒ 403).
+        $user = $request->user();
+        if ($user?->isAccountant()) {
+            $projectIds = $this->accountantScope->scopedProjectIds($user);
+            $touchesScope = ! empty($projectIds)
+                && $slip->lines()->whereIn('project_id', $projectIds)->exists();
+            abort_unless($touchesScope, 403);
+        }
 
         $slip->load(['employee.user', 'lines' => fn ($q) => $q->orderBy('total_pay_piasters', 'desc')]);
 
@@ -176,6 +217,7 @@ class PayrollController extends Controller
             $v['client_id'] ?? null,
             $v['sort'] ?? null,
             $v['direction'] ?? 'asc',
+            $this->restrictionFor($request->user()),
         );
 
         return $this->success($rows->values());
@@ -195,6 +237,7 @@ class PayrollController extends Controller
             $v['client_id'] ?? null,
             $v['sort'] ?? null,
             $v['direction'] ?? 'desc',
+            $this->restrictionFor($request->user()),
         );
 
         return $this->success($rows->values());
