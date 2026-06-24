@@ -10,6 +10,7 @@ import {
   generatePayrollPeriod,
   getBreakdown,
   getClientBreakdown,
+  getEmployeeSalaryPreview,
   getPayrollPeriod,
   getPayrollPeriods,
   getSlip,
@@ -19,6 +20,7 @@ import {
   previewPayroll,
 } from '@/services/payrollGateway';
 import type {
+  EmployeeSalaryPreviewParams,
   GeneratePayrollPayload,
   PayrollBreakdownFilters,
   PayrollClientBreakdownFilters,
@@ -55,6 +57,24 @@ export function usePayrollPeriod(id: string | undefined) {
     queryFn: () => getPayrollPeriod(id!),
     enabled: !!id,
     staleTime: 30 * 1000,
+  });
+}
+
+/**
+ * Read-only "mini payroll" preview for one employee (FEAT-003). Enabled only
+ * once a period is chosen (month or a complete date range).
+ */
+export function useEmployeeSalaryPreview(
+  employeeId: string | undefined,
+  params: EmployeeSalaryPreviewParams,
+) {
+  const hasPeriod = !!params.month || (!!params.date_from && !!params.date_to);
+  return useQuery({
+    queryKey: ['employee-salary-preview', employeeId, params],
+    queryFn: () => getEmployeeSalaryPreview(employeeId!, params),
+    enabled: !!employeeId && hasPeriod,
+    staleTime: 30 * 1000,
+    placeholderData: previous => previous,
   });
 }
 

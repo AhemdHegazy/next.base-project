@@ -10,7 +10,7 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | BUG-001 | Can't drag/drop tasks between board columns | Bug | done | 87105bc | FE: preserve dnd draggableProps.style; BE: TaskPolicy denies Informed-only status change + tests |
 | FEAT-001 | Employee ID front/back upload + preview | Feature | pending | | |
 | FEAT-002 | Employee profile "Tasks" tab | Feature | pending | | |
-| FEAT-003 | Employee profile "Salary" tab (mini payroll) | Feature | pending | | |
+| FEAT-003 | Employee profile "Salary" tab (mini payroll) | Feature | done | _pending_ | BE: shared computeEmployeeSalary + admin-only salary-preview endpoint + tests; FE: SalaryTab (month/range). i18n N/A (no infra) |
 | FEAT-004 | Show assignee name(s) + PM on all task views | Feature | pending | | |
 | FEAT-005 | Single "Due Date" field (remove admin/engineer split) | Feature | pending | | |
 | FEAT-006 | "By Employee" task view with filters | Feature | pending | | |
@@ -20,7 +20,7 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | done | 44ee4a6 | Dashboard grid xl:cols-6→4; themed scrollbar-thin on ui/table wrapper (flagged: ui/ edit) |
 | FEAT-009 | Accountant projects list + finance-only detail view | Feature | pending | | |
 | FEAT-010 | Accountant-scoped Payroll view | Feature | pending | | |
-| BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | done | _pending_ | InvoicingReport KPI grid xl:cols-7→4 |
+| BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | done | bb9c906 | InvoicingReport KPI grid xl:cols-7→4 |
 | FEAT-011 | Accountant access to Invoicing Reporting (scoped) | Feature | pending | | |
 
 <!-- Note: Task09's "by employee" view, employee/PM names, and drag-fix asks

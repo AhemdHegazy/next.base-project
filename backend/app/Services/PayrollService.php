@@ -203,6 +203,94 @@ class PayrollService
     }
 
     /**
+     * Read-only "mini payroll" preview for one employee over an arbitrary
+     * date range — the data behind the employee profile Salary tab
+     * (FEAT-003). Computes the same regular/overtime/total breakdown a real
+     * payroll run would, sourced from the employee's approved timesheet
+     * entries, WITHOUT touching any PayrollPeriod / SalarySlip rows.
+     *
+     * @return array<string, mixed>
+     */
+    public function previewEmployeeSalary(Employee $employee, Carbon $start, Carbon $end): array
+    {
+        $rows = $this->aggregateEntries($start, $end, [$employee->id]);
+
+        $rate = (int) $employee->hourly_rate_piasters;
+        $multiplier = (float) $this->workRules->current()->overtime_multiplier;
+
+        $calc = $this->computeEmployeeSalary($rows, $rate, $multiplier);
+
+        return [
+            'employee' => [
+                'id' => $employee->id,
+                'employee_code' => $employee->employee_code,
+                'full_name_en' => $employee->full_name_en,
+                'full_name_ar' => $employee->full_name_ar,
+                'display_name' => $employee->display_name,
+            ],
+            'date_from' => $start->toDateString(),
+            'date_to' => $end->toDateString(),
+            'hourly_rate_piasters' => $rate,
+            'overtime_multiplier' => $multiplier,
+            'regular_hours' => $calc['regular_hours'],
+            'overtime_hours' => $calc['overtime_hours'],
+            'regular_pay_piasters' => $calc['regular_pay_piasters'],
+            'overtime_pay_piasters' => $calc['overtime_pay_piasters'],
+            'total_pay_piasters' => $calc['total_pay_piasters'],
+            'lines' => $calc['lines'],
+        ];
+    }
+
+    /**
+     * Pure salary computation for one employee from their aggregated
+     * (per-project) timesheet rows — the single source of truth for the pay
+     * math, shared by persisted payroll generation (`generatePeriod`) and
+     * the read-only Salary-tab preview (`previewEmployeeSalary`). No DB
+     * access, no persistence; given the same rows + rate + multiplier it
+     * always yields the same numbers the real run would store.
+     *
+     * Line keys mirror the `salary_slip_lines` columns exactly so a caller
+     * can spread a line straight into `SalarySlipLine::create()`.
+     *
+     * @param  Collection<int, array<string, mixed>>  $rows  aggregateEntries() output for one employee
+     * @return array{regular_hours: float, overtime_hours: float, regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int, lines: list<array<string, mixed>>}
+     */
+    public function computeEmployeeSalary(Collection $rows, int $rate, float $multiplier): array
+    {
+        $regularHours = (float) $rows->sum('regular_hours');
+        $overtimeHours = (float) $rows->sum('overtime_hours');
+        $regularPay = (int) round($regularHours * $rate);
+        $overtimePay = (int) round($overtimeHours * $rate * $multiplier);
+
+        $lines = $rows->map(function ($row) use ($rate, $multiplier): array {
+            $row = (array) $row;
+            $lineRegular = (int) round((float) $row['regular_hours'] * $rate);
+            $lineOvertime = (int) round((float) $row['overtime_hours'] * $rate * $multiplier);
+
+            return [
+                'project_id' => $row['project_id'] ?: null,
+                'project_name' => $row['project_name'] ?: null,
+                'project_code' => $row['project_code'] ?: null,
+                'client_name' => $row['client_name'] ?: null,
+                'regular_hours' => (float) $row['regular_hours'],
+                'overtime_hours' => (float) $row['overtime_hours'],
+                'regular_pay_piasters' => $lineRegular,
+                'overtime_pay_piasters' => $lineOvertime,
+                'total_pay_piasters' => $lineRegular + $lineOvertime,
+            ];
+        })->values()->all();
+
+        return [
+            'regular_hours' => $regularHours,
+            'overtime_hours' => $overtimeHours,
+            'regular_pay_piasters' => $regularPay,
+            'overtime_pay_piasters' => $overtimePay,
+            'total_pay_piasters' => $regularPay + $overtimePay,
+            'lines' => $lines,
+        ];
+    }
+
+    /**
      * Generate a PayrollPeriod and all SalarySlip + SalarySlipLine rows
      * for every employee who has approved timesheet entries in the range.
      *
@@ -251,44 +339,28 @@ class PayrollService
                     continue;
                 }
 
-                $regularHours = (float) $employeeRows->sum('regular_hours');
-                $overtimeHours = (float) $employeeRows->sum('overtime_hours');
                 $rate = (int) $employee->hourly_rate_piasters;
                 $multiplier = (float) $workRule->overtime_multiplier;
 
-                $regularPay = (int) round($regularHours * $rate);
-                $overtimePay = (int) round($overtimeHours * $rate * $multiplier);
-                $totalPay = $regularPay + $overtimePay;
+                // Single source of truth for the pay math — shared with the
+                // read-only Salary-tab preview so the two can never drift.
+                $calc = $this->computeEmployeeSalary($employeeRows, $rate, $multiplier);
 
                 $slip = SalarySlip::create([
                     'payroll_period_id' => $period->id,
                     'employee_id' => $employeeId,
                     'hourly_rate_piasters' => $rate,
                     'overtime_multiplier' => $multiplier,
-                    'regular_hours' => $regularHours,
-                    'overtime_hours' => $overtimeHours,
-                    'regular_pay_piasters' => $regularPay,
-                    'overtime_pay_piasters' => $overtimePay,
-                    'total_pay_piasters' => $totalPay,
+                    'regular_hours' => $calc['regular_hours'],
+                    'overtime_hours' => $calc['overtime_hours'],
+                    'regular_pay_piasters' => $calc['regular_pay_piasters'],
+                    'overtime_pay_piasters' => $calc['overtime_pay_piasters'],
+                    'total_pay_piasters' => $calc['total_pay_piasters'],
                     'status' => SalarySlipStatus::Pending,
                 ]);
 
-                foreach ($employeeRows as $row) {
-                    $lineRegular = (int) round((float) $row['regular_hours'] * $rate);
-                    $lineOvertime = (int) round((float) $row['overtime_hours'] * $rate * $multiplier);
-
-                    SalarySlipLine::create([
-                        'salary_slip_id' => $slip->id,
-                        'project_id' => $row['project_id'] ?: null,
-                        'project_name' => $row['project_name'] ?: null,
-                        'project_code' => $row['project_code'] ?: null,
-                        'client_name' => $row['client_name'] ?: null,
-                        'regular_hours' => (float) $row['regular_hours'],
-                        'overtime_hours' => (float) $row['overtime_hours'],
-                        'regular_pay_piasters' => $lineRegular,
-                        'overtime_pay_piasters' => $lineOvertime,
-                        'total_pay_piasters' => $lineRegular + $lineOvertime,
-                    ]);
+                foreach ($calc['lines'] as $line) {
+                    SalarySlipLine::create(['salary_slip_id' => $slip->id, ...$line]);
                 }
             }
 

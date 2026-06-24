@@ -32,13 +32,17 @@ The employee profile (`src/pages/admin/employees/EmployeeDetail.tsx`) already ha
 - `src/utils/money.ts`
 
 ## Acceptance criteria
-- [ ] Salary tab on employee profile is enabled and functional.
-- [ ] Month picker and custom date-range picker both work.
-- [ ] Breakdown matches the same calculation logic used by real payroll generation (verify against an existing `SalarySlip` for a period that overlaps — numbers should reconcile for the overlapping days).
-- [ ] No `PayrollPeriod`/`SalarySlip` rows are created by viewing this tab.
-- [ ] Loading/empty/error states present.
-- [ ] Feature test comparing the preview output to a known-good payroll calculation for the same employee/period.
-- [ ] AR + EN labels, mobile breakpoint checked.
+- [x] Salary tab on employee profile is enabled and functional.
+- [x] Month picker and custom date-range picker both work.
+- [x] Breakdown matches the same calculation logic used by real payroll generation — `previewEmployeeSalary` and `generatePeriod` now share one pure `computeEmployeeSalary` helper; a feature test reconciles the preview against a generated `SalarySlip`.
+- [x] No `PayrollPeriod`/`SalarySlip` rows are created by viewing this tab (asserted in the test).
+- [x] Loading/empty/error states present.
+- [x] Feature test comparing the preview output to a known-good payroll calculation for the same employee/period.
+- [~] Mobile breakpoint checked (responsive grids/stacked filters at 375px). **AR labels N/A** — the frontend has no i18n infrastructure (no `useTranslation`/`ar.json`/`en.json`); every existing page hardcodes English. Added strings follow that same convention; wiring i18n is out of scope for this issue. Flagged in the final summary.
+
+## Implementation note
+- Backend: extracted the pay formula into `PayrollService::computeEmployeeSalary()` (pure, no persistence) and refactored `generatePeriod` to use it, guaranteeing preview == real run. New `previewEmployeeSalary()` + admin-only endpoint `GET /api/v1/admin/payroll/employees/{employee}/salary-preview` (route in the `role:admin` payroll group; controller also authorizes `generate` so it stays admin-only even after FEAT-010 opens read endpoints to accountants). `EmployeeSalaryPreviewRequest` validates `month` OR `date_from`+`date_to`. Tests: `EmployeeSalaryPreviewTest` (reconcile + persists-nothing + month param + non-admin 403 + validation 422); `PayrollGenerationTest` still green after the refactor.
+- Frontend: new `SalaryTab` (month / custom-range picker + summary cards + per-project breakdown table, with loading/empty/error states), `useEmployeeSalaryPreview` hook + gateway. Tab enabled in `EmployeeDetail` and kept admin-only (BUG-002 gate). Aggregation report → no `DataTablePagination` (documented exemption).
 
 ## Notes
 Reported against: https://rigderp.next-version.net/admin/employees/0fef6345-93e4-4893-9fff-c3bb7f669983 (Salary tab)

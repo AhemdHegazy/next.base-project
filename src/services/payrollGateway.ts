@@ -7,6 +7,8 @@ import {
 } from '@/integrations/laravel/client';
 import { triggerBlobDownload } from '@/utils/downloadFile';
 import type {
+  EmployeeSalaryPreview,
+  EmployeeSalaryPreviewParams,
   GeneratePayrollPayload,
   PayrollBreakdownFilters,
   PayrollBreakdownRow,
@@ -107,6 +109,20 @@ export async function previewPayroll(
   payload: GeneratePayrollPayload,
 ): Promise<PayrollPreviewEmployee[]> {
   return laravelGet<PayrollPreviewEmployee[]>('/admin/payroll/preview', payload);
+}
+
+/**
+ * Read-only "mini payroll" preview for one employee (FEAT-003). Returns a
+ * single aggregate object (not a paginated list), so it uses `laravelGet`.
+ */
+export async function getEmployeeSalaryPreview(
+  employeeId: string,
+  params: EmployeeSalaryPreviewParams,
+): Promise<EmployeeSalaryPreview> {
+  return laravelGet<EmployeeSalaryPreview>(
+    `/admin/payroll/employees/${employeeId}/salary-preview`,
+    toQuery(params),
+  );
 }
 
 export async function downloadBulkExcel(

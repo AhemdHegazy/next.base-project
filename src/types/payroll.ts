@@ -182,3 +182,48 @@ export interface GeneratePayrollPayload extends PayrollScopeFilters {
   period_start: string;
   period_end: string;
 }
+
+/**
+ * Query params for the employee Salary-tab "mini payroll" preview
+ * (FEAT-003). Pass either `month` (YYYY-MM) for a whole calendar month or
+ * `date_from` + `date_to` for a custom inclusive range.
+ */
+export interface EmployeeSalaryPreviewParams {
+  month?: string;
+  date_from?: string;
+  date_to?: string;
+}
+
+/** One per-project line of the salary preview — mirrors a SalarySlipLine. */
+export interface SalaryPreviewLine {
+  project_id: string | null;
+  project_name: string | null;
+  project_code: string | null;
+  client_name: string | null;
+  regular_hours: number;
+  overtime_hours: number;
+  regular_pay_piasters: number;
+  overtime_pay_piasters: number;
+  total_pay_piasters: number;
+}
+
+/** Read-only salary preview for one employee over a chosen period. */
+export interface EmployeeSalaryPreview {
+  employee: {
+    id: string;
+    employee_code: string;
+    full_name_en: string;
+    full_name_ar: string | null;
+    display_name: string;
+  };
+  date_from: string;
+  date_to: string;
+  hourly_rate_piasters: number;
+  overtime_multiplier: number;
+  regular_hours: number;
+  overtime_hours: number;
+  regular_pay_piasters: number;
+  overtime_pay_piasters: number;
+  total_pay_piasters: number;
+  lines: SalaryPreviewLine[];
+}

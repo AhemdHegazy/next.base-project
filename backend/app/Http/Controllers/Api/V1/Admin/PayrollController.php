@@ -8,11 +8,13 @@ use App\Exports\PayrollEmployeesSheet;
 use App\Exports\PayrollProjectsSheet;
 use App\Exports\PayrollSlipExport;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Payroll\EmployeeSalaryPreviewRequest;
 use App\Http\Requests\Payroll\GeneratePayrollRequest;
 use App\Http\Requests\Payroll\ListBreakdownRequest;
 use App\Http\Requests\Payroll\ListSlipsRequest;
 use App\Http\Resources\PayrollPeriodResource;
 use App\Http\Resources\SalarySlipResource;
+use App\Models\Employee;
 use App\Models\PayrollPeriod;
 use App\Models\SalarySlip;
 use App\Services\PayrollService;
@@ -196,6 +198,35 @@ class PayrollController extends Controller
         );
 
         return $this->success($rows->values());
+    }
+
+    /**
+     * GET /api/v1/admin/payroll/employees/{employee}/salary-preview
+     *
+     * Read-only "mini payroll" for one employee over a chosen month or a
+     * custom date range — the data behind the employee profile Salary tab
+     * (FEAT-003). Computes the same breakdown a real payroll run would but
+     * persists nothing. Admin-only via the `generate` ability so it stays
+     * locked even if the surrounding payroll group later opens read access
+     * to other roles.
+     */
+    public function employeeSalaryPreview(Employee $employee, EmployeeSalaryPreviewRequest $request): JsonResponse
+    {
+        $this->authorize('generate', PayrollPeriod::class);
+
+        $v = $request->validated();
+
+        if (! empty($v['month'])) {
+            $start = Carbon::createFromFormat('Y-m', $v['month'])->startOfMonth();
+            $end = $start->copy()->endOfMonth();
+        } else {
+            $start = Carbon::parse($v['date_from']);
+            $end = Carbon::parse($v['date_to']);
+        }
+
+        return $this->success(
+            $this->payroll->previewEmployeeSalary($employee, $start, $end),
+        );
     }
 
     /**

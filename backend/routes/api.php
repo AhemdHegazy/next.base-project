@@ -358,6 +358,8 @@ Route::prefix('v1')->group(function () {
         ->middleware(['role:admin', 'feature:payroll'])
         ->group(function () {
             Route::get('payroll/preview', [PayrollController::class, 'preview']);
+            // Read-only per-employee Salary-tab preview (FEAT-003) — admin only.
+            Route::get('payroll/employees/{employee}/salary-preview', [PayrollController::class, 'employeeSalaryPreview']);
             Route::get('payroll/periods', [PayrollController::class, 'index']);
             Route::post('payroll/periods', [PayrollController::class, 'store']);
             Route::get('payroll/periods/{period}', [PayrollController::class, 'show']);

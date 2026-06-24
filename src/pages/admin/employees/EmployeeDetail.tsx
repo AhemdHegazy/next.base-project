@@ -100,6 +100,7 @@ import {
 } from '@/hooks/useEmployees';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { SalaryTab } from './SalaryTab';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   Table,
@@ -297,8 +298,8 @@ export default function EmployeeDetailPage() {
             <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
             <TabsTrigger value="leave" disabled>Leave</TabsTrigger>
             {/* Salary is admin-only (BUG-002) — never shown to managers or
-                engineers, regardless of FEAT-003's implementation state. */}
-            {isAdmin && <TabsTrigger value="salary" disabled>Salary</TabsTrigger>}
+                engineers. Enabled as a read-only mini-payroll preview (FEAT-003). */}
+            {isAdmin && <TabsTrigger value="salary">Salary</TabsTrigger>}
             <TabsTrigger value="documents" disabled>Documents</TabsTrigger>
           </TabsList>
 
@@ -314,13 +315,17 @@ export default function EmployeeDetailPage() {
             <TimesheetsTab employeeId={employee.id} />
           </TabsContent>
 
-          {(['leave', 'salary', 'documents'] as const)
-            .filter(key => key !== 'salary' || isAdmin)
-            .map(key => (
-              <TabsContent key={key} value={key}>
-                <PlaceholderTab tabKey={key} />
-              </TabsContent>
-            ))}
+          {isAdmin && (
+            <TabsContent value="salary">
+              <SalaryTab employeeId={employee.id} />
+            </TabsContent>
+          )}
+
+          {(['leave', 'documents'] as const).map(key => (
+            <TabsContent key={key} value={key}>
+              <PlaceholderTab tabKey={key} />
+            </TabsContent>
+          ))}
         </Tabs>
       </div>
 
@@ -479,11 +484,6 @@ const PLACEHOLDER_COPY: Record<string, { title: string; phase: string; descripti
     title: 'Leave history',
     phase: 'Phase 4',
     description: 'Leave balances and request history will appear here once Leave Management ships.',
-  },
-  salary: {
-    title: 'Salary slips',
-    phase: 'Phase 5',
-    description: 'Monthly payroll slips will appear here once the Payroll module ships.',
   },
   documents: {
     title: 'Documents',
