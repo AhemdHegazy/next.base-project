@@ -21,16 +21,14 @@ class Task extends Model
         'title',
         'description',
         'task_status_id',
-        'admin_due_date',
-        'engineer_due_date',
+        'due_date',
         'reporter_user_id',
         'order',
     ];
 
     protected $casts = [
-        'admin_due_date'    => 'date',
-        'engineer_due_date' => 'date',
-        'order'             => 'integer',
+        'due_date' => 'date',
+        'order'    => 'integer',
     ];
 
     public function project(): BelongsTo

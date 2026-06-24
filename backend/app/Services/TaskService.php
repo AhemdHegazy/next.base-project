@@ -76,22 +76,16 @@ class TaskService
             });
         }
 
-        // Due-date range filtering. Defaults to the engineer due date —
-        // the date engineers actually work to — unless `due_date_field`
-        // explicitly selects `admin_due_date`.
-        $dueField = ($filters['due_date_field'] ?? null) === 'admin_due_date'
-            ? 'admin_due_date'
-            : 'engineer_due_date';
-
+        // Due-date range filtering against the single `due_date` column.
         if (!empty($filters['due_from'])) {
-            $query->whereDate($dueField, '>=', $filters['due_from']);
+            $query->whereDate('due_date', '>=', $filters['due_from']);
         }
 
         if (!empty($filters['due_to'])) {
-            $query->whereDate($dueField, '<=', $filters['due_to']);
+            $query->whereDate('due_date', '<=', $filters['due_to']);
         }
 
-        $allowedSorts = ['title', 'created_at', 'admin_due_date', 'engineer_due_date', 'order'];
+        $allowedSorts = ['title', 'created_at', 'due_date', 'order'];
         $sort         = in_array($filters['sort'] ?? null, $allowedSorts) ? $filters['sort'] : 'created_at';
         $direction    = ($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
 

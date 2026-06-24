@@ -75,8 +75,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
       title: '',
       description: '',
       task_status_id: '',
-      admin_due_date: '',
-      engineer_due_date: '',
+      due_date: '',
       assignments: [],
     },
   });
@@ -95,8 +94,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
         title: task.title,
         description: task.description ?? '',
         task_status_id: task.task_status_id ?? '',
-        admin_due_date: task.admin_due_date ?? '',
-        engineer_due_date: task.engineer_due_date ?? '',
+        due_date: task.due_date ?? '',
         assignments: (task.assignments ?? []).map((a) => ({
           employee_id: a.employee_id,
           raci_role: a.raci_role,
@@ -109,8 +107,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
         title: '',
         description: '',
         task_status_id: '',
-        admin_due_date: '',
-        engineer_due_date: '',
+        due_date: '',
         assignments: [],
       });
     }
@@ -254,25 +251,9 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Admin Due Date</Label>
+              <Label>Due Date</Label>
               <Controller
-                name="admin_due_date"
-                control={control}
-                render={({ field }) => (
-                  <DatePickerInput
-                    value={field.value ? parseISO(field.value) : null}
-                    onChange={(date) =>
-                      field.onChange(date ? date.toISOString().slice(0, 10) : '')
-                    }
-                    placeholder="Pick a date"
-                  />
-                )}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Engineer Due Date</Label>
-              <Controller
-                name="engineer_due_date"
+                name="due_date"
                 control={control}
                 render={({ field }) => (
                   <DatePickerInput

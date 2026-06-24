@@ -31,13 +31,23 @@ Tasks currently have two separate due date fields — `admin_due_date` and `engi
 See "Consumers to update" above.
 
 ## Acceptance criteria
-- [ ] New Task dialog (Tasks page and Project → Tasks tab) has exactly one "Due Date" field, no Admin/Engineer split.
-- [ ] Migration adds `due_date`, backfills correctly, and a follow-up migration drops the two old columns once nothing references them.
-- [ ] Both migrations run forward and backward cleanly.
-- [ ] `SendTaskDueReminders` / `TaskDueSoonNotification` still fire correctly using `due_date`.
-- [ ] All list/detail views show the single due date.
-- [ ] Existing tests updated to match; new validation-failure test for the single field.
-- [ ] AR + EN labels updated (remove "Admin Due Date"/"Engineer Due Date" strings, add "Due Date").
+- [x] New Task dialog (Tasks page and Project → Tasks tab) has exactly one "Due Date" field, no Admin/Engineer split.
+- [x] Migration adds `due_date`, backfills correctly, and a follow-up migration drops the two old columns once nothing references them.
+- [x] Both migrations run forward and backward cleanly.
+- [x] `SendTaskDueReminders` / `TaskDueSoonNotification` still fire correctly using `due_date`.
+- [x] All list/detail views show the single due date.
+- [x] Existing tests updated to match; new validation-failure test for the single field.
+- [~] "Due Date" label set; "Admin/Engineer Due Date" removed. **AR N/A** — no i18n infrastructure (hardcoded-English convention).
+
+## Implementation note
+Two reversible migrations (add `due_date` + backfill `COALESCE(admin_due_date,
+engineer_due_date)`, then drop the legacy pair; `due_date` indexed). Every
+consumer found via grep was updated: model fillable/casts, Store/Update/ListTasks
+requests (dropped `due_date_field`, sort whitelist → `due_date`), TaskResource,
+TaskService filter+sort, the reminder command + two notifications, the demo
+seeder, and the frontend (types, form schema + single picker, table, card,
+detail, dashboard, timesheet cell popover). Added two single-field create/validation
+tests; Task suite 36 green.
 
 ## Notes
 Reported against:

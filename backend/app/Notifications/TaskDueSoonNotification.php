@@ -31,7 +31,7 @@ class TaskDueSoonNotification extends Notification implements ShouldQueue
             'project_id'     => $this->task->project_id,
             'project_name'   => $this->task->project?->name,
             'raci_role'      => $this->raciRole->value,
-            'due_date'       => $this->task->engineer_due_date?->toDateString(),
+            'due_date'       => $this->task->due_date?->toDateString(),
             'days_remaining' => $this->daysRemaining,
         ];
     }

@@ -65,8 +65,7 @@ export interface Task {
   description: string | null;
   task_status_id: string;
   status?: TaskStatus | null;
-  admin_due_date: string | null;
-  engineer_due_date: string | null;
+  due_date: string | null;
   reporter_user_id: string | null;
   reporter?: { id: string; name: string } | null;
   order: number;
@@ -129,12 +128,6 @@ export interface TaskListParams {
   due_from?: string;
   /** Inclusive upper bound for the due-date range (YYYY-MM-DD). */
   due_to?: string;
-  /**
-   * Which column the due-date range applies to. Defaults to
-   * `engineer_due_date` server-side (the date engineers work to);
-   * pass `admin_due_date` to filter on the admin deadline instead.
-   */
-  due_date_field?: 'engineer_due_date' | 'admin_due_date';
   sort?: string;
   direction?: 'asc' | 'desc';
   page?: number;
@@ -156,8 +149,7 @@ export interface TaskCreatePayload {
   title: string;
   description?: string | null;
   task_status_id?: string | null;
-  admin_due_date?: string | null;
-  engineer_due_date?: string | null;
+  due_date?: string | null;
   assignments?: { employee_id: string; raci_role: TaskRaciRole }[];
 }
 

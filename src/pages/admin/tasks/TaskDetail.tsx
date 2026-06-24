@@ -166,16 +166,10 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
                       {task.reporter.name}
                     </div>
                   )}
-                  {task.admin_due_date && (
+                  {task.due_date && (
                     <div>
-                      <span className="font-medium text-foreground">Admin due: </span>
-                      {format(parseISO(task.admin_due_date), 'MMM d, yyyy')}
-                    </div>
-                  )}
-                  {task.engineer_due_date && (
-                    <div>
-                      <span className="font-medium text-foreground">Engineer due: </span>
-                      {format(parseISO(task.engineer_due_date), 'MMM d, yyyy')}
+                      <span className="font-medium text-foreground">Due: </span>
+                      {format(parseISO(task.due_date), 'MMM d, yyyy')}
                     </div>
                   )}
                 </div>

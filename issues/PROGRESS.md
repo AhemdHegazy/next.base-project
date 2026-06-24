@@ -12,14 +12,14 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | FEAT-002 | Employee profile "Tasks" tab | Feature | pending | | |
 | FEAT-003 | Employee profile "Salary" tab (mini payroll) | Feature | done | ac4a996 | BE: shared computeEmployeeSalary + admin-only salary-preview endpoint + tests; FE: SalaryTab (month/range). i18n N/A (no infra) |
 | FEAT-004 | Show assignee name(s) + PM on all task views | Feature | pending | | |
-| FEAT-005 | Single "Due Date" field (remove admin/engineer split) | Feature | pending | | |
+| FEAT-005 | Single "Due Date" field (remove admin/engineer split) | Feature | done | _pending_ | 2 migrations (add+backfill, drop legacy); updated model/requests/resource/service/reminders/notifications/seeder + all FE surfaces + tests |
 | FEAT-006 | "By Employee" task view with filters | Feature | done | 0a6bd23 | FE-only: TasksByEmployee view + switcher entry; all filters/scoping already in backend |
 | BUG-002 | Manager employees view exposes data/actions beyond scope | Bug | done | 52ee188 | BE: EmployeeService/Policy scope managers via ManagerScopeService + tests; FE: admin-gate actions + Salary tab |
 | FEAT-007 | Manager timesheets defaults + Reporting nav cleanup | Feature | pending | | |
 | FEAT-008 | Remove "Assigned to me" task filter shortcut | Feature | pending | | |
 | BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | done | 44ee4a6 | Dashboard grid xl:cols-6→4; themed scrollbar-thin on ui/table wrapper (flagged: ui/ edit) |
 | FEAT-009 | Accountant projects list + finance-only detail view | Feature | done | c8a98a9 | FE: AccountantProjectsList + finance-only detail (ProjectMetricsCard hideHours); deleted dead ProjectDetail; BE test added (+seeded flags) |
-| FEAT-010 | Accountant-scoped Payroll view | Feature | done | _pending_ | BE: AccountantScopeService + scoped payroll reads, per-row slip 403, route split, +8 tests; FE: usePayrollArea reuse, read-only gates, /accountant/payroll routes+nav |
+| FEAT-010 | Accountant-scoped Payroll view | Feature | done | 6292130 | BE: AccountantScopeService + scoped payroll reads, per-row slip 403, route split, +8 tests; FE: usePayrollArea reuse, read-only gates, /accountant/payroll routes+nav |
 | BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | done | bb9c906 | InvoicingReport KPI grid xl:cols-7→4 |
 | FEAT-011 | Accountant access to Invoicing Reporting (scoped) | Feature | pending | | |
 

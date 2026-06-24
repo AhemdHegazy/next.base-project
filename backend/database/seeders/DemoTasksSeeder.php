@@ -40,8 +40,8 @@ class DemoTasksSeeder extends Seeder
                         'description' => $spec['description'],
                         'task_status_id' => $this->statusId($spec['status']),
                         'reporter_user_id' => $this->userId($spec['reporter']),
-                        'admin_due_date' => $spec['admin_due'],
-                        'engineer_due_date' => $spec['engineer_due'],
+                        // FEAT-005: single due date — admin date wins, else engineer.
+                        'due_date' => $spec['admin_due'] ?? $spec['engineer_due'],
                         'order' => $spec['order'],
                     ],
                 );

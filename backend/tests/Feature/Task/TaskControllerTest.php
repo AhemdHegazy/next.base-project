@@ -528,11 +528,11 @@ class TaskControllerTest extends TestCase
     // Filters — due-date range + broadened search
     // ---------------------------------------------------------------------
 
-    public function test_due_date_range_filters_on_engineer_due_date_by_default(): void
+    public function test_due_date_range_filters_on_single_due_date(): void
     {
-        $early = $this->task($this->admin, null, ['engineer_due_date' => '2026-01-10']);
-        $mid   = $this->task($this->admin, null, ['engineer_due_date' => '2026-02-15']);
-        $late  = $this->task($this->admin, null, ['engineer_due_date' => '2026-03-20']);
+        $early = $this->task($this->admin, null, ['due_date' => '2026-01-10']);
+        $mid   = $this->task($this->admin, null, ['due_date' => '2026-02-15']);
+        $late  = $this->task($this->admin, null, ['due_date' => '2026-03-20']);
 
         $response = $this->as($this->admin)
             ->getJson('/api/v1/tasks?due_from=2026-02-01&due_to=2026-02-28')
@@ -544,24 +544,28 @@ class TaskControllerTest extends TestCase
         $this->assertNotContains($late->id, $ids);
     }
 
-    public function test_due_date_field_can_target_admin_due_date(): void
+    public function test_create_accepts_single_due_date(): void
     {
-        $task = $this->task($this->admin, null, [
-            'engineer_due_date' => '2026-05-01',
-            'admin_due_date'    => '2026-01-15',
-        ]);
-
-        // Filtering by admin_due_date catches it...
         $this->as($this->admin)
-            ->getJson('/api/v1/tasks?due_date_field=admin_due_date&due_from=2026-01-01&due_to=2026-01-31')
-            ->assertStatus(200)
-            ->assertJsonFragment(['id' => $task->id]);
+            ->postJson('/api/v1/tasks', [
+                'project_id' => $this->managedProject->id,
+                'title'      => 'Dated task',
+                'due_date'   => '2026-03-15',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.due_date', '2026-03-15');
+    }
 
-        // ...but the same window on the (default) engineer_due_date does not.
-        $response = $this->as($this->admin)
-            ->getJson('/api/v1/tasks?due_from=2026-01-01&due_to=2026-01-31')
-            ->assertStatus(200);
-        $this->assertNotContains($task->id, collect($response->json('data'))->pluck('id')->all());
+    public function test_create_rejects_invalid_due_date(): void
+    {
+        $this->as($this->admin)
+            ->postJson('/api/v1/tasks', [
+                'project_id' => $this->managedProject->id,
+                'title'      => 'Bad date',
+                'due_date'   => 'not-a-date',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('due_date');
     }
 
     public function test_search_matches_title_or_description(): void

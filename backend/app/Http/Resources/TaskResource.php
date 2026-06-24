@@ -18,8 +18,7 @@ class TaskResource extends JsonResource
             'description'       => $this->description,
             'task_status_id'    => $this->task_status_id,
             'status'            => $this->whenLoaded('status', fn () => new TaskStatusResource($this->status)),
-            'admin_due_date'    => $this->admin_due_date?->toDateString(),
-            'engineer_due_date' => $this->engineer_due_date?->toDateString(),
+            'due_date'          => $this->due_date?->toDateString(),
             'reporter_user_id'  => $this->reporter_user_id,
             'reporter'          => $this->whenLoaded('reporter', fn () => [
                 'id'   => $this->reporter->id,

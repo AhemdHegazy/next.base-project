@@ -42,7 +42,7 @@ function taskToTicket(task: Task, employeeId: string | null): TaskTicketData {
     statusName: task.status?.name ?? null,
     statusColor: task.status?.color ?? null,
     raciRole: raciFor(task, employeeId),
-    dueDate: task.engineer_due_date ?? task.admin_due_date ?? null,
+    dueDate: task.due_date ?? null,
   };
 }
 

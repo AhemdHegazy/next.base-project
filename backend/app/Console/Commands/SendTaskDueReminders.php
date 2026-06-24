@@ -10,7 +10,7 @@ class SendTaskDueReminders extends Command
 {
     protected $signature = 'tasks:send-due-reminders';
 
-    protected $description = 'Notify responsible/accountable employees when engineer_due_date is within 3 days.';
+    protected $description = 'Notify responsible/accountable employees when a task due_date is within 3 days.';
 
     public function handle(): int
     {
@@ -19,7 +19,7 @@ class SendTaskDueReminders extends Command
 
         Task::with(['assignments.employee.user', 'project'])
             ->whereHas('status', fn ($q) => $q->where('is_terminal', false))
-            ->whereBetween('engineer_due_date', [$today, $threshold])
+            ->whereBetween('due_date', [$today, $threshold])
             ->chunk(100, function ($tasks): void {
                 foreach ($tasks as $task) {
                     foreach ($task->assignments as $assignment) {
@@ -32,7 +32,7 @@ class SendTaskDueReminders extends Command
                             continue;
                         }
 
-                        $daysRemaining = (int) now()->diffInDays($task->engineer_due_date);
+                        $daysRemaining = (int) now()->diffInDays($task->due_date);
                         $user->notify(new TaskDueSoonNotification($task, $assignment->raci_role, $daysRemaining));
                     }
                 }

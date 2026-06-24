@@ -454,7 +454,7 @@ function ManagerDashboard() {
   // to 200 — the same bound the Kanban board uses — and aggregate by
   // status client-side for the donut; the accurate count comes from
   // `meta.total`.
-  const tasksQuery = useTasksList({ per_page: 200, sort: 'engineer_due_date', direction: 'asc' });
+  const tasksQuery = useTasksList({ per_page: 200, sort: 'due_date', direction: 'asc' });
   const { data: statuses } = useTaskStatuses();
 
   // Approved hours this month for the team, reusing the now manager-scoped
@@ -786,8 +786,8 @@ function ManagerDashboard() {
                         <p className="truncate text-sm font-medium">{task.title}</p>
                         <p className="truncate text-xs text-muted-foreground">
                           {task.project?.name ?? '—'}
-                          {task.engineer_due_date
-                            ? ` · due ${formatDate(new Date(task.engineer_due_date), 'MMM d')}`
+                          {task.due_date
+                            ? ` · due ${formatDate(new Date(task.due_date), 'MMM d')}`
                             : ''}
                         </p>
                       </div>

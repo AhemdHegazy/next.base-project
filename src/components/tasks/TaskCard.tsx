@@ -1,4 +1,4 @@
-import { Paperclip, MessageSquare, Calendar, Users, CalendarClock, UserCog } from 'lucide-react';
+import { Paperclip, MessageSquare, Calendar, Users, UserCog } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -67,17 +67,10 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
           </div>
         )}
 
-        {task.engineer_due_date && (
+        {task.due_date && (
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Calendar className="h-3 w-3" />
-            <span>{format(parseISO(task.engineer_due_date), 'MMM d, yyyy')}</span>
-          </div>
-        )}
-
-        {task.admin_due_date && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CalendarClock className="h-3 w-3" />
-            <span>Deadline: {format(parseISO(task.admin_due_date), 'MMM d, yyyy')}</span>
+            <span>Due {format(parseISO(task.due_date), 'MMM d, yyyy')}</span>
           </div>
         )}
 

@@ -134,9 +134,9 @@ export function TasksTable({
               <TableHead>Status</TableHead>
               <TableHead
                 className="cursor-pointer select-none"
-                onClick={() => toggleSort('engineer_due_date')}
+                onClick={() => toggleSort('due_date')}
               >
-                Due <SortIcon col="engineer_due_date" />
+                Due <SortIcon col="due_date" />
               </TableHead>
               <TableHead>Assignees</TableHead>
               <TableHead className="w-[60px]" />
@@ -212,8 +212,8 @@ export function TasksTable({
                     </Select>
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
-                    {task.engineer_due_date
-                      ? format(parseISO(task.engineer_due_date), 'MMM d')
+                    {task.due_date
+                      ? format(parseISO(task.due_date), 'MMM d')
                       : '—'}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
