@@ -17,6 +17,7 @@ import {
   createEmployeeAccount,
   deleteEmployee,
   deleteEmployeeAvatar,
+  deleteEmployeeIdImage,
   getEmployee,
   getEmployeeProjects,
   getEmployeeTimesheets,
@@ -25,6 +26,8 @@ import {
   toggleEmployeeStatus,
   updateEmployee,
   uploadEmployeeAvatar,
+  uploadEmployeeIdImage,
+  type IdImageSide,
 } from '@/services/employeesGateway';
 import { useAuth } from '@/contexts/AuthContext';
 import type {
@@ -205,6 +208,32 @@ export function useDeleteEmployeeAvatar() {
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
       queryClient.invalidateQueries({ queryKey: employeeKey(id) });
+    },
+  });
+}
+
+export function useUploadEmployeeIdImage() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, side, file }: { id: string; side: IdImageSide; file: File }) =>
+      uploadEmployeeIdImage(id, side, file),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+      queryClient.invalidateQueries({ queryKey: employeeKey(variables.id) });
+    },
+  });
+}
+
+export function useDeleteEmployeeIdImage() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, side }: { id: string; side: IdImageSide }) =>
+      deleteEmployeeIdImage(id, side),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_KEY });
+      queryClient.invalidateQueries({ queryKey: employeeKey(variables.id) });
     },
   });
 }

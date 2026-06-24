@@ -102,6 +102,32 @@ export async function deleteEmployeeAvatar(id: string): Promise<Employee> {
   return await laravelDelete<Employee>(`/employees/${id}/avatar`);
 }
 
+export type IdImageSide = 'front' | 'back';
+
+/**
+ * POST /api/v1/employees/{id}/id-image — upload or replace a national-ID
+ * card image (FEAT-001). `side` picks front/back. Returns the refreshed
+ * employee with the new `id_*_url`.
+ */
+export async function uploadEmployeeIdImage(
+  id: string,
+  side: IdImageSide,
+  file: File,
+): Promise<Employee> {
+  const formData = new FormData();
+  formData.append('side', side);
+  formData.append('image', file);
+  return await laravelUpload<Employee>(`/employees/${id}/id-image`, formData);
+}
+
+/** DELETE /api/v1/employees/{id}/id-image?side=… — clears one ID image. */
+export async function deleteEmployeeIdImage(
+  id: string,
+  side: IdImageSide,
+): Promise<Employee> {
+  return await laravelDelete<Employee>(`/employees/${id}/id-image?side=${side}`);
+}
+
 /** POST /api/v1/employees/{id}/create-account */
 export async function createEmployeeAccount(
   id: string,

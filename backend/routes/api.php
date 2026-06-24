@@ -82,6 +82,9 @@ Route::prefix('v1')->group(function () {
             // Profile picture upload/delete — mirrors projects/{id}/image.
             Route::post('employees/{employee}/avatar', [EmployeeController::class, 'uploadAvatar']);
             Route::delete('employees/{employee}/avatar', [EmployeeController::class, 'deleteAvatar']);
+            // National-ID card images (front/back) — FEAT-001.
+            Route::post('employees/{employee}/id-image', [EmployeeController::class, 'uploadIdImage']);
+            Route::delete('employees/{employee}/id-image', [EmployeeController::class, 'deleteIdImage']);
             // Employee detail page sub-tabs — Projects + Timesheets.
             Route::get('employees/{employee}/projects', [EmployeeController::class, 'projects']);
             Route::get('employees/{employee}/timesheets', [EmployeeController::class, 'timesheets']);

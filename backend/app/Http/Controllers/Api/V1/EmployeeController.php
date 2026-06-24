@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Employee\StoreEmployeeRequest;
 use App\Http\Requests\Employee\UpdateEmployeeRequest;
+use App\Http\Requests\Employee\UploadIdImageRequest;
 use App\Http\Resources\EmployeeResource;
 use App\Http\Resources\ProjectResource;
 use App\Http\Resources\TimesheetResource;
@@ -205,6 +206,60 @@ class EmployeeController extends Controller
         return $this->success(
             data: new EmployeeResource($employee),
             message: 'Avatar removed.',
+        );
+    }
+
+    /**
+     * POST /api/v1/employees/{employee}/id-image
+     *
+     * Upload or replace a national-ID card image (FEAT-001). Multipart body
+     * with `side` (front|back) + `image`. Mirrors `uploadAvatar`: stored on
+     * the `public` disk under `employee-ids/`, replacing (and deleting) the
+     * previous file for that side so no orphans accumulate.
+     */
+    public function uploadIdImage(UploadIdImageRequest $request, Employee $employee): JsonResponse
+    {
+        $column = $request->validated()['side'] === 'front' ? 'id_front_path' : 'id_back_path';
+
+        $oldPath = $employee->{$column};
+        $newPath = $request->file('image')->store('employee-ids', 'public');
+
+        $employee->update([$column => $newPath]);
+
+        if ($oldPath && $oldPath !== $newPath) {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        $employee->load(['user', 'manager', 'position']);
+
+        return $this->success(
+            data: new EmployeeResource($employee),
+            message: 'ID image uploaded successfully.',
+        );
+    }
+
+    /**
+     * DELETE /api/v1/employees/{employee}/id-image
+     *
+     * Clears one ID card image (`side` = front|back) and deletes the file.
+     */
+    public function deleteIdImage(Request $request, Employee $employee): JsonResponse
+    {
+        $this->authorize('update', $employee);
+
+        $side = $request->validate(['side' => ['required', 'in:front,back']])['side'];
+        $column = $side === 'front' ? 'id_front_path' : 'id_back_path';
+
+        if ($employee->{$column}) {
+            Storage::disk('public')->delete($employee->{$column});
+            $employee->update([$column => null]);
+        }
+
+        $employee->load(['user', 'manager', 'position']);
+
+        return $this->success(
+            data: new EmployeeResource($employee),
+            message: 'ID image removed.',
         );
     }
 

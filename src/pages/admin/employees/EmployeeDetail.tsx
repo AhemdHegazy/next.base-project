@@ -433,6 +433,41 @@ function InformationTab({ employee }: { employee: Employee }) {
         </CardContent>
       </Card>
 
+      {(employee.id_front_url || employee.id_back_url) && (
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <CardTitle className="text-sm">National ID images</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-4">
+            {(['front', 'back'] as const).map(side => {
+              const url = side === 'front' ? employee.id_front_url : employee.id_back_url;
+              if (!url) return null;
+              return (
+                <a
+                  key={side}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group"
+                  title={`Open ID ${side} full size`}
+                >
+                  <div className="overflow-hidden rounded-md border">
+                    <img
+                      src={url}
+                      alt={`National ID ${side}`}
+                      className="h-28 w-44 object-cover transition-transform group-hover:scale-105"
+                    />
+                  </div>
+                  <span className="mt-1 block text-center text-xs capitalize text-muted-foreground">
+                    {side}
+                  </span>
+                </a>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
       {employee.notes && (
         <Card className="md:col-span-2">
           <CardHeader>

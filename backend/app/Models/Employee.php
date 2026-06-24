@@ -56,6 +56,8 @@ class Employee extends Model
         'basic_salary',
         'hourly_rate_piasters',
         'avatar_path',
+        'id_front_path',
+        'id_back_path',
         'phone',
         'address',
         'national_id',
@@ -197,6 +199,22 @@ class Employee extends Model
     {
         return $this->avatar_path
             ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->avatar_path)
+            : null;
+    }
+
+    /** Resolved public URL for the national-ID front image (FEAT-001). */
+    public function getIdFrontUrlAttribute(): ?string
+    {
+        return $this->id_front_path
+            ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->id_front_path)
+            : null;
+    }
+
+    /** Resolved public URL for the national-ID back image (FEAT-001). */
+    public function getIdBackUrlAttribute(): ?string
+    {
+        return $this->id_back_path
+            ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->id_back_path)
             : null;
     }
 

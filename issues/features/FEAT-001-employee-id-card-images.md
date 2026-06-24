@@ -34,13 +34,26 @@ The employee record only stores `national_id` as plain text (`backend/app/Models
 - `src/services/` employee gateway
 
 ## Acceptance criteria
-- [ ] New migration adds `id_front_path` and `id_back_path` (nullable) to `employees`, reversible.
-- [ ] Add Employee form accepts front + back image upload.
-- [ ] Edit Employee form lets admin replace either image independently; old file is deleted on replace.
-- [ ] Employee profile → Information tab shows both images with preview, gracefully handling the case where one or both are missing (no broken image icon).
-- [ ] FormRequest validates file type/size for both fields.
-- [ ] Feature test covers upload, replace, and validation failure (wrong file type).
-- [ ] AR + EN labels for both fields.
+- [x] New migration adds `id_front_path` and `id_back_path` (nullable) to `employees`, reversible.
+- [x] Add Employee form accepts front + back image upload.
+- [x] Edit Employee form lets admin replace either image independently; old file is deleted on replace.
+- [x] Employee profile → Information tab shows both images with preview, gracefully handling the case where one or both are missing (no broken image icon).
+- [x] FormRequest validates file type/size for both fields.
+- [x] Feature test covers upload, replace, and validation failure (wrong file type).
+- [~] English labels ("ID front"/"ID back") added. **AR N/A** — no i18n infrastructure (hardcoded-English convention).
+
+## Implementation note
+Mirrors the avatar pattern end-to-end: `id_front_path`/`id_back_path` columns
+(reversible migration), model fillable + `id_front_url`/`id_back_url` accessors,
+EmployeeResource fields, a `UploadIdImageRequest` FormRequest (image mime/size,
+admin-only), and `uploadIdImage`/`deleteIdImage` controller actions (one
+`side`=front|back param; replace deletes the old file) on
+`POST|DELETE /employees/{id}/id-image`. Frontend: gateway + hooks, two
+`ClickableImageInput`s in the form (pending-file-then-upload in create mode,
+immediate in edit mode), and click-to-enlarge thumbnails on the Information tab
+that only render when an image exists (no broken-image icon).
+`EmployeeIdImageTest` (5): upload+replace deletes old, back independent of
+front, non-image 422, delete clears file, non-admin 403.
 
 ## Notes
 Reported against:

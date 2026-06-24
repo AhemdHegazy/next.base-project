@@ -54,6 +54,13 @@ class EmployeeResource extends JsonResource
             'avatar_path' => $this->avatar_path,
             'avatar_url' => $this->avatar_url,
 
+            // National-ID card images (FEAT-001) — same path/url pair shape
+            // as the avatar; null when not uploaded.
+            'id_front_path' => $this->id_front_path,
+            'id_front_url' => $this->id_front_url,
+            'id_back_path' => $this->id_back_path,
+            'id_back_url' => $this->id_back_url,
+
             'phone' => $this->phone,
             'address' => $this->address,
             'national_id' => $this->national_id,

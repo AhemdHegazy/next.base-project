@@ -70,6 +70,12 @@ export interface Employee {
   /** Fully-resolved public URL. Null when no avatar — UI falls back to initials. */
   avatar_url: string | null;
 
+  /** National-ID card images (FEAT-001). Null when not uploaded. */
+  id_front_path: string | null;
+  id_front_url: string | null;
+  id_back_path: string | null;
+  id_back_url: string | null;
+
   phone: string | null;
   address: string | null;
   national_id: string | null;

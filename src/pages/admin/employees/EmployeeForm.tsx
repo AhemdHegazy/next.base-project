@@ -49,10 +49,13 @@ import { cn } from '@/lib/utils';
 import {
   useCreateEmployee,
   useDeleteEmployeeAvatar,
+  useDeleteEmployeeIdImage,
   useEmployee,
   useUpdateEmployee,
   useUploadEmployeeAvatar,
+  useUploadEmployeeIdImage,
 } from '@/hooks/useEmployees';
+import type { IdImageSide } from '@/services/employeesGateway';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { useActivePositionsOptions } from '@/hooks/usePositions';
 import { LaravelApiError } from '@/integrations/laravel/client';
@@ -137,6 +140,55 @@ export default function EmployeeFormPage() {
   const displayedAvatarUrl = isEditMode
     ? (existing?.avatar_url ?? null)
     : avatarPreviewUrl;
+
+  // National-ID card images (FEAT-001) — same create/edit dual-mode as avatar.
+  const uploadIdImageMutation = useUploadEmployeeIdImage();
+  const deleteIdImageMutation = useDeleteEmployeeIdImage();
+  const [pendingIdFiles, setPendingIdFiles] = useState<Record<IdImageSide, File | null>>({
+    front: null,
+    back: null,
+  });
+  const [idPreviewUrls, setIdPreviewUrls] = useState<Record<IdImageSide, string | null>>({
+    front: null,
+    back: null,
+  });
+
+  const handleIdImageUpload = async (side: IdImageSide, file: File) => {
+    if (isEditMode && id) {
+      try {
+        await uploadIdImageMutation.mutateAsync({ id, side, file });
+        toast.success(`ID ${side} uploaded.`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : `Failed to upload ID ${side}.`);
+      }
+    } else {
+      setPendingIdFiles(prev => ({ ...prev, [side]: file }));
+      setIdPreviewUrls(prev => {
+        if (prev[side]) URL.revokeObjectURL(prev[side]!);
+        return { ...prev, [side]: URL.createObjectURL(file) };
+      });
+    }
+  };
+
+  const handleIdImageDelete = async (side: IdImageSide) => {
+    if (isEditMode && id) {
+      try {
+        await deleteIdImageMutation.mutateAsync({ id, side });
+        toast.success(`ID ${side} removed.`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : `Failed to remove ID ${side}.`);
+      }
+    } else {
+      setPendingIdFiles(prev => ({ ...prev, [side]: null }));
+      setIdPreviewUrls(prev => {
+        if (prev[side]) URL.revokeObjectURL(prev[side]!);
+        return { ...prev, [side]: null };
+      });
+    }
+  };
+
+  const idFrontUrl = isEditMode ? (existing?.id_front_url ?? null) : idPreviewUrls.front;
+  const idBackUrl = isEditMode ? (existing?.id_back_url ?? null) : idPreviewUrls.back;
 
   const defaultValues = useMemo<EmployeeFormValues>(
     () => ({
@@ -266,6 +318,16 @@ export default function EmployeeFormPage() {
               toast.error('Employee created but avatar upload failed. You can re-upload from the edit page.');
             }
           }
+          // Upload any ID card images picked during creation.
+          for (const side of ['front', 'back'] as IdImageSide[]) {
+            const file = pendingIdFiles[side];
+            if (!file) continue;
+            try {
+              await uploadIdImageMutation.mutateAsync({ id: created.id, side, file });
+            } catch {
+              toast.error(`Employee created but ID ${side} upload failed. You can re-upload from the edit page.`);
+            }
+          }
           toast.success(`${created.display_name} added.`);
           navigate(`/admin/employees/${created.id}`);
         },
@@ -347,6 +409,33 @@ export default function EmployeeFormPage() {
                 <FormField label="Full name (Arabic)" required error={errors.full_name_ar?.message}>
                   <Input autoComplete="off" dir="rtl" {...register('full_name_ar')} />
                 </FormField>
+              </div>
+            </div>
+
+            {/* National-ID card images (FEAT-001) — front + back, click to
+                upload/replace; click the preview to enlarge. */}
+            <div className="mt-6 border-t pt-4">
+              <p className="mb-3 text-sm font-medium">National ID images</p>
+              <div className="flex flex-wrap gap-6">
+                {(['front', 'back'] as const).map(side => {
+                  const url = side === 'front' ? idFrontUrl : idBackUrl;
+                  return (
+                    <div key={side} className="flex flex-col items-center gap-1.5">
+                      <ClickableImageInput
+                        value={url}
+                        onUpload={file => handleIdImageUpload(side, file)}
+                        onRemove={url ? () => handleIdImageDelete(side) : undefined}
+                        shape="square"
+                        className="h-24 w-40"
+                        label={`Upload ID ${side}`}
+                        fallback={
+                          <span className="text-xs text-muted-foreground">ID {side}</span>
+                        }
+                      />
+                      <span className="text-xs capitalize text-muted-foreground">{side}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </CardContent>
