@@ -17,11 +17,27 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | BUG-002 | Manager employees view exposes data/actions beyond scope | Bug | pending | | |
 | FEAT-007 | Manager timesheets defaults + Reporting nav cleanup | Feature | pending | | |
 | FEAT-008 | Remove "Assigned to me" task filter shortcut | Feature | pending | | |
+| BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | pending | | |
+| FEAT-009 | Accountant projects list + finance-only detail view | Feature | pending | | |
+| FEAT-010 | Accountant-scoped Payroll view | Feature | pending | | |
+| BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | pending | | |
+| FEAT-011 | Accountant access to Invoicing Reporting (scoped) | Feature | pending | | |
 
 <!-- Note: Task09's "by employee" view, employee/PM names, and drag-fix asks
      for /manager/tasks are already covered by FEAT-006, FEAT-004, and
      BUG-001 respectively — those issues explicitly include the manager
      route, so no duplicate files were created for them. -->
+
+<!-- Note: FEAT-011 depends on FEAT-007 having already split the invoicing
+     report route to admin-only — process FEAT-007 before FEAT-011. See
+     FEAT-011's "Dependency note" section for the exact end state. -->
+
+<!-- Note: CLAUDE.md says the system has "exactly three roles" (admin,
+     manager, user) — that statement is stale. A fourth role, `accountant`,
+     already exists end-to-end in this codebase (migrations, policies,
+     dashboard, project/payroll/reporting scoping). BUG-003/FEAT-009/
+     FEAT-010/BUG-004/FEAT-011 all build on that existing role. See
+     MASTER_PROMPT.md's note on this. -->
 
 <!--
 Add one row per file in issues/bugs/ and issues/features/ as they're created.

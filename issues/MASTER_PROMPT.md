@@ -10,6 +10,33 @@ conventions, coding standards, and the Definition of Done. Everything below
 is governed by that file; if anything here conflicts with it, follow
 `CLAUDE.md` and flag the conflict to me instead of improvising.
 
+## 0a. Known stale statement in CLAUDE.md — do not stop on this one
+
+`CLAUDE.md`'s "Roles" section says the system has "exactly three roles"
+(admin, manager, user) and that the legacy six-role list is collapsed to
+those for v1. **That statement is stale and superseded** — a fourth role,
+`accountant`, already exists end-to-end in this codebase: the `users.role`
+enum, dedicated migrations (`add_accountant_role_to_users_table`,
+`add_accountant_id_to_projects_table`), `ProjectPolicy`/`PayrollPolicy`
+branches, a full `/accountant` dashboard + layout + route guard, and a
+backend `Accountant\AnalyticsController` + `AccountantAnalyticsService`.
+It is real, shipped, and load-bearing.
+
+`BUG-003`, `FEAT-009`, `FEAT-010`, `BUG-004`, and `FEAT-011` all build on
+this existing accountant role (dashboard polish, a scoped projects list,
+a scoped payroll view, and scoped invoicing reporting access). Treat the
+accountant role the same way you'd treat `admin`/`manager`/`user` — as an
+established part of the system — and do **not** treat these issues as a
+conflict with `CLAUDE.md` requiring a stop-and-flag. The *only* thing
+worth a one-line heads-up (not a blocking stop) is that someone should
+eventually update `CLAUDE.md`'s role table to mention `accountant`; that
+documentation fix is not itself one of the queued issues, so don't do it
+as a side effect of any single issue's commit — mention it once in your
+final summary instead.
+
+Every other "flag conflicts instead of improvising" instruction in this
+file still applies normally to anything else you encounter.
+
 ## 0. Setup check
 
 - Confirm you're on branch `work/issue-batch-2026-06-24` (`git branch --show-current`).
