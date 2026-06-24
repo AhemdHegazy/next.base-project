@@ -442,7 +442,10 @@ export default function AccountantDashboard() {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
             Overview
           </h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          {/* Cap at 4 columns so the 8 KPI cards (with both accounting +
+              invoicing flags on) wrap into two even rows of 4 instead of a
+              lopsided 6-then-2 split (BUG-003). */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
             <StatCard
               title="Projects"
               value={totals?.project_count ?? 0}
