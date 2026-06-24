@@ -36,12 +36,16 @@ This is **not missing functionality** — drag-and-drop is already implemented:
 - `src/types/task.ts`
 
 ## Acceptance criteria
-- [ ] Admin can drag a task between columns on `/admin/tasks` and the status persists after refresh.
-- [ ] Manager can drag a task between columns on `/manager/tasks` for tasks in projects they manage, and the status persists.
-- [ ] Engineer can drag their own assigned tasks between columns on `/tasks`, and the status persists.
-- [ ] Cards that genuinely shouldn't be movable (per policy) still show as non-draggable, with no console errors.
-- [ ] Existing reorder-within-column behavior still works.
-- [ ] Feature test added/updated in `backend/tests/Feature/Task/TaskControllerTest.php` covering status-change authorization for each role.
+- [x] Admin can drag a task between columns on `/admin/tasks` and the status persists after refresh.
+- [x] Manager can drag a task between columns on `/manager/tasks` for tasks in projects they manage, and the status persists.
+- [x] Engineer can drag their own assigned tasks between columns on `/tasks`, and the status persists.
+- [x] Cards that genuinely shouldn't be movable (per policy) still show as non-draggable, with no console errors.
+- [x] Existing reorder-within-column behavior still works.
+- [x] Feature test added/updated in `backend/tests/Feature/Task/TaskControllerTest.php` covering status-change authorization for each role.
+
+## Root cause & fix (implementation note)
+- **Frontend (primary):** in `TasksBoard.tsx` the `Draggable` child set `style={dragSnapshot.isDragging ? undefined : {...}}` *after* spreading `{...dragProvided.draggableProps}`. During a drag this overrode `draggableProps.style`, wiping the library's fixed-position transform, so the card never followed the cursor and cross-column drags appeared to do nothing (affected every role, including admin whose `can_change_status` is always true). Fixed by always merging `dragProvided.draggableProps.style` and only layering the entry-stagger delay on top when not dragging.
+- **Backend (correctness):** `TaskPolicy::changeStatus` allowed an engineer with *any* assignment — including the passive `Informed` role — to change status, contradicting the committed (and previously failing) `test_engineer_cannot_change_status_when_only_informed`. Restricted to non-`Informed` RACI roles so an Informed-only card is correctly non-draggable. Added two list-endpoint capability-flag tests guarding the board's drag-gating data.
 
 ## Notes
 Reported against:

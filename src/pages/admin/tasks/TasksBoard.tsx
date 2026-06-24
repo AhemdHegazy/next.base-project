@@ -132,17 +132,23 @@ export function TasksBoard({ filters, onViewDetail }: TasksBoardProps) {
                             {...dragProvided.dragHandleProps}
                             className={
                               dragSnapshot.isDragging
-                                ? 'opacity-80 rotate-1 scale-105'
+                                ? 'opacity-90'
                                 : 'transition-transform animate-in fade-in-0 fill-mode-both duration-500 motion-reduce:animate-none'
                             }
-                            // Opacity-only cascade so it never competes with the
-                            // drag library's transform. Stagger trails the column
-                            // reveal, capped so deep columns don't lag.
-                            style={
-                              dragSnapshot.isDragging
-                                ? undefined
-                                : { animationDelay: `${columnIndex * 70 + Math.min(index, 6) * 45}ms` }
-                            }
+                            // CRITICAL: always spread the drag library's own
+                            // positioning style (`draggableProps.style`). While
+                            // dragging it carries the fixed-position transform
+                            // that makes the card track the cursor — overriding it
+                            // with a bare `style={undefined}` silently wiped that
+                            // transform, so cross-column drags appeared to do
+                            // nothing. Only the non-dragging entry-stagger delay is
+                            // layered on top; it must never replace the drag style.
+                            style={{
+                              ...dragProvided.draggableProps.style,
+                              ...(dragSnapshot.isDragging
+                                ? {}
+                                : { animationDelay: `${columnIndex * 70 + Math.min(index, 6) * 45}ms` }),
+                            }}
                           >
                             <TaskCard task={task} onClick={() => onViewDetail(task.id)} />
                           </div>

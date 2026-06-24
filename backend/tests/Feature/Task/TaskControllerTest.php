@@ -497,6 +497,33 @@ class TaskControllerTest extends TestCase
             ->assertJsonPath('data.can_edit_assignments', true);
     }
 
+    public function test_list_endpoint_marks_informed_only_task_non_changeable(): void
+    {
+        // The kanban board fetches tasks via the LIST endpoint and gates each
+        // card's drag on `can_change_status`. An engineer who is only Informed
+        // on a task must see that flag as false so the card stays non-draggable.
+        $task = $this->task($this->admin);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Informed);
+
+        $this->as($this->engineerUser)
+            ->getJson('/api/v1/tasks')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.can_change_status', false);
+    }
+
+    public function test_list_endpoint_marks_admin_task_changeable(): void
+    {
+        // Admin can always advance any task's status, so every board card
+        // must come back draggable on the list endpoint.
+        $this->task($this->admin);
+
+        $this->as($this->admin)
+            ->getJson('/api/v1/tasks')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.can_change_status', true);
+    }
+
     // ---------------------------------------------------------------------
     // Filters — due-date range + broadened search
     // ---------------------------------------------------------------------

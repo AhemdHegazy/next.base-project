@@ -7,7 +7,7 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 
 | ID | Title | Type | Status | Commit | Notes |
 | --- | --- | --- | --- | --- | --- |
-| BUG-001 | Can't drag/drop tasks between board columns | Bug | pending | | |
+| BUG-001 | Can't drag/drop tasks between board columns | Bug | done | _pending_ | FE: preserve dnd draggableProps.style; BE: TaskPolicy denies Informed-only status change + tests |
 | FEAT-001 | Employee ID front/back upload + preview | Feature | pending | | |
 | FEAT-002 | Employee profile "Tasks" tab | Feature | pending | | |
 | FEAT-003 | Employee profile "Salary" tab (mini payroll) | Feature | pending | | |

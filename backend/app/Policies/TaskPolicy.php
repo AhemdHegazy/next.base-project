@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\TaskRaciRole;
 use App\Models\Task;
 use App\Models\User;
 
@@ -79,8 +80,10 @@ class TaskPolicy
             return $this->managesProject($user, $task);
         }
 
-        // Engineer: tasks they created OR any task they are assigned to,
-        // in any RACI role (Responsible, Accountable, Consulted, Informed).
+        // Engineer: tasks they created OR any task they actively work on.
+        // "Actively" excludes the Informed role — an Informed assignee is only
+        // kept in the loop and must not be able to advance the task's status
+        // (Responsible / Accountable / Consulted may).
         if ($this->isCreator($user, $task)) {
             return true;
         }
@@ -92,6 +95,7 @@ class TaskPolicy
 
         return $task->assignments()
             ->where('employee_id', $employeeId)
+            ->where('raci_role', '!=', TaskRaciRole::Informed->value)
             ->exists();
     }
 
