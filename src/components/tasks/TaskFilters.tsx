@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { parseISO } from 'date-fns';
-import { Search, X, UserCheck } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -39,10 +39,9 @@ function toIsoDate(date: Date | undefined): string | undefined {
  * Clients, Projects and Engineers are all multi-select.
  *
  * Admins and managers additionally get a multi-select Engineer filter
- * (`assignee_employee_ids`); managers — who have a linked employee
- * record — also get an "Assigned to me" shortcut. Admins do NOT (they
- * rarely have an employee record and own no tasks). Visibility is driven
- * off the role so the two surfaces never drift.
+ * (`assignee_employee_ids`) — a manager can filter to themself manually via
+ * that control. (The one-click "Assigned to me" shortcut was removed in
+ * FEAT-008.)
  *
  * i18n: this codebase has no i18n runtime wired up (no react-i18next /
  * ar.json / en.json — see AuthContext + the tasks module). We follow that
@@ -52,8 +51,6 @@ function toIsoDate(date: Date | undefined): string | undefined {
 export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
   const { user } = useAuth();
   const isPrivileged = user?.role === 'admin' || user?.role === 'manager';
-  const isManager = user?.role === 'manager';
-  const myEmployeeId = user?.employee_id ?? null;
 
   const [searchInput, setSearchInput] = useState(filters.search ?? '');
   const { data: statuses } = useTaskStatuses();
@@ -109,8 +106,6 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
   const dueFrom = filters.due_from ? parseISO(filters.due_from) : null;
   const dueTo = filters.due_to ? parseISO(filters.due_to) : null;
 
-  const assignedToMe = !!myEmployeeId && assigneeIds.includes(myEmployeeId);
-
   const hasFilters =
     !!filters.search ||
     !!filters.status_id ||
@@ -155,14 +150,6 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
 
   function handleEngineersChange(values: string[]) {
     onChange({ assignee_employee_ids: values.length ? values : undefined, page: 1 });
-  }
-
-  function toggleAssignedToMe() {
-    if (!myEmployeeId) return;
-    const next = assignedToMe
-      ? assigneeIds.filter((id) => id !== myEmployeeId)
-      : [...assigneeIds, myEmployeeId];
-    onChange({ assignee_employee_ids: next.length ? next : undefined, page: 1 });
   }
 
   return (
@@ -240,28 +227,9 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
         className="h-9 w-[150px] text-sm"
       />
 
-      {/* Assignee filters — admin/manager only. "Assigned to me" is a
-          manager shortcut; admins get the multi-engineer select only. */}
-      {isManager && (
-        <Button
-          type="button"
-          variant={assignedToMe ? 'secondary' : 'outline'}
-          size="sm"
-          className="h-9"
-          disabled={!myEmployeeId}
-          title={
-            myEmployeeId
-              ? 'Show only tasks assigned to me'
-              : 'Your account has no linked employee record'
-          }
-          onClick={toggleAssignedToMe}
-          aria-pressed={assignedToMe}
-        >
-          <UserCheck className="h-4 w-4 mr-1.5" />
-          Assigned to me
-        </Button>
-      )}
-
+      {/* Engineer multi-select — admin/manager only. A manager can filter to
+          themself via this control (the "Assigned to me" shortcut was removed
+          in FEAT-008). */}
       {isPrivileged && (
         <MultiSelect
           options={engineerOptions}

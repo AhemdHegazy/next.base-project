@@ -22,10 +22,10 @@ Low
 - `src/components/tasks/TaskFilters.tsx`
 
 ## Acceptance criteria
-- [ ] "Assigned to me" control no longer renders for manager on `/manager/tasks` (or anywhere else `TaskFilters` is used).
-- [ ] No dead code left behind (`assignedToMe` var, click handler, stale doc comment).
-- [ ] Manager can still achieve the same filter manually via the Engineer multi-select.
-- [ ] No console errors; mobile breakpoint unaffected (one less control, should only simplify the layout).
+- [x] "Assigned to me" control no longer renders for manager on `/manager/tasks` (or anywhere else `TaskFilters` is used).
+- [x] No dead code left behind (`assignedToMe` var, click handler, stale doc comment).
+- [x] Manager can still achieve the same filter manually via the Engineer multi-select.
+- [x] No console errors; mobile breakpoint unaffected (one less control, should only simplify the layout).
 
 ## Notes
 Reported against: https://erp.rigid-consultants.com/manager/tasks
