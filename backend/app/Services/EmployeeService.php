@@ -20,15 +20,31 @@ use Illuminate\Support\Str;
  */
 class EmployeeService
 {
+    public function __construct(
+        private readonly ManagerScopeService $managerScope,
+    ) {
+    }
+
     /**
      * Paginated, filtered employee list. Used by `EmployeeController@index`.
      *
+     * When `$actor` is a manager the result is force-narrowed to the
+     * employees within their reach (own row + direct reports + members of
+     * projects they manage) via `ManagerScopeService` — the same definition
+     * timesheets, tasks, and reporting already use. Admins are unrestricted.
+     * A manager whose scope is empty sees no rows rather than the whole
+     * company (defensive empty-set, never "no filter = everything").
+     *
      * @param  array{search?: string, department?: string, status?: string, employment_type?: string, role?: string, sort?: string, direction?: string, per_page?: int}  $filters
      */
-    public function list(array $filters = []): LengthAwarePaginator
+    public function list(array $filters = [], ?User $actor = null): LengthAwarePaginator
     {
         $query = Employee::query()
             ->with(['user', 'manager', 'position']);
+
+        if ($actor && $actor->isManager()) {
+            $query->whereIn('id', $this->managerScope->scopedEmployeeIds($actor));
+        }
 
         $query->when($filters['search'] ?? null, fn (Builder $q, $term) => $q->search($term));
         $query->when($filters['department'] ?? null, fn (Builder $q, $dept) => $q->inDepartment($dept));

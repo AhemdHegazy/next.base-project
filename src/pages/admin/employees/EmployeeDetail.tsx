@@ -99,6 +99,7 @@ import {
   useToggleEmployeeStatus,
 } from '@/hooks/useEmployees';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   Table,
@@ -133,6 +134,11 @@ export default function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { area } = useAreaPath();
+  const { user } = useAuth();
+  // Shared with /manager/employees/:id. Managers are view-only here
+  // (BUG-002): mutating header actions and the admin-only Salary tab must
+  // not render for them. The backend EmployeePolicy is the real gate.
+  const isAdmin = user?.role === 'admin';
 
   const { data: employee, isLoading, isError } = useEmployee(id);
   const toggleStatusMutation = useToggleEmployeeStatus();
@@ -243,6 +249,7 @@ export default function EmployeeDetailPage() {
               </div>
             </div>
 
+            {isAdmin && (
             <div className="flex flex-shrink-0 items-center gap-2">
               <Button asChild variant="outline" size="sm">
                 <Link to={`/admin/employees/${employee.id}/edit`}>
@@ -278,6 +285,7 @@ export default function EmployeeDetailPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            )}
           </CardContent>
         </Card>
 
@@ -288,7 +296,9 @@ export default function EmployeeDetailPage() {
             <TabsTrigger value="projects">Projects</TabsTrigger>
             <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
             <TabsTrigger value="leave" disabled>Leave</TabsTrigger>
-            <TabsTrigger value="salary" disabled>Salary</TabsTrigger>
+            {/* Salary is admin-only (BUG-002) — never shown to managers or
+                engineers, regardless of FEAT-003's implementation state. */}
+            {isAdmin && <TabsTrigger value="salary" disabled>Salary</TabsTrigger>}
             <TabsTrigger value="documents" disabled>Documents</TabsTrigger>
           </TabsList>
 
@@ -304,11 +314,13 @@ export default function EmployeeDetailPage() {
             <TimesheetsTab employeeId={employee.id} />
           </TabsContent>
 
-          {(['leave', 'salary', 'documents'] as const).map(key => (
-            <TabsContent key={key} value={key}>
-              <PlaceholderTab tabKey={key} />
-            </TabsContent>
-          ))}
+          {(['leave', 'salary', 'documents'] as const)
+            .filter(key => key !== 'salary' || isAdmin)
+            .map(key => (
+              <TabsContent key={key} value={key}>
+                <PlaceholderTab tabKey={key} />
+              </TabsContent>
+            ))}
         </Tabs>
       </div>
 

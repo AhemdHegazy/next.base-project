@@ -30,12 +30,17 @@ Also reported: once the employee **Salary** tab is built (see FEAT-003, currentl
 - `src/pages/admin/employees/EmployeeDetail.tsx` (Salary tab gating)
 
 ## Acceptance criteria
-- [ ] `EmployeeService::list()` accepts the acting user and, for managers, filters to `ManagerScopeService::scopedEmployeeIds($user)`. Admin sees everyone, unchanged.
-- [ ] `EmployeePolicy::view()` for managers uses the same scope as the list (replace or merge the reporting-tree check so the two can't drift again).
-- [ ] Manager's `/manager/employees` actions column ("...") is hidden, or reduced to view-only — admin's `/admin/employees` is unaffected.
-- [ ] Salary tab never renders for manager/engineer roles, regardless of FEAT-003's implementation state.
-- [ ] Feature tests: manager sees only scoped employees on `index`; manager gets 403/404 on `show` for an out-of-scope employee; admin behavior unchanged in both.
-- [ ] Mobile breakpoint checked for the now-narrower manager employees table (one less column).
+- [x] `EmployeeService::list()` accepts the acting user and, for managers, filters to `ManagerScopeService::scopedEmployeeIds($user)`. Admin sees everyone, unchanged.
+- [x] `EmployeePolicy::view()` for managers uses the same scope as the list (replace or merge the reporting-tree check so the two can't drift again).
+- [x] Manager's `/manager/employees` actions column ("...") is hidden, or reduced to view-only — admin's `/admin/employees` is unaffected.
+- [x] Salary tab never renders for manager/engineer roles, regardless of FEAT-003's implementation state.
+- [x] Feature tests: manager sees only scoped employees on `index`; manager gets 403/404 on `show` for an out-of-scope employee; admin behavior unchanged in both.
+- [x] Mobile breakpoint checked for the now-narrower manager employees table (one less column).
+
+## Implementation note
+- Backend: `EmployeeService::list()` now injects `ManagerScopeService` and force-narrows the query to `scopedEmployeeIds($actor)` for managers (admins unrestricted; empty scope ⇒ no rows). `EmployeePolicy::view()` replaced its reporting-tree walk with the same `scopedEmployeeIds()` check so list and detail can't drift; the now-dead `isInReportingTree` helper was removed. `EmployeeController::index` passes `$request->user()`.
+- Frontend: both `EmployeesList` and `EmployeeDetail` are shared admin/manager pages; gated the mutating affordances (Add employee, per-row actions column + header Edit/Archive/Create-login/Toggle dropdown) and the Salary tab on `user?.role === 'admin'`. The mobile cards view never rendered row actions, so it's unchanged at 375px; the desktop table simply drops its actions column for managers.
+- Tests: new `tests/Feature/Employee/EmployeeScopeTest.php` (5 tests) covers manager-scoped index, manager 403 on out-of-scope detail, and unchanged admin access.
 
 ## Notes
 Reported against:

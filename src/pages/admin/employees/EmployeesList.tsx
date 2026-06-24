@@ -85,6 +85,7 @@ import {
   useToggleEmployeeStatus,
 } from '@/hooks/useEmployees';
 import { useAreaPath } from '@/hooks/useAreaPath';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   EMPLOYEE_DEPARTMENTS,
   type Employee,
@@ -116,6 +117,13 @@ const EMPLOYMENT_LABELS: Record<EmploymentType, string> = {
 export default function EmployeesListPage() {
   const navigate = useNavigate();
   const { area } = useAreaPath();
+  const { user } = useAuth();
+  // This page is shared between /admin/employees and /manager/employees.
+  // Managers are view-only here (BUG-002): the mutating affordances —
+  // "Add employee" and the per-row actions column — are admin only. The
+  // backend (EmployeePolicy + EmployeeService scoping) is the real gate;
+  // this just stops offering managers actions that would 403.
+  const isAdmin = user?.role === 'admin';
 
   // Filter + pagination state
   const [searchInput, setSearchInput] = useState('');
@@ -237,12 +245,14 @@ export default function EmployeesListPage() {
               <Download className="mr-2 h-4 w-4" />
               Export
             </Button>
-            <Button asChild>
-              <Link to="/admin/employees/new">
-                <Plus className="mr-2 h-4 w-4" />
-                Add employee
-              </Link>
-            </Button>
+            {isAdmin && (
+              <Button asChild>
+                <Link to="/admin/employees/new">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add employee
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
 
@@ -333,7 +343,7 @@ export default function EmployeesListPage() {
                       <TableHead>Position</TableHead>
                       <SortableHead label="Hire date" sortKey="hire_date" current={sort} direction={direction} onSort={handleSort} />
                       <SortableHead label="Status" sortKey="status" current={sort} direction={direction} onSort={handleSort} />
-                      <TableHead className="w-[60px]" />
+                      {isAdmin && <TableHead className="w-[60px]" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -381,13 +391,15 @@ export default function EmployeesListPage() {
                             · {EMPLOYMENT_LABELS[employee.employment_type]}
                           </span>
                         </TableCell>
-                        <TableCell onClick={event => event.stopPropagation()}>
-                          <RowActions
-                            employee={employee}
-                            onToggleStatus={() => handleToggleStatus(employee)}
-                            onDelete={() => setPendingDelete(employee)}
-                          />
-                        </TableCell>
+                        {isAdmin && (
+                          <TableCell onClick={event => event.stopPropagation()}>
+                            <RowActions
+                              employee={employee}
+                              onToggleStatus={() => handleToggleStatus(employee)}
+                              onDelete={() => setPendingDelete(employee)}
+                            />
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>

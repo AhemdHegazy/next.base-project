@@ -7,14 +7,14 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 
 | ID | Title | Type | Status | Commit | Notes |
 | --- | --- | --- | --- | --- | --- |
-| BUG-001 | Can't drag/drop tasks between board columns | Bug | done | _pending_ | FE: preserve dnd draggableProps.style; BE: TaskPolicy denies Informed-only status change + tests |
+| BUG-001 | Can't drag/drop tasks between board columns | Bug | done | 87105bc | FE: preserve dnd draggableProps.style; BE: TaskPolicy denies Informed-only status change + tests |
 | FEAT-001 | Employee ID front/back upload + preview | Feature | pending | | |
 | FEAT-002 | Employee profile "Tasks" tab | Feature | pending | | |
 | FEAT-003 | Employee profile "Salary" tab (mini payroll) | Feature | pending | | |
 | FEAT-004 | Show assignee name(s) + PM on all task views | Feature | pending | | |
 | FEAT-005 | Single "Due Date" field (remove admin/engineer split) | Feature | pending | | |
 | FEAT-006 | "By Employee" task view with filters | Feature | pending | | |
-| BUG-002 | Manager employees view exposes data/actions beyond scope | Bug | pending | | |
+| BUG-002 | Manager employees view exposes data/actions beyond scope | Bug | done | _pending_ | BE: EmployeeService/Policy scope managers via ManagerScopeService + tests; FE: admin-gate actions + Salary tab |
 | FEAT-007 | Manager timesheets defaults + Reporting nav cleanup | Feature | pending | | |
 | FEAT-008 | Remove "Assigned to me" task filter shortcut | Feature | pending | | |
 | BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | pending | | |

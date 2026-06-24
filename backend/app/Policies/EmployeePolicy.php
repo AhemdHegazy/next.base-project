@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\ManagerScopeService;
 
 /**
  * RegD ERP role matrix for the Employee model.
@@ -11,11 +12,21 @@ use App\Models\User;
  *               | viewAny | view              | create / update / delete | toggleStatus | createAccount
  *  -------------|---------|-------------------|--------------------------|--------------|---------------
  *  admin        | ✅      | ✅                | ✅                       | ✅           | ✅
- *  manager      | ✅      | self + reports    | ❌                       | ❌           | ❌
+ *  manager      | ✅      | own scope         | ❌                       | ❌           | ❌
  *  user (eng.)  | ❌      | self only         | ❌                       | ❌           | ❌
+ *
+ * A manager's "own scope" is resolved by `ManagerScopeService` — own row +
+ * direct reports + members of projects they manage — the SAME definition the
+ * employees list, timesheets, tasks, and reporting all use, so the list and
+ * the detail view can never disagree on who a manager's team is.
  */
 class EmployeePolicy
 {
+    public function __construct(
+        private readonly ManagerScopeService $managerScope,
+    ) {
+    }
+
     public function viewAny(User $user): bool
     {
         return $user->isAdmin() || $user->isManager();
@@ -32,21 +43,14 @@ class EmployeePolicy
             return $employee->user_id === $user->id;
         }
 
-        // Managers can see themselves + anyone in their reporting tree.
+        // Managers see exactly the employees in their scope — identical to
+        // the list endpoint's scoping, so deep-linking can't bypass it.
         if ($user->isManager()) {
-            // Find the manager's own employee row to walk the tree.
-            $managerEmployee = $user->employee;
-
-            if (! $managerEmployee) {
-                // A manager without an employee record can only see their own (none, here).
-                return false;
-            }
-
-            if ($employee->id === $managerEmployee->id) {
-                return true;
-            }
-
-            return $this->isInReportingTree($employee, $managerEmployee->id);
+            return in_array(
+                $employee->id,
+                $this->managerScope->scopedEmployeeIds($user),
+                true,
+            );
         }
 
         return false;
@@ -80,28 +84,5 @@ class EmployeePolicy
     public function createAccount(User $user, Employee $employee): bool
     {
         return $user->isAdmin();
-    }
-
-    /**
-     * Walks the manager_id chain looking for $managerId. Bounded by a
-     * depth limit so a circular chain (which the schema does not
-     * prevent) cannot loop forever.
-     */
-    private function isInReportingTree(Employee $employee, string $managerId): bool
-    {
-        $current = $employee;
-        $depthLimit = 10;
-
-        while ($depthLimit-- > 0 && $current->manager_id !== null) {
-            if ($current->manager_id === $managerId) {
-                return true;
-            }
-            $current = $current->manager;
-            if (! $current) {
-                return false;
-            }
-        }
-
-        return false;
     }
 }

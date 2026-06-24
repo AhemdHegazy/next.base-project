@@ -37,7 +37,7 @@ class EmployeeController extends Controller
         $paginator = $this->employees->list($request->only([
             'search', 'department', 'status', 'employment_type', 'role',
             'sort', 'direction', 'per_page',
-        ]));
+        ]), $request->user());
 
         return $this->paginated($paginator, EmployeeResource::class);
     }
