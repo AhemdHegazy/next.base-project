@@ -17,10 +17,10 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | BUG-002 | Manager employees view exposes data/actions beyond scope | Bug | done | 52ee188 | BE: EmployeeService/Policy scope managers via ManagerScopeService + tests; FE: admin-gate actions + Salary tab |
 | FEAT-007 | Manager timesheets defaults + Reporting nav cleanup | Feature | pending | | |
 | FEAT-008 | Remove "Assigned to me" task filter shortcut | Feature | pending | | |
-| BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | done | _pending_ | Dashboard grid xl:cols-6→4; themed scrollbar-thin on ui/table wrapper (flagged: ui/ edit) |
+| BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | done | 44ee4a6 | Dashboard grid xl:cols-6→4; themed scrollbar-thin on ui/table wrapper (flagged: ui/ edit) |
 | FEAT-009 | Accountant projects list + finance-only detail view | Feature | pending | | |
 | FEAT-010 | Accountant-scoped Payroll view | Feature | pending | | |
-| BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | pending | | |
+| BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | done | _pending_ | InvoicingReport KPI grid xl:cols-7→4 |
 | FEAT-011 | Accountant access to Invoicing Reporting (scoped) | Feature | pending | | |
 
 <!-- Note: Task09's "by employee" view, employee/PM names, and drag-fix asks

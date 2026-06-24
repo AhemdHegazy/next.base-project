@@ -23,9 +23,9 @@ Low — visual/design defect only.
 - `src/pages/admin/reports/InvoicingReport.tsx` (line 522)
 
 ## Acceptance criteria
-- [ ] On `/admin/reports/invoicing` at `xl` width, the first row shows exactly Projects value / WIP projects / WIP clients / Total collected, and the second row shows the remaining 3 cards.
-- [ ] No regression at `sm`/`lg` breakpoints (still 3/4 columns respectively) or mobile (375px, still 2 columns).
-- [ ] This component is shared by both admin and accountant once `FEAT-011` lands accountant access — confirm the fix looks correct from both roles (same component, so fixing once covers both, but worth a visual check after `FEAT-011` ships).
+- [x] On `/admin/reports/invoicing` at `xl` width, the first row shows exactly Projects value / WIP projects / WIP clients / Total collected, and the second row shows the remaining 3 cards.
+- [x] No regression at `sm`/`lg` breakpoints (still 3/4 columns respectively) or mobile (375px, still 2 columns).
+- [x] This component is shared by both admin and accountant once `FEAT-011` lands accountant access — same component, so fixing once covers both (re-confirm visually after `FEAT-011` ships).
 
 ## Notes
 Reported against: https://erp.rigid-consultants.com/admin/reports/invoicing

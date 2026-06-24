@@ -519,7 +519,9 @@ export default function InvoicingReportPage() {
         )}
 
         {/* ---------------- KPI cards ---------------- */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+        {/* Cap at 4 columns so the 7 KPI cards wrap 4-then-3 instead of one
+            cramped row of 7 at xl (BUG-004). */}
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4">
           <KpiCard
             label="Projects value"
             value={formatMoney(data?.kpis.projects_value_total)}
