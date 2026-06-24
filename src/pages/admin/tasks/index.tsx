@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { LayoutList, LayoutGrid, Kanban, Plus } from 'lucide-react';
+import { LayoutList, LayoutGrid, Kanban, Users, Plus } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { UserLayout } from '@/components/layout/UserLayout';
 import { Button } from '@/components/ui/button';
@@ -8,12 +8,13 @@ import { TaskFilters } from '@/components/tasks/TaskFilters';
 import { TasksTable } from './TasksTable';
 import { TasksCards } from './TasksCards';
 import { TasksBoard } from './TasksBoard';
+import { TasksByEmployee } from './TasksByEmployee';
 import { TaskDetail } from './TaskDetail';
 import { TaskForm } from './TaskForm';
 import { useAuth } from '@/contexts/AuthContext';
 import type { TaskListParams, Task } from '@/types/task';
 
-type ViewMode = 'table' | 'cards' | 'kanban';
+type ViewMode = 'table' | 'cards' | 'kanban' | 'by-employee';
 
 /** Shared shape between AdminLayout and UserLayout. */
 type LayoutComponent = ComponentType<{ children: ReactNode; title?: string }>;
@@ -68,9 +69,10 @@ function TasksPageBase({ Layout }: { Layout: LayoutComponent }) {
   }
 
   const viewButtons: { mode: ViewMode; icon: React.ReactNode; label: string }[] = [
-    { mode: 'table',  icon: <LayoutList className="h-4 w-4" />,  label: 'Table' },
-    { mode: 'cards',  icon: <LayoutGrid className="h-4 w-4" />,  label: 'Cards' },
-    { mode: 'kanban', icon: <Kanban className="h-4 w-4" />,      label: 'Board' },
+    { mode: 'table',       icon: <LayoutList className="h-4 w-4" />, label: 'Table' },
+    { mode: 'cards',       icon: <LayoutGrid className="h-4 w-4" />, label: 'Cards' },
+    { mode: 'kanban',      icon: <Kanban className="h-4 w-4" />,     label: 'Board' },
+    { mode: 'by-employee', icon: <Users className="h-4 w-4" />,      label: 'By Employee' },
   ];
 
   return (
@@ -132,6 +134,9 @@ function TasksPageBase({ Layout }: { Layout: LayoutComponent }) {
         )}
         {viewMode === 'kanban' && (
           <TasksBoard filters={filters} onViewDetail={setSelectedTaskId} />
+        )}
+        {viewMode === 'by-employee' && (
+          <TasksByEmployee filters={filters} onViewDetail={setSelectedTaskId} />
         )}
       </div>
 

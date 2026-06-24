@@ -37,12 +37,23 @@ Today tasks can be viewed as a board, table, or card list (`src/pages/admin/task
 - `src/components/ui/multi-select.tsx`
 
 ## Acceptance criteria
-- [ ] New "By Employee" view available in the existing view switcher on `/admin/tasks` and `/manager/tasks`.
-- [ ] All six filters (employee, project, client, date from/to, text search, status) work and combine correctly (AND semantics).
-- [ ] Manager view respects existing project-scoping rules — a manager only sees employees/tasks on projects they manage.
-- [ ] Loading/empty/error states present; pagination approach documented with a code comment.
-- [ ] Mobile breakpoint checked — multi-column layouts are the riskiest part of this at 375px, confirm it degrades to something usable (e.g. stacked/scrollable).
-- [ ] AR + EN labels, RTL sane (columns should flip order in RTL).
+- [x] New "By Employee" view available in the existing view switcher on `/admin/tasks` and `/manager/tasks` (shared `TasksPageBase`).
+- [x] All six filters (employee, project, client, date from/to, text search, status) work and combine correctly (AND semantics) — every one was already supported by `ListTasksRequest` + `TaskService::list`; no backend change needed.
+- [x] Manager view respects existing project-scoping rules — `Task::scopeForUser` (`forUser`) already scopes the list, so the grouped view inherits it.
+- [x] Loading/empty/error states present; pagination approach documented with a code comment (fetches the full filtered set via `useAllTasksList` and groups client-side, like the Board).
+- [x] Mobile breakpoint — horizontal-scroll columns with a fixed min-width degrade to a swipeable single-column-at-a-time view at 375px.
+- [~] RTL: the `flex` column row honours `dir`. **AR labels N/A** — no i18n infrastructure in the frontend (hardcoded-English convention, as documented in `TaskFilters`); flagged in the final summary.
+
+## Implementation note
+Frontend-only. The backend already supported every required filter
+(`project_ids`, `client_ids`, `assignee_employee_ids`, `status_id`, `search`,
+`due_from`/`due_to`) and manager scoping (`Task::scopeForUser`), so nothing was
+added there. New `TasksByEmployee` view groups the filtered task set by
+assignee (a person with multiple RACI roles on one task is counted once; tasks
+with no assignee collapse into a trailing "Unassigned" column; employees with
+zero matching tasks are hidden). Wired into the existing view switcher in
+`tasks/index.tsx` alongside Table / Cards / Board. Reuses the shared
+`TaskCard` and page-level `TaskFilters`.
 
 ## Notes
 Reported against: https://rigderp.next-version.net/admin/tasks
