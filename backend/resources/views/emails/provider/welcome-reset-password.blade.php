@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>Welcome to RigD ERP – Set Your Password</title>
+    <title>Welcome to Rigid ERP – Set Your Password</title>
     <!--[if mso]>
     <style type="text/css">
         body, table, td {font-family: Arial, Helvetica, sans-serif !important;}
@@ -20,14 +20,14 @@
                     <!-- Header -->
                     <tr>
                         <td align="center" style="padding: 40px 40px 20px 40px;">
-                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">RigD ERP</div>
+                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">Rigid ERP</div>
                         </td>
                     </tr>
 
                     <!-- Greeting -->
                     <tr>
                         <td style="padding: 0 40px 20px 40px;">
-                            <h1 style="margin: 0; font-size: 24px; font-weight: bold; color: #1A1A1A; line-height: 1.4;">Welcome to RigD ERP! 🎉</h1>
+                            <h1 style="margin: 0; font-size: 24px; font-weight: bold; color: #1A1A1A; line-height: 1.4;">Welcome to Rigid ERP! 🎉</h1>
                         </td>
                     </tr>
 
@@ -35,7 +35,7 @@
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
                             <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Hi {{ $providerName }},</p>
-                            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Welcome to RigD ERP! You have been added as a Provider on the RigD ERP platform.</p>
+                            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Welcome to Rigid ERP! You have been added as a Provider on the Rigid ERP platform.</p>
                             <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">To get started, please set your password by clicking the link below:</p>
                         </td>
                     </tr>
@@ -80,15 +80,15 @@
                     <!-- Footer Note -->
                     <tr>
                         <td style="padding: 0 40px 40px 40px;">
-                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #6B7280;">Best regards,<br>RigD ERP Team</p>
+                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #6B7280;">Best regards,<br>Rigid ERP Team</p>
                         </td>
                     </tr>
 
                     <!-- Footer -->
                     <tr>
                         <td style="padding: 30px 40px; border-top: 1px solid #E5E7EB;">
-                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated message from RigD ERP. Please do not reply to this email.</p>
-                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} RigD ERP. All rights reserved.</p>
+                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated message from Rigid ERP. Please do not reply to this email.</p>
+                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} Rigid ERP. All rights reserved.</p>
                         </td>
                     </tr>
                 </table>

@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { format, startOfWeek } from 'date-fns';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
@@ -59,6 +60,7 @@ export function QuickAddHoursDialog({
   onSuccess,
   initialDate,
 }: QuickAddHoursDialogProps) {
+  const queryClient = useQueryClient();
   const { data: assignedProjects = [] } = useMyAssignedProjects();
   const { data: nbCategoriesData } = useActiveNonBillableCategories();
   const nbCategories = nbCategoriesData?.data ?? [];
@@ -126,6 +128,12 @@ export function QuickAddHoursDialog({
 
       // 4. Save
       await bulkSaveEntries(timesheet.id, merged);
+
+      // Invalidate every timesheet query (list + calendar both live under the
+      // ['timesheets'] key with different params) so whichever view is open
+      // refreshes immediately — no manual page reload needed.
+      await queryClient.invalidateQueries({ queryKey: ['timesheets'] });
+      queryClient.invalidateQueries({ queryKey: ['my-assigned-projects'] });
 
       toast.success(`Added ${parsedHours}h on ${format(selectedDate, 'EEE, d MMM')}.`);
       reset();

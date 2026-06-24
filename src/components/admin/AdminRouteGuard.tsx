@@ -27,11 +27,82 @@
  */
 
 import { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
 export type AllowedRole = 'admin' | 'manager' | 'user';
+
+/**
+ * Canonical area per role: managers live under `/manager/*`, admins under
+ * `/admin/*`. These map a path from one area to the other so neither role
+ * ever lingers on the other's prefix — a safety net for stray links and
+ * bookmarks on top of the role-aware links the pages build via
+ * `useAreaPath`. The maps are mutually exclusive targets, so there's no
+ * redirect loop.
+ */
+// Registered `/manager/*` routes. An id segment is a uuid/numeric, which
+// deliberately excludes the admin-only `new` / `edit` form segments — a
+// manager who follows one of those (e.g. "Add employee") has no manager
+// equivalent, so they're sent to their home instead of a dead route.
+const MANAGER_ID = '[0-9a-fA-F][0-9a-fA-F-]{4,}|\\d+';
+const MANAGER_ROUTES: RegExp[] = [
+  /^\/manager$/,
+  /^\/manager\/me$/,
+  /^\/manager\/dashboard$/,
+  /^\/manager\/employees$/,
+  new RegExp(`^/manager/employees/(${MANAGER_ID})$`),
+  /^\/manager\/projects$/,
+  new RegExp(`^/manager/projects/(${MANAGER_ID})$`),
+  /^\/manager\/clients$/,
+  new RegExp(`^/manager/clients/(${MANAGER_ID})$`),
+  /^\/manager\/timesheets$/,
+  /^\/manager\/timesheets\/summary$/,
+  new RegExp(`^/manager/timesheets/(${MANAGER_ID})/edit$`),
+  /^\/manager\/my-timesheets$/,
+  new RegExp(`^/manager/my-timesheets/(${MANAGER_ID})/edit$`),
+  /^\/manager\/reports\/time-tracking$/,
+  /^\/manager\/reports\/invoicing$/,
+  /^\/manager\/tasks$/,
+];
+
+function isManagerRoute(path: string): boolean {
+  return MANAGER_ROUTES.some(re => re.test(path));
+}
+
+function toManagerPath(path: string): string {
+  let candidate = path;
+  if (path === '/admin') candidate = '/manager/dashboard';
+  else if (path === '/me' || path.startsWith('/me/')) candidate = path.replace(/^\/me/, '/manager/me');
+  else if (path === '/timesheets' || path.startsWith('/timesheets/'))
+    candidate = path.replace(/^\/timesheets/, '/manager/my-timesheets');
+  else if (path.startsWith('/admin')) candidate = path.replace(/^\/admin/, '/manager');
+
+  // Admin-only destinations (Users, settings, new/edit forms, …) have no
+  // manager twin — land the manager on their home instead of a dead route.
+  return isManagerRoute(candidate) ? candidate : '/manager';
+}
+
+function toAdminPath(path: string): string {
+  if (path === '/manager' || path === '/manager/dashboard') return '/admin';
+  if (path === '/manager/me' || path.startsWith('/manager/me/'))
+    return path.replace(/^\/manager\/me/, '/admin/me');
+  if (path === '/manager/my-timesheets' || path.startsWith('/manager/my-timesheets'))
+    return path.replace(/^\/manager\/my-timesheets/, '/timesheets');
+  if (path.startsWith('/manager')) return path.replace(/^\/manager/, '/admin');
+  return path;
+}
+
+function isAdminAreaPath(path: string): boolean {
+  return (
+    path === '/admin' ||
+    path.startsWith('/admin/') ||
+    path === '/me' ||
+    path.startsWith('/me/') ||
+    path === '/timesheets' ||
+    path.startsWith('/timesheets/')
+  );
+}
 
 interface AdminRouteGuardProps {
   children: ReactNode;
@@ -48,6 +119,7 @@ export function AdminRouteGuard({
   allowedRoles = ['admin'],
 }: AdminRouteGuardProps) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   // Auth context is still hydrating from the bootstrap query.
   if (loading) {
@@ -67,10 +139,23 @@ export function AdminRouteGuard({
     return <Navigate to="/admin/login" replace />;
   }
 
+  const role = user.role as AllowedRole | undefined;
+  const path = location.pathname;
+
+  // Canonicalize the URL area to the role's own prefix. A manager must
+  // never sit on an `/admin/*` (or `/me` / `/timesheets`) URL, and an
+  // admin must never sit on a `/manager/*` URL — even if they followed a
+  // stray link or an old bookmark.
+  if (role === 'manager' && isAdminAreaPath(path)) {
+    return <Navigate to={toManagerPath(path)} replace />;
+  }
+  if (role === 'admin' && path.startsWith('/manager')) {
+    return <Navigate to={toAdminPath(path)} replace />;
+  }
+
   // Authenticated but the role isn't on the allow-list — send them to
   // their safe landing page. /me works for every role: admins and
-  // managers can navigate back into /admin from there.
-  const role = user.role as AllowedRole | undefined;
+  // managers can navigate back into their area from there.
   if (!role || !allowedRoles.includes(role)) {
     return <Navigate to="/me" replace />;
   }

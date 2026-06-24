@@ -1,11 +1,11 @@
 /**
- * Phase 1 — Project detail page
+ * Phase 1 — Project detail page with Files and Payments tabs.
  *
  * Path: /admin/projects/:id
  *
  * Read-only overview with Edit + Archive actions. Shows every field
- * from the 8-column projects table. Phase 6 will add tabs for
- * Assigned engineers and Hours rollup.
+ * from the projects table plus the lead PM and engineer roster.
+ * Includes tabs for Files and Payments (shared components).
  */
 
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -14,8 +14,9 @@ import {
   ArrowLeft,
   FolderKanban,
   Pencil,
-  PowerOff,
+  Tag,
   Trash2,
+  Loader2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -41,32 +42,57 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+import { FilesTab } from '@/components/projects/FilesTab';
+import { HoursTab } from '@/components/projects/HoursTab';
+import { InvoicesTab } from '@/components/projects/InvoicesTab';
+import { PaymentsTab } from '@/components/projects/PaymentsTab';
+import { ProjectTasksTab } from './ProjectTasksTab';
+import { useFeature } from '@/hooks/useFeatureFlags';
+import { FinanceSummaryCard } from '@/components/projects/FinanceSummaryCard';
+import { ProjectMetricsCard } from '@/pages/admin/projects/ProjectMetricsCard';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  useChangeProjectStatus,
   useDeleteProject,
   useProject,
-  useToggleProjectStatus,
 } from '@/hooks/useProjects';
-import {
-  PROJECT_STATUS_LABELS,
-  type Project,
-} from '@/types/project';
-
-const STATUS_VARIANTS: Record<
-  Project['status'],
-  'default' | 'secondary' | 'outline' | 'destructive'
-> = {
-  active: 'default',
-  archived: 'secondary',
-};
+import { useProjectStatuses } from '@/hooks/useProjectStatuses';
+import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
+import { useAreaPath } from '@/hooks/useAreaPath';
+import { useAuth } from '@/contexts/AuthContext';
+import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
+import { formatEgp } from '@/utils/formatting';
 
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { area } = useAreaPath();
+  const { user } = useAuth();
+  // Managers don't see any financial data: no Finance Summary, no cost/price
+  // metrics, no Payments or Invoices tabs, and no next-payment row.
+  const isManager = user?.role === 'manager';
+  const [activeTab, setActiveTab] = useState('overview');
 
   const { data: project, isLoading, isError, refetch } = useProject(id);
   const deleteMutation = useDeleteProject();
-  const toggleStatusMutation = useToggleProjectStatus();
+  const changeStatusMutation = useChangeProjectStatus();
+  const statusesQuery = useProjectStatuses();
+  const invoicingEnabled = useFeature('invoicing');
+  const tasksEnabled = useFeature('tasks');
+  // Payments + Invoices are financial and stay hidden from managers.
+  const showPayments = !isManager;
+  const showInvoices = invoicingEnabled && !isManager;
+  // Overview + Files + Hours are always shown; the rest are conditional.
+  const tabCount = 3 + (showPayments ? 1 : 0) + (tasksEnabled ? 1 : 0) + (showInvoices ? 1 : 0);
+
+  useSetBreadcrumb([{ match: id, label: project?.code ?? project?.name }]);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -75,7 +101,7 @@ export default function ProjectDetailPage() {
     deleteMutation.mutate(project.id, {
       onSuccess: () => {
         toast.success(`${project.code} archived.`);
-        navigate('/admin/projects');
+        navigate(area('/projects'));
       },
       onError: error => {
         toast.error(error instanceof Error ? error.message : 'Failed to archive.');
@@ -83,24 +109,25 @@ export default function ProjectDetailPage() {
     });
   };
 
-  const handleToggleStatus = () => {
-    if (!project) return;
-    toggleStatusMutation.mutate(project.id, {
-      onSuccess: updated => {
-        toast.success(
-          `${updated.code} marked as ${PROJECT_STATUS_LABELS[updated.status]}.`,
-        );
+  const handleChangeStatus = (projectStatusId: string) => {
+    if (!project || project.project_status_id === projectStatusId) return;
+    changeStatusMutation.mutate(
+      { id: project.id, projectStatusId },
+      {
+        onSuccess: updated => {
+          toast.success(`${updated.code} marked as ${updated.project_status?.name ?? 'updated'}.`);
+        },
+        onError: error => {
+          toast.error(error instanceof Error ? error.message : 'Failed to update status.');
+        },
       },
-      onError: error => {
-        toast.error(error instanceof Error ? error.message : 'Failed to update status.');
-      },
-    });
+    );
   };
 
   if (isLoading) {
     return (
       <AdminLayout title="Project">
-        <div className="mx-auto max-w-3xl space-y-4">
+        <div className="mx-auto max-w-5xl space-y-4">
           <Skeleton className="h-10 w-40" />
           <Skeleton className="h-64 w-full" />
         </div>
@@ -111,9 +138,9 @@ export default function ProjectDetailPage() {
   if (isError || !project) {
     return (
       <AdminLayout title="Project">
-        <div className="mx-auto max-w-3xl space-y-4">
+        <div className="mx-auto max-w-5xl space-y-4">
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/admin/projects">
+            <Link to={area('/projects')}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to projects
             </Link>
@@ -139,25 +166,43 @@ export default function ProjectDetailPage() {
 
   return (
     <AdminLayout title={project.code}>
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex items-center justify-between">
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/admin/projects">
+            <Link to={area('/projects')}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to projects
             </Link>
           </Button>
 
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleToggleStatus}
-              disabled={toggleStatusMutation.isPending}
-            >
-              <PowerOff className="mr-2 h-4 w-4" />
-              {project.status === 'active' ? 'Archive' : 'Reactivate'}
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={changeStatusMutation.isPending}
+                >
+                  <Tag className="mr-2 h-4 w-4" />
+                  Change status
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {(statusesQuery.data ?? []).map(s => (
+                  <DropdownMenuItem
+                    key={s.id}
+                    disabled={s.id === project.project_status_id}
+                    onClick={() => handleChangeStatus(s.id)}
+                  >
+                    <span
+                      className="mr-2 h-2.5 w-2.5 rounded-full border flex-shrink-0"
+                      style={{ backgroundColor: s.color }}
+                    />
+                    {s.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button asChild size="sm">
               <Link to={`/admin/projects/${project.id}/edit`}>
                 <Pencil className="mr-2 h-4 w-4" />
@@ -167,7 +212,7 @@ export default function ProjectDetailPage() {
           </div>
         </div>
 
-        {/* Hero image — only rendered when an image has been uploaded. */}
+        {/* Hero image */}
         {project.image_url && (
           <Card className="overflow-hidden">
             <img
@@ -178,6 +223,7 @@ export default function ProjectDetailPage() {
           </Card>
         )}
 
+        {/* Header Card */}
         <Card>
           <CardHeader>
             <div className="flex items-start gap-4">
@@ -192,95 +238,215 @@ export default function ProjectDetailPage() {
                   <Badge variant="outline">
                     {project.project_kind?.name ?? '—'}
                   </Badge>
-                  <Badge variant={STATUS_VARIANTS[project.status]}>
-                    {PROJECT_STATUS_LABELS[project.status]}
-                  </Badge>
+                  <ProjectStatusBadge status={project.project_status} />
+                  {project.accountant && (
+                    <>
+                      <span>·</span>
+                      <span>Accountant: {project.accountant.name}</span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
           </CardHeader>
-          <CardContent>
-            {project.description && (
-              <div className="mb-6 rounded-md border border-border bg-muted/30 p-4">
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                  {project.description}
-                </p>
-              </div>
-            )}
-
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-              <DetailRow label="Client">{project.client?.name_en ?? '—'}</DetailRow>
-              <DetailRow label="Service">{project.service?.name_en ?? '—'}</DetailRow>
-              <DetailRow label="Sector">
-                {project.project_kind
-                  ? `${project.project_kind.name} (${project.project_kind.code})`
-                  : '—'}
-              </DetailRow>
-              <DetailRow label="Status">
-                <Badge variant={STATUS_VARIANTS[project.status]}>
-                  {PROJECT_STATUS_LABELS[project.status]}
-                </Badge>
-              </DetailRow>
-              <DetailRow label="Created">
-                {format(parseISO(project.created_at), 'MMM d, yyyy')}
-              </DetailRow>
-              <DetailRow label="Last updated">
-                {format(parseISO(project.updated_at), 'MMM d, yyyy')}
-              </DetailRow>
-              <DetailRow label="Country">
-                {project.country
-                  ? `${project.country.name_en} (${project.country.code})`
-                  : '—'}
-              </DetailRow>
-              <DetailRow label="Address" className="sm:col-span-2">
-                {project.address ?? '—'}
-              </DetailRow>
-              <DetailRow label="Project ID" className="sm:col-span-2">
-                <span className="font-mono text-xs break-all">{project.id}</span>
-              </DetailRow>
-            </dl>
-          </CardContent>
         </Card>
 
-        {/* Contact Details */}
-        {(project.contact_person_name || project.contact_person_email || project.contact_person_phone) && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-sm">Contact details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-                <DetailRow label="Contact person">{project.contact_person_name ?? '—'}</DetailRow>
-                <DetailRow label="Email">
-                  {project.contact_person_email ? (
-                    <a href={`mailto:${project.contact_person_email}`} className="text-primary underline">
-                      {project.contact_person_email}
-                    </a>
-                  ) : '—'}
-                </DetailRow>
-                <DetailRow label="Phone">
-                  {project.contact_person_phone ? (
-                    <a href={`tel:${project.contact_person_phone}`} className="text-primary underline">
-                      {project.contact_person_phone}
-                    </a>
-                  ) : '—'}
-                </DetailRow>
-              </dl>
-            </CardContent>
-          </Card>
-        )}
+        {/* Finance Summary — hidden from managers */}
+        {!isManager && <FinanceSummaryCard projectId={project.id} />}
 
-        <div className="flex justify-end">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="mr-2 h-4 w-4" />
-            Delete project
-          </Button>
-        </div>
+        {/* Profitability metrics — surfaces threshold warnings (margin / contract /
+            estimated price / hours) directly on the project view. */}
+        <ProjectMetricsCard projectId={project.id} />
+
+        {/* Tabs */}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className={`grid w-full ${
+            tabCount === 6 ? 'grid-cols-6' :
+            tabCount === 5 ? 'grid-cols-5' :
+            tabCount === 4 ? 'grid-cols-4' :
+            'grid-cols-3'
+          } lg:w-auto`}>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="files">Files</TabsTrigger>
+            {showPayments && <TabsTrigger value="payments">Payments</TabsTrigger>}
+            <TabsTrigger value="hours">Hours</TabsTrigger>
+            {tasksEnabled && <TabsTrigger value="tasks">Tasks</TabsTrigger>}
+            {showInvoices && <TabsTrigger value="invoices">Invoices</TabsTrigger>}
+          </TabsList>
+
+          <TabsContent value="overview" className="space-y-6">
+            <Card>
+              <CardContent className="pt-6">
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                  <DetailRow label="Client">
+                    {project.client ? (
+                      <Link to={`/admin/clients/${project.client.id}`} className="text-primary underline">
+                        {project.client.name_en}
+                      </Link>
+                    ) : '—'}
+                  </DetailRow>
+                  <DetailRow label="Service">{project.service?.name_en ?? '—'}</DetailRow>
+                  <DetailRow label="Sector">
+                    {project.project_kind
+                      ? `${project.project_kind.name} (${project.project_kind.code})`
+                      : '—'}
+                  </DetailRow>
+                  {!isManager && (
+                    <DetailRow label="Contract value">
+                      {formatEgp(project.contract_price_piasters)}
+                    </DetailRow>
+                  )}
+                  {!isManager && project.next_payment_date && project.next_payment_value_piasters && (
+                    <DetailRow label="Next payment">
+                      {format(parseISO(project.next_payment_date), 'MMM d, yyyy')} · {formatEgp(project.next_payment_value_piasters)}
+                    </DetailRow>
+                  )}
+                  <DetailRow label="Status">
+                    <ProjectStatusBadge status={project.project_status} />
+                  </DetailRow>
+                  <DetailRow label="Created">
+                    {format(parseISO(project.created_at), 'MMM d, yyyy')}
+                  </DetailRow>
+                  <DetailRow label="Last updated">
+                    {format(parseISO(project.updated_at), 'MMM d, yyyy')}
+                  </DetailRow>
+                  <DetailRow label="Country">
+                    {project.country
+                      ? `${project.country.name_en} (${project.country.code})`
+                      : '—'}
+                  </DetailRow>
+                  <DetailRow label="Address" className="sm:col-span-2">
+                    {project.address ?? '—'}
+                  </DetailRow>
+                  {project.description && (
+                    <DetailRow label="Description" className="sm:col-span-2">
+                      <p className="whitespace-pre-wrap text-muted-foreground">{project.description}</p>
+                    </DetailRow>
+                  )}
+                </dl>
+              </CardContent>
+            </Card>
+
+            {/* Team */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Team</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm">
+                  <DetailRow label="Project manager">
+                    {project.project_manager ? (
+                      <Link
+                        to={`/admin/employees/${project.project_manager.id}`}
+                        className="text-primary underline"
+                      >
+                        {project.project_manager.display_name} ({project.project_manager.employee_code})
+                      </Link>
+                    ) : '—'}
+                  </DetailRow>
+                  <DetailRow label={`Assigned engineers (${project.assigned_employees?.length ?? 0})`}>
+                    {project.assigned_employees && project.assigned_employees.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {project.assigned_employees.map(eng => (
+                          <Link key={eng.id} to={`/admin/employees/${eng.id}`}>
+                            <Badge
+                              variant={eng.pivot_role === 'lead' ? 'default' : 'secondary'}
+                              className="cursor-pointer"
+                            >
+                              {eng.display_name}
+                              {eng.pivot_role === 'lead' && (
+                                <span className="ml-1 text-[10px] uppercase opacity-80">lead</span>
+                              )}
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">No engineers assigned yet.</span>
+                    )}
+                  </DetailRow>
+                </dl>
+              </CardContent>
+            </Card>
+
+            {/* Contact Details */}
+            {(project.contact_person_name || project.contact_person_email || project.contact_person_phone) && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-sm">Contact details</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                    <DetailRow label="Contact person">{project.contact_person_name ?? '—'}</DetailRow>
+                    <DetailRow label="Email">
+                      {project.contact_person_email ? (
+                        <a href={`mailto:${project.contact_person_email}`} className="text-primary underline">
+                          {project.contact_person_email}
+                        </a>
+                      ) : '—'}
+                    </DetailRow>
+                    <DetailRow label="Phone">
+                      {project.contact_person_phone ? (
+                        <a href={`tel:${project.contact_person_phone}`} className="text-primary underline">
+                          {project.contact_person_phone}
+                        </a>
+                      ) : '—'}
+                    </DetailRow>
+                  </dl>
+                </CardContent>
+              </Card>
+            )}
+
+            <div className="flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete project
+              </Button>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="files">
+            <FilesTab projectId={project.id} mode="admin" />
+          </TabsContent>
+
+          {showPayments && (
+            <TabsContent value="payments">
+              <PaymentsTab
+                projectId={project.id}
+                contractPricePiasters={project.contract_price_piasters}
+                nextPaymentDate={project.next_payment_date}
+                nextPaymentValuePiasters={project.next_payment_value_piasters}
+              />
+            </TabsContent>
+          )}
+
+          <TabsContent value="hours">
+            <HoursTab projectId={project.id} />
+          </TabsContent>
+
+          {tasksEnabled && (
+            <TabsContent value="tasks">
+              <ProjectTasksTab projectId={project.id} />
+            </TabsContent>
+          )}
+
+          {showInvoices && (
+            <TabsContent value="invoices">
+              <InvoicesTab
+                projectId={project.id}
+                projectName={project.name}
+                projectClientId={project.client_id ?? null}
+                projectClientName={project.client?.name ?? null}
+                contactPersonEmail={project.contact_person_email ?? null}
+              />
+            </TabsContent>
+          )}
+        </Tabs>
       </div>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>

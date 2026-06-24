@@ -66,10 +66,12 @@ import {
   useDeleteClient,
   useToggleClientStatus,
 } from '@/hooks/useClients';
+import { useAreaPath } from '@/hooks/useAreaPath';
 import type { Client, ClientListParams, ClientStatus } from '@/types/client';
 
 export default function ClientsListPage() {
   const navigate = useNavigate();
+  const { area } = useAreaPath();
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -232,7 +234,7 @@ export default function ClientsListPage() {
                       <TableRow
                         key={client.id}
                         className="h-10 cursor-pointer"
-                        onClick={() => navigate(`/admin/clients/${client.id}`)}
+                        onClick={() => navigate(area(`/clients/${client.id}`))}
                       >
                         <TableCell>
                           <div className="font-medium">{client.name_en}</div>

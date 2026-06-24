@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -22,6 +23,7 @@ use Illuminate\Support\Str;
  *
  * @property-read Timesheet $timesheet
  * @property-read Project|null $project
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, TimesheetEntryTaskAllocation> $taskAllocations
  */
 class TimesheetEntry extends Model
 {
@@ -72,5 +74,14 @@ class TimesheetEntry extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * Per-task hours splits for this day-cell. The cell total equals the
+     * sum of these allocations. Cascade-deleted with the entry.
+     */
+    public function taskAllocations(): HasMany
+    {
+        return $this->hasMany(TimesheetEntryTaskAllocation::class);
     }
 }

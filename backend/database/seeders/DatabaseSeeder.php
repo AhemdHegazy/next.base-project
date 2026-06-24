@@ -33,6 +33,7 @@ class DatabaseSeeder extends Seeder
 
             // Phase 1 — Project reference tables (must precede ProjectSeeder)
             ProjectKindSeeder::class,
+            ProjectStatusSeeder::class,
             ClientSeeder::class,
             ServiceSeeder::class,
 
@@ -41,6 +42,29 @@ class DatabaseSeeder extends Seeder
 
             // Phase 2 — Time Tracking (projects use the reference table FKs)
             ProjectSeeder::class,
+
+            // Invoicing — currencies must come before any bank-account/invoice seeder.
+            CurrencySeeder::class,
+
+            // Geography — countries must come before any demo project (projects
+            // reference country_id). No CountrySeeder existed before.
+            CountrySeeder::class,
+
+            // Phase 8 — Task Management
+            TaskStatusSeeder::class,
+
+            // ----------------------------------------------------------------
+            // Demo / test dataset — full project journey end-to-end. Each of
+            // these builds on the reference seeders above and must run in this
+            // order (employees → projects → tasks → timesheets → invoices).
+            // All idempotent; safe under migrate:fresh --seed and re-runs.
+            // ----------------------------------------------------------------
+            DemoFinanceSetupSeeder::class,         // bank accounts + invoice branding
+            DemoEmployeesSeeder::class,            // known hourly rates + accountant user
+            DemoProjectsSeeder::class,             // per-status + breach scenarios
+            DemoTasksSeeder::class,                // tasks + RACI + comments
+            DemoTimesheetsSeeder::class,           // 4 months of weekly timesheets
+            DemoInvoicesAndPaymentsSeeder::class,  // invoices + payments
         ]);
     }
 }

@@ -55,7 +55,7 @@ export default function AdminNewUser() {
       await createUser({
         email: formData.email,
         password: formData.password,
-        full_name: formData.full_name,
+        name: formData.full_name,
         phone: formData.phone,
         university: formData.university,
         role: formData.role,
@@ -163,15 +163,17 @@ export default function AdminNewUser() {
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="user">User (Regular)</SelectItem>
-                  <SelectItem value="assistant">Assistant</SelectItem>
+                  <SelectItem value="user">User (Engineer)</SelectItem>
+                  <SelectItem value="manager">Manager</SelectItem>
+                  <SelectItem value="accountant">Accountant</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground mt-2">
-                <strong>User:</strong> Regular app user with basic access<br/>
-                <strong>Assistant:</strong> Can help manage content but with limited permissions<br/>
-                <strong>Admin:</strong> Full access to admin dashboard and all features
+                <strong>User:</strong> Engineer — logs own time, requests own leave, sees own profile and assigned projects<br/>
+                <strong>Manager:</strong> Project lead — manages projects assigned to them and the team logging time on those projects<br/>
+                <strong>Accountant:</strong> Finance — sees money + hours on assigned projects, records payments, manages files<br/>
+                <strong>Admin:</strong> Full access to every module and every record
               </p>
             </div>
           </CardContent>

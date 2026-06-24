@@ -16,10 +16,12 @@ import { triggerBlobDownload } from '@/utils/downloadFile';
 import type { Project } from '@/types/project';
 import type {
   BulkSaveRow,
+  MonthlySalaryRow,
   MonthlySummaryRow,
   Timesheet,
   TimesheetListParams,
   TimesheetListResponse,
+  TimesheetSalary,
 } from '@/types/timesheet';
 
 /**
@@ -104,6 +106,49 @@ export async function getMonthlySummary(
     ...row,
     total_hours: Number(row.total_hours) || 0,
     total_overtime: Number(row.total_overtime) || 0,
+  }));
+}
+
+/**
+ * GET /api/v1/timesheets/{id}/salary — weekly salary preview. Visible
+ * to whoever can view the timesheet itself (engineer for own, admin
+ * / manager for others within their scope).
+ */
+export async function getTimesheetSalary(id: string): Promise<TimesheetSalary> {
+  const raw = await laravelGet<TimesheetSalary>(`/timesheets/${id}/salary`);
+  // DECIMAL columns can come back as strings — coerce at the boundary.
+  return {
+    ...raw,
+    regular_hours: Number(raw.regular_hours) || 0,
+    overtime_hours: Number(raw.overtime_hours) || 0,
+    overtime_multiplier: Number(raw.overtime_multiplier) || 0,
+    hourly_rate_piasters: Number(raw.hourly_rate_piasters) || 0,
+    regular_pay_piasters: Number(raw.regular_pay_piasters) || 0,
+    overtime_pay_piasters: Number(raw.overtime_pay_piasters) || 0,
+    total_pay_piasters: Number(raw.total_pay_piasters) || 0,
+  };
+}
+
+/**
+ * GET /api/v1/timesheets/summary/{year}/{month}/salaries — per-employee
+ * payroll preview from approved timesheets. Admins / managers only.
+ */
+export async function getMonthlySalaries(
+  year: number,
+  month: number,
+): Promise<MonthlySalaryRow[]> {
+  const raw = await laravelGet<MonthlySalaryRow[]>(
+    `/timesheets/summary/${year}/${month}/salaries`,
+  );
+  return raw.map(row => ({
+    ...row,
+    regular_hours: Number(row.regular_hours) || 0,
+    overtime_hours: Number(row.overtime_hours) || 0,
+    overtime_multiplier: Number(row.overtime_multiplier) || 0,
+    hourly_rate_piasters: Number(row.hourly_rate_piasters) || 0,
+    regular_pay_piasters: Number(row.regular_pay_piasters) || 0,
+    overtime_pay_piasters: Number(row.overtime_pay_piasters) || 0,
+    total_pay_piasters: Number(row.total_pay_piasters) || 0,
   }));
 }
 

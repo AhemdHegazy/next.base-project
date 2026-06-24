@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class AdminAuditLog extends Model
 {
@@ -15,7 +16,6 @@ class AdminAuditLog extends Model
      * @var array<int, string>
      */
     protected $fillable = [
-        'id',
         'admin_id',
         'action',
         'resource_type',
@@ -27,20 +27,6 @@ class AdminAuditLog extends Model
         'ip_address',
         'user_agent',
     ];
-
-    /**
-     * Indicates if the IDs are auto-incrementing.
-     *
-     * @var bool
-     */
-    public $incrementing = false;
-
-    /**
-     * The "type" of the primary key ID.
-     *
-     * @var string
-     */
-    protected $keyType = 'string';
 
     /**
      * Get the attributes that should be cast.
@@ -80,13 +66,6 @@ class AdminAuditLog extends Model
     protected static function boot()
     {
         parent::boot();
-
-        // Generate UUID for id if not set
-        static::creating(function ($auditLog) {
-            if (empty($auditLog->id)) {
-                $auditLog->id = (string) \Illuminate\Support\Str::uuid();
-            }
-        });
 
         // Update metadata before saving
         static::saving(function ($auditLog) {
@@ -159,7 +138,7 @@ class AdminAuditLog extends Model
     ): self {
         // Metadata will be auto-generated in the boot method
         return self::create([
-            'admin_id' => auth()->id(),
+            'admin_id' => Auth::id(),
             'action' => $action,
             'resource_type' => $resourceType,
             'resource_id' => $resourceId,

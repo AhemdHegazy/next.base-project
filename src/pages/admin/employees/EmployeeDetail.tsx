@@ -36,6 +36,7 @@ import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { useAreaPath } from '@/hooks/useAreaPath';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +49,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -96,6 +98,7 @@ import {
   useEmployeeTimesheets,
   useToggleEmployeeStatus,
 } from '@/hooks/useEmployees';
+import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   Table,
@@ -129,6 +132,7 @@ const EMPLOYMENT_LABELS = {
 export default function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { area } = useAreaPath();
 
   const { data: employee, isLoading, isError } = useEmployee(id);
   const toggleStatusMutation = useToggleEmployeeStatus();
@@ -136,6 +140,10 @@ export default function EmployeeDetailPage() {
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [accountDialogOpen, setAccountDialogOpen] = useState(false);
+
+  useSetBreadcrumb([
+    { match: id, label: employee?.full_name_en ?? employee?.display_name },
+  ]);
 
   if (isLoading) {
     return (
@@ -154,7 +162,7 @@ export default function EmployeeDetailPage() {
             The employee you're looking for doesn't exist or has been archived.
           </p>
           <Button asChild variant="outline">
-            <Link to="/admin/employees">
+            <Link to={area('/employees')}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to employees
             </Link>
@@ -186,7 +194,7 @@ export default function EmployeeDetailPage() {
     deleteMutation.mutate(employee.id, {
       onSuccess: () => {
         toast.success(`${employee.display_name} archived.`);
-        navigate('/admin/employees');
+        navigate(area('/employees'));
       },
       onError: error => {
         toast.error(error instanceof Error ? error.message : 'Failed to archive employee.');
@@ -576,9 +584,7 @@ function ProjectsTab({ employeeId }: { employeeId: string }) {
                       <Badge variant="outline">{project.project_kind?.name ?? '—'}</Badge>
                     </TableCell>
                     <TableCell>
-                      <Badge variant={project.status === 'active' ? 'default' : 'secondary'}>
-                        {project.status}
-                      </Badge>
+                      <ProjectStatusBadge status={project.project_status} />
                     </TableCell>
                   </TableRow>
                 ))}

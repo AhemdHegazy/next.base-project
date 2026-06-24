@@ -31,9 +31,9 @@ class UserController extends Controller
      *   @OA\Parameter(
      *     name="role",
      *     in="query",
-     *     description="Filter by user role: user, admin",
+     *     description="Filter by user role: user, manager, admin",
      *     required=false,
-     *     @OA\Schema(type="string", enum={"user", "admin"})
+     *     @OA\Schema(type="string", enum={"user", "manager", "admin"})
      *   ),
      *   @OA\Parameter(
      *     name="status",
@@ -505,7 +505,7 @@ class UserController extends Controller
      * @OA\Post(
      *   path="/api/v1/admin/users",
      *   summary="Create a new user",
-     *   description="Creates a new user account with the specified role (user or admin). Admin-created users are pre-verified (email_verified_at is set). All user creation actions are logged in the admin audit trail.",
+     *   description="Creates a new user account with the specified role (user, manager, or admin). Admin-created users are pre-verified (email_verified_at is set). All user creation actions are logged in the admin audit trail.",
      *   tags={"Admin"},
      *   security={{"bearerAuth":{}}},
      *
@@ -517,7 +517,7 @@ class UserController extends Controller
      *       @OA\Property(property="email", type="string", format="email", description="User's email (must be unique)"),
      *       @OA\Property(property="password", type="string", format="password", description="User's password (min 6 characters)"),
      *       @OA\Property(property="phone", type="string", description="User's phone number", nullable=true),
-     *       @OA\Property(property="role", type="string", enum={"user", "admin"}, description="User role")
+     *       @OA\Property(property="role", type="string", enum={"user", "manager", "admin"}, description="User role")
      *     )
      *   ),
      *

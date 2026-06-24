@@ -13,15 +13,16 @@
  * via TanStack Query so flipping between Add/Edit doesn't refetch.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronsUpDown, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { ClickableImageInput } from '@/components/common/ClickableImageInput';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -30,8 +31,17 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Select,
   SelectContent,
@@ -47,15 +57,21 @@ import {
   useCreateProject,
   useDeleteProjectImage,
   useProject,
+  useProjectMembers,
+  useSyncProjectMembers,
   useUpdateProject,
   useUploadProjectImage,
 } from '@/hooks/useProjects';
+import { useEmployeesList, useManagerCandidates } from '@/hooks/useEmployees';
+import { useAccountantUsers } from '@/hooks/useAccountantUsers';
 import { useActiveClientsOptions } from '@/hooks/useClients';
 import { useActiveServicesOptions } from '@/hooks/useServices';
 import { useActiveProjectKindsOptions } from '@/hooks/useProjectKinds';
 import { useActiveCountriesOptions } from '@/hooks/useCountries';
+import { useProjectStatuses } from '@/hooks/useProjectStatuses';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { LaravelApiError } from '@/integrations/laravel/client';
-import { PROJECT_STATUS_LABELS } from '@/types/project';
 import {
   formValuesToCreatePayload,
   formValuesToUpdatePayload,
@@ -73,9 +89,13 @@ export default function ProjectFormPage() {
   const navigate = useNavigate();
   const isEditMode = Boolean(id);
 
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
   const { data: existing, isLoading } = useProject(id);
   const createMutation = useCreateProject();
   const updateMutation = useUpdateProject();
+  const syncMembersMutation = useSyncProjectMembers();
   const uploadImageMutation = useUploadProjectImage();
   const deleteImageMutation = useDeleteProjectImage();
 
@@ -86,6 +106,24 @@ export default function ProjectFormPage() {
   const kindsQuery = useActiveProjectKindsOptions();
   const countriesQuery = useActiveCountriesOptions();
 
+  // Manager dropdown (employees with role=manager) — exempt from
+  // pagination per CLAUDE.md (bounded list, hard-capped at per_page=100).
+  const managerCandidatesQuery = useManagerCandidates();
+  // Accountant dropdown (users with role=accountant) — same exemption
+  // (capped at per_page=100). Empty value → backend defaults to oldest
+  // accountant on create.
+  const accountantUsersQuery = useAccountantUsers();
+  // Project statuses — drives the status dropdown (bounded list).
+  const projectStatusesQuery = useProjectStatuses();
+  // Engineer multiselect — same exemption (capped at per_page=100).
+  const engineersQuery = useEmployeesList({ status: 'active', per_page: 100 });
+  // Hydrate the picked engineer list from the project's current roster.
+  const { data: existingMembers } = useProjectMembers(id);
+
+  // Label the `:id` crumb in edit mode (no-op on the add route, where
+  // `id` is undefined). `edit` resolves to a static label.
+  useSetBreadcrumb([{ match: id, label: existing?.code ?? existing?.name }]);
+
   const defaultValues = useMemo<ProjectFormValues>(
     () => ({
       code: '',
@@ -94,12 +132,20 @@ export default function ProjectFormPage() {
       service_id: '',
       project_kind_id: '',
       country_id: '',
+      project_manager_id: '',
+      accountant_id: '',
+      assigned_employee_ids: [],
       description: '',
       address: '',
       contact_person_name: '',
       contact_person_email: '',
       contact_person_phone: '',
-      status: 'active',
+      estimated_hours_admin: '',
+      estimated_hours_manager: '',
+      contract_price_egp: '',
+      margin_price_egp: '',
+      // Seeded with the default status id once statuses load (create mode).
+      project_status_id: '',
     }),
     [],
   );
@@ -118,7 +164,9 @@ export default function ProjectFormPage() {
     formState: { errors },
   } = form;
 
-  // Hydrate the form from the API when edit mode loads.
+  // Hydrate the form from the API when edit mode loads. The roster
+  // hydrates separately once `existingMembers` resolves — it's keyed
+  // off a different endpoint and may finish after the project query.
   useEffect(() => {
     if (!isEditMode || !existing) return;
     reset({
@@ -128,14 +176,43 @@ export default function ProjectFormPage() {
       service_id: existing.service_id ?? '',
       project_kind_id: existing.project_kind_id,
       country_id: existing.country_id ?? '',
+      project_manager_id: existing.project_manager_id ?? '',
+      accountant_id: existing.accountant_id ?? '',
+      assigned_employee_ids:
+        existingMembers?.data.map(m => m.id) ?? [],
       description: existing.description ?? '',
       address: existing.address ?? '',
       contact_person_name: existing.contact_person_name ?? '',
       contact_person_email: existing.contact_person_email ?? '',
       contact_person_phone: existing.contact_person_phone ?? '',
-      status: existing.status,
+      // Hours come back as decimal strings; show as-is. Money comes
+      // back as integer piasters; convert to EGP for display.
+      estimated_hours_admin: existing.estimated_hours_admin ?? '',
+      estimated_hours_manager: existing.estimated_hours_manager ?? '',
+      contract_price_egp:
+        existing.contract_price_piasters !== null
+          ? (existing.contract_price_piasters / 100).toFixed(2)
+          : '',
+      margin_price_egp:
+        existing.margin_price_piasters !== null
+          ? (existing.margin_price_piasters / 100).toFixed(2)
+          : '',
+      project_status_id: existing.project_status_id ?? '',
     });
-  }, [isEditMode, existing, reset]);
+  }, [isEditMode, existing, existingMembers, reset]);
+
+  // Create mode: once statuses load, seed the form with the default
+  // status id (if the user hasn't already picked one).
+  const { setValue, watch } = form;
+  const watchedStatusId = watch('project_status_id');
+  useEffect(() => {
+    if (isEditMode || watchedStatusId) return;
+    const def = projectStatusesQuery.data?.find(s => s.is_default)
+      ?? projectStatusesQuery.data?.[0];
+    if (def) {
+      setValue('project_status_id', def.id, { shouldValidate: false });
+    }
+  }, [isEditMode, watchedStatusId, projectStatusesQuery.data, setValue]);
 
   // Image upload — only available in edit mode (we need an existing
   // project id to attach the file to). Handled via a dedicated
@@ -169,8 +246,8 @@ export default function ProjectFormPage() {
     }
   };
 
-  const onSubmit = handleSubmit(values => {
-    const onError = (error: unknown) => {
+  const onSubmit = handleSubmit(async values => {
+    const handleApiError = (error: unknown) => {
       if (error instanceof LaravelApiError && error.code === 'VALIDATION_ERROR') {
         const details = error.details as Record<string, string[]> | undefined;
         if (details) {
@@ -187,31 +264,49 @@ export default function ProjectFormPage() {
       toast.error(error instanceof Error ? error.message : 'Something went wrong.');
     };
 
-    if (isEditMode && id) {
-      const payload = formValuesToUpdatePayload(values);
-      updateMutation.mutate(
-        { id, payload },
-        {
-          onSuccess: updated => {
-            toast.success(`${updated.code} updated.`);
-            navigate(`/admin/projects/${id}`);
-          },
-          onError,
-        },
-      );
-    } else {
-      const payload = formValuesToCreatePayload(values);
-      createMutation.mutate(payload, {
-        onSuccess: created => {
-          toast.success(`${created.code} added.`);
-          navigate(`/admin/projects/${created.id}`);
-        },
-        onError,
-      });
+    try {
+      let savedId: string;
+      let savedCode: string;
+
+      if (isEditMode && id) {
+        const payload = formValuesToUpdatePayload(values);
+        const updated = await updateMutation.mutateAsync({ id, payload });
+        savedId = id;
+        savedCode = updated.code;
+      } else {
+        const payload = formValuesToCreatePayload(values);
+        const created = await createMutation.mutateAsync(payload);
+        savedId = created.id;
+        savedCode = created.code;
+      }
+
+      // Sync the engineer roster after the project itself is saved.
+      // If only this second call fails, the project still exists — tell
+      // the user to retry from the edit page rather than rolling back.
+      try {
+        await syncMembersMutation.mutateAsync({
+          id: savedId,
+          employeeIds: values.assigned_employee_ids,
+        });
+      } catch (rosterError) {
+        toast.error(
+          'Project saved, but the engineer roster could not be updated. Open the project to retry.',
+        );
+        navigate(`/admin/projects/${savedId}`);
+        // eslint-disable-next-line no-console
+        console.error('Roster sync failed', rosterError);
+        return;
+      }
+
+      toast.success(`${savedCode} ${isEditMode ? 'updated' : 'added'}.`);
+      navigate(`/admin/projects/${savedId}`);
+    } catch (error) {
+      handleApiError(error);
     }
   });
 
-  const isSubmitting = createMutation.isPending || updateMutation.isPending;
+  const isSubmitting =
+    createMutation.isPending || updateMutation.isPending || syncMembersMutation.isPending;
   const optionsLoading = clientsQuery.isLoading || servicesQuery.isLoading || kindsQuery.isLoading || countriesQuery.isLoading;
 
   if (isEditMode && isLoading) {
@@ -379,20 +474,33 @@ export default function ProjectFormPage() {
             <FormField
               label="Status"
               required
-              error={errors.status?.message}
+              error={errors.project_status_id?.message}
               className="sm:col-span-2"
             >
               <Controller
                 control={control}
-                name="status"
+                name="project_status_id"
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select
+                    value={field.value || undefined}
+                    onValueChange={field.onChange}
+                    disabled={projectStatusesQuery.isLoading}
+                  >
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue placeholder="Select a status" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="active">{PROJECT_STATUS_LABELS.active}</SelectItem>
-                      <SelectItem value="archived">{PROJECT_STATUS_LABELS.archived}</SelectItem>
+                      {projectStatusesQuery.data?.map(status => (
+                        <SelectItem key={status.id} value={status.id}>
+                          <span className="flex items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border flex-shrink-0"
+                              style={{ backgroundColor: status.color }}
+                            />
+                            {status.name}
+                          </span>
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 )}
@@ -457,6 +565,243 @@ export default function ProjectFormPage() {
           </CardContent>
         </Card>
 
+        {/* Project Manager — admin-only. Managers can edit their own
+            project's roster but cannot reassign the PM slot. */}
+        {isAdmin && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Project manager</CardTitle>
+              <CardDescription>
+                Optional. The lead PM scopes the manager dashboard and approval
+                queue. Only employees with role=manager appear here.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FormField label="Project manager" error={errors.project_manager_id?.message}>
+                <Controller
+                  control={control}
+                  name="project_manager_id"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value || NONE_VALUE}
+                      onValueChange={value =>
+                        field.onChange(value === NONE_VALUE ? '' : value)
+                      }
+                      disabled={managerCandidatesQuery.isLoading}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="No manager" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE_VALUE}>— No manager —</SelectItem>
+                        {managerCandidatesQuery.data?.data.map(employee => (
+                          <SelectItem key={employee.id} value={employee.id}>
+                            {employee.display_name} ({employee.employee_code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </FormField>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Accountant — admin-only. Drives the accountant dashboard
+            scope and the finance views. Defaults to the oldest accountant
+            user on create when left blank; admin can reassign here. */}
+        {isAdmin && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Accountant</CardTitle>
+              <CardDescription>
+                The accountant assigned to this project sees its files,
+                payments, and finance summary. Leave blank on create to default
+                to the oldest accountant in the system.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FormField label="Accountant" error={errors.accountant_id?.message}>
+                <Controller
+                  control={control}
+                  name="accountant_id"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value || NONE_VALUE}
+                      onValueChange={value =>
+                        field.onChange(value === NONE_VALUE ? '' : value)
+                      }
+                      disabled={accountantUsersQuery.isLoading}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="No accountant" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE_VALUE}>— No accountant —</SelectItem>
+                        {accountantUsersQuery.data?.map(option => (
+                          <SelectItem key={option.id} value={option.id}>
+                            {option.name} ({option.email})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </FormField>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Assigned engineers — visible for both admins and the
+            project's manager. Saved separately via PUT /members. */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Assigned engineers</CardTitle>
+            <CardDescription>
+              Engineers on this project's team. Only assigned engineers can log
+              hours against the project. PMs are auto-marked as the lead engineer
+              when also picked here.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Controller
+              control={control}
+              name="assigned_employee_ids"
+              render={({ field }) => (
+                <EngineerMultiSelect
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={engineersQuery.data?.data ?? []}
+                  loading={engineersQuery.isLoading}
+                />
+              )}
+            />
+          </CardContent>
+        </Card>
+
+        {/* Estimates & Pricing — drives the profitability dashboard on
+            the project detail page. Admin can edit all four fields; the
+            assigned PM (the only non-admin who reaches the edit page,
+            per ProjectPolicy::update) can edit only their own hours
+            estimate. The four price/contract fields are admin-only. */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Estimates &amp; pricing</CardTitle>
+            <CardDescription>
+              Plan effort and pricing thresholds. Actual hours and cost are
+              rolled up from approved timesheets and shown on the project
+              detail page. Margin price is the early-warning ceiling — once
+              actual cost crosses it you've started eating the expected
+              profit. Contract price is the loss line.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              label="Estimated hours (admin)"
+              error={errors.estimated_hours_admin?.message}
+              hint="Drives the 'expected price' projection. Decimal hours."
+            >
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                placeholder="160"
+                disabled={!isAdmin}
+                {...register('estimated_hours_admin')}
+              />
+            </FormField>
+
+            <FormField
+              label="Estimated hours (manager)"
+              error={errors.estimated_hours_manager?.message}
+              hint="The assigned PM's effort estimate. Visible to admin."
+            >
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                placeholder="150"
+                {...register('estimated_hours_manager')}
+              />
+            </FormField>
+
+            <FormField
+              label="Contract price (EGP)"
+              error={errors.contract_price_egp?.message}
+              hint="مبلغ التعاقد — crossing this means we're in a loss."
+            >
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                placeholder="100000.00"
+                disabled={!isAdmin}
+                {...register('contract_price_egp')}
+              />
+            </FormField>
+
+            <FormField
+              label="Margin price (EGP)"
+              error={errors.margin_price_egp?.message}
+              hint="Early warning. Must be ≤ contract price."
+            >
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0"
+                placeholder="80000.00"
+                disabled={!isAdmin}
+                {...register('margin_price_egp')}
+              />
+            </FormField>
+          </CardContent>
+        </Card>
+
+        {/* Next Payment — drives the daily alert command */}
+        {isAdmin && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Next payment</CardTitle>
+              <CardDescription>
+                Set the upcoming payment date and amount. An email alert will be sent
+                to the accountant and admins on this date (once per change).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                label="Due date"
+                error={errors.next_payment_date?.message}
+              >
+                <Input
+                  type="date"
+                  disabled={!isAdmin}
+                  {...register('next_payment_date')}
+                />
+              </FormField>
+
+              <FormField
+                label="Amount (EGP)"
+                error={errors.next_payment_value_egp?.message}
+              >
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  min="0"
+                  placeholder="25000.00"
+                  disabled={!isAdmin}
+                  {...register('next_payment_value_egp')}
+                />
+              </FormField>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Contact Details */}
         <Card>
           <CardHeader>
@@ -498,6 +843,116 @@ export default function ProjectFormPage() {
         </div>
       </form>
     </AdminLayout>
+  );
+}
+
+/**
+ * Multi-select picker for the engineer roster.
+ *
+ * Bounded list (the parent caps `per_page=100` on the backing query)
+ * so this is intentionally NOT paginated — search-as-you-type filtering
+ * is enough at the team scale we're targeting. If the candidate list
+ * ever grows past ~100 we'd swap this for a paginated server-side
+ * search; until then keeping everything client-side avoids a round-trip
+ * on every keystroke.
+ */
+function EngineerMultiSelect({
+  value,
+  onChange,
+  options,
+  loading,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  options: Array<{ id: string; display_name: string; employee_code: string }>;
+  loading: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+
+  const selectedSet = new Set(value);
+  const selectedOptions = options.filter(opt => selectedSet.has(opt.id));
+
+  const toggle = (id: string) => {
+    if (selectedSet.has(id)) {
+      onChange(value.filter(v => v !== id));
+    } else {
+      onChange([...value, id]);
+    }
+  };
+
+  const remove = (id: string) => {
+    onChange(value.filter(v => v !== id));
+  };
+
+  return (
+    <div className="space-y-3">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between"
+            disabled={loading}
+          >
+            {value.length === 0
+              ? 'Select engineers…'
+              : `${value.length} engineer${value.length === 1 ? '' : 's'} selected`}
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+          <Command>
+            <CommandInput placeholder="Search engineers…" />
+            <CommandList>
+              <CommandEmpty>No engineers found.</CommandEmpty>
+              <CommandGroup>
+                {options.map(option => {
+                  const isSelected = selectedSet.has(option.id);
+                  return (
+                    <CommandItem
+                      key={option.id}
+                      value={`${option.display_name} ${option.employee_code}`}
+                      onSelect={() => toggle(option.id)}
+                    >
+                      <Check
+                        className={cn(
+                          'mr-2 h-4 w-4',
+                          isSelected ? 'opacity-100' : 'opacity-0',
+                        )}
+                      />
+                      <span className="flex-1">{option.display_name}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {option.employee_code}
+                      </span>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+
+      {selectedOptions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selectedOptions.map(opt => (
+            <Badge key={opt.id} variant="secondary" className="gap-1 pr-1">
+              {opt.display_name}
+              <button
+                type="button"
+                aria-label={`Remove ${opt.display_name}`}
+                onClick={() => remove(opt.id)}
+                className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

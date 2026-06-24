@@ -32,9 +32,10 @@ class User extends Authenticatable implements JWTSubject
      *
      * @var array<int, string>
      *
-     * Valid roles for the RegD ERP: 'admin' | 'manager' | 'user'.
+     * Valid roles for the RegD ERP: 'admin' | 'manager' | 'user' | 'accountant'.
      * The legacy 'provider' role is migrated to 'user' in
      * 2026_04_11_120000_update_users_role_enum_for_erp.
+     * 'accountant' was added in 2026_04_30_090000_add_accountant_role_to_users_table.
      */
     protected $fillable = [
         'name',
@@ -159,6 +160,15 @@ class User extends Authenticatable implements JWTSubject
     public function isUser(): bool
     {
         return $this->hasRole('user');
+    }
+
+    /**
+     * Check if user is an accountant (finance role — sees assigned projects'
+     * money + hours, manages payments + receipts, no Employee record).
+     */
+    public function isAccountant(): bool
+    {
+        return $this->hasRole('accountant');
     }
 
     /**

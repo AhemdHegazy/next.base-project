@@ -2,9 +2,10 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { BreadcrumbProvider } from "@/contexts/BreadcrumbContext";
 import { AuthRouteGuard } from "@/components/AuthRouteGuard";
 import { ImpersonationBanner } from "@/components/common/ImpersonationBanner";
 import { SEO } from "@/components/SEO";
@@ -40,6 +41,9 @@ import AdminUsersPage from "./pages/admin/AdminUsers";
 import NewAdminUser from "./pages/admin/NewAdminUser";
 import ModulesSettingsPage from "./pages/admin/settings/Modules";
 import WorkRulesSettingsPage from "./pages/admin/settings/WorkRules";
+import CurrenciesSettingsPage from "./pages/admin/settings/Currencies";
+import BankAccountsSettingsPage from "./pages/admin/settings/BankAccounts";
+import InvoiceBrandingSettingsPage from "./pages/admin/settings/InvoiceBranding";
 
 // Phase 1 — Employee Management
 import EmployeesListPage from "./pages/admin/employees/EmployeesList";
@@ -60,8 +64,32 @@ import TimesheetGridPage, { AdminTimesheetGridPage } from "./pages/timesheets/Ti
 import AdminTimesheetsListPage from "./pages/admin/timesheets/AdminTimesheetsList";
 import MonthlySummaryPage from "./pages/admin/timesheets/MonthlySummary";
 
+// Reporting module
+import TimeTrackingReportPage from "./pages/admin/reports/TimeTrackingReport";
+import InvoicingReportPage from "./pages/admin/reports/InvoicingReport";
+
+// Phase 8 — Tasks
+import TasksPage, { UserTasksPage } from "./pages/admin/tasks/index";
+import TaskStatusesPage from "./pages/admin/task-statuses/index";
+import ProjectStatusesPage from "./pages/admin/project-statuses/index";
+
+// Payroll module
+import PayrollPeriodsListPage from "./pages/admin/payroll/PayrollPeriodsList";
+import PayrollPeriodDetailPage from "./pages/admin/payroll/PayrollPeriodDetail";
+import SalarySlipDetailPage from "./pages/admin/payroll/SalarySlipDetail";
+import PayrollBreakdownPage from "./pages/admin/payroll/PayrollBreakdownView";
+
 import { AdminRouteGuard } from "@/components/admin/AdminRouteGuard";
+import { AccountantRouteGuard } from "@/components/AccountantRouteGuard";
 import { FeatureRoute } from "@/components/common/FeatureRoute";
+
+// Accountant shell
+import AccountantDashboard from "./pages/accountant/Dashboard";
+import AccountantProjectDetail from "./pages/accountant/projects/AccountantProjectDetail";
+
+// Admin deletion requests
+import DeletionRequestsListPage from "./pages/admin/deletion-requests/DeletionRequestsList";
+import DeletionRequestDetailPage from "./pages/admin/deletion-requests/DeletionRequestDetail";
 
 // Configure React Query with proper caching to prevent duplicate requests.
 //
@@ -92,6 +120,7 @@ const App = () => (
       <TooltipProvider>
         <BrowserRouter>
           <AuthProvider>
+          <BreadcrumbProvider>
           <ImpersonationBanner />
           <SEO />
           <Toaster />
@@ -106,6 +135,8 @@ const App = () => (
 
             {/* Admin Routes */}
             <Route path="/admin/login" element={<AdminLogin />} />
+            {/* Manager login is unified into /auth — redirect any bookmarked links. */}
+            <Route path="/manager/login" element={<Navigate to="/auth" replace />} />
             <Route path="/admin" element={<AdminRouteGuard><AdminDashboard /></AdminRouteGuard>} />
             <Route path="/admin/users" element={<AdminRouteGuard><AdminUsers /></AdminRouteGuard>} />
             <Route path="/admin/users/new" element={<AdminRouteGuard><AdminNewUser /></AdminRouteGuard>} />
@@ -342,6 +373,38 @@ const App = () => (
               element={<AdminRouteGuard><WorkRulesSettingsPage /></AdminRouteGuard>}
             />
 
+            {/* Invoicing settings — admin + accountant */}
+            <Route
+              path="/admin/settings/currencies"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="invoicing">
+                    <CurrenciesSettingsPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/settings/bank-accounts"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'accountant']}>
+                  <FeatureRoute flag="invoicing">
+                    <BankAccountsSettingsPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/settings/invoice-branding"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'accountant']}>
+                  <FeatureRoute flag="invoicing">
+                    <InvoiceBrandingSettingsPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+
             {/* Time Tracking → Non-Billable Categories (admin CRUD) */}
             <Route
               path="/admin/non-billable-categories"
@@ -441,12 +504,329 @@ const App = () => (
               }
             />
 
+            {/* Reporting module — currently hosts the new Time Tracking
+                Report. Reuses the `reports` feature flag so a single
+                toggle in Settings → Modules hides every reporting
+                surface (Monthly Summary + Reporting group + this page)
+                consistently. */}
+            <Route
+              path="/admin/reports/time-tracking"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                  <FeatureRoute flag="reports">
+                    <TimeTrackingReportPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/reports/invoicing"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                  <FeatureRoute flag="reports">
+                    <InvoicingReportPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+
+            {/* Phase 8 — Tasks
+                /tasks is the engineer-shell variant (UserLayout, trimmed
+                sidebar); /admin/tasks is the admin/manager variant
+                (AdminLayout, full sidebar). Both render the same
+                layout-agnostic TasksPage — mirroring the /me vs /admin/me
+                split. Task scope is enforced server-side via TaskPolicy +
+                Task::scopeForUser, so an engineer only ever sees their own
+                projects' tasks regardless of which shell they're in. */}
+            <Route
+              path="/tasks"
+              element={
+                <AdminRouteGuard allowedRoles={['user']}>
+                  <FeatureRoute flag="tasks">
+                    <UserTasksPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/tasks"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager', 'user']}>
+                  <FeatureRoute flag="tasks">
+                    <TasksPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/task-statuses"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="tasks">
+                    <TaskStatusesPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/project-statuses"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="projects">
+                    <ProjectStatusesPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+
+            {/* Phase 5 — Payroll */}
+            <Route
+              path="/admin/payroll"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="payroll">
+                    <PayrollPeriodsListPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/payroll/:periodId"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="payroll">
+                    <PayrollPeriodDetailPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/payroll/:periodId/slips/:slipId"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="payroll">
+                    <SalarySlipDetailPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/payroll/:periodId/breakdown"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="payroll">
+                    <PayrollBreakdownPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+
+            {/* Phase 3 — Accounting: Deletion Requests Queue (Admin) */}
+            <Route
+              path="/admin/deletion-requests"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="accounting">
+                    <DeletionRequestsListPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/deletion-requests/:id"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="accounting">
+                    <DeletionRequestDetailPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+
+            {/* ── Manager area (`/manager/*`) ──────────────────────────
+                Managers get their own URL prefix + dedicated sidebar
+                (ManagerLayout, reached via AdminLayout's role delegation).
+                Every route below renders the SAME page component as its
+                `/admin` (or `/me` / `/timesheets`) twin — only the URL and
+                shell differ. `AdminRouteGuard` canonicalizes any stray
+                `/admin/*` URL a manager lands on back into `/manager/*`.
+
+                Landing: `/manager` shows the profile (same as `/me`);
+                `/manager/dashboard` is the dashboard. Own timesheets live
+                at `/manager/my-timesheets` so they don't collide with the
+                team-review list at `/manager/timesheets`. */}
+            <Route
+              path="/manager"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="employees">
+                    <AdminMyProfilePage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/me"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="employees">
+                    <AdminMyProfilePage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/dashboard"
+              element={<AdminRouteGuard allowedRoles={['manager']}><AdminDashboard /></AdminRouteGuard>}
+            />
+            <Route
+              path="/manager/employees"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="employees"><EmployeesListPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/employees/:id"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="employees"><EmployeeDetailPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/projects"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="projects"><ProjectsListPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/projects/:id"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="projects"><ProjectDetailPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/clients"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="projects"><ClientsListPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/clients/:id"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="projects"><ClientDetailPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/timesheets"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="time_tracking"><AdminTimesheetsListPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/timesheets/:id/edit"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="time_tracking"><AdminTimesheetGridPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/timesheets/summary"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="reports"><MonthlySummaryPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/my-timesheets"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="time_tracking"><MyTimesheetsPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/my-timesheets/:id/edit"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="time_tracking"><TimesheetGridPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/reports/time-tracking"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="reports"><TimeTrackingReportPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/reports/invoicing"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="reports"><InvoicingReportPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/tasks"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="tasks"><TasksPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+
+            {/* Accountant Routes — finance role with its own shell.
+                Login is unified into /auth — redirect any bookmarked links. */}
+            <Route path="/accountant/login" element={<Navigate to="/auth" replace />} />
+            <Route
+              path="/accountant"
+              element={
+                <AccountantRouteGuard>
+                  <AccountantDashboard />
+                </AccountantRouteGuard>
+              }
+            />
+            <Route
+              path="/accountant/projects"
+              element={
+                <AccountantRouteGuard>
+                  <AccountantDashboard />
+                </AccountantRouteGuard>
+              }
+            />
+            <Route
+              path="/accountant/projects/:id"
+              element={
+                <AccountantRouteGuard>
+                  <AccountantProjectDetail />
+                </AccountantRouteGuard>
+              }
+            />
+
             {/* Soft 404 for routes whose feature flag is off */}
             <Route path="/disabled-module" element={<DisabledModulePage />} />
 
             {/* Catch-all route */}
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </BreadcrumbProvider>
           </AuthProvider>
         </BrowserRouter>
       </TooltipProvider>

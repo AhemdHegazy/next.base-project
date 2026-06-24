@@ -67,6 +67,27 @@ class FeatureFlagSeeder extends Seeder
                 'is_core' => false,
                 'category' => 'module',
             ],
+            [
+                'key' => 'accounting',
+                'name' => 'Accounting',
+                'description' => 'Project attachments, payments, deletion requests, next-payment alerts.',
+                'is_core' => false,
+                'category' => 'module',
+            ],
+            [
+                'key' => 'invoicing',
+                'name' => 'Invoicing',
+                'description' => 'Project-scoped invoices: PDF download, email-to-client, bank accounts, currencies, branding.',
+                'is_core' => false,
+                'category' => 'module',
+            ],
+            [
+                'key' => 'tasks',
+                'name' => 'Task Management',
+                'description' => 'Task board, RACI assignments, comments, file attachments, and engineer notifications.',
+                'is_core' => false,
+                'category' => 'module',
+            ],
         ];
 
         foreach ($flags as $flag) {

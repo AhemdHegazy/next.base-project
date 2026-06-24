@@ -10,6 +10,9 @@ use App\Http\Resources\ProjectResource;
 use App\Http\Resources\TimesheetResource;
 use App\Models\Employee;
 use App\Models\Timesheet;
+use App\Models\User;
+use App\Services\ManagerScopeService;
+use App\Services\ProjectHoursBudgetService;
 use App\Services\TimesheetService;
 use Carbon\Carbon;
 use DomainException;
@@ -32,6 +35,8 @@ class TimesheetController extends Controller
 {
     public function __construct(
         private readonly TimesheetService $timesheets,
+        private readonly ProjectHoursBudgetService $hoursBudget,
+        private readonly ManagerScopeService $managerScope,
     ) {
     }
 
@@ -64,12 +69,12 @@ class TimesheetController extends Controller
                 $query->where('employee_id', $request->string('employee_id'));
             }
 
-            // Managers see only their direct reports' timesheets unless
-            // an admin is browsing.
+            // Managers see timesheets for their direct reports + the
+            // engineers on projects they manage + themselves. Admins
+            // skip this branch entirely.
             if ($user->isManager() && ! $user->isAdmin()) {
-                $reportIds = $user->employee?->directReports()->pluck('id') ?? collect();
-                $reportIds->push($user->employee?->id);
-                $query->whereIn('employee_id', $reportIds->filter()->all());
+                $allowed = $this->managerScopedEmployeeIds($user);
+                $query->whereIn('employee_id', $allowed);
             }
         }
 
@@ -81,6 +86,31 @@ class TimesheetController extends Controller
         }
         if ($request->filled('month')) {
             $query->where('month', (int) $request->input('month'));
+        }
+
+        // Only timesheets containing an entry on the given project.
+        if ($request->filled('project_id')) {
+            $projectId = $request->string('project_id');
+            $query->whereHas('entries', fn ($q) => $q->where('project_id', $projectId));
+        }
+
+        // Inclusive week_start_date range, on top of year/month.
+        if ($request->filled('date_from')) {
+            $query->whereDate('week_start_date', '>=', $request->date('date_from'));
+        }
+        if ($request->filled('date_to')) {
+            $query->whereDate('week_start_date', '<=', $request->date('date_to'));
+        }
+
+        // Server-side search across the employee's name (EN/AR) and code,
+        // replacing the previous page-only client-side filter.
+        if ($request->filled('search')) {
+            $term = '%' . $request->string('search') . '%';
+            $query->whereHas('employee', function ($q) use ($term): void {
+                $q->where('full_name_en', 'like', $term)
+                    ->orWhere('full_name_ar', 'like', $term)
+                    ->orWhere('employee_code', 'like', $term);
+            });
         }
 
         $query->orderByDesc('week_start_date');
@@ -136,6 +166,8 @@ class TimesheetController extends Controller
                 'entries.project.client',
                 'entries.project.service',
                 'entries.project.projectKind',
+                'entries.taskAllocations.task.status',
+                'entries.taskAllocations.task.project',
             ])),
         );
     }
@@ -156,6 +188,8 @@ class TimesheetController extends Controller
             'entries.project.client',
             'entries.project.service',
             'entries.project.projectKind',
+            'entries.taskAllocations.task.status',
+            'entries.taskAllocations.task.project',
         ]);
 
         return $this->success(
@@ -239,13 +273,16 @@ class TimesheetController extends Controller
     /**
      * GET /api/v1/timesheets/summary/{year}/{month}
      *
-     * Aggregated rows for the monthly summary report. Admins/managers only.
+     * Aggregated rows for the monthly summary report. Admins see every
+     * employee; managers see only their team (direct reports + project
+     * members). Engineers are forbidden.
      */
     public function summary(int $year, int $month): JsonResponse
     {
         $this->authorize('viewAny', Timesheet::class);
 
-        if (auth()->user()->isUser()) {
+        $user = auth()->user();
+        if ($user->isUser()) {
             return $this->error(
                 code: 'FORBIDDEN',
                 message: 'Engineers cannot view the cross-employee summary.',
@@ -253,7 +290,67 @@ class TimesheetController extends Controller
             );
         }
 
-        $rows = $this->timesheets->monthlySummary($year, $month);
+        $employeeIds = ($user->isManager() && ! $user->isAdmin())
+            ? $this->managerScopedEmployeeIds($user)
+            : null;
+
+        $rows = $this->timesheets->monthlySummary($year, $month, $employeeIds);
+
+        return $this->success(data: $rows);
+    }
+
+    /**
+     * Employee-id set a manager is allowed to see across timesheet
+     * surfaces (list + summary + exports). Union of:
+     *   - the manager's own employee row
+     *   - their HR direct reports
+     *   - engineers in the `project_employee` pivot for projects they
+     *     are the `project_manager_id` of
+     *
+     * @return array<int, string>
+     */
+    private function managerScopedEmployeeIds(User $user): array
+    {
+        return $this->managerScope->scopedEmployeeIds($user);
+    }
+
+    /**
+     * GET /api/v1/timesheets/{timesheet}/salary
+     *
+     * Weekly salary preview for the grid header — regular + OT pay
+     * derived from the timesheet's stored hours and the employee's
+     * hourly rate. Visible to whoever can view the timesheet.
+     */
+    public function salary(Timesheet $timesheet): JsonResponse
+    {
+        $this->authorize('view', $timesheet);
+
+        $timesheet->loadMissing('employee');
+
+        return $this->success(
+            data: $this->timesheets->weeklySalary($timesheet),
+        );
+    }
+
+    /**
+     * GET /api/v1/timesheets/summary/{year}/{month}/salaries
+     *
+     * Per-employee monthly payroll preview. Sums approved hours and
+     * applies overtime_multiplier × hourly_rate. Admins / managers only.
+     */
+    public function monthlySalaries(int $year, int $month): JsonResponse
+    {
+        $this->authorize('viewAny', Timesheet::class);
+
+        if (auth()->user()->isUser()) {
+            return $this->error(
+                code: 'FORBIDDEN',
+                message: 'Engineers cannot view the payroll preview.',
+                status: 403,
+            );
+        }
+
+        $rows = $this->timesheets->monthlySalaries($year, $month);
 
         return $this->success(data: $rows);
     }
@@ -273,10 +370,17 @@ class TimesheetController extends Controller
             return $this->success(data: []);
         }
 
+        // "Active" projects only — i.e. those on a non-terminal status
+        // (the new FK equivalent of the old `status = 'active'`).
         $projects = $employee->projects()
-            ->where('projects.status', 'active')
+            ->whereHas('projectStatus', fn ($q) => $q->where('is_terminal', false))
+            ->with('projectStatus')
             ->orderBy('projects.code')
             ->get();
+
+        // Hydrate the over-budget flags so the grid can tint a project
+        // row red the moment its team total crosses the estimate.
+        $this->hoursBudget->hydrate($projects);
 
         return $this->success(
             data: ProjectResource::collection($projects),
@@ -297,14 +401,19 @@ class TimesheetController extends Controller
     {
         $this->authorize('viewAny', Timesheet::class);
 
-        if (auth()->user()->isUser()) {
+        $user = auth()->user();
+        if ($user->isUser()) {
             abort(403, 'Engineers cannot export the cross-employee summary.');
         }
+
+        $employeeIds = ($user->isManager() && ! $user->isAdmin())
+            ? $this->managerScopedEmployeeIds($user)
+            : null;
 
         $filename = sprintf('timesheets-%04d-%02d.xlsx', $year, $month);
 
         return Excel::download(
-            new MonthlyTimesheetExport($year, $month, $this->timesheets),
+            new MonthlyTimesheetExport($year, $month, $this->timesheets, $employeeIds),
             $filename,
         );
     }
@@ -318,11 +427,16 @@ class TimesheetController extends Controller
     {
         $this->authorize('viewAny', Timesheet::class);
 
-        if (auth()->user()->isUser()) {
+        $user = auth()->user();
+        if ($user->isUser()) {
             abort(403, 'Engineers cannot export the cross-employee summary.');
         }
 
-        $rows = $this->timesheets->monthlySummary($year, $month);
+        $employeeIds = ($user->isManager() && ! $user->isAdmin())
+            ? $this->managerScopedEmployeeIds($user)
+            : null;
+
+        $rows = $this->timesheets->monthlySummary($year, $month, $employeeIds);
         $rowsByProject = $rows->groupBy('project_id');
         $employees = $rows->pluck('employee_name')->unique()->sort()->values()->all();
 

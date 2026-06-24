@@ -68,7 +68,6 @@ export function mergeNewEntry(
       non_billable_category: newRow.non_billable_category ?? undefined,
       work_date: newRow.work_date,
       hours: newRow.hours,
-      overtime_hours: 0,
       notes: newRow.notes ?? undefined,
     });
   }

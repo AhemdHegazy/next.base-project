@@ -23,7 +23,7 @@ class EmployeeService
     /**
      * Paginated, filtered employee list. Used by `EmployeeController@index`.
      *
-     * @param  array{search?: string, department?: string, status?: string, employment_type?: string, sort?: string, direction?: string, per_page?: int}  $filters
+     * @param  array{search?: string, department?: string, status?: string, employment_type?: string, role?: string, sort?: string, direction?: string, per_page?: int}  $filters
      */
     public function list(array $filters = []): LengthAwarePaginator
     {
@@ -34,6 +34,18 @@ class EmployeeService
         $query->when($filters['department'] ?? null, fn (Builder $q, $dept) => $q->inDepartment($dept));
         $query->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status));
         $query->when($filters['employment_type'] ?? null, fn (Builder $q, $type) => $q->where('employment_type', $type));
+
+        // Filter by linked user role (e.g. ?role=manager populates the
+        // project-form's "Project manager" dropdown). Requires the
+        // employee to have a linked user account — engineers without a
+        // login can't be assigned.
+        $query->when(
+            $filters['role'] ?? null,
+            fn (Builder $q, string $role) => $q->whereHas(
+                'user',
+                fn (Builder $u) => $u->where('users.role', $role),
+            ),
+        );
 
         $allowedSorts = ['employee_code', 'full_name_en', 'department', 'hire_date', 'created_at', 'status'];
         $sort = in_array($filters['sort'] ?? null, $allowedSorts, true) ? $filters['sort'] : 'created_at';

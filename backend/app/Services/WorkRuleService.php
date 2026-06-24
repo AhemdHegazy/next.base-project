@@ -38,6 +38,7 @@ class WorkRuleService
                 'standard_hours_per_day' => 8,
                 'standard_working_days_per_month' => 22,
                 'overtime_multiplier' => 1.5,
+                'weekend_days' => WorkRule::DEFAULT_WEEKEND_DAYS,
             ]);
         });
     }

@@ -5,6 +5,28 @@
  */
 
 /**
+ * Format piasters (integer) to Egyptian Pounds currency string.
+ * Backend stores money as integer piasters (1 EGP = 100 piasters).
+ * 
+ * @param piasters - Amount in piasters (integer)
+ * @returns Formatted EGP string (e.g., "EGP 1,234.56")
+ */
+export function formatEgp(piasters: number | null | undefined): string {
+  if (piasters === null || piasters === undefined || isNaN(piasters)) {
+    return 'EGP 0.00';
+  }
+  
+  const pounds = piasters / 100;
+  
+  return new Intl.NumberFormat('en-EG', {
+    style: 'currency',
+    currency: 'EGP',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(pounds);
+}
+
+/**
  * Safely formats a rating value to one decimal place.
  * 
  * Handles:

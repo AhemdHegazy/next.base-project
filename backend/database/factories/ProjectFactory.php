@@ -2,10 +2,10 @@
 
 namespace Database\Factories;
 
-use App\Enums\ProjectStatus;
 use App\Models\Client;
 use App\Models\Project;
 use App\Models\ProjectKind;
+use App\Models\ProjectStatus;
 use App\Models\Service;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -32,12 +32,23 @@ class ProjectFactory extends Factory
             'client_id' => Client::factory(),
             'service_id' => Service::factory(),
             'project_kind_id' => ProjectKind::factory(),
-            'status' => ProjectStatus::Active->value,
+            // Defaults to the (non-terminal) "Active" status — the new FK
+            // equivalent of the old `status = 'active'`.
+            'project_status_id' => fn () => ProjectStatus::firstOrCreate(
+                ['name' => 'Active'],
+                ['color' => '#2563eb', 'order' => 1, 'is_default' => true, 'is_terminal' => false],
+            )->id,
         ];
     }
 
+    /** A project on the terminal "Archived" status (old `status = 'archived'`). */
     public function archived(): static
     {
-        return $this->state(['status' => ProjectStatus::Archived->value]);
+        return $this->state(fn () => [
+            'project_status_id' => ProjectStatus::firstOrCreate(
+                ['name' => 'Archived'],
+                ['color' => '#6b7280', 'order' => 4, 'is_default' => false, 'is_terminal' => true],
+            )->id,
+        ]);
     }
 }

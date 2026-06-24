@@ -21,6 +21,25 @@ const uuidOrEmpty = z
     { message: 'Invalid selection.' },
   );
 
+/**
+ * Decimal string input, blank-allowed. Numeric refinement runs only
+ * when there's something to parse so optional fields stay optional.
+ */
+const optionalDecimal = (max: number, label: string) =>
+  z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal(''))
+    .refine(
+      value => {
+        if (!value) return true;
+        const num = Number.parseFloat(value);
+        return !Number.isNaN(num) && num >= 0 && num <= max;
+      },
+      { message: `${label} must be a number between 0 and ${max.toLocaleString()}.` },
+    );
+
 export const projectFormSchema = z.object({
   code: z
     .string()
@@ -49,6 +68,29 @@ export const projectFormSchema = z.object({
     ),
 
   country_id: uuidOrEmpty,
+
+  // Single optional Project Manager (FK → employees.id). Empty string
+  // means "no manager picked" and serializes to null in the payload.
+  project_manager_id: uuidOrEmpty,
+
+  // Single optional Accountant (FK → users.id, role=accountant). Empty
+  // string means "use the backend default" (oldest accountant) on create
+  // or "no accountant" on update.
+  accountant_id: uuidOrEmpty,
+
+  // Engineer roster. Saved separately via PUT /projects/{id}/members
+  // after the project itself is created/updated; the create/update
+  // payload converter strips this field on its way out.
+  assigned_employee_ids: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+          'Invalid selection.',
+        ),
+    )
+    .default([]),
 
   description: z
     .string()
@@ -85,10 +127,66 @@ export const projectFormSchema = z.object({
     .optional()
     .or(z.literal('')),
 
-  status: z.enum(['active', 'archived']),
-});
+  // Profitability planning fields. Hours are decimal hours; money
+  // inputs accept EGP (decimal) and the payload converter ×100 to
+  // store as piasters.
+  estimated_hours_admin: optionalDecimal(999_999, 'Estimated hours (admin)'),
+  estimated_hours_manager: optionalDecimal(999_999, 'Estimated hours (manager)'),
+  contract_price_egp: optionalDecimal(1_000_000_000, 'Contract price'),
+  margin_price_egp: optionalDecimal(1_000_000_000, 'Margin price'),
+
+  // Next payment fields (both must be set together or both cleared)
+  next_payment_date: z
+    .string()
+    .trim()
+    .optional()
+    .or(z.literal('')),
+  next_payment_value_egp: optionalDecimal(1_000_000_000, 'Next payment amount'),
+
+  // FK to a `project_statuses` row. Required; the form seeds it with the
+  // default status id on create.
+  project_status_id: z
+    .string()
+    .trim()
+    .min(1, 'Status is required.')
+    .regex(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+      'Invalid selection.',
+    ),
+})
+  // Cross-field rule: margin_price_egp ≤ contract_price_egp when both
+  // values are filled. Mirrors the backend FormRequest check.
+  .refine(
+    values => {
+      if (!values.contract_price_egp || !values.margin_price_egp) return true;
+      const contract = Number.parseFloat(values.contract_price_egp);
+      const margin = Number.parseFloat(values.margin_price_egp);
+      if (Number.isNaN(contract) || Number.isNaN(margin)) return true;
+      return margin <= contract;
+    },
+    {
+      message: 'Margin price must be less than or equal to contract price.',
+      path: ['margin_price_egp'],
+    },
+  );
 
 export type ProjectFormValues = z.infer<typeof projectFormSchema>;
+
+/** "" or invalid → null; otherwise parseFloat. Used for hour fields. */
+function toOptionalNumber(value: string | undefined): number | null {
+  if (!value) return null;
+  const num = Number.parseFloat(value);
+  return Number.isNaN(num) ? null : num;
+}
+
+/** "" or invalid → null; otherwise convert EGP decimal to integer piasters. */
+function egpToPiasters(value: string | undefined): number | null {
+  if (!value) return null;
+  const num = Number.parseFloat(value);
+  if (Number.isNaN(num)) return null;
+  // Round to avoid float drift (e.g. 12.34 × 100 = 1233.999...).
+  return Math.round(num * 100);
+}
 
 export function formValuesToCreatePayload(
   values: ProjectFormValues,
@@ -100,13 +198,23 @@ export function formValuesToCreatePayload(
     service_id: values.service_id || null,
     project_kind_id: values.project_kind_id,
     country_id: values.country_id || null,
+    project_manager_id: values.project_manager_id || null,
+    accountant_id: values.accountant_id || null,
     description: values.description?.trim() ? values.description.trim() : null,
     address: values.address?.trim() ? values.address.trim() : null,
     contact_person_name: values.contact_person_name?.trim() || null,
     contact_person_email: values.contact_person_email?.trim() || null,
     contact_person_phone: values.contact_person_phone?.trim() || null,
-    status: values.status,
+    estimated_hours_admin: toOptionalNumber(values.estimated_hours_admin),
+    estimated_hours_manager: toOptionalNumber(values.estimated_hours_manager),
+    contract_price_piasters: egpToPiasters(values.contract_price_egp),
+    margin_price_piasters: egpToPiasters(values.margin_price_egp),
+    next_payment_date: values.next_payment_date?.trim() || null,
+    next_payment_value_piasters: egpToPiasters(values.next_payment_value_egp),
+    project_status_id: values.project_status_id,
   };
+  // Note: `assigned_employee_ids` is intentionally NOT included here —
+  // the engineer roster is saved separately via the members endpoint.
 }
 
 export function formValuesToUpdatePayload(

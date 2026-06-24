@@ -16,10 +16,12 @@ import {
   bulkSaveEntries,
   createOrGetTimesheet,
   deleteTimesheet,
+  getMonthlySalaries,
   getMonthlySummary,
   getMyAssignedProjects,
   getTimesheet,
   getTimesheets,
+  getTimesheetSalary,
   rejectTimesheet,
   submitTimesheet,
 } from '@/services/timesheetsGateway';
@@ -27,6 +29,7 @@ import type { BulkSaveRow, TimesheetListParams } from '@/types/timesheet';
 
 const TIMESHEETS_KEY = ['timesheets'] as const;
 const timesheetKey = (id: string) => ['timesheets', id] as const;
+const timesheetSalaryKey = (id: string) => ['timesheets', id, 'salary'] as const;
 
 export function useTimesheetsList(params: TimesheetListParams = {}) {
   return useQuery({
@@ -71,6 +74,9 @@ export function useDeleteTimesheet() {
 /**
  * Save (or auto-save) the grid. Returns the updated timesheet so the
  * caller can update local state with the recomputed totals.
+ *
+ * Also invalidates the salary preview key so the grid header shows
+ * fresh pay numbers after the server's regular/OT split.
  */
 export function useBulkSaveEntries() {
   const queryClient = useQueryClient();
@@ -80,7 +86,13 @@ export function useBulkSaveEntries() {
       bulkSaveEntries(timesheetId, rows),
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: timesheetKey(variables.timesheetId) });
+      queryClient.invalidateQueries({ queryKey: timesheetSalaryKey(variables.timesheetId) });
       queryClient.invalidateQueries({ queryKey: TIMESHEETS_KEY });
+      // A save can push a project over (or back under) its estimate, so
+      // refresh the assigned-projects list that drives the grid's red
+      // row highlight, plus the dashboard over-estimate section.
+      queryClient.invalidateQueries({ queryKey: ['my-assigned-projects'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'projects-over-estimate'] });
     },
   });
 }
@@ -140,6 +152,28 @@ export function useMonthlySummary(year: number, month: number) {
   return useQuery({
     queryKey: ['timesheets', 'summary', year, month],
     queryFn: () => getMonthlySummary(year, month),
+    staleTime: 60 * 1000,
+  });
+}
+
+/**
+ * Weekly salary preview for a timesheet. Drives the EGP totals shown
+ * on the grid header. Auto-invalidated by `useBulkSaveEntries`.
+ */
+export function useTimesheetSalary(id: string | undefined) {
+  return useQuery({
+    queryKey: id ? timesheetSalaryKey(id) : ['timesheets', 'undefined', 'salary'],
+    queryFn: () => getTimesheetSalary(id!),
+    enabled: !!id,
+    staleTime: 30 * 1000,
+  });
+}
+
+/** Per-employee monthly salaries — admin / manager only. */
+export function useMonthlySalaries(year: number, month: number) {
+  return useQuery({
+    queryKey: ['timesheets', 'summary', year, month, 'salaries'],
+    queryFn: () => getMonthlySalaries(year, month),
     staleTime: 60 * 1000,
   });
 }

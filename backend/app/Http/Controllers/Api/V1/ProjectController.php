@@ -3,10 +3,16 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Project\ChangeProjectStatusRequest;
 use App\Http\Requests\Project\StoreProjectRequest;
+use App\Http\Requests\Project\SyncProjectMembersRequest;
 use App\Http\Requests\Project\UpdateProjectRequest;
+use App\Http\Resources\EmployeeResource;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
+use App\Services\ProjectHoursBreakdownService;
+use App\Services\ProjectHoursBudgetService;
+use App\Services\ProjectMetricsService;
 use App\Services\ProjectService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +34,9 @@ class ProjectController extends Controller
 {
     public function __construct(
         private readonly ProjectService $projects,
+        private readonly ProjectMetricsService $metrics,
+        private readonly ProjectHoursBreakdownService $hoursBreakdown,
+        private readonly ProjectHoursBudgetService $hoursBudget,
     ) {
     }
 
@@ -35,10 +44,49 @@ class ProjectController extends Controller
     {
         $this->authorize('viewAny', Project::class);
 
-        $paginator = $this->projects->list($request->only([
-            'search', 'status', 'project_kind_id', 'client_id', 'service_id',
-            'sort', 'direction', 'per_page',
-        ]));
+        $filters = $request->only([
+            'search', 'project_status_id', 'project_kind_id', 'client_id', 'service_id',
+            'project_manager_id', 'sort', 'direction', 'per_page',
+        ]);
+
+        // Role-based list scoping. Admins see everything (and may
+        // optionally filter by `?project_manager_id=`); accountants are
+        // forced to projects they're assigned to via the `accountant_id`
+        // FK; managers are forced to projects they lead; engineers are
+        // forced to projects they're assigned to. The forced filters
+        // override anything the client tried to pass.
+        //
+        // Accountant scope is checked BEFORE the employee?->id branch
+        // because accountants don't have an Employee record at all.
+        $user = $request->user();
+        if ($user && ! $user->isAdmin()) {
+            if ($user->isAccountant()) {
+                $filters['accountant_id'] = $user->id;
+            } else {
+                $employeeId = $user->employee?->id;
+                if (! $employeeId) {
+                    // Unprovisioned account — no employee record means no
+                    // projects are visible. Return an empty paginator-shaped
+                    // response so the frontend renders a clean empty state.
+                    return $this->success(
+                        data: [],
+                        meta: ['page' => 1, 'per_page' => 25, 'total' => 0, 'last_page' => 1],
+                    );
+                }
+
+                if ($user->isManager()) {
+                    $filters['project_manager_id'] = $employeeId;
+                } else {
+                    $filters['for_engineer_employee_id'] = $employeeId;
+                }
+            }
+        }
+
+        $paginator = $this->projects->list($filters);
+
+        // Batch-hydrate the all-non-rejected hours rollup so each row can
+        // render its over-budget state without an N+1 per project.
+        $this->hoursBudget->hydrate($paginator->getCollection());
 
         return $this->paginated($paginator, ProjectResource::class);
     }
@@ -57,7 +105,8 @@ class ProjectController extends Controller
     {
         $this->authorize('view', $project);
 
-        $project->load(['client', 'service', 'projectKind', 'country']);
+        $project->load(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        $this->hoursBudget->hydrate([$project]);
 
         return $this->success(
             data: new ProjectResource($project),
@@ -90,10 +139,120 @@ class ProjectController extends Controller
     }
 
     /**
+     * GET /api/v1/projects/{project}/members
+     *
+     * Paginated list of engineers assigned to the project via the
+     * `project_employee` pivot. Used by the project edit page's "Team"
+     * card and the project detail page.
+     */
+    public function members(Request $request, Project $project): JsonResponse
+    {
+        $this->authorize('view', $project);
+
+        $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
+
+        $paginator = $project->employees()
+            ->with(['user', 'position'])
+            ->orderBy('employees.full_name_en')
+            ->paginate($perPage);
+
+        return $this->paginated($paginator, EmployeeResource::class);
+    }
+
+    /**
+     * PUT /api/v1/projects/{project}/members
+     *
+     * Body: { employee_ids: ["uuid", "uuid", ...] }
+     *
+     * Full-replace sync of the engineer roster. Authorization comes
+     * from the FormRequest, which calls `update` on the project — so
+     * the project's manager (in addition to admins) can update the team.
+     */
+    public function syncMembers(SyncProjectMembersRequest $request, Project $project): JsonResponse
+    {
+        $project = $this->projects->syncMembers(
+            $project,
+            $request->validated('employee_ids', []),
+        );
+
+        return $this->success(
+            data: new ProjectResource($project),
+            message: 'Project team updated.',
+        );
+    }
+
+    /**
+     * GET /api/v1/projects/{project}/metrics
+     *
+     * Profitability rollup — actual hours and cost from approved
+     * timesheets, paired with the planner inputs (estimated hours,
+     * contract & margin price). Lives on its own endpoint so the
+     * project list/show paths stay cheap and the metrics can be
+     * refreshed independently as timesheets get approved.
+     */
+    public function metrics(Request $request, Project $project): JsonResponse
+    {
+        $this->authorize('view', $project);
+
+        return $this->success(
+            data: $this->metrics->computeForProject($project, $request->user()),
+        );
+    }
+
+    /**
+     * GET /api/v1/projects/{project}/hours-breakdown?from=YYYY-MM-DD&to=YYYY-MM-DD
+     *
+     * Hours rollup for the project-detail Hours tab — planner estimate
+     * vs. approved actuals plus a per-engineer breakdown. Both date
+     * params are optional; omitting them returns the project's lifetime
+     * total.
+     */
+    public function hoursBreakdown(Request $request, Project $project): JsonResponse
+    {
+        $this->authorize('view', $project);
+
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
+        return $this->success(
+            data: $this->hoursBreakdown->compute(
+                $project,
+                $request->input('from'),
+                $request->input('to'),
+            ),
+        );
+    }
+
+    /**
+     * PATCH /api/v1/projects/{project}/status
+     *
+     * Set the project's status to an explicit `project_statuses` row.
+     * Authorized via ProjectPolicy (admin always; the project's manager
+     * for projects they lead). Idempotent — re-sending the same status
+     * is a no-op.
+     */
+    public function changeStatus(ChangeProjectStatusRequest $request, Project $project): JsonResponse
+    {
+        $project = $this->projects->changeStatus(
+            $project,
+            $request->validated('project_status_id'),
+        );
+
+        return $this->success(
+            data: new ProjectResource($project),
+            message: "Project marked as {$project->projectStatus?->name}.",
+        );
+    }
+
+    /**
      * POST /api/v1/projects/{project}/toggle-status
      *
-     * Convenience endpoint for the list row action menu — flips
-     * `active` ↔ `archived` without loading the edit form.
+     * @deprecated Use {@see changeStatus()} (PATCH /projects/{project}/status).
+     * Kept as a backward-compatible alias for older clients — flips the
+     * project between its default (active) status and the "Archived"
+     * terminal status.
      */
     public function toggleStatus(Project $project): JsonResponse
     {
@@ -103,7 +262,7 @@ class ProjectController extends Controller
 
         return $this->success(
             data: new ProjectResource($project),
-            message: "Project marked as {$project->status?->value}.",
+            message: "Project marked as {$project->projectStatus?->name}.",
         );
     }
 
@@ -142,7 +301,7 @@ class ProjectController extends Controller
             Storage::disk('public')->delete($oldPath);
         }
 
-        $project->load(['client', 'service', 'projectKind', 'country']);
+        $project->load(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
 
         return $this->success(
             data: new ProjectResource($project),
@@ -165,7 +324,7 @@ class ProjectController extends Controller
             $project->update(['image_path' => null]);
         }
 
-        $project->load(['client', 'service', 'projectKind', 'country']);
+        $project->load(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
 
         return $this->success(
             data: new ProjectResource($project),

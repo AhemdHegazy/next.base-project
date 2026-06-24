@@ -13,7 +13,7 @@ class CreateUserRequest extends BaseFormRequest
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:6',
             'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+[1-9]\d{1,14}$/', 'unique:users,phone'],
-            'role' => ['required', Rule::in(['user', 'admin'])],
+            'role' => ['required', Rule::in(['user', 'manager', 'admin', 'accountant'])],
         ];
     }
 }

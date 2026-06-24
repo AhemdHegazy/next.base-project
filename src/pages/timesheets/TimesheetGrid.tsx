@@ -28,8 +28,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   Check,
   CheckCircle2,
+  ListChecks,
   Loader2,
   MessageSquarePlus,
   Plus,
@@ -88,17 +90,37 @@ import {
   useRejectTimesheet,
   useSubmitTimesheet,
   useTimesheet,
+  useTimesheetSalary,
 } from '@/hooks/useTimesheets';
 import { useActiveNonBillableCategories } from '@/hooks/useNonBillableCategories';
+import { useWorkRules } from '@/hooks/useWorkRules';
+import { useFeature } from '@/hooks/useFeatureFlags';
+import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { useAreaPath } from '@/hooks/useAreaPath';
+import { CellAllocationPopover } from '@/components/timesheets/CellAllocationPopover';
 import type { Project } from '@/types/project';
 import type {
   BulkSaveRow,
   NonBillableCategory,
+  ProjectBudgetWarning,
+  TaskAllocation,
   Timesheet,
   TimesheetEntry,
+  TimesheetSalary,
 } from '@/types/timesheet';
+import { budgetLabel } from '@/utils/projectBudgetLabels';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Money is stored as integer piasters (1 EGP = 100 piasters). */
+const formatEgp = (piasters: number): string =>
+  (piasters / 100).toLocaleString('en-EG', {
+    style: 'currency',
+    currency: 'EGP',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 /**
  * A row in the grid is either a billable project or a non-billable
@@ -115,6 +137,14 @@ type CellMap = Record<string, string>;
 /** Per-cell notes: rowKey + dateStr → description text. */
 type NotesMap = Record<string, string>;
 
+/**
+ * Per-cell task allocations: rowKey + dateStr → the task splits for that
+ * day-cell. Only project rows carry these. When a cell has allocations,
+ * its total is the SUM of them (the numeric input goes read-only) — this
+ * mirrors the backend rule that cell hours === sum of allocations.
+ */
+type AllocMap = Record<string, TaskAllocation[]>;
+
 /** Shared layout shape between UserLayout and AdminLayout. */
 type LayoutComponent = ComponentType<{ children: ReactNode; title?: string }>;
 
@@ -130,12 +160,17 @@ type GridVariant = 'user' | 'admin';
 
 const cellKey = (rowKey: string, dateStr: string) => `${rowKey}__${dateStr}`;
 
-/** Engineer route — `/timesheets/:id/edit`. */
+/** Own-timesheet grid — `/timesheets/:id/edit` (engineer) and
+ *  `/manager/my-timesheets/:id/edit` (manager). Engineers get the slim
+ *  shell; admins/managers keep their management shell. */
 export default function TimesheetGridPage() {
-  return <TimesheetGridBase Layout={UserLayout} variant="user" />;
+  const { user } = useAuth();
+  const Layout = user?.role === 'user' ? UserLayout : AdminLayout;
+  return <TimesheetGridBase Layout={Layout} variant="user" />;
 }
 
-/** Admin/manager route — `/admin/timesheets/:id/edit`. */
+/** Review grid — `/admin/timesheets/:id/edit` and
+ *  `/manager/timesheets/:id/edit`. */
 export function AdminTimesheetGridPage() {
   return <TimesheetGridBase Layout={AdminLayout} variant="admin" />;
 }
@@ -149,11 +184,46 @@ function TimesheetGridBase({
 }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { area } = useAreaPath();
 
   const { data: timesheet, isLoading, isError, refetch } = useTimesheet(id);
   const { data: assignedProjects = [] } = useMyAssignedProjects();
   const { data: nbCategoriesData } = useActiveNonBillableCategories();
   const nbCategories = nbCategoriesData?.data ?? [];
+  // Work rules drive both visual weekend highlighting and the per-cell
+  // OT preview hint. Backend remains the source of truth on save.
+  const { data: workRules } = useWorkRules();
+  // Memoise the fallback so a missing workRules row doesn't reallocate
+  // the array on every render and break the weekend/OT useCallback deps.
+  const weekendDays = useMemo(
+    () => workRules?.weekend_days ?? [5, 6],
+    [workRules?.weekend_days],
+  );
+  const standardHoursPerDay = workRules?.standard_hours_per_day ?? 8;
+  const isWeekendDate = useCallback(
+    (date: string) => weekendDays.includes(parseISO(date).getDay()),
+    [weekendDays],
+  );
+  const previewOvertime = useCallback(
+    (date: string, total: number): number => {
+      if (total <= 0) return 0;
+      if (isWeekendDate(date)) return total;
+      return Math.max(0, total - standardHoursPerDay);
+    },
+    [isWeekendDate, standardHoursPerDay],
+  );
+
+  // Label the `:id` crumb with the timesheet's week (no-op in the
+  // engineer shell, which renders no breadcrumb trail).
+  useSetBreadcrumb([
+    {
+      match: id,
+      label: timesheet ? `Week of ${format(parseISO(timesheet.week_start_date), 'MMM d, yyyy')}` : undefined,
+    },
+  ]);
+
+  // Weekly salary preview for the grid header.
+  const { data: salary } = useTimesheetSalary(id);
 
   /** Look up a non-billable category's display name by its key. */
   const nbLabel = useCallback(
@@ -191,6 +261,15 @@ function TimesheetGridBase({
   // Per-cell notes — keyed the same way as cells.
   const [notesCells, setNotesCells] = useState<NotesMap>({});
 
+  // Per-cell task allocations — keyed the same way as cells. Only used
+  // for project rows, and only when the tasks module is enabled.
+  const [allocCells, setAllocCells] = useState<AllocMap>({});
+
+  // The allocation picker only appears when the tasks module is on. When
+  // it's off the grid behaves exactly as it did pre-tasks (no picker, no
+  // allocations) while any previously-stored allocations still render.
+  const tasksEnabled = useFeature('tasks');
+
   // Hydrate state once the timesheet loads.
   useEffect(() => {
     if (!timesheet) return;
@@ -199,6 +278,7 @@ function TimesheetGridBase({
     const nonBillable = new Set<NonBillableCategory>();
     const initialCells: CellMap = {};
     const initialNotes: NotesMap = {};
+    const initialAllocs: AllocMap = {};
 
     for (const entry of timesheet.entries ?? []) {
       let rowKey: string | null = null;
@@ -211,11 +291,23 @@ function TimesheetGridBase({
       }
       if (!rowKey) continue;
 
-      if (entry.hours > 0) {
-        initialCells[cellKey(rowKey, entry.work_date)] = entry.hours.toString();
+      // The backend stores the regular/OT split, but the grid shows
+      // a single total-hours input per cell. Add them back together
+      // when hydrating so the engineer sees what they actually logged.
+      const cellTotal = (Number(entry.hours) || 0) + (Number(entry.overtime_hours) || 0);
+      if (cellTotal > 0) {
+        initialCells[cellKey(rowKey, entry.work_date)] = cellTotal.toString();
       }
       if (entry.notes) {
         initialNotes[cellKey(rowKey, entry.work_date)] = entry.notes;
+      }
+      if (entry.task_allocations && entry.task_allocations.length > 0) {
+        initialAllocs[cellKey(rowKey, entry.work_date)] = entry.task_allocations.map((a) => ({
+          task_id: a.task_id,
+          hours: Number(a.hours) || 0,
+          notes: a.notes ?? null,
+          task: a.task ?? null,
+        }));
       }
     }
 
@@ -223,6 +315,7 @@ function TimesheetGridBase({
     setVisibleNonBillable(nonBillable);
     setCells(initialCells);
     setNotesCells(initialNotes);
+    setAllocCells(initialAllocs);
   }, [timesheet]);
 
   // Auto-add assigned projects as rows when the assignment list loads
@@ -305,6 +398,27 @@ function TimesheetGridBase({
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Live hours-budget warnings from the last save — projects this save
+  // pushed over their estimate. Drives the inline banner + toast.
+  const [budgetWarnings, setBudgetWarnings] = useState<ProjectBudgetWarning[]>([]);
+
+  const applyBudgetWarnings = useCallback(
+    (warnings: ProjectBudgetWarning[], showSavedToast: boolean) => {
+      setBudgetWarnings(warnings);
+      if (warnings.length === 1) {
+        const w = warnings[0];
+        toast.warning(
+          `${w.code} is over its estimated hours — ${budgetLabel('overBy').toLowerCase()} ${w.over_by.toFixed(1)}${budgetLabel('hoursShort')}.`,
+        );
+      } else if (warnings.length > 1) {
+        toast.warning(`${warnings.length} projects are over their estimated hours.`);
+      } else if (showSavedToast) {
+        toast.success('Saved.');
+      }
+    },
+    [],
+  );
+
   // Admins viewing someone else's sheet never edit — they approve/reject.
   // Engineers editing their own sheet are blocked once it's submitted/approved.
   const isReadOnly =
@@ -323,24 +437,43 @@ function TimesheetGridBase({
 
       for (const date of weekDates) {
         const key = cellKey(row.key, date);
-        const raw = cells[key];
-        const hours = parseFloat(raw || '0');
         const note = notesCells[key] || null;
 
-        // Emit entry if it has hours or a note worth preserving.
+        // Allocations (project rows only) are the source of truth for the
+        // cell total when present — sum them and ship the splits. Otherwise
+        // fall back to the raw typed hours.
+        const allocs =
+          row.kind === 'project' && tasksEnabled ? allocCells[key] ?? [] : [];
+        const hours =
+          allocs.length > 0
+            ? allocs.reduce((sum, a) => sum + (Number(a.hours) || 0), 0)
+            : parseFloat(cells[key] || '0') || 0;
+
+        // Emit entry if it has hours or a note worth preserving. The
+        // server splits `hours` into regular + OT on save based on
+        // weekend_days + standard_hours_per_day; the frontend only
+        // sends total hours.
         if (hours > 0 || note) {
           payload.push({
             ...rowIdentity,
             work_date: date,
             hours: Math.max(0, hours),
-            overtime_hours: 0,
             notes: note,
+            ...(allocs.length > 0
+              ? {
+                  task_allocations: allocs.map((a) => ({
+                    task_id: a.task_id,
+                    hours: Number(a.hours) || 0,
+                    notes: a.notes ?? null,
+                  })),
+                }
+              : {}),
           });
         }
       }
     }
     return payload;
-  }, [rows, weekDates, cells, notesCells]);
+  }, [rows, weekDates, cells, notesCells, allocCells, tasksEnabled]);
 
   const persist = useCallback(
     (showToast: boolean) => {
@@ -350,10 +483,10 @@ function TimesheetGridBase({
       saveMutation.mutate(
         { timesheetId: id, rows: payload },
         {
-          onSuccess: () => {
+          onSuccess: saved => {
             setDirty(false);
             setLastSavedAt(new Date());
-            if (showToast) toast.success('Saved.');
+            applyBudgetWarnings(saved?.warnings ?? [], showToast);
           },
           onError: error => {
             toast.error(error instanceof Error ? error.message : 'Save failed.');
@@ -361,7 +494,7 @@ function TimesheetGridBase({
         },
       );
     },
-    [id, isReadOnly, buildPayload, saveMutation],
+    [id, isReadOnly, buildPayload, saveMutation, applyBudgetWarnings],
   );
 
   useEffect(() => {
@@ -371,7 +504,7 @@ function TimesheetGridBase({
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [cells, notesCells, dirty, isReadOnly, persist]);
+  }, [cells, notesCells, allocCells, dirty, isReadOnly, persist]);
 
   // Warn before leaving if there are unsaved changes
   useEffect(() => {
@@ -399,6 +532,24 @@ function TimesheetGridBase({
 
   const setNotes = (rowKey: string, date: string, value: string) => {
     setNotesCells(prev => ({ ...prev, [cellKey(rowKey, date)]: value }));
+    setDirty(true);
+  };
+
+  // Replace a cell's task allocations. The cell total is derived from the
+  // allocation sum and mirrored back into `cells` so the row/day/grand
+  // totals (which read `cells`) stay correct without special-casing them.
+  const setAllocations = (rowKey: string, date: string, next: TaskAllocation[]) => {
+    const key = cellKey(rowKey, date);
+    setAllocCells(prev => {
+      const copy = { ...prev };
+      if (next.length === 0) delete copy[key];
+      else copy[key] = next;
+      return copy;
+    });
+    if (next.length > 0) {
+      const sum = next.reduce((s, a) => s + (Number(a.hours) || 0), 0);
+      setCells(prev => ({ ...prev, [key]: sum > 0 ? String(sum) : '' }));
+    }
     setDirty(true);
   };
 
@@ -439,7 +590,7 @@ function TimesheetGridBase({
       next.delete(projectId);
       return next;
     });
-    // Also clear any cells and notes in that row.
+    // Also clear any cells, notes and allocations in that row.
     setCells(prev => {
       const next = { ...prev };
       for (const date of weekDates) {
@@ -448,6 +599,13 @@ function TimesheetGridBase({
       return next;
     });
     setNotesCells(prev => {
+      const next = { ...prev };
+      for (const date of weekDates) {
+        delete next[cellKey(rowKey, date)];
+      }
+      return next;
+    });
+    setAllocCells(prev => {
       const next = { ...prev };
       for (const date of weekDates) {
         delete next[cellKey(rowKey, date)];
@@ -501,9 +659,10 @@ function TimesheetGridBase({
       saveMutation.mutate(
         { timesheetId: id, rows: payload },
         {
-          onSuccess: () => {
+          onSuccess: saved => {
             setDirty(false);
             setLastSavedAt(new Date());
+            applyBudgetWarnings(saved?.warnings ?? [], false);
             resolve();
           },
           onError: error => {
@@ -575,7 +734,7 @@ function TimesheetGridBase({
     approveMutation.mutate(id, {
       onSuccess: () => {
         toast.success('Timesheet approved.');
-        navigate('/admin/timesheets');
+        navigate(area('/timesheets'));
       },
       onError: error => {
         toast.error(error instanceof Error ? error.message : 'Approve failed.');
@@ -597,7 +756,7 @@ function TimesheetGridBase({
           toast.success('Timesheet sent back.');
           setConfirmReject(false);
           setRejectReason('');
-          navigate('/admin/timesheets');
+          navigate(area('/timesheets'));
         },
         onError: error => {
           toast.error(error instanceof Error ? error.message : 'Reject failed.');
@@ -624,6 +783,7 @@ function TimesheetGridBase({
         isRejecting={rejectMutation.isPending}
         onApprove={handleApprove}
         onRequestReject={() => setConfirmReject(true)}
+        salary={salary}
       />
 
       <div className="pt-4">
@@ -645,6 +805,24 @@ function TimesheetGridBase({
           </Alert>
         )}
 
+        {budgetWarnings.length > 0 && (
+          <Alert variant="destructive" className="mb-4">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>{budgetLabel('gridWarningTitle')}</AlertTitle>
+            <AlertDescription>
+              <ul className="mt-1 list-inside list-disc space-y-0.5">
+                {budgetWarnings.map(w => (
+                  <li key={w.project_id}>
+                    <span className="font-medium">{w.code}</span> — {budgetLabel('overBy').toLowerCase()}{' '}
+                    {w.over_by.toFixed(1)}{budgetLabel('hoursShort')} ({w.actual_hours.toFixed(1)}/
+                    {w.estimated_hours.toFixed(1)}{budgetLabel('hoursShort')})
+                  </li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
+
         <Card>
           <CardContent className="overflow-x-auto p-0">
             <table className="w-full min-w-[960px] border-collapse text-sm [&_td]:border [&_td]:border-border [&_th]:border [&_th]:border-border">
@@ -655,7 +833,7 @@ function TimesheetGridBase({
                   </th>
                   <th className="px-2 py-3 text-center font-medium text-muted-foreground">C/T</th>
                   {weekDates.map((date, i) => {
-                    const isWeekend = i === 5 || i === 6; // Fri / Sat
+                    const isWeekend = isWeekendDate(date);
                     const isFutureCol = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
                     const isToday = format(new Date(), 'yyyy-MM-dd') === date;
                     return (
@@ -687,12 +865,41 @@ function TimesheetGridBase({
                     className={cn(
                       'border-b border-border',
                       row.kind === 'non_billable' && 'bg-muted/30',
+                      // Tint the whole row red when this project's team-wide
+                      // logged hours have passed its estimate.
+                      row.kind === 'project' && row.project.is_over_estimate &&
+                        'bg-red-50 dark:bg-red-950/40',
                     )}
                   >
-                    <td className="sticky left-0 z-10 bg-card px-3 py-2">
+                    <td
+                      className={cn(
+                        'sticky left-0 z-10 px-3 py-2',
+                        row.kind === 'project' && row.project.is_over_estimate
+                          ? 'bg-red-50 dark:bg-red-950/40'
+                          : 'bg-card',
+                      )}
+                    >
                       {row.kind === 'project' ? (
                         <>
-                          <div className="font-medium text-foreground">{row.project.name}</div>
+                          <div className="flex items-center gap-1.5 font-medium text-foreground">
+                            <span className="min-w-0 truncate">{row.project.name}</span>
+                            {row.project.is_over_estimate && (
+                              <TooltipProvider delayDuration={200}>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <AlertTriangle
+                                      className="h-3.5 w-3.5 flex-shrink-0 text-destructive"
+                                      aria-label={budgetLabel('overEstimateBadge')}
+                                    />
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    {budgetLabel('overBy')} {(row.project.over_by ?? 0).toFixed(1)}
+                                    {budgetLabel('hoursShort')}
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            )}
+                          </div>
                           <div className="text-xs text-muted-foreground">
                             {row.project.code}
                             {row.project.client_name ? ` · ${row.project.client_name}` : ''}
@@ -713,12 +920,21 @@ function TimesheetGridBase({
                       const key = cellKey(row.key, date);
                       const value = cells[key] ?? '';
                       const hasNote = !!notesCells[key];
-                      const isWeekend = dayIndex === 5 || dayIndex === 6;
+                      const isWeekend = isWeekendDate(date);
                       const isFuture = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
+                      const previewOt = previewOvertime(date, parseFloat(value || '0') || 0);
                       const cellDisabled = isReadOnly || isFuture;
                       const dayCellTotal = dayTotal(date);
                       const overflow = dayCellTotal > 24;
                       const rowLabel = row.kind === 'project' ? row.project.code : nbLabel(row.category);
+
+                      // Task allocations apply only to project rows when the
+                      // tasks module is on. When a cell has them its total is
+                      // the allocation sum and the input goes read-only.
+                      const allocations =
+                        row.kind === 'project' && tasksEnabled ? allocCells[key] ?? [] : [];
+                      const allocCount = allocations.length;
+                      const hasAllocations = allocCount > 0;
 
                       return (
                         <td
@@ -738,11 +954,14 @@ function TimesheetGridBase({
                               onChange={event => setCell(row.key, date, event.target.value)}
                               onKeyDown={event => handleKeyDown(event, rowIndex, dayIndex)}
                               disabled={cellDisabled}
+                              readOnly={hasAllocations}
+                              title={hasAllocations ? 'Split across tasks — edit in the task panel' : undefined}
                               className={cn(
                                 'h-9 w-full rounded border border-border bg-transparent px-2 text-center font-mono text-sm placeholder:text-muted-foreground/40',
                                 'focus:border-primary focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary',
                                 overflow && value && 'border-destructive bg-destructive/5',
                                 cellDisabled && 'cursor-default opacity-70',
+                                hasAllocations && !cellDisabled && 'cursor-default border-accent/50 bg-accent/5',
                               )}
                               aria-label={`${row.kind === 'project' ? row.project.code : row.category} on ${date}`}
                             />
@@ -752,43 +971,80 @@ function TimesheetGridBase({
                               <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-primary pointer-events-none" />
                             )}
 
-                            {/* Edit mode: popover to add/edit notes (not for future days) */}
-                            {!cellDisabled && (
-                              <Popover>
-                                <PopoverTrigger asChild>
-                                  <button
-                                    type="button"
-                                    className={cn(
-                                      'absolute -bottom-1 -right-1 h-4 w-4 rounded-full',
-                                      'flex items-center justify-center bg-background border border-border shadow-sm',
-                                      'opacity-0 transition-opacity group-hover/cell:opacity-100 focus:opacity-100',
-                                      hasNote && 'opacity-60 border-primary/40',
-                                    )}
-                                    aria-label={`${hasNote ? 'Edit' : 'Add'} note for ${rowLabel} on ${format(parseISO(date), 'EEE d MMM')}`}
-                                  >
+                            {/* Edit mode (project row + tasks module on): the
+                                allocation popover owns both the task split AND
+                                the free-text note. */}
+                            {row.kind === 'project' && tasksEnabled && !cellDisabled ? (
+                              <CellAllocationPopover
+                                projectId={row.projectId}
+                                date={date}
+                                rowLabel={rowLabel}
+                                currentEmployeeId={timesheet.employee_id}
+                                allocations={allocations}
+                                note={notesCells[key] ?? ''}
+                                disabled={false}
+                                onChangeAllocations={next => setAllocations(row.key, date, next)}
+                                onChangeNote={val => setNotes(row.key, date, val)}
+                              >
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    'absolute -bottom-1 -right-1 flex h-4 items-center justify-center rounded-full border border-border bg-background shadow-sm',
+                                    'opacity-0 transition-opacity group-hover/cell:opacity-100 focus:opacity-100',
+                                    (hasAllocations || hasNote) && 'opacity-70',
+                                    hasAllocations ? 'min-w-4 gap-0.5 border-accent/50 px-0.5 text-accent' : 'w-4',
+                                  )}
+                                  aria-label={`${hasAllocations ? `${allocCount} task allocation${allocCount > 1 ? 's' : ''} —` : 'Split by task or add a note'} for ${rowLabel} on ${format(parseISO(date), 'EEE d MMM')}`}
+                                >
+                                  {hasAllocations ? (
+                                    <>
+                                      <ListChecks className="h-2.5 w-2.5" />
+                                      <span className="text-[9px] font-semibold leading-none tabular-nums">{allocCount}</span>
+                                    </>
+                                  ) : (
                                     <MessageSquarePlus className="h-2.5 w-2.5 text-muted-foreground" />
-                                  </button>
-                                </PopoverTrigger>
-                                <PopoverContent side="bottom" align="start" className="w-72">
-                                  <div className="space-y-2">
-                                    <label className="text-xs font-medium text-foreground">
-                                      {rowLabel} — {format(parseISO(date), 'EEE d MMM')}
-                                    </label>
-                                    <Textarea
-                                      dir="auto"
-                                      value={notesCells[key] ?? ''}
-                                      onChange={e => setNotes(row.key, date, e.target.value)}
-                                      placeholder="What did you work on?"
-                                      rows={3}
-                                      maxLength={1000}
-                                      className="text-sm"
-                                    />
-                                    <p className="text-right text-[10px] text-muted-foreground">
-                                      {(notesCells[key] ?? '').length}/1000
-                                    </p>
-                                  </div>
-                                </PopoverContent>
-                              </Popover>
+                                  )}
+                                </button>
+                              </CellAllocationPopover>
+                            ) : (
+                              // Non-billable rows, or tasks module off: note-only popover.
+                              !cellDisabled && (
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <button
+                                      type="button"
+                                      className={cn(
+                                        'absolute -bottom-1 -right-1 h-4 w-4 rounded-full',
+                                        'flex items-center justify-center bg-background border border-border shadow-sm',
+                                        'opacity-0 transition-opacity group-hover/cell:opacity-100 focus:opacity-100',
+                                        hasNote && 'opacity-60 border-primary/40',
+                                      )}
+                                      aria-label={`${hasNote ? 'Edit' : 'Add'} note for ${rowLabel} on ${format(parseISO(date), 'EEE d MMM')}`}
+                                    >
+                                      <MessageSquarePlus className="h-2.5 w-2.5 text-muted-foreground" />
+                                    </button>
+                                  </PopoverTrigger>
+                                  <PopoverContent side="bottom" align="start" className="w-72">
+                                    <div className="space-y-2">
+                                      <label className="text-xs font-medium text-foreground">
+                                        {rowLabel} — {format(parseISO(date), 'EEE d MMM')}
+                                      </label>
+                                      <Textarea
+                                        dir="auto"
+                                        value={notesCells[key] ?? ''}
+                                        onChange={e => setNotes(row.key, date, e.target.value)}
+                                        placeholder="What did you work on?"
+                                        rows={3}
+                                        maxLength={1000}
+                                        className="text-sm"
+                                      />
+                                      <p className="text-right text-[10px] text-muted-foreground">
+                                        {(notesCells[key] ?? '').length}/1000
+                                      </p>
+                                    </div>
+                                  </PopoverContent>
+                                </Popover>
+                              )
                             )}
 
                             {/* Read-only / future mode: tooltip showing the note */}
@@ -805,7 +1061,32 @@ function TimesheetGridBase({
                                 </Tooltip>
                               </TooltipProvider>
                             )}
+
+                            {/* Read-only / future mode: badge showing this cell
+                                was split across tasks. */}
+                            {cellDisabled && hasAllocations && (
+                              <span
+                                className="pointer-events-none absolute -bottom-1 -right-1 flex h-4 min-w-4 items-center justify-center gap-0.5 rounded-full border border-accent/40 bg-background px-0.5 text-accent shadow-sm"
+                                title={`${allocCount} task${allocCount > 1 ? 's' : ''}`}
+                              >
+                                <ListChecks className="h-2.5 w-2.5" />
+                                <span className="text-[9px] font-semibold leading-none tabular-nums">{allocCount}</span>
+                              </span>
+                            )}
                           </div>
+
+                          {/* OT preview hint — flow-layout, takes space.
+                              Shows what the server will count as overtime
+                              when this cell is saved (weekend day, or
+                              spillover above standard_hours_per_day). */}
+                          {previewOt > 0 && (
+                            <div
+                              className="mt-0.5 text-center font-mono text-[9px] leading-none text-amber-600"
+                              aria-label={`Overtime portion: ${previewOt.toFixed(1)} hours`}
+                            >
+                              OT {previewOt.toFixed(1)}
+                            </div>
+                          )}
                         </td>
                       );
                     })}
@@ -1016,6 +1297,7 @@ function GridHeader({
   isRejecting,
   onApprove,
   onRequestReject,
+  salary,
 }: {
   timesheet: Timesheet;
   dirty: boolean;
@@ -1032,6 +1314,7 @@ function GridHeader({
   isRejecting: boolean;
   onApprove: () => void;
   onRequestReject: () => void;
+  salary: TimesheetSalary | undefined;
 }) {
   const start = parseISO(timesheet.week_start_date);
   const end = parseISO(timesheet.week_end_date);
@@ -1058,6 +1341,26 @@ function GridHeader({
         <p className="text-xs text-muted-foreground">
           {grandTotal.toFixed(1)} hours · {saveStatus}
         </p>
+        {salary && (salary.regular_hours > 0 || salary.overtime_hours > 0) && (
+          <p className="mt-1 text-xs text-muted-foreground">
+            <span className="font-mono text-foreground">
+              Reg {salary.regular_hours.toFixed(1)}h
+            </span>
+            {' · '}
+            <span className="font-mono text-foreground">
+              OT {salary.overtime_hours.toFixed(1)}h
+            </span>
+            {' · '}
+            <span className="font-mono text-foreground">
+              Pay {formatEgp(salary.total_pay_piasters)}
+            </span>
+            {salary.overtime_pay_piasters > 0 && (
+              <span className="text-muted-foreground">
+                {' '}(OT {formatEgp(salary.overtime_pay_piasters)})
+              </span>
+            )}
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-2">

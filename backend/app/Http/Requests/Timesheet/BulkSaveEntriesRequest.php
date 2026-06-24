@@ -42,9 +42,26 @@ class BulkSaveEntriesRequest extends FormRequest
                 Rule::exists('non_billable_categories', 'key'),
             ],
             'rows.*.work_date' => ['required', 'date'],
+            // `hours` is the TOTAL hours the engineer worked that day on
+            // that row. The server splits it into regular + overtime in
+            // TimesheetService based on the work_rules.weekend_days and
+            // standard_hours_per_day. Any inbound `overtime_hours` is
+            // silently ignored — the server is the sole source of truth.
             'rows.*.hours' => ['nullable', 'numeric', 'min:0', 'max:24'],
-            'rows.*.overtime_hours' => ['nullable', 'numeric', 'min:0', 'max:24'],
             'rows.*.notes' => ['nullable', 'string', 'max:1000'],
+
+            // Optional per-task split of a project row's cell hours. Field
+            // shape only — the cross-field rules (sum === cell hours,
+            // task↔project match, RACI visibility, non-billable rows may
+            // not carry allocations, tasks-flag gating) live in
+            // TimesheetService::validateRows where the full context is
+            // available. `exists` is intentionally omitted here so an
+            // unknown / not-visible task surfaces as a single clear 422
+            // from the service rather than a generic field error.
+            'rows.*.task_allocations' => ['nullable', 'array'],
+            'rows.*.task_allocations.*.task_id' => ['required', 'uuid'],
+            'rows.*.task_allocations.*.hours' => ['required', 'numeric', 'min:0', 'max:24'],
+            'rows.*.task_allocations.*.notes' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

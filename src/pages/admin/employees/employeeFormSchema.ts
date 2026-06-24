@@ -14,7 +14,7 @@ import { EMPLOYEE_DEPARTMENTS } from '@/types/employee';
 
 const employmentTypes = ['full_time', 'part_time', 'contract'] as const;
 const employeeStatuses = ['active', 'inactive', 'terminated'] as const;
-const accountRoles = ['user', 'manager', 'admin'] as const;
+const accountRoles = ['user', 'manager', 'admin', 'accountant'] as const;
 
 export const employeeFormSchema = z
   .object({

@@ -38,6 +38,11 @@ class TimesheetResource extends JsonResource
             'approved_at' => $this->approved_at?->toIso8601String(),
             'rejection_reason' => $this->rejection_reason,
             'entries' => TimesheetEntryResource::collection($this->whenLoaded('entries')),
+            // Live hours-budget warnings produced by a bulk-save when the
+            // engineer's hours pushed a project over its estimate. Empty
+            // on every other response (the transient attribute is only set
+            // by TimesheetService::bulkSaveEntries).
+            'warnings' => $this->resource->getAttribute('budget_warnings') ?? [],
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

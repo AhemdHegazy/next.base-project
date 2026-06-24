@@ -53,15 +53,22 @@ export interface Profile {
 
 /**
  * User interface (compatible with existing code).
- * Roles are exactly the three RegD ERP roles.
+ * Roles are the four RegD ERP roles: user (engineer), manager, admin, accountant.
  */
 export interface User {
   id: string;
   email: string;
   name?: string;
-  role?: 'user' | 'manager' | 'admin';
+  role?: 'user' | 'manager' | 'admin' | 'accountant';
   phone?: string | null;
   avatar_url?: string | null;
+  /**
+   * Id of the linked Employee record, when one exists. Sourced from
+   * `/auth/me` (which eager-loads the relation). Used by the UI to
+   * answer "is this row mine?" — e.g. the Tasks "Assigned to me" filter.
+   * Undefined until /auth/me has resolved.
+   */
+  employee_id?: string | null;
 }
 
 /**
@@ -122,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: laravelUser.role,
       phone: laravelUser.phone || null,
       avatar_url: laravelUser.avatar_url || null,
+      employee_id: laravelUser.employee_id ?? null,
     };
   };
 
@@ -425,10 +433,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const userObj = laravelUserToUser(laravelUser);
       const profileObj = laravelUserToProfile(laravelUser);
-      
+
       setUser(userObj);
       setProfile(profileObj);
-      
+
+      // Fresh login starts with all collapsible sidebar groups collapsed
+      // (for every role). The rail restores expand state from this key on
+      // load, so clearing it here gives a clean, fully-collapsed nav; the
+      // "auto-open the active group" effect still opens a group only once
+      // the user navigates into one.
+      try {
+        localStorage.removeItem('regd:nav:groupsExpanded');
+      } catch {
+        // localStorage unavailable — ignore; nav still works.
+      }
+
       const { getAccessToken } = await import('@/services/authService');
       const token = getAccessToken();
       if (token) {

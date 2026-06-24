@@ -84,6 +84,7 @@ import {
   useEmployeesList,
   useToggleEmployeeStatus,
 } from '@/hooks/useEmployees';
+import { useAreaPath } from '@/hooks/useAreaPath';
 import {
   EMPLOYEE_DEPARTMENTS,
   type Employee,
@@ -114,6 +115,7 @@ const EMPLOYMENT_LABELS: Record<EmploymentType, string> = {
 
 export default function EmployeesListPage() {
   const navigate = useNavigate();
+  const { area } = useAreaPath();
 
   // Filter + pagination state
   const [searchInput, setSearchInput] = useState('');
@@ -339,7 +341,7 @@ export default function EmployeesListPage() {
                       <TableRow
                         key={employee.id}
                         className="cursor-pointer"
-                        onClick={() => navigate(`/admin/employees/${employee.id}`)}
+                        onClick={() => navigate(area(`/employees/${employee.id}`))}
                       >
                         <TableCell className="font-mono text-xs text-muted-foreground">
                           {employee.employee_code}

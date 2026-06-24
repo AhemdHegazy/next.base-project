@@ -15,9 +15,11 @@ export interface AuthSession {
     id: string;
     email: string;
     name?: string;
-    role?: 'user' | 'admin';
+    role?: 'user' | 'manager' | 'admin' | 'accountant';
     phone?: string | null;
     avatar_url?: string | null;
+    /** Linked employee id from /auth/me — drives "is this mine?" checks. */
+    employee_id?: string | null;
   } | null;
   loaded: boolean;
 }
@@ -66,9 +68,10 @@ export async function loadAuthSession(): Promise<AuthSession> {
           id: user.id.toString(),
           email: user.email,
           name: user.name,
-          role: user.role as 'user' | 'admin',
+          role: user.role,
           phone: user.phone || null,
           avatar_url: user.avatar_url || null,
+          employee_id: user.employee_id ?? null,
         } : null,
         loaded: true,
       };

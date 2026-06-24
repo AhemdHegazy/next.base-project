@@ -1,6 +1,6 @@
 # Laravel Backend API
 
-RigD ERP | Admin Login - Backend API
+Rigid ERP | Admin Login - Backend API
 
 ## Setup
 

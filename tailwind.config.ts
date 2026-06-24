@@ -162,6 +162,14 @@ export default {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.7" },
         },
+        // Expanding accent-coloured ring used to flag tasks where the
+        // current user holds a RACI role ("needs action"). Pairs with a
+        // static `ring-2 ring-accent`; the animation is suppressed under
+        // `motion-reduce` so only the static ring remains.
+        "raci-pulse": {
+          "0%, 100%": { boxShadow: "0 0 0 0 hsl(var(--accent) / 0.35)" },
+          "50%": { boxShadow: "0 0 0 4px hsl(var(--accent) / 0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -172,6 +180,7 @@ export default {
         "scale-in": "scale-in 0.2s ease-out",
         shimmer: "shimmer 2s infinite",
         "pulse-soft": "pulse-soft 2s ease-in-out infinite",
+        "raci-pulse": "raci-pulse 3s ease-in-out infinite",
       },
       spacing: {
         "safe-bottom": "env(safe-area-inset-bottom, 0)",

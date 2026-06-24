@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController;
+use App\Http\Controllers\Api\V1\Accountant\AnalyticsController as AccountantAnalyticsController;
+use App\Http\Controllers\Api\V1\Admin\PayrollController;
+use App\Http\Controllers\Api\V1\Admin\AttachmentDeletionRequestController;
 use App\Http\Controllers\Api\V1\Admin\FeatureFlagController as AdminFeatureFlagController;
 use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\Admin\WorkRuleController as AdminWorkRuleController;
@@ -8,18 +11,34 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\CountryController;
+use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\CurrencyController;
+use App\Http\Controllers\Api\V1\BankAccountController;
+use App\Http\Controllers\Api\V1\InvoiceController;
+use App\Http\Controllers\Api\V1\Admin\InvoiceBrandingController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\EmployeeTypeController;
 use App\Http\Controllers\Api\V1\FeatureFlagController;
-use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\NonBillableCategoryController;
 use App\Http\Controllers\Api\V1\OtpVerificationController;
 use App\Http\Controllers\Api\V1\PositionController;
+use App\Http\Controllers\Api\V1\ProjectAttachmentController;
 use App\Http\Controllers\Api\V1\ProjectController;
+use App\Http\Controllers\Api\V1\ProjectStatusController;
+use App\Http\Controllers\Api\V1\Admin\ProjectStatusController as AdminProjectStatusController;
+use App\Http\Controllers\Api\V1\ProjectFinanceController;
 use App\Http\Controllers\Api\V1\ProjectKindController;
+use App\Http\Controllers\Api\V1\ProjectPaymentController;
+use App\Http\Controllers\Api\V1\ReportingController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\TimesheetController;
 use App\Http\Controllers\Api\V1\TimesheetEntryController;
+use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskStatusController;
+use App\Http\Controllers\Api\V1\TaskAttachmentController;
+use App\Http\Controllers\Api\V1\TaskCommentController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\Admin\TaskStatusController as AdminTaskStatusController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -89,10 +108,37 @@ Route::prefix('v1')->group(function () {
         // every authenticated role (the timesheet grid needs them);
         // write endpoints are admin-only via the respective policies.
         Route::middleware('feature:projects')->group(function () {
+            // Engineer roster sync — admin or the project's manager.
+            Route::get('projects/{project}/members', [ProjectController::class, 'members']);
+            Route::put('projects/{project}/members', [ProjectController::class, 'syncMembers']);
+
+            // Profitability rollup (actual hours + cost vs. estimates / thresholds).
+            Route::get('projects/{project}/metrics', [ProjectController::class, 'metrics']);
+
+            // Hours rollup for the project-detail Hours tab — estimate vs. approved actuals + per-engineer breakdown.
+            Route::get('projects/{project}/hours-breakdown', [ProjectController::class, 'hoursBreakdown']);
+
+            // Project statuses — read-only for all authenticated users
+            // (bounded list, no pagination).
+            Route::get('project-statuses', [ProjectStatusController::class, 'index']);
+
             Route::apiResource('projects', ProjectController::class);
+            // New generic status change (admin always; PM for managed
+            // projects — authorized in ChangeProjectStatusRequest).
+            Route::patch('projects/{project}/status', [ProjectController::class, 'changeStatus']);
+            // Deprecated alias kept for older clients.
             Route::post('projects/{project}/toggle-status', [ProjectController::class, 'toggleStatus']);
             Route::post('projects/{project}/image', [ProjectController::class, 'uploadImage']);
             Route::delete('projects/{project}/image', [ProjectController::class, 'deleteImage']);
+
+            // Admin-only project-status management (reorder BEFORE
+            // {projectStatus} to avoid route conflict — mirrors task-statuses).
+            Route::prefix('admin')->middleware('role:admin')->group(function () {
+                Route::post('project-statuses', [AdminProjectStatusController::class, 'store']);
+                Route::put('project-statuses/reorder', [AdminProjectStatusController::class, 'reorder']);
+                Route::put('project-statuses/{projectStatus}', [AdminProjectStatusController::class, 'update']);
+                Route::delete('project-statuses/{projectStatus}', [AdminProjectStatusController::class, 'destroy']);
+            });
 
             Route::apiResource('clients', ClientController::class);
             Route::post('clients/{client}/toggle-status', [ClientController::class, 'toggleStatus']);
@@ -108,6 +154,65 @@ Route::prefix('v1')->group(function () {
             Route::apiResource('countries', CountryController::class);
         });
 
+        // ---------- Phase 3 — Accounting (Project Attachments) ----------
+        Route::middleware('feature:accounting')->group(function () {
+            Route::get   ('projects/{project}/attachments',                    [ProjectAttachmentController::class, 'index']);
+            Route::post  ('projects/{project}/attachments',                    [ProjectAttachmentController::class, 'store']);
+            Route::get   ('projects/{project}/attachments/{attachment}',       [ProjectAttachmentController::class, 'show']);
+            Route::delete('projects/{project}/attachments/{attachment}',       [ProjectAttachmentController::class, 'destroy']);
+            Route::post  ('projects/{project}/attachments/{attachment}/deletion-request',
+                                                                                   [ProjectAttachmentController::class, 'requestDeletion']);
+
+            // Payments
+            Route::get   ('projects/{project}/payments',                       [ProjectPaymentController::class, 'index']);
+            Route::post  ('projects/{project}/payments',                       [ProjectPaymentController::class, 'store']);
+            Route::patch ('projects/{project}/payments/{payment}',             [ProjectPaymentController::class, 'update']);
+            Route::post  ('projects/{project}/payments/{payment}/collect',     [ProjectPaymentController::class, 'collect']);
+            Route::delete('projects/{project}/payments/{payment}',             [ProjectPaymentController::class, 'destroy']);
+            Route::patch ('projects/{project}/next-payment',                   [ProjectPaymentController::class, 'updateNextPayment']);
+
+            // Finance summary
+            Route::get   ('projects/{project}/finance-summary',                [ProjectFinanceController::class, 'summary']);
+
+            Route::prefix('admin')->middleware('role:admin')->group(function () {
+                Route::get  ('attachment-deletion-requests/count',                [AttachmentDeletionRequestController::class, 'count']);
+                Route::get  ('attachment-deletion-requests',                       [AttachmentDeletionRequestController::class, 'index']);
+                Route::get  ('attachment-deletion-requests/{deletionRequest}',     [AttachmentDeletionRequestController::class, 'show']);
+                Route::post ('attachment-deletion-requests/{deletionRequest}/approve', [AttachmentDeletionRequestController::class, 'approve']);
+                Route::post ('attachment-deletion-requests/{deletionRequest}/reject',  [AttachmentDeletionRequestController::class, 'reject']);
+            });
+        });
+
+        // ---------- Invoicing ----------
+        Route::middleware('feature:invoicing')->group(function () {
+            // Reference tables
+            Route::apiResource('currencies', CurrencyController::class);
+            Route::apiResource('bank-accounts', BankAccountController::class)
+                ->parameters(['bank-accounts' => 'bankAccount']);
+
+            // Branding singleton
+            Route::get   ('admin/invoice-branding',         [InvoiceBrandingController::class, 'show']);
+            Route::put   ('admin/invoice-branding',         [InvoiceBrandingController::class, 'update']);
+            Route::post  ('admin/invoice-branding/logo',         [InvoiceBrandingController::class, 'uploadLogo']);
+            Route::delete('admin/invoice-branding/logo',         [InvoiceBrandingController::class, 'deleteLogo']);
+            Route::post  ('admin/invoice-branding/footer-logo',  [InvoiceBrandingController::class, 'uploadFooterLogo']);
+            Route::delete('admin/invoice-branding/footer-logo',  [InvoiceBrandingController::class, 'deleteFooterLogo']);
+            Route::post  ('admin/invoice-branding/stamp',         [InvoiceBrandingController::class, 'uploadStamp']);
+            Route::delete('admin/invoice-branding/stamp',         [InvoiceBrandingController::class, 'deleteStamp']);
+
+            // Project-scoped invoices
+            Route::get   ('projects/{project}/invoices',                            [InvoiceController::class, 'index']);
+            Route::post  ('projects/{project}/invoices',                            [InvoiceController::class, 'store']);
+            Route::get   ('projects/{project}/invoices/{invoice}',                  [InvoiceController::class, 'show']);
+            Route::patch ('projects/{project}/invoices/{invoice}',                  [InvoiceController::class, 'update']);
+            Route::delete('projects/{project}/invoices/{invoice}',                  [InvoiceController::class, 'destroy']);
+            Route::post  ('projects/{project}/invoices/{invoice}/mark-sent',        [InvoiceController::class, 'markSent']);
+            Route::post  ('projects/{project}/invoices/{invoice}/mark-paid',        [InvoiceController::class, 'markPaid']);
+            Route::post  ('projects/{project}/invoices/{invoice}/mark-cancelled',   [InvoiceController::class, 'markCancelled']);
+            Route::get   ('projects/{project}/invoices/{invoice}/pdf',              [InvoiceController::class, 'pdf']);
+            Route::post  ('projects/{project}/invoices/{invoice}/email',            [InvoiceController::class, 'email']);
+        });
+
         // ---------- Phase 2 — Time Tracking ----------
         Route::middleware('feature:time_tracking')->group(function () {
             // Non-billable categories — admin CRUD, everyone reads.
@@ -119,10 +224,13 @@ Route::prefix('v1')->group(function () {
             Route::get('timesheets/my-projects', [TimesheetController::class, 'myProjects']);
             Route::get('timesheets/summary/{year}/{month}', [TimesheetController::class, 'summary'])
                 ->whereNumber(['year', 'month']);
+            Route::get('timesheets/summary/{year}/{month}/salaries', [TimesheetController::class, 'monthlySalaries'])
+                ->whereNumber(['year', 'month']);
 
             Route::get('timesheets', [TimesheetController::class, 'index']);
             Route::post('timesheets', [TimesheetController::class, 'store']);
             Route::get('timesheets/{timesheet}', [TimesheetController::class, 'show']);
+            Route::get('timesheets/{timesheet}/salary', [TimesheetController::class, 'salary']);
             Route::delete('timesheets/{timesheet}', [TimesheetController::class, 'destroy']);
 
             Route::post('timesheets/{timesheet}/entries/bulk', [TimesheetEntryController::class, 'bulkSave']);
@@ -142,6 +250,43 @@ Route::prefix('v1')->group(function () {
             Route::get('timesheets/export/pdf/{year}/{month}', [TimesheetController::class, 'exportPdf'])
                 ->whereNumber(['year', 'month']);
         });
+
+        // ---------- Dashboard (role-scoped) ----------
+        // "Projects Exceed Estimated Hours" for the admin + manager
+        // dashboards. Needs BOTH the projects module (the budget source)
+        // and time_tracking (the hours source); `role:admin,manager`
+        // keeps engineers out. Managers are auto-scoped server-side to
+        // projects they lead.
+        Route::middleware(['role:admin,manager', 'feature:projects', 'feature:time_tracking'])
+            ->prefix('dashboard')
+            ->group(function () {
+                Route::get('projects-over-estimate', [DashboardController::class, 'projectsOverEstimate']);
+            });
+
+        // ---------- Accountant finance dashboard ----------
+        // Scoped server-side to projects the accountant manages
+        // (`projects.accountant_id`). `role:admin,accountant` — admins are
+        // allowed for testing but only see projects where they are the
+        // assigned accountant. `feature:projects` gates the whole module;
+        // payment / invoice sub-sections are gated inside the service by
+        // `accounting` / `invoicing` / `time_tracking`.
+        Route::middleware(['role:admin,accountant', 'feature:projects'])
+            ->prefix('accountant')
+            ->group(function () {
+                Route::get('analytics', [AccountantAnalyticsController::class, 'overview']);
+            });
+
+        // ---------- Reporting module ----------
+        // Cross-cutting analytics. Sits behind `feature:reports` so the
+        // sidebar group and every report inside disappear together when
+        // an admin turns the flag off. `role:admin,manager` keeps engineers
+        // out — they don't see anyone else's hours.
+        Route::middleware(['role:admin,manager', 'feature:reports'])
+            ->prefix('reports')
+            ->group(function () {
+                Route::get('time-tracking', [ReportingController::class, 'timeTracking']);
+                Route::get('invoicing', [ReportingController::class, 'invoicing']);
+            });
 
         // ---------- Admin ----------
         Route::prefix('admin')->middleware('role:admin')->group(function () {
@@ -168,5 +313,71 @@ Route::prefix('v1')->group(function () {
             Route::get('work-rules', [AdminWorkRuleController::class, 'show']);
             Route::put('work-rules', [AdminWorkRuleController::class, 'update']);
         });
+
+    // ---------- Phase 8 — Task Management ----------
+    Route::middleware('feature:tasks')->group(function () {
+        // Statuses — read-only for all authenticated users (bounded list, no pagination)
+        Route::get('task-statuses', [TaskStatusController::class, 'index']);
+
+        // Tasks CRUD + custom actions
+        Route::apiResource('tasks', TaskController::class)->except(['create', 'edit']);
+        Route::patch('tasks/{task}/status', [TaskController::class, 'changeStatus']);
+        Route::put('tasks/{task}/order', [TaskController::class, 'reorder']);
+
+        // Project-scoped task list (project detail "Tasks" tab)
+        Route::get('projects/{project}/tasks', [TaskController::class, 'indexByProject']);
+
+        // Per-task logged-hours rollup (Task Detail "Logged hours" panel).
+        Route::get('tasks/{task}/time-allocations', [TaskController::class, 'timeAllocations']);
+
+        // Task attachments
+        Route::post('tasks/{task}/attachments', [TaskAttachmentController::class, 'store']);
+        Route::delete('tasks/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy']);
+
+        // Task comments
+        Route::get('tasks/{task}/comments', [TaskCommentController::class, 'index']);
+        Route::post('tasks/{task}/comments', [TaskCommentController::class, 'store']);
+        Route::delete('tasks/{task}/comments/{comment}', [TaskCommentController::class, 'destroy']);
+
+        // Admin-only status management (reorder BEFORE {taskStatus} to avoid route conflict)
+        Route::prefix('admin')->middleware('role:admin')->group(function () {
+            Route::post('task-statuses', [AdminTaskStatusController::class, 'store']);
+            Route::put('task-statuses/reorder', [AdminTaskStatusController::class, 'reorder']);
+            Route::put('task-statuses/{taskStatus}', [AdminTaskStatusController::class, 'update']);
+            Route::delete('task-statuses/{taskStatus}', [AdminTaskStatusController::class, 'destroy']);
+        });
     });
+
+    // Notifications — outside feature:tasks so the bell works even if tasks module is toggled off
+    Route::get('notifications', [NotificationController::class, 'index']);
+    Route::post('notifications/{notification}/read', [NotificationController::class, 'markRead']);
+    Route::post('notifications/read-all', [NotificationController::class, 'markAllRead']);
+
+    // ---------- Phase 5 — Payroll ----------
+    Route::prefix('admin')
+        ->middleware(['role:admin', 'feature:payroll'])
+        ->group(function () {
+            Route::get('payroll/preview', [PayrollController::class, 'preview']);
+            Route::get('payroll/periods', [PayrollController::class, 'index']);
+            Route::post('payroll/periods', [PayrollController::class, 'store']);
+            Route::get('payroll/periods/{period}', [PayrollController::class, 'show']);
+            Route::delete('payroll/periods/{period}', [PayrollController::class, 'destroy']);
+            Route::post('payroll/periods/{period}/mark-paid', [PayrollController::class, 'markPaid']);
+            Route::get('payroll/periods/{period}/slips', [PayrollController::class, 'slips']);
+            Route::get('payroll/periods/{period}/slips/{slip}', [PayrollController::class, 'showSlip']);
+            Route::post('payroll/periods/{period}/slips/{slip}/mark-paid', [PayrollController::class, 'markSlipPaid']);
+            Route::get('payroll/periods/{period}/breakdown', [PayrollController::class, 'breakdown']);
+            Route::get('payroll/periods/{period}/breakdown/clients', [PayrollController::class, 'clientBreakdown']);
+            Route::get('payroll/periods/{period}/export/bulk', [PayrollController::class, 'exportBulkExcel']);
+            Route::get('payroll/periods/{period}/export/employees', [PayrollController::class, 'exportEmployeesExcel']);
+            Route::get('payroll/periods/{period}/export/projects', [PayrollController::class, 'exportProjectsExcel']);
+            Route::get('payroll/periods/{period}/export/clients', [PayrollController::class, 'exportClientsExcel']);
+            Route::get('payroll/periods/{period}/export/individual/{slip}', [PayrollController::class, 'exportSlipExcel']);
+        });
+    });
+
+    // Signed download — sits OUTSIDE auth:api; the signature is the auth.
+    Route::get('projects/{project}/attachments/{attachment}/download',
+        [ProjectAttachmentController::class, 'download']
+    )->middleware('signed')->name('project-attachments.download');
 });

@@ -25,7 +25,7 @@ export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  role: 'user' | 'manager' | 'admin';
+  role: 'user' | 'manager' | 'admin' | 'accountant';
   phone?: string | null;
   avatar_url?: string | null;
   suspended_at?: string | null;
@@ -70,7 +70,7 @@ export interface ResetPasswordResponse {
  * @returns Paginated users response
  */
 export async function getUsers(params?: {
-  role?: 'user' | 'manager' | 'admin';
+  role?: 'user' | 'manager' | 'admin' | 'accountant';
   status?: 'active' | 'suspended';
   created_at_from?: string;
   created_at_to?: string;

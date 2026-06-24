@@ -82,9 +82,29 @@ export class LaravelApiError extends Error {
 
 /**
  * Query parameters for GET requests.
+ *
+ * Array values are serialised as repeated `key[]=v` pairs, which Laravel
+ * parses back into an array (e.g. `client_ids[]=a&client_ids[]=b` →
+ * `['a','b']`). Use this for multi-select filters.
  */
 export interface LaravelGetParams {
-  [key: string]: string | number | boolean | undefined | null;
+  [key: string]: string | number | boolean | undefined | null | string[] | number[];
+}
+
+/**
+ * Append a `LaravelGetParams` map onto a URL's query string, expanding
+ * arrays into repeated `key[]=value` pairs and skipping null/undefined.
+ */
+function appendParams(url: URL, params?: LaravelGetParams): void {
+  if (!params) return;
+  Object.entries(params).forEach(([key, value]) => {
+    if (value === undefined || value === null) return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => url.searchParams.append(`${key}[]`, String(item)));
+    } else {
+      url.searchParams.append(key, String(value));
+    }
+  });
 }
 
 /**
@@ -116,38 +136,37 @@ export type LaravelGetOptions = LaravelRequestOptions;
  * for scalar/object responses but wrong for paginated lists. This type
  * preserves both sides of the envelope.
  */
-export interface LaravelPaginated<T> {
+export interface LaravelPaginated<T, M = Record<string, never>> {
   data: T[];
   meta: {
     page: number;
     per_page: number;
     total: number;
     last_page: number;
-  };
+  } & M;
 }
 
 /**
  * GET a paginated list endpoint and return the full `{ data, meta }`
  * envelope. Use this for every endpoint that calls `->paginate()` on
  * the backend — otherwise `laravelGet` drops the pagination metadata.
+ *
+ * The optional `M` type param captures any extra meta keys the backend
+ * merges into the envelope (e.g. `{ totals: ... }` from
+ * `ApiResponse::paginated($p, $r, $extraMeta)`); those keys are passed
+ * through verbatim alongside the normalised pagination fields.
  */
-export async function laravelGetPaginated<T = unknown>(
+export async function laravelGetPaginated<T = unknown, M = Record<string, never>>(
   path: string,
   params?: LaravelGetParams,
   options?: LaravelRequestOptions
-): Promise<LaravelPaginated<T>> {
+): Promise<LaravelPaginated<T, M>> {
   const baseUrl = getBaseUrl();
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
 
   const url = new URL(buildUrl(baseUrl, path));
 
-  if (params) {
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        url.searchParams.append(key, String(value));
-      }
-    });
-  }
+  appendParams(url, params);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
@@ -197,13 +216,16 @@ export async function laravelGetPaginated<T = unknown>(
     return {
       data: (envelope.data ?? []) as T[],
       meta: {
+        // Spread any extra meta keys the backend merged in (e.g. `totals`)
+        // so callers that ask for them via the `M` type param get them.
+        ...(meta as Record<string, unknown>),
         // Backend sends `page`; older Laravel paginators sometimes send
         // `current_page`. Accept either so gateways don't have to care.
         page: meta.current_page ?? (meta as { page?: number }).page ?? 1,
         per_page: meta.per_page ?? 0,
         total: meta.total ?? 0,
         last_page: meta.last_page ?? 1,
-      },
+      } as LaravelPaginated<T, M>['meta'],
     };
   } catch (error) {
     clearTimeout(timeoutId);
@@ -248,18 +270,12 @@ export async function laravelGet<T = unknown>(
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
   
   const url = new URL(buildUrl(baseUrl, path));
-  
-  if (params) {
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        url.searchParams.append(key, String(value));
-      }
-    });
-  }
-  
+
+  appendParams(url, params);
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
-  
+
   try {
     const accessToken = getAccessToken();
     const headers: Record<string, string> = {
@@ -267,19 +283,19 @@ export async function laravelGet<T = unknown>(
       'Accept': 'application/json',
       ...options?.headers,
     };
-    
+
     if (accessToken) {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
-    
+
     const response = await fetch(url.toString(), {
       method: 'GET',
       headers,
       signal: controller.signal,
     });
-    
+
     clearTimeout(timeoutId);
-    
+
     if (response.status === 422) {
       const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
       throw new LaravelApiError(
@@ -289,7 +305,7 @@ export async function laravelGet<T = unknown>(
         validationData.errors
       );
     }
-    
+
     const data: LaravelApiResponse<T> = await response.json();
     
     if (!response.ok || !data.success) {
@@ -833,13 +849,7 @@ export async function laravelDownload(
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
 
   const url = new URL(buildUrl(baseUrl, path));
-  if (params) {
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        url.searchParams.append(key, String(value));
-      }
-    });
-  }
+  appendParams(url, params);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);

@@ -1,0 +1,242 @@
+<?php
+
+namespace Tests\Feature\Project;
+
+use App\Models\Employee;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+use Tymon\JWTAuth\Facades\JWTAuth;
+
+class ProjectAssignmentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private User $managerUser;
+    private Employee $managerEmployee;
+    private User $otherManagerUser;
+    private Employee $otherManagerEmployee;
+    private User $engineerUser;
+    private Employee $engineerEmployee;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->admin = User::create([
+            'name' => 'Admin',
+            'email' => 'admin@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'admin',
+        ]);
+
+        $this->managerUser = User::create([
+            'name' => 'PM',
+            'email' => 'pm@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'manager',
+        ]);
+        $this->managerEmployee = Employee::factory()->create([
+            'user_id' => $this->managerUser->id,
+        ]);
+
+        $this->otherManagerUser = User::create([
+            'name' => 'Other PM',
+            'email' => 'pm2@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'manager',
+        ]);
+        $this->otherManagerEmployee = Employee::factory()->create([
+            'user_id' => $this->otherManagerUser->id,
+        ]);
+
+        $this->engineerUser = User::create([
+            'name' => 'Engineer',
+            'email' => 'eng@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'user',
+        ]);
+        $this->engineerEmployee = Employee::factory()->create([
+            'user_id' => $this->engineerUser->id,
+        ]);
+    }
+
+    private function tokenFor(User $user): string
+    {
+        return 'Bearer '.JWTAuth::fromUser($user);
+    }
+
+    public function test_admin_can_sync_engineers_to_a_project(): void
+    {
+        $project = Project::factory()->create([
+            'project_manager_id' => $this->managerEmployee->id,
+        ]);
+
+        $extra = Employee::factory()->count(2)->create();
+        $ids = [$this->engineerEmployee->id, $extra[0]->id, $extra[1]->id];
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => $ids,
+            ]);
+
+        $response->assertStatus(200);
+        $this->assertDatabaseCount('project_employee', 3);
+        foreach ($ids as $id) {
+            $this->assertDatabaseHas('project_employee', [
+                'project_id' => $project->id,
+                'employee_id' => $id,
+            ]);
+        }
+    }
+
+    public function test_resyncing_with_smaller_set_drops_old_members(): void
+    {
+        $project = Project::factory()->create();
+        $extra = Employee::factory()->count(3)->create();
+
+        // First sync — 3 members
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [$extra[0]->id, $extra[1]->id, $extra[2]->id],
+            ])->assertStatus(200);
+
+        // Second sync — only 1 of the original 3
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [$extra[1]->id],
+            ])->assertStatus(200);
+
+        $this->assertDatabaseCount('project_employee', 1);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $extra[1]->id,
+        ]);
+    }
+
+    public function test_empty_array_removes_all_members(): void
+    {
+        $project = Project::factory()->create();
+        $extra = Employee::factory()->count(2)->create();
+
+        $project->employees()->attach([
+            $extra[0]->id => ['role' => 'member', 'assigned_at' => now()->toDateString()],
+            $extra[1]->id => ['role' => 'member', 'assigned_at' => now()->toDateString()],
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [],
+            ])->assertStatus(200);
+
+        $this->assertDatabaseCount('project_employee', 0);
+    }
+
+    public function test_pm_employee_in_roster_gets_lead_role(): void
+    {
+        $project = Project::factory()->create([
+            'project_manager_id' => $this->managerEmployee->id,
+        ]);
+
+        $extra = Employee::factory()->create();
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [$this->managerEmployee->id, $extra->id],
+            ])->assertStatus(200);
+
+        $leadRow = DB::table('project_employee')
+            ->where('project_id', $project->id)
+            ->where('employee_id', $this->managerEmployee->id)
+            ->first();
+        $memberRow = DB::table('project_employee')
+            ->where('project_id', $project->id)
+            ->where('employee_id', $extra->id)
+            ->first();
+
+        $this->assertSame('lead', $leadRow->role);
+        $this->assertSame('member', $memberRow->role);
+    }
+
+    public function test_managing_manager_can_sync_their_projects_team(): void
+    {
+        $project = Project::factory()->create([
+            'project_manager_id' => $this->managerEmployee->id,
+        ]);
+        $extra = Employee::factory()->create();
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [$extra->id],
+            ]);
+
+        $response->assertStatus(200);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $extra->id,
+        ]);
+    }
+
+    public function test_non_managing_manager_cannot_sync_someone_elses_project(): void
+    {
+        $project = Project::factory()->create([
+            'project_manager_id' => $this->otherManagerEmployee->id,
+        ]);
+        $extra = Employee::factory()->create();
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [$extra->id],
+            ]);
+
+        $response->assertStatus(403);
+        $this->assertDatabaseCount('project_employee', 0);
+    }
+
+    public function test_engineer_cannot_sync_anything(): void
+    {
+        $project = Project::factory()->create();
+        $extra = Employee::factory()->create();
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->engineerUser)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [$extra->id],
+            ]);
+
+        $response->assertStatus(403);
+    }
+
+    public function test_unknown_employee_id_is_rejected(): void
+    {
+        $project = Project::factory()->create();
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => ['00000000-0000-0000-0000-000000000000'],
+            ]);
+
+        $response->assertStatus(422);
+        $this->assertDatabaseCount('project_employee', 0);
+    }
+
+    public function test_members_endpoint_returns_assigned_engineers(): void
+    {
+        $project = Project::factory()->create();
+        $extra = Employee::factory()->count(2)->create();
+
+        $project->employees()->attach([
+            $extra[0]->id => ['role' => 'member', 'assigned_at' => now()->toDateString()],
+            $extra[1]->id => ['role' => 'member', 'assigned_at' => now()->toDateString()],
+        ]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->getJson("/api/v1/projects/{$project->id}/members");
+
+        $response->assertStatus(200);
+        $this->assertCount(2, $response->json('data'));
+    }
+}

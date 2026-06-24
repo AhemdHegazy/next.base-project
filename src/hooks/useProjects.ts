@@ -11,11 +11,15 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
+  changeProjectStatus,
   createProject,
   deleteProject,
   deleteProjectImage,
   getProject,
+  getProjectMembers,
+  getProjectMetrics,
   getProjects,
+  syncProjectMembers,
   toggleProjectStatus,
   updateProject,
   uploadProjectImage,
@@ -82,6 +86,24 @@ export function useDeleteProject() {
   });
 }
 
+/**
+ * Set a project's status to an explicit `project_statuses` row.
+ * Invalidates the list + the affected project detail.
+ */
+export function useChangeProjectStatus() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, projectStatusId }: { id: string; projectStatusId: string }) =>
+      changeProjectStatus(id, projectStatusId),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+      queryClient.invalidateQueries({ queryKey: projectKey(variables.id) });
+    },
+  });
+}
+
+/** @deprecated Use {@link useChangeProjectStatus}. Flips active ↔ archived. */
 export function useToggleProjectStatus() {
   const queryClient = useQueryClient();
 
@@ -112,6 +134,57 @@ export function useDeleteProjectImage() {
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
       queryClient.invalidateQueries({ queryKey: projectKey(id) });
+    },
+  });
+}
+
+/**
+ * Profitability rollup for the given project. Cached separately from
+ * `useProject` so approval of a timesheet can invalidate just the
+ * metrics without forcing the project detail page to refetch.
+ */
+export function useProjectMetrics(id: string | undefined) {
+  return useQuery({
+    queryKey: id ? [...PROJECTS_KEY, id, 'metrics'] : ['projects', 'undefined', 'metrics'],
+    queryFn: () => getProjectMetrics(id!),
+    enabled: !!id,
+    staleTime: 30 * 1000,
+  });
+}
+
+/** Engineers assigned to the given project — powers the Team card. */
+export function useProjectMembers(
+  id: string | undefined,
+  params: { page?: number; per_page?: number } = {},
+) {
+  return useQuery({
+    queryKey: id ? [...PROJECTS_KEY, id, 'members', params] : ['projects', 'undefined', 'members'],
+    queryFn: () => getProjectMembers(id!, params),
+    enabled: !!id,
+    staleTime: 60 * 1000,
+    placeholderData: previous => previous,
+  });
+}
+
+/**
+ * Full-replace sync of a project's engineer roster.
+ *
+ * Invalidates: the projects list (rosters change row metadata), the
+ * affected project's detail, the timesheet `my-projects` query (so
+ * affected engineers' grids refresh on next focus), and the affected
+ * employees' projects tabs.
+ */
+export function useSyncProjectMembers() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, employeeIds }: { id: string; employeeIds: string[] }) =>
+      syncProjectMembers(id, employeeIds),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: PROJECTS_KEY });
+      queryClient.invalidateQueries({ queryKey: projectKey(variables.id) });
+      queryClient.invalidateQueries({ queryKey: ['my-assigned-projects'] });
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
     },
   });
 }

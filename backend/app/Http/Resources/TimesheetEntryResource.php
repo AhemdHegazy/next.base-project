@@ -33,6 +33,33 @@ class TimesheetEntryResource extends JsonResource
             'is_billable' => (bool) $this->is_billable,
             'non_billable_category' => $this->non_billable_category?->value,
             'notes' => $this->notes,
+
+            // Per-task split of this cell's hours. The grid rehydrates the
+            // allocation rows from here; a lightweight task summary is
+            // denormalised so the kanban-style ticket renders even if the
+            // task isn't in the picker list (e.g. the user lost RACI
+            // visibility since logging the time).
+            'task_allocations' => $this->whenLoaded('taskAllocations', fn () =>
+                $this->taskAllocations->map(fn ($allocation) => [
+                    'id' => $allocation->id,
+                    'task_id' => $allocation->task_id,
+                    'hours' => (float) $allocation->hours,
+                    'notes' => $allocation->notes,
+                    'task' => $allocation->relationLoaded('task') && $allocation->task ? [
+                        'id' => $allocation->task->id,
+                        'title' => $allocation->task->title,
+                        'project_code' => $allocation->task->relationLoaded('project')
+                            ? $allocation->task->project?->code
+                            : null,
+                        'status_name' => $allocation->task->relationLoaded('status')
+                            ? $allocation->task->status?->name
+                            : null,
+                        'status_color' => $allocation->task->relationLoaded('status')
+                            ? $allocation->task->status?->color
+                            : null,
+                    ] : null,
+                ])->all()
+            ),
         ];
     }
 }

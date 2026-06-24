@@ -44,6 +44,7 @@ class TimesheetEntryController extends Controller
             $timesheet = $this->timesheets->bulkSaveEntries(
                 $timesheet,
                 $request->validated('rows', []),
+                $request->user(),
             );
         } catch (DomainException $e) {
             return $this->error(code: 'TIMESHEET_LOCKED', message: $e->getMessage(), status: 422);
@@ -57,6 +58,8 @@ class TimesheetEntryController extends Controller
                 'entries.project.client',
                 'entries.project.service',
                 'entries.project.projectKind',
+                'entries.taskAllocations.task.status',
+                'entries.taskAllocations.task.project',
             ])),
             message: 'Timesheet saved.',
         );

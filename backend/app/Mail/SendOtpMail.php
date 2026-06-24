@@ -27,7 +27,7 @@ class SendOtpMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Verify your email – RigD ERP',
+            subject: 'Verify your email – Rigid ERP',
         );
     }
 

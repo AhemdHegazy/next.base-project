@@ -21,8 +21,10 @@ import {
   FolderKanban,
   IdCard,
   LayoutDashboard,
+  ListChecks,
   Shield,
   Tag,
+  Timer,
   ToggleLeft,
   TrendingUp,
   UserCircle,
@@ -30,6 +32,7 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
+import { startOfMonth, endOfMonth, format as formatDate } from 'date-fns';
 import {
   Bar,
   BarChart,
@@ -46,11 +49,24 @@ import {
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Feature } from '@/components/common/Feature';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAuth } from '@/contexts/AuthContext';
+import { useAreaPath } from '@/hooks/useAreaPath';
+import { useProjectsList } from '@/hooks/useProjects';
+import { useTimesheetsList } from '@/hooks/useTimesheets';
+import { useProjectsOverEstimate } from '@/hooks/useDashboard';
+import { useTasksList } from '@/hooks/useTasks';
+import { useTaskStatuses } from '@/hooks/useTaskStatuses';
+import { useTimeTrackingReport } from '@/hooks/useReporting';
+import { useFeature } from '@/hooks/useFeatureFlags';
+import { isAssignedToMe } from '@/components/tasks/raci';
 import { cn } from '@/lib/utils';
 import { getDashboardStats, type DashboardStats } from '@/services/adminGateway';
 import type { FeatureKey } from '@/types/featureFlags';
+import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
+import { ProjectsOverEstimateCard } from '@/components/dashboard/ProjectsOverEstimateCard';
 
 // ---------------- config ----------------
 
@@ -127,10 +143,19 @@ const ROLE_LABELS: Record<string, string> = { admin: 'Admin', manager: 'Manager'
 // ---------------- component ----------------
 
 export default function AdminDashboard() {
+  const { user } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // The admin analytics endpoint is gated by `role:admin`. Skip the
+  // call entirely for managers — they get a different dashboard below.
+  const isManager = user?.role === 'manager';
+
   useEffect(() => {
+    if (isManager) {
+      setLoading(false);
+      return;
+    }
     (async () => {
       try {
         const data = await getDashboardStats();
@@ -141,7 +166,11 @@ export default function AdminDashboard() {
         setLoading(false);
       }
     })();
-  }, []);
+  }, [isManager]);
+
+  if (isManager) {
+    return <ManagerDashboard />;
+  }
 
   return (
     <AdminLayout title="Dashboard">
@@ -346,6 +375,17 @@ export default function AdminDashboard() {
           </Card>
         </section>
 
+        {/* Projects exceeding estimated hours — needs both modules. The
+            data is computed live (uncached) on the analytics overview. */}
+        <Feature flag="projects">
+          <Feature flag="time_tracking">
+            <ProjectsOverEstimateCard
+              items={stats?.projectsOverEstimate ?? []}
+              isLoading={loading}
+            />
+          </Feature>
+        </Feature>
+
         {/* Quick actions — every admin destination */}
         <Card>
           <CardHeader>
@@ -389,5 +429,385 @@ function EmptyChart({ message }: { message: string }) {
     <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
       {message}
     </div>
+  );
+}
+
+/**
+ * Dashboard surface for users with role=manager.
+ *
+ * Both data sources are server-scoped: `useProjectsList()` returns only
+ * projects this manager leads (controller injects the filter), and
+ * `useTimesheetsList()` returns only their team's timesheets (direct
+ * reports + project members).
+ */
+function ManagerDashboard() {
+  const { user } = useAuth();
+  const { area } = useAreaPath();
+  const tasksEnabled = useFeature('tasks');
+  const reportsEnabled = useFeature('reports');
+
+  const projectsQuery = useProjectsList({ per_page: 25 });
+  const pendingQuery = useTimesheetsList({ status: 'submitted', per_page: 5 });
+  const overEstimateQuery = useProjectsOverEstimate();
+
+  // Tasks across the manager's projects (scoped server-side). We page up
+  // to 200 — the same bound the Kanban board uses — and aggregate by
+  // status client-side for the donut; the accurate count comes from
+  // `meta.total`.
+  const tasksQuery = useTasksList({ per_page: 200, sort: 'engineer_due_date', direction: 'asc' });
+  const { data: statuses } = useTaskStatuses();
+
+  // Approved hours this month for the team, reusing the now manager-scoped
+  // /reports/time-tracking endpoint (no parallel aggregation). Disabled
+  // when the reports module is off so we never hit a 503.
+  const now = new Date();
+  const monthFrom = formatDate(startOfMonth(now), 'yyyy-MM-dd');
+  const monthTo = formatDate(endOfMonth(now), 'yyyy-MM-dd');
+  const reportQuery = useTimeTrackingReport(
+    reportsEnabled ? { from: monthFrom, to: monthTo } : { from: '', to: '' },
+  );
+
+  const projects = projectsQuery.data?.data ?? [];
+  const pending = pendingQuery.data?.data ?? [];
+  const totalPending = pendingQuery.data?.meta.total ?? 0;
+
+  const tasks = tasksQuery.data?.data ?? [];
+  const totalTasks = tasksQuery.data?.meta.total ?? 0;
+  const myTasks = tasks.filter((t) => isAssignedToMe(t, user?.employee_id));
+
+  // Tasks-by-status donut data, in the configured status order.
+  const tasksByStatus = (statuses ?? [])
+    .map((s) => ({
+      name: s.name,
+      color: s.color,
+      count: tasks.filter((t) => t.task_status_id === s.id).length,
+    }))
+    .filter((row) => row.count > 0);
+
+  const approvedHours = reportQuery.data?.kpis.total_hours ?? 0;
+  const hoursByProject = (reportQuery.data?.by_project ?? [])
+    .slice(0, 8)
+    .map((p) => ({ name: p.project_code || p.project_name, hours: p.hours }));
+
+  return (
+    <AdminLayout title="Dashboard">
+      <div className="space-y-6 w-full max-w-full overflow-x-hidden">
+        {/* KPI strip */}
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-xs font-medium text-muted-foreground">
+                Projects I manage
+              </CardTitle>
+              <div className="rounded-md bg-info/10 p-1.5">
+                <FolderKanban className="h-4 w-4 text-info" />
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {projectsQuery.isLoading ? (
+                <Skeleton className="h-7 w-14" />
+              ) : (
+                <p className="text-2xl font-bold leading-none">
+                  {projectsQuery.data?.meta.total ?? 0}
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {tasksEnabled && (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Tasks
+                </CardTitle>
+                <div className="rounded-md bg-primary/10 p-1.5">
+                  <ListChecks className="h-4 w-4 text-primary" />
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                {tasksQuery.isLoading ? (
+                  <Skeleton className="h-7 w-14" />
+                ) : (
+                  <p className="text-2xl font-bold leading-none">{totalTasks}</p>
+                )}
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {myTasks.length} assigned to you
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-xs font-medium text-muted-foreground">
+                Pending approvals
+              </CardTitle>
+              <div className="rounded-md bg-warning/10 p-1.5">
+                <Clock className="h-4 w-4 text-warning" />
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {pendingQuery.isLoading ? (
+                <Skeleton className="h-7 w-14" />
+              ) : (
+                <p className="text-2xl font-bold leading-none">{totalPending}</p>
+              )}
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Submitted timesheets from your team
+              </p>
+            </CardContent>
+          </Card>
+
+          {reportsEnabled && (
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Approved hours
+                </CardTitle>
+                <div className="rounded-md bg-success/10 p-1.5">
+                  <Timer className="h-4 w-4 text-success" />
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0">
+                {reportQuery.isLoading ? (
+                  <Skeleton className="h-7 w-16" />
+                ) : (
+                  <p className="text-2xl font-bold leading-none tabular-nums">
+                    {approvedHours.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+                  </p>
+                )}
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Team total, this month (approved)
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </section>
+
+        {/* Charts — tasks by status + hours by project */}
+        {(tasksEnabled || reportsEnabled) && (
+          <section className="grid gap-4 lg:grid-cols-2">
+            {tasksEnabled && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Tasks by status</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-[260px]">
+                    {tasksQuery.isLoading ? (
+                      <Skeleton className="h-full w-full" />
+                    ) : tasksByStatus.length === 0 ? (
+                      <EmptyChart message="No tasks in your projects yet." />
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={tasksByStatus}
+                            dataKey="count"
+                            nameKey="name"
+                            innerRadius={55}
+                            outerRadius={90}
+                            paddingAngle={2}
+                          >
+                            {tasksByStatus.map((row, idx) => (
+                              <Cell key={idx} fill={row.color || CHART_COLORS[idx % CHART_COLORS.length]} />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {reportsEnabled && (
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Hours by project · this month</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-[260px]">
+                    {reportQuery.isLoading ? (
+                      <Skeleton className="h-full w-full" />
+                    ) : hoursByProject.length === 0 ? (
+                      <EmptyChart message="No approved hours this month." />
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={hoursByProject} margin={{ left: -10 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} angle={-20} textAnchor="end" height={50} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <Tooltip />
+                          <Bar dataKey="hours" fill={CHART_COLORS[1]} radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </section>
+        )}
+
+        {/* Projects exceeding estimated hours — scoped to projects this
+            manager leads. The hook self-disables when either module is off. */}
+        <ProjectsOverEstimateCard
+          items={overEstimateQuery.data ?? []}
+          isLoading={overEstimateQuery.isLoading}
+          isError={overEstimateQuery.isError}
+          onRetry={() => overEstimateQuery.refetch()}
+        />
+
+        {/* My projects */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-base">My projects</CardTitle>
+            <Link
+              to={area('/projects')}
+              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+            >
+              View all
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {projectsQuery.isLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ) : projects.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                You aren't managing any active projects yet. An admin can assign
+                you to a project from the project edit page.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {projects.map(project => (
+                  <li key={project.id}>
+                    <Link
+                      to={area(`/projects/${project.id}`)}
+                      className="flex items-center justify-between gap-3 py-3 hover:bg-muted/50 -mx-3 px-3 rounded transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{project.name}</p>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {project.code}
+                        </p>
+                      </div>
+                      <ProjectStatusBadge status={project.project_status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Pending approvals */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="text-base">Pending approvals from your team</CardTitle>
+            <Link
+              to={area('/timesheets')}
+              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Open queue
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {pendingQuery.isLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ) : pending.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Nothing waiting on you. New submissions will land here.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {pending.map(ts => (
+                  <li key={ts.id}>
+                    <Link
+                      to={area(`/timesheets/${ts.id}/edit`)}
+                      className="flex items-center justify-between gap-3 py-3 hover:bg-muted/50 -mx-3 px-3 rounded transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {ts.employee?.display_name ?? '—'}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Week of {ts.week_start_date}
+                        </p>
+                      </div>
+                      <Badge variant="secondary">Submitted</Badge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Tasks where the manager holds a RACI role — needs their action */}
+        {tasksEnabled && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-base">Tasks needing your action</CardTitle>
+              <Link
+                to={area('/tasks')}
+                className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+              >
+                View all
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {tasksQuery.isLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ) : myTasks.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  No tasks are assigned to you right now.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {myTasks.slice(0, 6).map((task) => (
+                    <li
+                      key={task.id}
+                      className="flex items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{task.title}</p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {task.project?.name ?? '—'}
+                          {task.engineer_due_date
+                            ? ` · due ${formatDate(new Date(task.engineer_due_date), 'MMM d')}`
+                            : ''}
+                        </p>
+                      </div>
+                      {task.status && (
+                        <Badge
+                          variant="outline"
+                          style={{ borderColor: task.status.color, color: task.status.color }}
+                          className="shrink-0"
+                        >
+                          {task.status.name}
+                        </Badge>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </AdminLayout>
   );
 }

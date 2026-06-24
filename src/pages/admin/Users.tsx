@@ -61,7 +61,7 @@ interface UserProfile {
   id: string;
   name: string;
   email: string;
-  role: 'user' | 'manager' | 'admin';
+  role: 'user' | 'manager' | 'admin' | 'accountant';
   avatar_url: string | null;
   phone: string | null;
   created_at: string;
@@ -71,15 +71,17 @@ interface UserProfile {
 /** Role badge styling — all derived from the active theme accent so
  *  they adapt when the admin switches accent color from the theme menu. */
 const ROLE_BADGE_VARIANT: Record<string, 'default' | 'secondary' | 'outline' | 'destructive'> = {
-  admin: 'default',    // solid primary
-  manager: 'outline',  // outlined, tinted primary
-  user: 'secondary',   // muted neutral
+  admin: 'default',       // solid primary
+  manager: 'outline',     // outlined, tinted primary
+  accountant: 'outline',  // outlined, tinted accent
+  user: 'secondary',      // muted neutral
 };
 
 const ROLE_BADGE_CLASS: Record<string, string> = {
-  admin: '',  // default variant already uses primary
+  admin: '',                                                  // default variant already uses primary
   manager: 'border-primary/40 bg-primary/10 text-primary',
-  user: '',   // secondary variant already uses muted
+  accountant: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+  user: '',                                                   // secondary variant already uses muted
 };
 
 export default function AdminUsers() {
@@ -319,6 +321,7 @@ export default function AdminUsers() {
               <SelectItem value="all">All roles</SelectItem>
               <SelectItem value="admin">Admin</SelectItem>
               <SelectItem value="manager">Manager</SelectItem>
+              <SelectItem value="accountant">Accountant</SelectItem>
               <SelectItem value="user">Engineer</SelectItem>
             </SelectContent>
           </Select>

@@ -30,14 +30,19 @@ import {
   useDeleteClient,
   useToggleClientStatus,
 } from '@/hooks/useClients';
+import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
+import { useAreaPath } from '@/hooks/useAreaPath';
 
 export default function ClientDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { area } = useAreaPath();
 
   const { data: client, isLoading, isError, refetch } = useClient(id);
   const deleteMutation = useDeleteClient();
   const toggleStatusMutation = useToggleClientStatus();
+
+  useSetBreadcrumb([{ match: id, label: client?.name_en }]);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -46,7 +51,7 @@ export default function ClientDetailPage() {
     deleteMutation.mutate(client.id, {
       onSuccess: () => {
         toast.success(`${client.name_en} archived.`);
-        navigate('/admin/clients');
+        navigate(area('/clients'));
       },
       onError: error => {
         toast.error(error instanceof Error ? error.message : 'Failed to archive.');
@@ -78,7 +83,7 @@ export default function ClientDetailPage() {
       <AdminLayout title="Client">
         <div className="mx-auto max-w-3xl space-y-4">
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/admin/clients">
+            <Link to={area('/clients')}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to clients
             </Link>
@@ -102,7 +107,7 @@ export default function ClientDetailPage() {
       <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex items-center justify-between">
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/admin/clients">
+            <Link to={area('/clients')}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to clients
             </Link>

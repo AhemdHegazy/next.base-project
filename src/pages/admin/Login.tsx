@@ -45,13 +45,18 @@ export default function AdminLogin() {
         
         if (userRole === 'admin') {
           navigate('/admin');
+        } else if (userRole === 'manager') {
+          navigate('/admin');
+        } else if (userRole === 'accountant') {
+          navigate('/accountant');
+        } else if (userRole === 'user') {
+          navigate('/me');
         } else {
           toast({
             title: 'Access Denied',
             description: 'You do not have admin privileges.',
             variant: 'destructive',
           });
-          // Sign out if not admin
           await logout();
         }
       } catch (error) {
@@ -137,7 +142,7 @@ export default function AdminLogin() {
             <Shield className="h-8 w-8 text-primary" />
           </div>
           <h1 className="text-2xl font-display font-bold">
-            RigD ERP <span className="text-primary">Admin</span>
+            Rigid ERP <span className="text-primary">Admin</span>
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
             Administrative Control Panel
@@ -215,7 +220,7 @@ export default function AdminLogin() {
         </Card>
 
         <p className="text-center text-xs text-muted-foreground mt-6">
-          © {new Date().getFullYear()} RigD ERP. All rights reserved.
+          © {new Date().getFullYear()} Rigid ERP. All rights reserved.
         </p>
       </div>
     </div>

@@ -7,6 +7,7 @@ use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Requests\ForgotPasswordRequest;
 use App\Http\Requests\ResetPasswordRequest;
+use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Models\PasswordResetOtp;
 use App\Mail\SendOtpMail;
@@ -103,7 +104,7 @@ class AuthController extends Controller
                         'expiresMinutes' => 5,
                     ])->render();
 
-                    $subject = 'Verify your email – RigD ERP';
+                    $subject = 'Verify your email – Rigid ERP';
 
                     if ($gmailService->sendEmail($user->email, $subject, $emailBody)) {
                         Log::info('OTP email sent successfully via Gmail API to: ' . $user->email);
@@ -451,8 +452,12 @@ class AuthController extends Controller
                 );
             }
 
+            // Eager-load the linked employee so the UI knows the user's
+            // employee id (used to detect "this task/timesheet is mine").
+            $user->loadMissing('employee');
+
             return $this->success(
-                data: ['user' => $user],
+                data: ['user' => new UserResource($user)],
                 message: 'User retrieved successfully',
             );
         } catch (JWTException $e) {
@@ -603,7 +608,7 @@ class AuthController extends Controller
                     'expiresMinutes' => 10,
                 ])->render();
 
-                $subject = 'Reset your password – RigD ERP';
+                $subject = 'Reset your password – Rigid ERP';
 
                 if ($gmailService->sendEmail($user->email, $subject, $emailBody)) {
                     Log::info('Password reset OTP email sent successfully via Gmail API to: ' . $user->email);

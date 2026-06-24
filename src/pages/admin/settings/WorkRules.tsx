@@ -15,11 +15,12 @@
  * always reflects the latest saved values.
  */
 
-import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useEffect, useMemo } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { AlertCircle, Loader2, Save, Sparkles } from 'lucide-react';
+import { getDaysInMonth, format } from 'date-fns';
+import { AlertCircle, CalendarDays, DollarSign, Loader2, Save, Sparkles } from 'lucide-react';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -31,12 +32,23 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useUpdateWorkRules, useWorkRules } from '@/hooks/useWorkRules';
 import { LaravelApiError } from '@/integrations/laravel/client';
+
+const WEEKDAY_OPTIONS = [
+  { value: 0, label: 'Sun' },
+  { value: 1, label: 'Mon' },
+  { value: 2, label: 'Tue' },
+  { value: 3, label: 'Wed' },
+  { value: 4, label: 'Thu' },
+  { value: 5, label: 'Fri' },
+  { value: 6, label: 'Sat' },
+] as const;
 
 const workRulesFormSchema = z.object({
   standard_hours_per_day: z
@@ -52,6 +64,16 @@ const workRulesFormSchema = z.object({
     .number({ invalid_type_error: 'Overtime multiplier must be a number.' })
     .min(1, 'OT multiplier cannot be less than 1 (regular rate).')
     .max(5, 'OT multiplier cannot exceed 5×.'),
+  weekend_days: z
+    .array(z.number().int().min(0).max(6))
+    .max(7, 'A week has at most 7 days.'),
+  payday: z
+    .number({ invalid_type_error: 'Pay day must be a number.' })
+    .int('Pay day must be a whole number.')
+    .min(1, 'Must be at least 1.')
+    .max(31, 'Cannot exceed 31.')
+    .nullable()
+    .optional(),
 });
 
 type WorkRulesFormValues = z.infer<typeof workRulesFormSchema>;
@@ -66,6 +88,7 @@ export default function WorkRulesSettingsPage() {
     handleSubmit,
     reset,
     watch,
+    control,
     formState: { errors, isDirty },
   } = useForm<WorkRulesFormValues>({
     resolver: zodResolver(workRulesFormSchema),
@@ -73,6 +96,8 @@ export default function WorkRulesSettingsPage() {
       standard_hours_per_day: 8,
       standard_working_days_per_month: 22,
       overtime_multiplier: 1.5,
+      weekend_days: [5, 6],
+      payday: 25,
     },
   });
 
@@ -83,12 +108,27 @@ export default function WorkRulesSettingsPage() {
       standard_hours_per_day: rules.standard_hours_per_day,
       standard_working_days_per_month: rules.standard_working_days_per_month,
       overtime_multiplier: rules.overtime_multiplier,
+      weekend_days: rules.weekend_days ?? [5, 6],
+      payday: rules.payday ?? 25,
     });
   }, [rules, reset]);
 
   const hoursPerDay = watch('standard_hours_per_day');
   const daysPerMonth = watch('standard_working_days_per_month');
   const otMultiplier = watch('overtime_multiplier');
+  const paydayValue = watch('payday');
+
+  const periodPreview = useMemo(() => {
+    const day = paydayValue;
+    if (!day || day < 1 || day > 31) return null;
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = today.getMonth(); // 0-based
+    const startDay = Math.min(day, getDaysInMonth(new Date(year, month)));
+    const start = new Date(year, month, startDay);
+    const end = new Date(year, month + 1, startDay - 1);
+    return `${format(start, 'MMM d')} – ${format(end, 'MMM d, yyyy')}`;
+  }, [paydayValue]);
 
   // Preview: for a nominal monthly salary of EGP 10,000, what's the derived
   // hourly rate and OT rate? Gives admins an intuitive check before saving.
@@ -233,6 +273,107 @@ export default function WorkRulesSettingsPage() {
                     Most private-sector contracts use a flat 1.5×.
                   </p>
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <CalendarDays className="h-4 w-4 text-muted-foreground" />
+                  Weekend
+                </CardTitle>
+                <CardDescription>
+                  Days marked as weekend count entirely as overtime when an engineer
+                  logs time on them. On weekdays, only hours above the standard day
+                  count as overtime.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Controller
+                  control={control}
+                  name="weekend_days"
+                  render={({ field }) => {
+                    const selected = new Set(field.value ?? []);
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        {WEEKDAY_OPTIONS.map(option => {
+                          const checked = selected.has(option.value);
+                          return (
+                            <label
+                              key={option.value}
+                              className={
+                                'flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition ' +
+                                (checked
+                                  ? 'border-primary bg-primary/10 text-foreground'
+                                  : 'border-border bg-card text-muted-foreground hover:bg-muted/50')
+                              }
+                            >
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={isChecked => {
+                                  const next = new Set(selected);
+                                  if (isChecked) next.add(option.value);
+                                  else next.delete(option.value);
+                                  field.onChange(
+                                    Array.from(next).sort((a, b) => a - b),
+                                  );
+                                }}
+                              />
+                              <span>{option.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    );
+                  }}
+                />
+                {errors.weekend_days && (
+                  <p className="mt-2 text-xs text-destructive">
+                    {errors.weekend_days.message}
+                  </p>
+                )}
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Egyptian default: Friday + Saturday. Empty = no weekend (every day
+                  is a weekday).
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <DollarSign className="h-4 w-4 text-muted-foreground" />
+                  Payroll
+                </CardTitle>
+                <CardDescription>
+                  The day of the month on which salaries are paid. Payroll periods run from this day to one day before the same day next month.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="payday">Pay day (day of month)</Label>
+                  <Input
+                    id="payday"
+                    type="number"
+                    step="1"
+                    min="1"
+                    max="31"
+                    className="max-w-[8rem]"
+                    {...register('payday', { valueAsNumber: true })}
+                  />
+                  {errors.payday && (
+                    <p className="text-xs text-destructive">{errors.payday.message}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    e.g. 25 → period is the 25th of each month to the 24th of next month.
+                  </p>
+                </div>
+                {periodPreview && (
+                  <div className="rounded-md bg-primary/5 px-4 py-3 text-sm">
+                    <span className="text-muted-foreground">Current period: </span>
+                    <span className="font-medium text-foreground">{periodPreview}</span>
+                  </div>
+                )}
               </CardContent>
             </Card>
 

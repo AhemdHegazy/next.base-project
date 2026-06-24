@@ -1,5 +1,5 @@
 /**
- * Service Worker for RigD ERP PWA
+ * Service Worker for Rigid ERP PWA
  *
  * The CACHE_VERSION token below is replaced at build time by the
  * `rigderp-build-version` Vite plugin (see vite.config.ts). Every production

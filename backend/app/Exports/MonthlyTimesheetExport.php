@@ -38,10 +38,14 @@ class MonthlyTimesheetExport implements FromArray, WithHeadings, WithTitle, Shou
     /** @var \Illuminate\Support\Collection<int, array<string, mixed>>|null Cached flat rows. */
     private $rows = null;
 
+    /**
+     * @param  array<int, string>|null  $employeeIds  Restricts the export to these employees (manager view); null means all employees (admin view).
+     */
     public function __construct(
         private readonly int $year,
         private readonly int $month,
         private readonly TimesheetService $timesheets,
+        private readonly ?array $employeeIds = null,
     ) {
     }
 
@@ -176,7 +180,7 @@ class MonthlyTimesheetExport implements FromArray, WithHeadings, WithTitle, Shou
     /** @return \Illuminate\Support\Collection<int, array<string, mixed>> */
     private function getRows()
     {
-        return $this->rows ??= $this->timesheets->monthlySummary($this->year, $this->month);
+        return $this->rows ??= $this->timesheets->monthlySummary($this->year, $this->month, $this->employeeIds);
     }
 
     /** @return array<int, string> */

@@ -68,12 +68,21 @@ import {
   TabsTrigger,
 } from '@/components/ui/tabs';
 
-import { useMonthlySummary } from '@/hooks/useTimesheets';
+import { useMonthlySalaries, useMonthlySummary } from '@/hooks/useTimesheets';
 import {
   downloadMonthlySummaryExcel,
   downloadMonthlySummaryPdf,
 } from '@/services/timesheetsGateway';
-import type { MonthlySummaryRow } from '@/types/timesheet';
+import type { MonthlySalaryRow, MonthlySummaryRow } from '@/types/timesheet';
+
+/** Money is stored as integer piasters (1 EGP = 100 piasters). */
+const formatEgp = (piasters: number): string =>
+  (piasters / 100).toLocaleString('en-EG', {
+    style: 'currency',
+    currency: 'EGP',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 const MONTHS = [
   { value: 1, label: 'January' },
@@ -244,6 +253,7 @@ function SummaryTabs({ rows, year, month }: { rows: MonthlySummaryRow[]; year: n
         <TabsTrigger value="summary">Summary</TabsTrigger>
         <TabsTrigger value="project">Project</TabsTrigger>
         <TabsTrigger value="client">Client</TabsTrigger>
+        <TabsTrigger value="payroll">Payroll preview</TabsTrigger>
       </TabsList>
 
       <TabsContent value="timesheet-summary">
@@ -258,7 +268,134 @@ function SummaryTabs({ rows, year, month }: { rows: MonthlySummaryRow[]; year: n
       <TabsContent value="client">
         <ClientTab rows={rows} />
       </TabsContent>
+      <TabsContent value="payroll">
+        <PayrollPreviewTab year={year} month={month} />
+      </TabsContent>
     </Tabs>
+  );
+}
+
+// ----------------------------------------------------------------
+// Tab 5 — Payroll preview (per-employee regular + OT pay)
+// ----------------------------------------------------------------
+
+/**
+ * Per-employee pay preview for the selected month: regular_pay = hours × rate,
+ * overtime_pay = OT hours × rate × overtime_multiplier. Reads from approved
+ * timesheets only (matches the rest of the report).
+ *
+ * Pagination is intentionally skipped: this is an aggregation report bounded
+ * by the company's headcount (typically <30). Falls under the CLAUDE.md
+ * "aggregation reports" exemption from the mandatory pagination rule.
+ */
+function PayrollPreviewTab({ year, month }: { year: number; month: number }) {
+  const { data: rows = [], isLoading, isError, refetch } = useMonthlySalaries(year, month);
+
+  if (isLoading) return <Skeleton className="h-64 w-full" />;
+  if (isError) {
+    return (
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertTitle>Couldn't load payroll preview</AlertTitle>
+        <AlertDescription>
+          {' '}
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="underline underline-offset-2"
+          >
+            Try again
+          </button>
+          .
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center text-sm text-muted-foreground">
+          No approved timesheets — nothing to pay yet.
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const totals = rows.reduce(
+    (acc, row) => ({
+      regularHours: acc.regularHours + row.regular_hours,
+      overtimeHours: acc.overtimeHours + row.overtime_hours,
+      regularPay: acc.regularPay + row.regular_pay_piasters,
+      overtimePay: acc.overtimePay + row.overtime_pay_piasters,
+      totalPay: acc.totalPay + row.total_pay_piasters,
+    }),
+    { regularHours: 0, overtimeHours: 0, regularPay: 0, overtimePay: 0, totalPay: 0 },
+  );
+
+  return (
+    <Card>
+      <CardContent className="overflow-x-auto p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Employee</TableHead>
+              <TableHead className="text-right">Reg. hours</TableHead>
+              <TableHead className="text-right">OT hours</TableHead>
+              <TableHead className="text-right">Hourly rate</TableHead>
+              <TableHead className="text-right">Reg. pay</TableHead>
+              <TableHead className="text-right">OT pay</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row: MonthlySalaryRow) => (
+              <TableRow key={row.employee_id}>
+                <TableCell className="font-medium">{row.employee_name}</TableCell>
+                <TableCell className="text-right font-mono">
+                  {row.regular_hours.toFixed(1)}
+                </TableCell>
+                <TableCell className="text-right font-mono">
+                  {row.overtime_hours.toFixed(1)}
+                </TableCell>
+                <TableCell className="text-right font-mono">
+                  {formatEgp(row.hourly_rate_piasters)}
+                </TableCell>
+                <TableCell className="text-right font-mono">
+                  {formatEgp(row.regular_pay_piasters)}
+                </TableCell>
+                <TableCell className="text-right font-mono">
+                  {formatEgp(row.overtime_pay_piasters)}
+                </TableCell>
+                <TableCell className="text-right font-mono font-semibold">
+                  {formatEgp(row.total_pay_piasters)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+          <TableFooter>
+            <TableRow>
+              <TableCell className="font-semibold">Total</TableCell>
+              <TableCell className="text-right font-mono font-semibold">
+                {totals.regularHours.toFixed(1)}
+              </TableCell>
+              <TableCell className="text-right font-mono font-semibold">
+                {totals.overtimeHours.toFixed(1)}
+              </TableCell>
+              <TableCell />
+              <TableCell className="text-right font-mono font-semibold">
+                {formatEgp(totals.regularPay)}
+              </TableCell>
+              <TableCell className="text-right font-mono font-semibold">
+                {formatEgp(totals.overtimePay)}
+              </TableCell>
+              <TableCell className="text-right font-mono font-semibold">
+                {formatEgp(totals.totalPay)}
+              </TableCell>
+            </TableRow>
+          </TableFooter>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 

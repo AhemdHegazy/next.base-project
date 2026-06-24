@@ -2,11 +2,11 @@
 
 namespace Database\Seeders;
 
-use App\Enums\ProjectStatus;
 use App\Models\Client;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\ProjectKind;
+use App\Models\ProjectStatus;
 use App\Models\Service;
 use Illuminate\Database\Seeder;
 
@@ -25,6 +25,13 @@ class ProjectSeeder extends Seeder
         // the rows exist even if the seeders were run out of order.
         $concrete = ProjectKind::firstOrCreate(['code' => 'C'], ['name' => 'Concrete']);
         $technical = ProjectKind::firstOrCreate(['code' => 'T'], ['name' => 'Technical']);
+
+        // Default project status — created by ProjectStatusSeeder, but
+        // firstOrCreate guards against out-of-order seeding.
+        $activeStatus = ProjectStatus::firstOrCreate(
+            ['name' => 'Active'],
+            ['color' => '#2563eb', 'order' => 1, 'is_default' => true, 'is_terminal' => false],
+        );
 
         $clients = [
             'AlDAU' => Client::firstOrCreate(['name_en' => 'AlDAU'], ['status' => 'active']),
@@ -82,7 +89,7 @@ class ProjectSeeder extends Seeder
         $created = collect($projects)->map(
             fn (array $row) => Project::firstOrCreate(
                 ['code' => $row['code']],
-                array_merge($row, ['status' => ProjectStatus::Active->value]),
+                array_merge($row, ['project_status_id' => $activeStatus->id]),
             ),
         );
 

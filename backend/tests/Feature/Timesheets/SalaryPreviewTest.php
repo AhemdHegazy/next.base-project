@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature\Timesheets;
+
+use App\Enums\TimesheetStatus;
+use App\Models\Client;
+use App\Models\Employee;
+use App\Models\Project;
+use App\Models\ProjectKind;
+use App\Models\Service;
+use App\Models\Timesheet;
+use App\Models\TimesheetEntry;
+use App\Models\User;
+use App\Models\WorkRule;
+use Database\Seeders\FeatureFlagSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+use Tymon\JWTAuth\Facades\JWTAuth;
+
+/**
+ * Asserts the salary preview endpoints compute pay correctly:
+ *   - regular_pay = regular_hours × hourly_rate_piasters
+ *   - overtime_pay = overtime_hours × hourly_rate_piasters × overtime_multiplier
+ *   - total_pay = regular_pay + overtime_pay
+ *
+ * monthlySalaries reads only approved timesheets, matching the existing
+ * monthlySummary behaviour.
+ */
+class SalaryPreviewTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+    private User $engineerUser;
+    private Employee $engineer;
+    private Project $project;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(FeatureFlagSeeder::class);
+
+        WorkRule::create([
+            'standard_hours_per_day' => 8,
+            'standard_working_days_per_month' => 22,
+            'overtime_multiplier' => 1.5,
+            'weekend_days' => [5, 6],
+        ]);
+
+        $this->admin = User::create([
+            'name' => 'Admin', 'email' => 'admin@regd.test',
+            'password' => Hash::make('password'), 'role' => 'admin',
+        ]);
+        $this->engineerUser = User::create([
+            'name' => 'Eng', 'email' => 'eng@regd.test',
+            'password' => Hash::make('password'), 'role' => 'user',
+        ]);
+        $this->engineer = Employee::factory()->create([
+            'user_id' => $this->engineerUser->id,
+            'hourly_rate_piasters' => 5_000, // EGP 50.00 per hour
+        ]);
+
+        $client = Client::factory()->create();
+        $service = Service::factory()->create();
+        $kind = ProjectKind::factory()->create();
+
+        $this->project = Project::factory()->create([
+            'client_id' => $client->id,
+            'service_id' => $service->id,
+            'project_kind_id' => $kind->id,
+        ]);
+    }
+
+    public function test_weekly_salary_computes_regular_and_overtime(): void
+    {
+        $timesheet = $this->makeTimesheet('2026-04-05', TimesheetStatus::Draft, [
+            ['hours' => 8.0, 'overtime' => 0.0],
+            ['hours' => 0.0, 'overtime' => 4.0],
+        ]); // total 8 regular, 4 overtime
+
+        $token = JWTAuth::fromUser($this->engineerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}/salary");
+
+        $response->assertStatus(200);
+        $data = $response->json('data');
+
+        $this->assertEquals(8.0, $data['regular_hours']);
+        $this->assertEquals(4.0, $data['overtime_hours']);
+        $this->assertSame(5_000, $data['hourly_rate_piasters']);
+        $this->assertEquals(1.5, $data['overtime_multiplier']);
+        // 8 * 5000 = 40,000 piasters
+        $this->assertSame(40_000, $data['regular_pay_piasters']);
+        // 4 * 5000 * 1.5 = 30,000 piasters
+        $this->assertSame(30_000, $data['overtime_pay_piasters']);
+        $this->assertSame(70_000, $data['total_pay_piasters']);
+    }
+
+    public function test_engineer_cannot_see_other_employee_salary(): void
+    {
+        $other = Employee::factory()->create(['hourly_rate_piasters' => 9_999]);
+        $timesheet = Timesheet::create([
+            'employee_id' => $other->id,
+            'week_start_date' => '2026-04-05',
+            'week_end_date' => '2026-04-11',
+            'month' => 4, 'year' => 2026,
+            'status' => TimesheetStatus::Draft->value,
+            'total_hours' => 8, 'total_overtime' => 0,
+        ]);
+
+        $token = JWTAuth::fromUser($this->engineerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}/salary");
+
+        $response->assertStatus(403);
+    }
+
+    public function test_monthly_salaries_aggregates_only_approved(): void
+    {
+        // Approved week — counted.
+        $this->makeTimesheet('2026-04-05', TimesheetStatus::Approved, [
+            ['hours' => 8.0, 'overtime' => 2.0],
+        ]);
+        // Submitted week — NOT counted.
+        $this->makeTimesheet('2026-04-12', TimesheetStatus::Submitted, [
+            ['hours' => 8.0, 'overtime' => 0.0],
+        ]);
+        // Approved second week — counted.
+        $this->makeTimesheet('2026-04-19', TimesheetStatus::Approved, [
+            ['hours' => 4.0, 'overtime' => 1.0],
+        ]);
+
+        $token = JWTAuth::fromUser($this->admin);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/timesheets/summary/2026/4/salaries');
+
+        $response->assertStatus(200);
+        $rows = $response->json('data');
+
+        $this->assertCount(1, $rows);
+        $row = $rows[0];
+
+        // Approved totals: 12 regular, 3 overtime.
+        $this->assertEquals(12.0, $row['regular_hours']);
+        $this->assertEquals(3.0, $row['overtime_hours']);
+        // 12 × 5000 = 60,000
+        $this->assertSame(60_000, $row['regular_pay_piasters']);
+        // 3 × 5000 × 1.5 = 22,500
+        $this->assertSame(22_500, $row['overtime_pay_piasters']);
+        $this->assertSame(82_500, $row['total_pay_piasters']);
+    }
+
+    public function test_monthly_salaries_forbidden_to_engineers(): void
+    {
+        $token = JWTAuth::fromUser($this->engineerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/timesheets/summary/2026/4/salaries');
+
+        $response->assertStatus(403);
+    }
+
+    private function makeTimesheet(string $weekStart, TimesheetStatus $status, array $entries): Timesheet
+    {
+        $weekStartCarbon = \Carbon\Carbon::parse($weekStart);
+
+        $timesheet = Timesheet::create([
+            'employee_id' => $this->engineer->id,
+            'week_start_date' => $weekStartCarbon->toDateString(),
+            'week_end_date' => $weekStartCarbon->copy()->addDays(6)->toDateString(),
+            'month' => (int) $weekStartCarbon->format('n'),
+            'year' => (int) $weekStartCarbon->format('Y'),
+            'status' => $status->value,
+            'total_hours' => array_sum(array_column($entries, 'hours')),
+            'total_overtime' => array_sum(array_column($entries, 'overtime')),
+        ]);
+
+        $day = $weekStartCarbon->copy()->addDay(); // Monday
+        foreach ($entries as $row) {
+            TimesheetEntry::create([
+                'timesheet_id' => $timesheet->id,
+                'project_id' => $this->project->id,
+                'work_date' => $day->toDateString(),
+                'hours' => $row['hours'],
+                'overtime_hours' => $row['overtime'],
+                'is_billable' => true,
+            ]);
+            $day->addDay();
+        }
+
+        return $timesheet;
+    }
+}

@@ -5,9 +5,9 @@
  *
  * Layout mirrors the reference design pattern the stakeholder shared:
  * sticky header with nav, hero slider, About, a 1-plus-2x2 services
- * section, Why Choose Us, and a footer. Two prominent login CTAs
- * ("Manager / Admin" and "Employee") route into the existing auth
- * flows — a dedicated `/manager/login` remains deferred.
+ * section, Why Choose Us, and a footer. Login is unified into the
+ * shared `/auth` screen for managers, accountants, and engineers;
+ * only the dedicated Admin login is surfaced separately.
  *
  * All imagery is pulled from the RegD brand asset kit in
  * `public/assets/brand/`. Because those live under `public/`, Vite
@@ -265,7 +265,7 @@ function SiteHeader() {
           <Button asChild size="sm">
             <Link to="/admin/login">
               <LogIn className="mr-2 h-4 w-4" />
-              Sign in
+              Admin
             </Link>
           </Button>
         </div>
@@ -316,7 +316,7 @@ function Hero({
                       <Button asChild size="lg" variant="secondary">
                         <Link to="/admin/login">
                           <LogIn className="mr-2 h-4 w-4" />
-                          Manager / Admin Login
+                          Admin Login
                         </Link>
                       </Button>
                       <Button
@@ -537,7 +537,7 @@ function LoginCtaSection() {
           <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto">
             <Link to="/admin/login">
               <LogIn className="mr-2 h-5 w-5" />
-              Manager / Admin Login
+              Admin Login
               <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>

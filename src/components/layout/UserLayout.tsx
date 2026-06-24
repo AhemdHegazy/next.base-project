@@ -14,8 +14,9 @@
 import { ReactNode, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  ChevronRight,
   Clock,
+  LayoutDashboard,
+  ListChecks,
   LogOut,
   Menu,
   User as UserIcon,
@@ -32,7 +33,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  SidebarBrand,
+  SidebarCollapseToggle,
+  SidebarFooter,
+  SidebarItem,
+} from '@/components/layout/sidebar/SidebarPrimitives';
 import { Feature } from '@/components/common/Feature';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
 import { useAuth } from '@/contexts/AuthContext';
@@ -54,13 +60,35 @@ type UserNavItem = {
   flag?: FeatureKey;
 };
 
+type NavRole = 'admin' | 'manager' | 'user' | 'accountant';
+
 // Engineer sidebar — strictly self-service pages. Add new entries here
 // as each phase ships (attendance → Phase 3, leave → Phase 4, payslips
 // → Phase 5).
-const userNavItems: UserNavItem[] = [
-  { icon: UserIcon, label: 'My profile', path: '/me' },
-  { icon: Clock, label: 'My timesheets', path: '/timesheets', flag: 'time_tracking' },
-];
+//
+// The nav is role-aware: an admin or manager can land on `/me` (their
+// self-service profile) yet must never be handed the engineer-only
+// `/tasks` route (guarded `user`-only → dead end). For those roles the
+// Tasks entry points at the management `/admin/tasks` board and we add a
+// Dashboard link back into the management shell.
+function buildUserNavItems(role: NavRole | undefined): UserNavItem[] {
+  const privileged = role === 'admin' || role === 'manager';
+  const items: UserNavItem[] = [];
+
+  if (privileged) {
+    items.push({ icon: LayoutDashboard, label: 'Dashboard', path: '/admin' });
+  }
+  items.push({ icon: UserIcon, label: 'My profile', path: '/me' });
+  items.push({ icon: Clock, label: 'My timesheets', path: '/timesheets', flag: 'time_tracking' });
+  items.push({
+    icon: ListChecks,
+    label: privileged ? 'Tasks' : 'My tasks',
+    path: privileged ? '/admin/tasks' : '/tasks',
+    flag: 'tasks',
+  });
+
+  return items;
+}
 
 function SidebarNav({
   collapsed,
@@ -71,8 +99,10 @@ function SidebarNav({
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const { signOut, user } = useAuth();
   const { resolvedMode } = useTheme();
+
+  const navItems = buildUserNavItems(user?.role);
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -86,58 +116,30 @@ function SidebarNav({
 
   return (
     <div className="flex h-full flex-col border-r border-border bg-card">
-      {/* Logo */}
-      <div
-        className={cn(
-          'flex items-center border-b border-border',
-          collapsed ? 'h-16 justify-center px-2' : 'h-16 px-4',
-        )}
-      >
-        {collapsed ? (
-          <img
-            src={resolvedMode === 'dark'
-              ? '/assets/brand/logos/logo-icon-white-on-teal.png'
-              : '/assets/brand/logos/logo-icon-teal-on-white.png'}
-            alt="RegD ERP"
-            className="h-8 w-8 object-contain"
-          />
-        ) : (
-          <img
-            src={resolvedMode === 'dark'
-              ? '/assets/brand/logos/logo-full-dark-bg.png'
-              : '/assets/brand/logos/logo-full-horizontal.png'}
-            alt="RegD ERP"
-            className="h-9 object-contain"
-          />
-        )}
-      </div>
+      <SidebarBrand collapsed={collapsed} resolvedMode={resolvedMode} />
 
-      {/* Nav */}
-      <ScrollArea className="flex-1 py-4">
-        <nav className={cn('space-y-1', collapsed ? 'px-2' : 'px-3')}>
-          {userNavItems.map((item) => {
+      {/* Nav — brand pinned above, footer below; this region scrolls. */}
+      <nav className={cn('flex-1 overflow-y-auto py-3 scrollbar-thin', collapsed ? 'px-2' : 'px-3')}>
+        <div className="space-y-1">
+          {navItems.map((item) => {
             // Active on exact match or on descendant paths — e.g.
             // `/timesheets/123/edit` should still light up "My timesheets".
+            // `/admin` (Dashboard) matches exactly only, so it doesn't
+            // light up for every `/admin/*` page.
             const isExact = location.pathname === item.path;
-            const isDescendant = location.pathname.startsWith(item.path + '/');
+            const isDescendant =
+              item.path !== '/admin' && location.pathname.startsWith(item.path + '/');
             const isActive = isExact || isDescendant;
 
             const button = (
-              <button
+              <SidebarItem
                 key={item.path}
+                icon={item.icon}
+                label={item.label}
+                active={isActive}
+                collapsed={collapsed}
                 onClick={() => handleNavigate(item.path)}
-                title={collapsed ? item.label : undefined}
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-lg text-sm font-medium transition-all duration-200',
-                  collapsed ? 'justify-center p-3' : 'px-3 py-2.5',
-                  isActive
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                <item.icon className="h-5 w-5 flex-shrink-0" />
-                {!collapsed && item.label}
-              </button>
+              />
             );
 
             if (item.flag) {
@@ -149,24 +151,15 @@ function SidebarNav({
             }
             return button;
           })}
-        </nav>
-      </ScrollArea>
+        </div>
+      </nav>
 
-      {/* Sign out */}
-      <div className={cn('border-t border-border', collapsed ? 'p-2' : 'p-4')}>
-        <Button
-          variant="ghost"
-          className={cn(
-            'w-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive',
-            collapsed ? 'justify-center p-3' : 'justify-start gap-3',
-          )}
-          onClick={handleSignOut}
-          title={collapsed ? 'Sign out' : undefined}
-        >
-          <LogOut className="h-5 w-5" />
-          {!collapsed && 'Sign out'}
-        </Button>
-      </div>
+      <SidebarFooter
+        user={user}
+        collapsed={collapsed}
+        onSignOut={handleSignOut}
+        fallbackName="User"
+      />
     </div>
   );
 }
@@ -196,23 +189,15 @@ export function UserLayout({ children, title }: UserLayoutProps) {
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          'fixed z-40 hidden h-full flex-col transition-all duration-300 lg:flex',
+          'fixed z-40 hidden h-full flex-col transition-all duration-300 motion-reduce:transition-none lg:flex',
           sidebarCollapsed ? 'w-16' : 'w-64',
         )}
       >
         <SidebarNav collapsed={sidebarCollapsed} />
-        <button
+        <SidebarCollapseToggle
+          collapsed={sidebarCollapsed}
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          className="absolute -right-3 top-20 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card shadow-sm transition-colors hover:bg-muted"
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          <ChevronRight
-            className={cn(
-              'h-3 w-3 text-muted-foreground transition-transform',
-              sidebarCollapsed ? '' : 'rotate-180',
-            )}
-          />
-        </button>
+        />
       </aside>
 
       {/* Mobile overlay */}
@@ -226,7 +211,7 @@ export function UserLayout({ children, title }: UserLayoutProps) {
       {/* Mobile sidebar */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300 lg:hidden',
+          'fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300 motion-reduce:transition-none lg:hidden',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
@@ -243,7 +228,7 @@ export function UserLayout({ children, title }: UserLayoutProps) {
       {/* Main */}
       <div
         className={cn(
-          'flex min-h-screen w-full flex-1 flex-col overflow-x-hidden transition-all duration-300',
+          'flex min-h-screen w-full flex-1 flex-col overflow-x-hidden transition-all duration-300 motion-reduce:transition-none',
           sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64',
         )}
       >

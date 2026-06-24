@@ -32,6 +32,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
 import { useClient, useCreateClient, useUpdateClient } from '@/hooks/useClients';
+import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { LaravelApiError } from '@/integrations/laravel/client';
 import {
   clientFormSchema,
@@ -48,6 +49,10 @@ export default function ClientFormPage() {
   const isEditMode = Boolean(id);
 
   const { data: existing, isLoading } = useClient(id);
+
+  // Label the `:id` crumb in edit mode (no-op on the add route).
+  useSetBreadcrumb([{ match: id, label: existing?.name_en }]);
+
   const createMutation = useCreateClient();
   const updateMutation = useUpdateClient();
 

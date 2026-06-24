@@ -15,6 +15,14 @@ export interface WorkRules {
   standard_working_days_per_month: number;
   /** Multiplier applied to hourly rate for OT. Default 1.5. */
   overtime_multiplier: number;
+  /**
+   * Days of the week considered weekend. JS Date.getDay() / Carbon
+   * dayOfWeek convention: 0=Sun, 1=Mon, …, 6=Sat. Hours logged on a
+   * weekend day count entirely as overtime. Default [5, 6] (Fri+Sat).
+   */
+  weekend_days: number[];
+  /** Day of month on which salaries are paid (1–31). null = not configured. */
+  payday: number | null;
   updated_by: string | null;
   updated_at: string | null;
   created_at: string | null;
@@ -25,4 +33,6 @@ export interface UpdateWorkRulesPayload {
   standard_hours_per_day?: number;
   standard_working_days_per_month?: number;
   overtime_multiplier?: number;
+  weekend_days?: number[];
+  payday?: number | null;
 }

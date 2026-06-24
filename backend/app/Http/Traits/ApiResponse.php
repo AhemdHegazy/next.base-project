@@ -83,10 +83,18 @@ trait ApiResponse
      *
      * Pass a LengthAwarePaginator straight from `->paginate()` and an
      * optional Resource class so the items get shaped consistently.
+     *
+     * `$extraMeta` is merged into the meta block alongside the standard
+     * pagination keys — use it for list-wide aggregates (e.g. filtered
+     * column totals) that the client needs even though only one page of
+     * rows is returned.
+     *
+     * @param  array<string, mixed>  $extraMeta
      */
     protected function paginated(
         LengthAwarePaginator $paginator,
-        ?string $resourceClass = null
+        ?string $resourceClass = null,
+        array $extraMeta = []
     ): JsonResponse {
         $items = $paginator->items();
 
@@ -96,12 +104,12 @@ trait ApiResponse
 
         return $this->success(
             data: $items,
-            meta: [
+            meta: array_merge([
                 'page' => $paginator->currentPage(),
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
-            ],
+            ], $extraMeta),
         );
     }
 

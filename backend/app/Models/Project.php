@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\ProjectStatus;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,17 +20,27 @@ use Illuminate\Support\Str;
  * @property string|null    $service_id
  * @property string         $project_kind_id
  * @property string|null    $country_id
+ * @property string|null    $project_manager_id
+ * @property string|null    $accountant_id
  * @property string|null    $description
  * @property string|null    $address
  * @property string|null    $contact_person_name
  * @property string|null    $contact_person_email
  * @property string|null    $contact_person_phone
  * @property string|null    $image_path
- * @property ProjectStatus  $status
+ * @property string|null    $estimated_hours_admin
+ * @property string|null    $estimated_hours_manager
+ * @property int|null       $contract_price_piasters
+ * @property int|null       $margin_price_piasters
+ * @property \Carbon\Carbon|null $hours_breached_at
+ * @property string|null    $project_status_id
+ * @property ProjectStatus|null $projectStatus
  * @property Country|null   $country
  * @property Client|null    $client
  * @property Service|null   $service
  * @property ProjectKind    $projectKind
+ * @property Employee|null  $projectManager
+ * @property User|null      $accountant
  */
 class Project extends Model
 {
@@ -47,19 +57,35 @@ class Project extends Model
         'service_id',
         'project_kind_id',
         'country_id',
+        'project_manager_id',
+        'accountant_id',
         'description',
         'address',
         'contact_person_name',
         'contact_person_email',
         'contact_person_phone',
         'image_path',
-        'status',
+        'estimated_hours_admin',
+        'estimated_hours_manager',
+        'contract_price_piasters',
+        'margin_price_piasters',
+        'hours_breached_at',
+        'next_payment_date',
+        'next_payment_value_piasters',
+        'next_payment_alert_sent_at',
+        'project_status_id',
     ];
 
     protected function casts(): array
     {
         return [
-            'status' => ProjectStatus::class,
+            'estimated_hours_admin' => 'decimal:2',
+            'estimated_hours_manager' => 'decimal:2',
+            'contract_price_piasters' => 'integer',
+            'margin_price_piasters' => 'integer',
+            'hours_breached_at' => 'datetime',
+            'next_payment_date' => 'date',
+            'next_payment_value_piasters' => 'integer',
         ];
     }
 
@@ -96,6 +122,39 @@ class Project extends Model
         return $this->belongsTo(Country::class);
     }
 
+    /**
+     * Admin-managed lifecycle status. Replaces the old `status` enum.
+     * Nullable in principle (FK is nullable for safe backfill), but
+     * `ProjectService` always assigns the default status on create.
+     */
+    public function projectStatus(): BelongsTo
+    {
+        return $this->belongsTo(ProjectStatus::class, 'project_status_id');
+    }
+
+    /**
+     * Lead Project Manager — single nullable Employee per project.
+     * Distinct from `Employee::manager()` (HR reporting chain) and
+     * from `project_employee.role='lead'` (per-project pivot hint).
+     * This relationship is what scopes manager dashboards.
+     */
+    public function projectManager(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'project_manager_id');
+    }
+
+    /**
+     * Single nullable accountant per project. The accountant is a
+     * `User` (no Employee record) — distinct from `projectManager`,
+     * which is an Employee. Set at create time (defaulted to the oldest
+     * accountant user by `ProjectService::createProject`) and used by
+     * the role-scoped list filter + finance views.
+     */
+    public function accountant(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'accountant_id');
+    }
+
     public function employees(): BelongsToMany
     {
         return $this->belongsToMany(Employee::class, 'project_employee')
@@ -108,10 +167,41 @@ class Project extends Model
         return $this->hasMany(TimesheetEntry::class);
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(ProjectAttachment::class);
+    }
+
+    public function deletionRequests(): HasMany
+    {
+        return $this->hasMany(ProjectAttachmentDeletionRequest::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(ProjectPayment::class);
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
     // ---------- Scopes ----------
 
+    /**
+     * "Active" projects are now those whose linked status is non-terminal
+     * (the old `status = 'active'`). Projects with a terminal status —
+     * the old `archived` — are excluded.
+     */
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where('status', ProjectStatus::Active->value);
+        return $query->whereHas('projectStatus', fn (Builder $q) => $q->where('is_terminal', false));
+    }
+
+    /** Projects led by the given employee (used for manager-scoped lists). */
+    public function scopeManagedBy(Builder $query, string $employeeId): Builder
+    {
+        return $query->where('projects.project_manager_id', $employeeId);
     }
 }

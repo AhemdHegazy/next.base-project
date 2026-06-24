@@ -569,6 +569,41 @@
   .hide-scrollbar::-webkit-scrollbar {
     display: none;
   }
+
+  /* Refined scrollbar for scrollable dialogs / panels.
+     Theme-aware via CSS vars; thumb fades in on hover and stays subtle
+     while idle. Apply with `class="scrollbar-thin"`. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.25) transparent;
+    scroll-behavior: smooth;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: 999px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.22);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: 999px;
+    transition: background-color 0.18s ease;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--primary) / 0.55);
+    background-clip: padding-box;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:active {
+    background: hsl(var(--primary) / 0.75);
+    background-clip: padding-box;
+  }
+  .scrollbar-thin::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 @layer utilities {

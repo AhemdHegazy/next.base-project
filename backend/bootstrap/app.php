@@ -141,6 +141,16 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withSchedule(function (Schedule $schedule) {
+        // Send next-payment-due email alerts daily at 08:00 Cairo time.
+        $schedule->command('payments:send-next-payment-alerts')
+            ->dailyAt('08:00')
+            ->timezone('Africa/Cairo');
+
+        // Notify responsible/accountable engineers when task due date is within 3 days.
+        $schedule->command('tasks:send-due-reminders')
+            ->dailyAt('08:00')
+            ->timezone('Africa/Cairo');
+
         // Expire pricing experiments daily at midnight
         $schedule->command('pricing:expire-experiments')
             ->daily()

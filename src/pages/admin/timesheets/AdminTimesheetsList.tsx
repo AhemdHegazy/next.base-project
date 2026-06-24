@@ -8,7 +8,7 @@
  * Summary page (Phase 2 Task 02-06).
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { exportRowsToCsv } from '@/utils/csv';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { useAreaPath } from '@/hooks/useAreaPath';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   Dialog,
@@ -46,6 +47,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
   Table,
   TableBody,
@@ -61,7 +63,16 @@ import {
   useRejectTimesheet,
   useTimesheetsList,
 } from '@/hooks/useTimesheets';
+import { useProjectsList, useProjectMembers } from '@/hooks/useProjects';
+import { useAuth } from '@/contexts/AuthContext';
 import type { Timesheet, TimesheetStatus } from '@/types/timesheet';
+
+const ALL = '__all__';
+
+/** Date <-> 'YYYY-MM-DD' helper. */
+function toIsoDate(date: Date | undefined): string | undefined {
+  return date ? date.toISOString().slice(0, 10) : undefined;
+}
 
 const STATUS_VARIANTS: Record<TimesheetStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
   draft: 'secondary',
@@ -93,11 +104,19 @@ const MONTHS = [
 ];
 
 export default function AdminTimesheetsListPage() {
+  const { user } = useAuth();
+  const { area } = useAreaPath();
+  const isManager = user?.role === 'manager';
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState<number | 'all'>(now.getMonth() + 1);
   const [status, setStatus] = useState<TimesheetStatus | 'all'>('submitted');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [projectId, setProjectId] = useState<string | undefined>(undefined);
+  const [employeeId, setEmployeeId] = useState<string | undefined>(undefined);
+  const [dateFrom, setDateFrom] = useState<Date | null>(null);
+  const [dateTo, setDateTo] = useState<Date | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
 
@@ -106,15 +125,34 @@ export default function AdminTimesheetsListPage() {
   // an empty page.
   const resetToFirstPage = () => setPage(1);
 
+  // Debounce the free-text search into the query params (server-side).
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  // Project members power the engineer dropdown — only fetched once a
+  // project is selected (the hook self-disables while the id is undefined).
+  const { data: projects } = useProjectsList({ per_page: 100 });
+  const { data: members } = useProjectMembers(projectId, { per_page: 100 });
+
   const params = useMemo(
     () => ({
       year,
       ...(month === 'all' ? {} : { month }),
       ...(status === 'all' ? {} : { status }),
+      ...(projectId ? { project_id: projectId } : {}),
+      ...(employeeId ? { employee_id: employeeId } : {}),
+      ...(dateFrom ? { date_from: toIsoDate(dateFrom) } : {}),
+      ...(dateTo ? { date_to: toIsoDate(dateTo) } : {}),
+      ...(search ? { search } : {}),
       page,
       per_page: perPage,
     }),
-    [year, month, status, page, perPage],
+    [year, month, status, projectId, employeeId, dateFrom, dateTo, search, page, perPage],
   );
 
   const { data, isLoading, isError, refetch, isFetching } = useTimesheetsList(params);
@@ -125,21 +163,17 @@ export default function AdminTimesheetsListPage() {
   const [pendingReject, setPendingReject] = useState<Timesheet | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  const serverTimesheets = data?.data ?? [];
+  // Search, project, employee and date-range are now all applied
+  // server-side, so the page already holds exactly the rows we want.
+  const timesheets = useMemo(() => data?.data ?? [], [data]);
 
-  // Client-side search against employee display name / code.
-  // The backend doesn't support a `?search=` filter on timesheets,
-  // and paginating the search would require a new endpoint, so we
-  // filter whatever the current page holds.
-  const timesheets = useMemo(() => {
-    if (!searchTerm.trim()) return serverTimesheets;
-    const needle = searchTerm.trim().toLowerCase();
-    return serverTimesheets.filter(t => {
-      const name = t.employee?.display_name?.toLowerCase() ?? '';
-      const code = t.employee?.employee_code?.toLowerCase() ?? '';
-      return name.includes(needle) || code.includes(needle);
-    });
-  }, [serverTimesheets, searchTerm]);
+  // Changing the project invalidates an engineer selection (those engineers
+  // may not belong to the new project).
+  function handleProjectChange(value: string) {
+    setProjectId(value === ALL ? undefined : value);
+    setEmployeeId(undefined);
+    resetToFirstPage();
+  }
 
   const totalPages = data?.meta?.last_page ?? 1;
   const total = data?.meta?.total ?? 0;
@@ -210,14 +244,20 @@ export default function AdminTimesheetsListPage() {
   return (
     <AdminLayout title="Timesheets">
       <div className="space-y-6">
+        {isManager && (
+          <p className="text-xs text-muted-foreground">
+            Showing timesheets for your direct reports plus engineers on the projects you manage.
+          </p>
+        )}
+
         {/* Search + export bar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search by employee name or code…"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
               className="pl-9"
               aria-label="Search timesheets"
             />
@@ -238,7 +278,7 @@ export default function AdminTimesheetsListPage() {
 
         {/* Filters */}
         <Card>
-          <CardContent className="grid gap-3 p-4 sm:grid-cols-3">
+          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Year</Label>
               <Select
@@ -304,6 +344,73 @@ export default function AdminTimesheetsListPage() {
                   <SelectItem value="rejected">Rejected</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Project</Label>
+              <Select value={projectId ?? ALL} onValueChange={handleProjectChange}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All projects" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>All projects</SelectItem>
+                  {projects?.data.map(p => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.code} — {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Engineer</Label>
+              <Select
+                value={employeeId ?? ALL}
+                onValueChange={value => {
+                  setEmployeeId(value === ALL ? undefined : value);
+                  resetToFirstPage();
+                }}
+                disabled={!projectId}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={projectId ? 'Any engineer' : 'Select a project first'} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Any engineer</SelectItem>
+                  {members?.data.map(m => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.display_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Week from</Label>
+              <DatePickerInput
+                value={dateFrom}
+                onChange={date => {
+                  setDateFrom(date ?? null);
+                  resetToFirstPage();
+                }}
+                placeholder="Any start"
+                maxDate={dateTo ?? undefined}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Week to</Label>
+              <DatePickerInput
+                value={dateTo}
+                onChange={date => {
+                  setDateTo(date ?? null);
+                  resetToFirstPage();
+                }}
+                placeholder="Any end"
+                minDate={dateFrom ?? undefined}
+              />
             </div>
           </CardContent>
         </Card>
@@ -382,7 +489,7 @@ export default function AdminTimesheetsListPage() {
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
                             <Button asChild variant="ghost" size="icon" aria-label="View">
-                              <Link to={`/admin/timesheets/${timesheet.id}/edit`}>
+                              <Link to={area(`/timesheets/${timesheet.id}/edit`)}>
                                 <Eye className="h-4 w-4" />
                               </Link>
                             </Button>

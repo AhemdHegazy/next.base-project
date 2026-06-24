@@ -5,7 +5,8 @@
  * Already-authenticated users are routed to the right landing page
  * based on their role:
  *
- *  - admin / manager → /admin (the admin layout with the full sidebar)
+ *  - admin   → /admin   (the admin layout with the full sidebar)
+ *  - manager → /manager (the manager area + sidebar)
  *  - user (engineer) → /me    (the engineer's read-only profile page)
  *
  * The pre-RegD-ERP version of this guard sent every authenticated
@@ -36,8 +37,16 @@ export function AuthRouteGuard({ children }: AuthRouteGuardProps) {
     return <>{children}</>;
   }
 
-  if (user.role === 'admin' || user.role === 'manager') {
+  if (user.role === 'admin') {
     return <Navigate to="/admin" replace />;
+  }
+
+  if (user.role === 'manager') {
+    return <Navigate to="/manager" replace />;
+  }
+
+  if (user.role === 'accountant') {
+    return <Navigate to="/accountant" replace />;
   }
 
   // Engineers (`user` role) and any unknown role land on the

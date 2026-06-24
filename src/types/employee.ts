@@ -7,7 +7,7 @@ export type EmployeeStatus = 'active' | 'inactive' | 'terminated';
 
 export type EmploymentType = 'full_time' | 'part_time' | 'contract';
 
-export type EmployeeRole = 'user' | 'manager' | 'admin';
+export type EmployeeRole = 'user' | 'manager' | 'admin' | 'accountant';
 
 export interface EmployeeManagerSummary {
   id: string;
@@ -95,6 +95,8 @@ export interface EmployeeListParams {
   department?: string;
   status?: EmployeeStatus;
   employment_type?: EmploymentType;
+  /** Filter by linked user role — used by the project form's "Project manager" dropdown. */
+  role?: EmployeeRole;
   sort?: 'employee_code' | 'full_name_en' | 'department' | 'hire_date' | 'created_at' | 'status';
   direction?: 'asc' | 'desc';
   page?: number;

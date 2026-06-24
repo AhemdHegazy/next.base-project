@@ -53,6 +53,7 @@ import {
   useUpdateEmployee,
   useUploadEmployeeAvatar,
 } from '@/hooks/useEmployees';
+import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { useActivePositionsOptions } from '@/hooks/usePositions';
 import { LaravelApiError } from '@/integrations/laravel/client';
 import {
@@ -69,6 +70,10 @@ export default function EmployeeFormPage() {
   const isEditMode = Boolean(id);
 
   const { data: existing, isLoading } = useEmployee(id);
+
+  // Label the `:id` crumb in edit mode (no-op on the add route).
+  useSetBreadcrumb([{ match: id, label: existing?.full_name_en ?? existing?.display_name }]);
+
   const createMutation = useCreateEmployee();
   const updateMutation = useUpdateEmployee();
   const uploadAvatarMutation = useUploadEmployeeAvatar();
@@ -550,6 +555,7 @@ export default function EmployeeFormPage() {
                       <SelectItem value="user">Engineer</SelectItem>
                       <SelectItem value="manager">Manager</SelectItem>
                       <SelectItem value="admin">Admin</SelectItem>
+                      <SelectItem value="accountant">Accountant</SelectItem>
                     </SelectContent>
                   </Select>
                 </FormField>

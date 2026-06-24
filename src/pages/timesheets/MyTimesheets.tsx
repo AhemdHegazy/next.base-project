@@ -55,6 +55,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 
 import { UserLayout } from '@/components/layout/UserLayout';
+import { AdminLayout } from '@/components/admin/AdminLayout';
+import { useAuth } from '@/contexts/AuthContext';
+import { useAreaPath } from '@/hooks/useAreaPath';
 import { QuickAddHoursDialog } from './QuickAddHoursDialog';
 import { TimesheetCalendarView } from './TimesheetCalendarView';
 import {
@@ -104,10 +107,14 @@ const STATUS_TABS: { value: TimesheetStatus | 'all'; label: string }[] = [
 ];
 
 export default function MyTimesheetsPage() {
+  const { user } = useAuth();
+  // Engineers get the slim self-service shell; admins/managers keep their
+  // management shell (managers reach this at `/manager/my-timesheets`).
+  const Layout = user?.role === 'user' ? UserLayout : AdminLayout;
   return (
-    <UserLayout title="My timesheets">
+    <Layout title="My timesheets">
       <MyTimesheetsContent />
-    </UserLayout>
+    </Layout>
   );
 }
 
@@ -126,6 +133,7 @@ export function MyTimesheetsContent({
   showHeading?: boolean;
 }) {
   const navigate = useNavigate();
+  const { myTimesheetsBase } = useAreaPath();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [view, setView] = useState<'list' | 'calendar'>('list');
 
@@ -181,7 +189,7 @@ export function MyTimesheetsContent({
       { week_start_date: format(currentWeekStart, 'yyyy-MM-dd') },
       {
         onSuccess: timesheet => {
-          navigate(`/timesheets/${timesheet.id}/edit`);
+          navigate(`${myTimesheetsBase}/${timesheet.id}/edit`);
         },
         onError: error => {
           toast.error(error instanceof Error ? error.message : 'Failed to create timesheet.');
@@ -413,7 +421,7 @@ export function MyTimesheetsContent({
               key={timesheet.id}
               timesheet={timesheet}
               isCurrentWeek={timesheet.week_start_date === format(currentWeekStart, 'yyyy-MM-dd')}
-              onOpen={() => navigate(`/timesheets/${timesheet.id}/edit`)}
+              onOpen={() => navigate(`${myTimesheetsBase}/${timesheet.id}/edit`)}
             />
           ))}
         </div>

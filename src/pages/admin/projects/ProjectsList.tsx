@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ChevronsUpDown,
@@ -26,8 +27,8 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  PowerOff,
   Search,
+  Tag,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -52,6 +53,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -71,39 +75,42 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { budgetLabel } from '@/utils/projectBudgetLabels';
 
 import {
+  useChangeProjectStatus,
   useDeleteProject,
   useProjectsList,
-  useToggleProjectStatus,
 } from '@/hooks/useProjects';
 import { useActiveProjectKindsOptions } from '@/hooks/useProjectKinds';
 import { useActiveClientsOptions } from '@/hooks/useClients';
 import { useActiveServicesOptions } from '@/hooks/useServices';
+import { useProjectStatuses } from '@/hooks/useProjectStatuses';
+import { useAreaPath } from '@/hooks/useAreaPath';
+import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
 import { exportRowsToCsv } from '@/utils/csv';
 import {
-  PROJECT_STATUS_LABELS,
   type Project,
   type ProjectListParams,
+  type ProjectStatus,
 } from '@/types/project';
 
 type SortKey = NonNullable<ProjectListParams['sort']>;
 
-const STATUS_VARIANTS: Record<
-  Project['status'],
-  'default' | 'secondary' | 'outline' | 'destructive'
-> = {
-  active: 'default',
-  archived: 'secondary',
-};
-
 export default function ProjectsListPage() {
   const navigate = useNavigate();
+  const { area } = useAreaPath();
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [status, setStatus] = useState<Project['status'] | 'all'>('all');
+  const [statusId, setStatusId] = useState<string | 'all'>('all');
   const [projectKindId, setProjectKindId] = useState<string | 'all'>('all');
   const [clientId, setClientId] = useState<string | 'all'>('all');
   const [serviceId, setServiceId] = useState<string | 'all'>('all');
@@ -124,7 +131,7 @@ export default function ProjectsListPage() {
   const params = useMemo<ProjectListParams>(
     () => ({
       search: debouncedSearch || undefined,
-      status: status === 'all' ? undefined : status,
+      project_status_id: statusId === 'all' ? undefined : statusId,
       project_kind_id: projectKindId === 'all' ? undefined : projectKindId,
       client_id: clientId === 'all' ? undefined : clientId,
       service_id: serviceId === 'all' ? undefined : serviceId,
@@ -133,15 +140,16 @@ export default function ProjectsListPage() {
       page,
       per_page: perPage,
     }),
-    [debouncedSearch, status, projectKindId, clientId, serviceId, sort, direction, page, perPage],
+    [debouncedSearch, statusId, projectKindId, clientId, serviceId, sort, direction, page, perPage],
   );
 
   const { data, isLoading, isError, refetch, isFetching } = useProjectsList(params);
   const kindsQuery = useActiveProjectKindsOptions();
   const clientsQuery = useActiveClientsOptions();
   const servicesQuery = useActiveServicesOptions();
+  const statusesQuery = useProjectStatuses();
   const deleteMutation = useDeleteProject();
-  const toggleStatusMutation = useToggleProjectStatus();
+  const changeStatusMutation = useChangeProjectStatus();
 
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
 
@@ -169,15 +177,19 @@ export default function ProjectsListPage() {
     });
   };
 
-  const handleToggleStatus = (project: Project) => {
-    toggleStatusMutation.mutate(project.id, {
-      onSuccess: updated => {
-        toast.success(`${updated.code} marked as ${PROJECT_STATUS_LABELS[updated.status]}.`);
+  const handleChangeStatus = (project: Project, projectStatusId: string) => {
+    if (project.project_status_id === projectStatusId) return;
+    changeStatusMutation.mutate(
+      { id: project.id, projectStatusId },
+      {
+        onSuccess: updated => {
+          toast.success(`${updated.code} marked as ${updated.project_status?.name ?? 'updated'}.`);
+        },
+        onError: error => {
+          toast.error(error instanceof Error ? error.message : 'Failed to update status.');
+        },
       },
-      onError: error => {
-        toast.error(error instanceof Error ? error.message : 'Failed to update status.');
-      },
-    });
+    );
   };
 
   const projects = data?.data ?? [];
@@ -197,7 +209,7 @@ export default function ProjectsListPage() {
       { header: 'Client', value: p => p.client?.name_en ?? '' },
       { header: 'Service', value: p => p.service?.name_en ?? '' },
       { header: 'Sector', value: p => p.project_kind?.name ?? '' },
-      { header: 'Status', value: p => p.status },
+      { header: 'Status', value: p => p.project_status?.name ?? '' },
       { header: 'Created', value: p => p.created_at },
     ]);
     toast.success(`Exported ${projects.length} ${projects.length === 1 ? 'project' : 'projects'}.`);
@@ -242,9 +254,9 @@ export default function ProjectsListPage() {
             </div>
 
             <Select
-              value={status}
+              value={statusId}
               onValueChange={value => {
-                setStatus(value as Project['status'] | 'all');
+                setStatusId(value);
                 setPage(1);
               }}
             >
@@ -253,8 +265,17 @@ export default function ProjectsListPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="archived">Archived</SelectItem>
+                {statusesQuery.data?.map(s => (
+                  <SelectItem key={s.id} value={s.id}>
+                    <span className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border flex-shrink-0"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      {s.name}
+                    </span>
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
@@ -331,7 +352,7 @@ export default function ProjectsListPage() {
               <EmptyState
                 filtered={Boolean(
                   debouncedSearch ||
-                    status !== 'all' ||
+                    statusId !== 'all' ||
                     projectKindId !== 'all' ||
                     clientId !== 'all' ||
                     serviceId !== 'all',
@@ -373,8 +394,11 @@ export default function ProjectsListPage() {
                     {projects.map(project => (
                       <TableRow
                         key={project.id}
-                        className="h-10 cursor-pointer"
-                        onClick={() => navigate(`/admin/projects/${project.id}`)}
+                        className={cn(
+                          'h-10 cursor-pointer',
+                          project.is_over_estimate && 'bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60',
+                        )}
+                        onClick={() => navigate(area(`/projects/${project.id}`))}
                       >
                         <TableCell className="font-mono text-xs text-muted-foreground">
                           {project.code}
@@ -393,6 +417,28 @@ export default function ProjectsListPage() {
                               </div>
                             )}
                             <span className="min-w-0 truncate">{project.name}</span>
+                            {project.is_over_estimate && (
+                              <TooltipProvider delayDuration={200}>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Badge
+                                      variant="destructive"
+                                      className="flex-shrink-0 gap-1 whitespace-nowrap"
+                                    >
+                                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                      {budgetLabel('overBy')} {(project.over_by ?? 0).toFixed(1)}
+                                      {budgetLabel('hoursShort')}
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    {(project.actual_hours_all ?? 0).toFixed(1)}
+                                    {budgetLabel('hoursShort')} {budgetLabel('actual')} ·{' '}
+                                    {(project.estimated_hours ?? 0).toFixed(1)}
+                                    {budgetLabel('hoursShort')} {budgetLabel('estimated')}
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="text-muted-foreground">
@@ -407,14 +453,13 @@ export default function ProjectsListPage() {
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={STATUS_VARIANTS[project.status]}>
-                            {PROJECT_STATUS_LABELS[project.status]}
-                          </Badge>
+                          <ProjectStatusBadge status={project.project_status} />
                         </TableCell>
                         <TableCell onClick={event => event.stopPropagation()}>
                           <RowActions
                             project={project}
-                            onToggleStatus={() => handleToggleStatus(project)}
+                            statuses={statusesQuery.data ?? []}
+                            onChangeStatus={statusId => handleChangeStatus(project, statusId)}
                             onDelete={() => setPendingDelete(project)}
                           />
                         </TableCell>
@@ -429,8 +474,11 @@ export default function ProjectsListPage() {
                     <button
                       key={project.id}
                       type="button"
-                      onClick={() => navigate(`/admin/projects/${project.id}`)}
-                      className="w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
+                      onClick={() => navigate(area(`/projects/${project.id}`))}
+                      className={cn(
+                        'w-full rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-primary/40',
+                        project.is_over_estimate && 'border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/40',
+                      )}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -439,10 +487,15 @@ export default function ProjectsListPage() {
                           </div>
                           <div className="mt-1 font-medium">{project.name}</div>
                         </div>
-                        <Badge variant={STATUS_VARIANTS[project.status]}>
-                          {PROJECT_STATUS_LABELS[project.status]}
-                        </Badge>
+                        <ProjectStatusBadge status={project.project_status} />
                       </div>
+                      {project.is_over_estimate && (
+                        <Badge variant="destructive" className="mt-2 gap-1">
+                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                          {budgetLabel('overBy')} {(project.over_by ?? 0).toFixed(1)}
+                          {budgetLabel('hoursShort')}
+                        </Badge>
+                      )}
                       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         <span>{project.client?.name_en ?? '—'}</span>
                         <span>·</span>
@@ -536,11 +589,13 @@ function SortableHead({
 
 function RowActions({
   project,
-  onToggleStatus,
+  statuses,
+  onChangeStatus,
   onDelete,
 }: {
   project: Project;
-  onToggleStatus: () => void;
+  statuses: ProjectStatus[];
+  onChangeStatus: (statusId: string) => void;
   onDelete: () => void;
 }) {
   return (
@@ -563,10 +618,31 @@ function RowActions({
             Edit
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onToggleStatus}>
-          <PowerOff className="mr-2 h-4 w-4" />
-          {project.status === 'active' ? 'Archive' : 'Reactivate'}
-        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <Tag className="mr-2 h-4 w-4" />
+            Change status
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {statuses.length === 0 ? (
+              <DropdownMenuItem disabled>No statuses</DropdownMenuItem>
+            ) : (
+              statuses.map(s => (
+                <DropdownMenuItem
+                  key={s.id}
+                  disabled={s.id === project.project_status_id}
+                  onClick={() => onChangeStatus(s.id)}
+                >
+                  <span
+                    className="mr-2 h-2.5 w-2.5 rounded-full border flex-shrink-0"
+                    style={{ backgroundColor: s.color }}
+                  />
+                  {s.name}
+                </DropdownMenuItem>
+              ))
+            )}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={onDelete}

@@ -27,6 +27,12 @@ class UpdateWorkRuleRequest extends FormRequest
             // Egyptian labor law tops out around 2x for holiday OT; anything
             // above 5x is almost certainly a typo.
             'overtime_multiplier' => ['sometimes', 'numeric', 'min:1', 'max:5'],
+            // Carbon dayOfWeek: 0=Sunday, 6=Saturday. Egyptian default is
+            // [5, 6] (Friday + Saturday). Empty array means no weekends —
+            // legitimate for a 7-day operation. Distinct values only.
+            'weekend_days' => ['sometimes', 'array', 'max:7'],
+            'weekend_days.*' => ['integer', 'between:0,6', 'distinct'],
+            'payday' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:31'],
         ];
     }
 }

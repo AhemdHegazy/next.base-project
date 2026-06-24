@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Employee;
 use App\Models\Project;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -54,7 +55,64 @@ class ProjectResource extends JsonResource
                 'code' => $this->country->code,
             ] : null),
 
+            'project_manager_id' => $this->project_manager_id,
+            'project_manager' => $this->whenLoaded('projectManager', fn () => $this->projectManager ? [
+                'id' => $this->projectManager->id,
+                'employee_code' => $this->projectManager->employee_code,
+                'display_name' => $this->projectManager->display_name,
+            ] : null),
+
+            // Accountant — finance role assigned to this project. One per
+            // project; defaulted to the oldest accountant user at create
+            // time. Used by the role-scoped list filter and the finance
+            // views.
+            'accountant_id' => $this->accountant_id,
+            'accountant' => $this->whenLoaded('accountant', fn () => $this->accountant ? [
+                'id' => $this->accountant->id,
+                'name' => $this->accountant->name,
+                'email' => $this->accountant->email,
+            ] : null),
+
+            'assigned_employees' => $this->whenLoaded('employees', fn () => $this->employees->map(fn (Employee $e) => [
+                'id' => $e->id,
+                'employee_code' => $e->employee_code,
+                'display_name' => $e->display_name,
+                'pivot_role' => $e->pivot->role ?? null,
+            ])->all()),
+
             'description' => $this->description,
+
+            // Profitability planning fields. Money is integer piasters
+            // (matches the codebase-wide convention); hours are decimal
+            // strings as cast by the model. Engineers may see these on
+            // projects they're assigned to so the frontend can render
+            // estimates next to the hours card; the cost rollup itself
+            // is gated separately on the metrics endpoint.
+            'estimated_hours_admin' => $this->estimated_hours_admin,
+            'estimated_hours_manager' => $this->estimated_hours_manager,
+            'contract_price_piasters' => $this->contract_price_piasters,
+            'margin_price_piasters' => $this->margin_price_piasters,
+
+            // Hours-budget breach fields. `estimated_hours` is the
+            // resolved threshold (admin estimate, falling back to the
+            // manager estimate) — null when the project has no budget.
+            // The actual/over fields come from a separate ALL-non-rejected
+            // rollup (NOT the approved-only metrics endpoint) and are
+            // populated by ProjectHoursBudgetService::hydrate() on the
+            // list / show / my-projects paths. They let the frontend tint
+            // over-budget rows red without a second request. When the
+            // project wasn't hydrated (e.g. a fresh store/update response)
+            // they default to a safe "not over" state.
+            'estimated_hours' => $this->resolvedEstimate(),
+            'actual_hours_all' => $this->resource->getAttribute('budget_actual_hours') !== null
+                ? (float) $this->resource->getAttribute('budget_actual_hours')
+                : null,
+            'is_over_estimate' => (bool) ($this->resource->getAttribute('budget_is_over') ?? false),
+            'over_by' => (float) ($this->resource->getAttribute('budget_over_by') ?? 0.0),
+
+            'next_payment_date' => $this->next_payment_date?->toDateString(),
+            'next_payment_value_piasters' => $this->next_payment_value_piasters,
+
             'address' => $this->address,
             'contact_person_name' => $this->contact_person_name,
             'contact_person_email' => $this->contact_person_email,
@@ -68,10 +126,47 @@ class ProjectResource extends JsonResource
                 ? Storage::disk('public')->url($this->image_path)
                 : null,
 
-            'status' => $this->status?->value,
+            // Admin-managed lifecycle status (replaces the old enum). The
+            // FK id drives form state; the nested object drives display.
+            // `projectStatus` is eager-loaded by the controller, so it's
+            // present on list + show responses.
+            'project_status_id' => $this->project_status_id,
+            'project_status' => $this->whenLoaded('projectStatus', fn () => $this->projectStatus ? [
+                'id' => $this->projectStatus->id,
+                'name' => $this->projectStatus->name,
+                'color' => $this->projectStatus->color,
+                'is_terminal' => $this->projectStatus->is_terminal,
+            ] : null),
+
+            // Backward-compatible coarse label derived from `is_terminal`.
+            // Kept so any straggling consumer that still reads a flat
+            // active/archived string keeps working; new code should read
+            // `project_status` instead.
+            'status' => $this->whenLoaded(
+                'projectStatus',
+                fn () => $this->projectStatus?->is_terminal ? 'archived' : 'active',
+            ),
 
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The resolved budget estimate: admin estimate, falling back to the
+     * manager estimate. Null when the project carries neither — such a
+     * project has no budget and is never flagged as over.
+     */
+    private function resolvedEstimate(): ?float
+    {
+        if ($this->estimated_hours_admin !== null) {
+            return (float) $this->estimated_hours_admin;
+        }
+
+        if ($this->estimated_hours_manager !== null) {
+            return (float) $this->estimated_hours_manager;
+        }
+
+        return null;
     }
 }

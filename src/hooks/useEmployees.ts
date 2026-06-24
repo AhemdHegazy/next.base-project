@@ -46,6 +46,19 @@ export function useEmployeesList(params: EmployeeListParams = {}) {
   });
 }
 
+/**
+ * Employees with role=manager — populates the project-form's
+ * "Project manager" dropdown. Pagination is exempt here per
+ * CLAUDE.md (bounded list, hard-capped at per_page=100).
+ */
+export function useManagerCandidates() {
+  return useQuery({
+    queryKey: [...EMPLOYEES_KEY, 'list', { role: 'manager', per_page: 100 }],
+    queryFn: () => getEmployees({ role: 'manager', per_page: 100 }),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useEmployee(id: string | undefined) {
   return useQuery({
     queryKey: id ? employeeKey(id) : ['employees', 'undefined'],

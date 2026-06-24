@@ -25,17 +25,30 @@ const TOKEN_EXPIRY_STORAGE_KEY = 'laravel_token_expiry'; // Store token expiry
 /**
  * Laravel User type (matches the RegD ERP backend User model).
  *
- * Roles are exactly the three RegD ERP roles. The legacy `provider`
- * role and the marketplace-era `interests`/`area`/`is_student` columns
- * were removed alongside the `drop_legacy_user_columns` migration.
+ * Roles are the four RegD ERP roles: user (engineer), manager, admin,
+ * accountant. The legacy `provider` role and the marketplace-era
+ * `interests`/`area`/`is_student` columns were removed alongside the
+ * `drop_legacy_user_columns` migration.
  */
 export interface LaravelUser {
   id: string; // UUID
   name: string;
   email: string;
-  role: 'user' | 'manager' | 'admin';
+  role: 'user' | 'manager' | 'admin' | 'accountant';
   phone?: string | null;
   avatar_url?: string | null;
+  /**
+   * Id of the Employee record linked to this user, when one exists.
+   * Only present on the `/auth/me` payload (which eager-loads the
+   * relation) — login/register responses omit it. Used by the UI to
+   * answer "is this row mine?" (e.g. the Tasks "Assigned to me" filter).
+   */
+  employee_id?: string | null;
+  employee?: {
+    id: string;
+    employee_code: string;
+    display_name: string;
+  } | null;
   created_at: string;
   updated_at: string;
 }

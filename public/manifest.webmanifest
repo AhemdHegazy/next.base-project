@@ -1,6 +1,6 @@
 {
-  "name": "RigD ERP",
-  "short_name": "RigD ERP",
+  "name": "Rigid ERP",
+  "short_name": "Rigid ERP",
   "description": "The in-house operations platform for RIGID Engineering Consultants.",
   "theme_color": "#42637a",
   "background_color": "#ffffff",
@@ -35,7 +35,7 @@
     {
       "name": "Admin Login",
       "short_name": "Admin",
-      "description": "Sign in to the RigD ERP admin portal",
+      "description": "Sign in to the Rigid ERP admin portal",
       "url": "/admin/login",
       "icons": [
         {
@@ -47,7 +47,7 @@
     {
       "name": "Employee Login",
       "short_name": "Employee",
-      "description": "Sign in to the RigD ERP employee portal",
+      "description": "Sign in to the Rigid ERP employee portal",
       "url": "/auth",
       "icons": [
         {

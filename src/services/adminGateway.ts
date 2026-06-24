@@ -1,7 +1,7 @@
 /**
  * Admin Gateway
  * 
- * Simplified for RigD ERP | Admin Login.
+ * Simplified for Rigid ERP | Admin Login.
  * Only includes dashboard stats and user management.
  */
 
@@ -13,6 +13,7 @@ import {
   laravelDelete,
   type LaravelPaginated,
 } from '@/integrations/laravel/client';
+import type { ProjectOverEstimate } from '@/types/project';
 
 /**
  * Dashboard statistics — mirrors `AnalyticsController::overview()`.
@@ -43,6 +44,10 @@ export interface DashboardStats {
   projectStatusBreakdown: Array<{ status: string; count: number }>;
   userGrowth6Months: Array<{ month: string; label: string; count: number }>;
   projectsPerKind: Array<{ code: string; name: string; count: number }>;
+
+  // "Projects Exceed Estimated Hours" — computed live (not cached) so the
+  // over-budget list stays current. Empty when projects/time_tracking off.
+  projectsOverEstimate: ProjectOverEstimate[];
 }
 
 const EMPTY_STATS: DashboardStats = {
@@ -64,6 +69,7 @@ const EMPTY_STATS: DashboardStats = {
   projectStatusBreakdown: [],
   userGrowth6Months: [],
   projectsPerKind: [],
+  projectsOverEstimate: [],
 };
 
 /**
@@ -88,7 +94,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 export type PaginatedUsersResponse = LaravelPaginated<unknown>;
 
 export async function getUsers(params?: {
-  role?: 'user' | 'manager' | 'admin';
+  role?: 'user' | 'manager' | 'admin' | 'accountant';
   status?: 'active' | 'suspended';
   search?: string;
   page?: number;
@@ -118,7 +124,7 @@ export async function createUser(data: {
   name: string;
   email: string;
   password: string;
-  role?: 'user' | 'manager' | 'admin';
+  role?: 'user' | 'manager' | 'admin' | 'accountant';
   phone?: string;
 }): Promise<unknown> {
   return await laravelPost('/admin/users', data);
@@ -131,7 +137,7 @@ export async function updateUser(userId: string, data: {
   name?: string;
   email?: string;
   phone?: string;
-  role?: 'user' | 'manager' | 'admin';
+  role?: 'user' | 'manager' | 'admin' | 'accountant';
 }): Promise<unknown> {
   return await laravelPut(`/admin/users/${userId}`, data);
 }

@@ -12,6 +12,8 @@ use App\Models\Project;
 use App\Models\ProjectKind;
 use App\Models\Service;
 use App\Models\User;
+use App\Services\FeatureFlagService;
+use App\Services\ProjectHoursBudgetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -20,6 +22,12 @@ use Illuminate\Support\Facades\Schema;
 
 class AnalyticsController extends Controller
 {
+    public function __construct(
+        private readonly ProjectHoursBudgetService $hoursBudget,
+        private readonly FeatureFlagService $features,
+    ) {
+    }
+
     /**
      * @OA\Get(
      *   path="/api/v1/admin/analytics/overview",
@@ -112,14 +120,19 @@ class AnalyticsController extends Controller
                     ['role' => 'user', 'count' => (int) $userStats->total_engineers],
                 ],
 
-                // Project-status breakdown — donut chart.
+                // Project-status breakdown — donut chart. Grouped by the
+                // linked status name (status is now a FK, not an enum).
                 'projectStatusBreakdown' => $hasProjects
-                    ? Project::query()
-                        ->selectRaw('status, COUNT(*) as count')
-                        ->groupBy('status')
-                        ->pluck('count', 'status')
-                        ->map(fn ($count, $status) => ['status' => $status, 'count' => (int) $count])
-                        ->values()
+                    ? DB::table('projects')
+                        ->leftJoin('project_statuses', 'project_statuses.id', '=', 'projects.project_status_id')
+                        ->selectRaw('COALESCE(project_statuses.name, ?) as status, project_statuses.color as color, COUNT(projects.id) as count', ['Unassigned'])
+                        ->groupBy('project_statuses.name', 'project_statuses.color')
+                        ->get()
+                        ->map(fn ($row) => [
+                            'status' => $row->status,
+                            'color' => $row->color,
+                            'count' => (int) $row->count,
+                        ])
                         ->all()
                     : [],
 
@@ -144,6 +157,17 @@ class AnalyticsController extends Controller
                     : [],
             ];
         });
+
+        // "Projects Exceed Estimated Hours" — computed LIVE (outside the
+        // 5-minute cache) so the over-budget list never lags behind hours
+        // being entered. Admins see every project. Gated by both the
+        // projects and time_tracking modules: with either off there is no
+        // budget data to surface, so the section is empty.
+        $analytics['projectsOverEstimate'] = (
+            $this->features->isEnabled('projects') && $this->features->isEnabled('time_tracking')
+        )
+            ? $this->hoursBudget->overEstimateList(null)
+            : [];
 
         return $this->success($analytics, 'Analytics overview retrieved successfully');
     }

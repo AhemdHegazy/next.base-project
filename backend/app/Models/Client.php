@@ -57,6 +57,11 @@ class Client extends Model
         return $this->hasMany(Project::class);
     }
 
+    public function getNameAttribute(): ?string
+    {
+        return $this->name_en ?? $this->name_ar ?? null;
+    }
+
     // ---------- Scopes ----------
 
     public function scopeActive(Builder $query): Builder

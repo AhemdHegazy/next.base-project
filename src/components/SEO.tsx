@@ -8,10 +8,10 @@ interface SEOProps {
   noindex?: boolean;
 }
 
-const SITE_NAME = 'RigD ERP';
+const SITE_NAME = 'Rigid ERP';
 const DEFAULT_TITLE = `${SITE_NAME} | RIGID Engineering Consultants`;
 const DEFAULT_DESCRIPTION =
-  'RigD ERP is the in-house platform for RIGID Engineering Consultants, unifying employee management, timesheets, projects, attendance, payroll, and reporting.';
+  'Rigid ERP is the in-house platform for RIGID Engineering Consultants, unifying employee management, timesheets, projects, attendance, payroll, and reporting.';
 const DEFAULT_IMAGE = '/assets/brand/projects/bim-engineering.png';
 const DEFAULT_IMAGE_ALT =
   'Engineer reviewing a BIM model for RIGID Engineering Consultants';

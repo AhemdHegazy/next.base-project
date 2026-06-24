@@ -35,7 +35,8 @@ class EmployeeController extends Controller
         $this->authorize('viewAny', Employee::class);
 
         $paginator = $this->employees->list($request->only([
-            'search', 'department', 'status', 'employment_type', 'sort', 'direction', 'per_page',
+            'search', 'department', 'status', 'employment_type', 'role',
+            'sort', 'direction', 'per_page',
         ]));
 
         return $this->paginated($paginator, EmployeeResource::class);
@@ -224,7 +225,7 @@ class EmployeeController extends Controller
         $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
 
         $paginator = $employee->projects()
-            ->with(['client', 'service', 'projectKind'])
+            ->with(['client', 'service', 'projectKind', 'projectStatus'])
             ->orderBy('projects.code')
             ->paginate($perPage);
 

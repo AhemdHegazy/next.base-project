@@ -35,6 +35,26 @@ export interface TimesheetEntryProject {
   project_kind: 'C' | 'T';
 }
 
+/**
+ * One slice of a day-cell's hours assigned to a project task. The cell
+ * total equals the sum of its allocations. `task` is a lightweight
+ * denormalised summary the grid uses to render the kanban-style ticket
+ * even when the full task isn't in the picker list.
+ */
+export interface TaskAllocation {
+  id?: string;
+  task_id: string;
+  hours: number;
+  notes?: string | null;
+  task?: {
+    id: string;
+    title: string;
+    project_code: string | null;
+    status_name: string | null;
+    status_color: string | null;
+  } | null;
+}
+
 export interface TimesheetEntry {
   id: string;
   timesheet_id: string;
@@ -46,11 +66,26 @@ export interface TimesheetEntry {
   is_billable: boolean;
   non_billable_category: NonBillableCategory | null;
   notes: string | null;
+  task_allocations?: TaskAllocation[];
 }
 
 export interface TimesheetApprover {
   id: string;
   name: string;
+}
+
+/**
+ * Live hours-budget warning returned by a bulk-save when the engineer's
+ * hours pushed a project's team-wide total over its estimated hours.
+ * Drives the inline grid banner + toast.
+ */
+export interface ProjectBudgetWarning {
+  project_id: string;
+  code: string;
+  name: string;
+  estimated_hours: number;
+  actual_hours: number;
+  over_by: number;
 }
 
 export interface Timesheet {
@@ -75,6 +110,13 @@ export interface Timesheet {
 
   entries?: TimesheetEntry[];
 
+  /**
+   * Hours-budget warnings, present on a bulk-save response when one or
+   * more touched projects are over their estimate. Empty/absent on every
+   * other response.
+   */
+  warnings?: ProjectBudgetWarning[];
+
   created_at: string;
   updated_at: string;
 }
@@ -84,6 +126,14 @@ export interface TimesheetListParams {
   status?: TimesheetStatus;
   year?: number;
   month?: number;
+  /** Only timesheets with an entry on this project. */
+  project_id?: string;
+  /** Inclusive week_start_date lower bound (YYYY-MM-DD). */
+  date_from?: string;
+  /** Inclusive week_start_date upper bound (YYYY-MM-DD). */
+  date_to?: string;
+  /** Server-side search across employee name (EN/AR) and code. */
+  search?: string;
   page?: number;
   per_page?: number;
 }
@@ -98,14 +148,26 @@ export interface TimesheetListResponse {
   };
 }
 
-/** Single row sent in a bulk-save request. */
+/**
+ * Single row sent in a bulk-save request.
+ *
+ * `hours` is the TOTAL hours the engineer worked that day on that row.
+ * The server splits it into regular + overtime based on work_rules
+ * (weekend_days + standard_hours_per_day). Frontend never sends an
+ * overtime field — the split is server-owned.
+ */
 export interface BulkSaveRow {
   project_id?: string | null;
   non_billable_category?: NonBillableCategory | null;
   work_date: string;
   hours: number;
-  overtime_hours: number;
   notes?: string | null;
+  /**
+   * Per-task split of this row's hours. Sent only for project rows when
+   * the tasks module is on; the server validates that the allocation
+   * hours sum exactly to `hours`.
+   */
+  task_allocations?: { task_id: string; hours: number; notes?: string | null }[];
 }
 
 /** Aggregated row returned by `GET /timesheets/summary/{year}/{month}`. */
@@ -119,4 +181,34 @@ export interface MonthlySummaryRow {
   employee_name: string;
   total_hours: number;
   total_overtime: number;
+}
+
+/**
+ * Salary preview for a single timesheet (one week). Matches
+ * `TimesheetService::weeklySalary()` on the backend.
+ */
+export interface TimesheetSalary {
+  regular_hours: number;
+  overtime_hours: number;
+  hourly_rate_piasters: number;
+  overtime_multiplier: number;
+  regular_pay_piasters: number;
+  overtime_pay_piasters: number;
+  total_pay_piasters: number;
+}
+
+/**
+ * One row per employee for a given month. Matches
+ * `TimesheetService::monthlySalaries()` on the backend.
+ */
+export interface MonthlySalaryRow {
+  employee_id: string;
+  employee_name: string;
+  regular_hours: number;
+  overtime_hours: number;
+  hourly_rate_piasters: number;
+  overtime_multiplier: number;
+  regular_pay_piasters: number;
+  overtime_pay_piasters: number;
+  total_pay_piasters: number;
 }

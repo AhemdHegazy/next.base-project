@@ -11,7 +11,10 @@ export type FeatureKey =
   | 'leave'
   | 'payroll'
   | 'projects'
-  | 'reports';
+  | 'reports'
+  | 'accounting'
+  | 'invoicing'
+  | 'tasks';
 
 /**
  * Lightweight payload returned by the public bootstrap endpoint
