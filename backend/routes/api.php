@@ -284,11 +284,18 @@ Route::prefix('v1')->group(function () {
         // sidebar group and every report inside disappear together when
         // an admin turns the flag off. `role:admin,manager` keeps engineers
         // out — they don't see anyone else's hours.
-        Route::middleware(['role:admin,manager', 'feature:reports'])
+        Route::middleware('feature:reports')
             ->prefix('reports')
             ->group(function () {
-                Route::get('time-tracking', [ReportingController::class, 'timeTracking']);
-                Route::get('invoicing', [ReportingController::class, 'invoicing']);
+                // Time-tracking reporting — admin + manager (engineers excluded).
+                Route::middleware('role:admin,manager')->group(function () {
+                    Route::get('time-tracking', [ReportingController::class, 'timeTracking']);
+                });
+                // Invoicing reporting — admin only (FEAT-007); managers must not
+                // see invoicing data. (FEAT-011 widens this to admin,accountant.)
+                Route::middleware('role:admin')->group(function () {
+                    Route::get('invoicing', [ReportingController::class, 'invoicing']);
+                });
             });
 
         // ---------- Admin ----------

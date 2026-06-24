@@ -26,6 +26,7 @@ class InvoicingReportTest extends TestCase
 
     private User $admin;
     private User $engineer;
+    private User $manager;
     private Currency $egp;
     private Project $alpha;
     private Project $beta;
@@ -39,6 +40,7 @@ class InvoicingReportTest extends TestCase
 
         $this->admin = $this->makeUser('admin');
         $this->engineer = $this->makeUser('user');
+        $this->manager = $this->makeUser('manager');
 
         $this->egp = Currency::create([
             'code' => 'EGP',
@@ -190,6 +192,18 @@ class InvoicingReportTest extends TestCase
 
         $response->assertStatus(403);
         $response->assertJson(['success' => false, 'error' => ['code' => 'UNAUTHORIZED']]);
+    }
+
+    public function test_manager_role_is_forbidden(): void
+    {
+        // FEAT-007 — invoicing reporting is admin-only now; managers (who lost
+        // the sidebar entry) must also be blocked at the API.
+        $response = $this->getReport($this->manager, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+
+        $response->assertStatus(403);
     }
 
     public function test_validation_fails_without_date_range(): void

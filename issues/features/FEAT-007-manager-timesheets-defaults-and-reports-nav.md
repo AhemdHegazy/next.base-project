@@ -60,11 +60,11 @@ Drop the "Invoicing Reporting" entry — managers should not see invoicing data.
 - `backend/routes/api.php` (wherever the reporting route group is defined)
 
 ## Acceptance criteria
-- [ ] `/manager/timesheets` opens with "All months" and "All statuses" selected by default.
-- [ ] Manager sidebar shows "Time Tracking Reporting" as a single top-level item, no "Reporting" dropdown, no "Invoicing Reporting" entry.
-- [ ] Navigating directly to `/manager/reports/invoicing` as a manager no longer renders the invoicing report (redirect or 403 page, consistent with how other out-of-scope routes are handled elsewhere in the app).
-- [ ] `GET /api/v1/reports/invoicing` returns 403 for a manager token; time-tracking report endpoint still works for manager.
-- [ ] Feature test added covering the invoicing endpoint's new admin-only restriction.
+- [x] `/manager/timesheets` opens with "All months" and "All statuses" selected by default.
+- [x] Manager sidebar shows "Time Tracking Reporting" as a single top-level item, no "Reporting" dropdown, no "Invoicing Reporting" entry.
+- [x] Navigating directly to `/manager/reports/invoicing` as a manager no longer renders the invoicing report (redirect or 403 page, consistent with how other out-of-scope routes are handled elsewhere in the app).
+- [x] `GET /api/v1/reports/invoicing` returns 403 for a manager token; time-tracking report endpoint still works for manager.
+- [x] Feature test added covering the invoicing endpoint's new admin-only restriction.
 
 ## Notes
 Reported against:

@@ -11,11 +11,11 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | FEAT-001 | Employee ID front/back upload + preview | Feature | done | 8eccb76 | BE: id_front/back_path migration+model+resource, UploadIdImageRequest, id-image upload/delete routes, +5 tests; FE: gateway/hooks, 2 form uploaders, Info-tab previews |
 | FEAT-002 | Employee profile "Tasks" tab | Feature | done | dacb3da | FE: EmployeeTasksTab reuses assignee_employee_id filter + TaskDetail; +1 BE filter test |
 | FEAT-003 | Employee profile "Salary" tab (mini payroll) | Feature | done | ac4a996 | BE: shared computeEmployeeSalary + admin-only salary-preview endpoint + tests; FE: SalaryTab (month/range). i18n N/A (no infra) |
-| FEAT-004 | Show assignee name(s) + PM on all task views | Feature | done | _pending_ | FE display-only: assigneeNames helper; TaskCard names + PM; TasksTable names cell + PM column |
+| FEAT-004 | Show assignee name(s) + PM on all task views | Feature | done | 3d567f8 | FE display-only: assigneeNames helper; TaskCard names + PM; TasksTable names cell + PM column |
 | FEAT-005 | Single "Due Date" field (remove admin/engineer split) | Feature | done | 3552100 | 2 migrations (add+backfill, drop legacy); updated model/requests/resource/service/reminders/notifications/seeder + all FE surfaces + tests |
 | FEAT-006 | "By Employee" task view with filters | Feature | done | 0a6bd23 | FE-only: TasksByEmployee view + switcher entry; all filters/scoping already in backend |
 | BUG-002 | Manager employees view exposes data/actions beyond scope | Bug | done | 52ee188 | BE: EmployeeService/Policy scope managers via ManagerScopeService + tests; FE: admin-gate actions + Salary tab |
-| FEAT-007 | Manager timesheets defaults + Reporting nav cleanup | Feature | pending | | |
+| FEAT-007 | Manager timesheets defaults + Reporting nav cleanup | Feature | done | _pending_ | timesheets default all/all; ManagerLayout reporting→single leaf; removed /manager/reports/invoicing route; BE invoicing route admin-only + manager-403 test |
 | FEAT-008 | Remove "Assigned to me" task filter shortcut | Feature | pending | | |
 | BUG-003 | Accountant dashboard card grid + scrollbar styling | Bug | done | 44ee4a6 | Dashboard grid xl:cols-6→4; themed scrollbar-thin on ui/table wrapper (flagged: ui/ edit) |
 | FEAT-009 | Accountant projects list + finance-only detail view | Feature | done | c8a98a9 | FE: AccountantProjectsList + finance-only detail (ProjectMetricsCard hideHours); deleted dead ProjectDetail; BE test added (+seeded flags) |

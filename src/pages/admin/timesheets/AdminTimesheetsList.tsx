@@ -109,8 +109,10 @@ export default function AdminTimesheetsListPage() {
   const isManager = user?.role === 'manager';
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState<number | 'all'>(now.getMonth() + 1);
-  const [status, setStatus] = useState<TimesheetStatus | 'all'>('submitted');
+  // Default to showing everything (FEAT-007) — all months, all statuses —
+  // rather than the previous current-month / submitted-only narrow view.
+  const [month, setMonth] = useState<number | 'all'>('all');
+  const [status, setStatus] = useState<TimesheetStatus | 'all'>('all');
   const [projectId, setProjectId] = useState<string | undefined>(undefined);
   const [employeeId, setEmployeeId] = useState<string | undefined>(undefined);
   const [dateFrom, setDateFrom] = useState<Date | null>(null);

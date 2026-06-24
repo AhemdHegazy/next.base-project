@@ -19,8 +19,6 @@ import {
   CalendarClock,
   Clock,
   FileBarChart,
-  BarChart3,
-  Receipt,
   ClipboardList,
   User as UserIcon,
 } from 'lucide-react';
@@ -56,18 +54,9 @@ const managerNavItems: MainNavEntry[] = [
     ],
   },
 
-  {
-    kind: 'group',
-    icon: BarChart3,
-    label: 'Reporting',
-    key: 'reporting',
-    section: 'finance',
-    flags: ['reports'],
-    children: [
-      { kind: 'leaf', icon: Clock, label: 'Time Tracking Reporting', path: '/manager/reports/time-tracking', section: 'finance', flags: ['reports'] },
-      { kind: 'leaf', icon: Receipt, label: 'Invoicing Reporting', path: '/manager/reports/invoicing', section: 'finance', flags: ['reports'] },
-    ],
-  },
+  // Managers don't see invoicing data (FEAT-007), so the Reporting group
+  // collapses to a single top-level Time Tracking Reporting leaf.
+  { kind: 'leaf', icon: Clock, label: 'Time Tracking Reporting', path: '/manager/reports/time-tracking', section: 'finance', flags: ['reports'] },
 
   { kind: 'leaf', icon: ClipboardList, label: 'Tasks', path: '/manager/tasks', section: 'operations', flags: ['tasks'] },
 

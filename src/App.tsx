@@ -776,14 +776,9 @@ const App = () => (
                 </AdminRouteGuard>
               }
             />
-            <Route
-              path="/manager/reports/invoicing"
-              element={
-                <AdminRouteGuard allowedRoles={['manager']}>
-                  <FeatureRoute flag="reports"><InvoicingReportPage /></FeatureRoute>
-                </AdminRouteGuard>
-              }
-            />
+            {/* /manager/reports/invoicing intentionally removed (FEAT-007) —
+                managers must not see invoicing data. The backend invoicing
+                report endpoint is admin-only (see ReportingController routes). */}
             <Route
               path="/manager/tasks"
               element={
