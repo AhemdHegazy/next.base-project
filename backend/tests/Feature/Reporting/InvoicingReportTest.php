@@ -27,6 +27,7 @@ class InvoicingReportTest extends TestCase
     private User $admin;
     private User $engineer;
     private User $manager;
+    private User $accountant;
     private Currency $egp;
     private Project $alpha;
     private Project $beta;
@@ -41,6 +42,7 @@ class InvoicingReportTest extends TestCase
         $this->admin = $this->makeUser('admin');
         $this->engineer = $this->makeUser('user');
         $this->manager = $this->makeUser('manager');
+        $this->accountant = $this->makeUser('accountant');
 
         $this->egp = Currency::create([
             'code' => 'EGP',
@@ -61,6 +63,8 @@ class InvoicingReportTest extends TestCase
             'client_id' => $this->acme->id,
             'contract_price_piasters' => 1_000_000,
             'margin_price_piasters' => 600_000,
+            // FEAT-011 — accountant is assigned to alpha only.
+            'accountant_id' => $this->accountant->id,
         ]);
 
         // Beta: contract 500,000, margin 400,000. We log hours costing
@@ -204,6 +208,37 @@ class InvoicingReportTest extends TestCase
         ]);
 
         $response->assertStatus(403);
+    }
+
+    public function test_accountant_sees_only_their_assigned_projects(): void
+    {
+        // FEAT-011 — accountant owns alpha (1,000,000) only, not beta (500,000).
+        $response = $this->getReport($this->accountant, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+
+        $response->assertStatus(200);
+        $kpis = $response->json('data.kpis');
+        $this->assertEquals(1_000_000, $kpis['projects_value_total']); // alpha only
+        $this->assertEquals(1, $kpis['wip_projects_count']);
+        // alpha is over margin (700k/600k) but under contract (1M); beta excluded.
+        $this->assertCount(1, $response->json('data.exceeds_margin'));
+        $this->assertCount(0, $response->json('data.exceeds_contract'));
+    }
+
+    public function test_zero_project_accountant_gets_empty_report(): void
+    {
+        $response = $this->getReport($this->makeUser('accountant'), [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+
+        $response->assertStatus(200);
+        $kpis = $response->json('data.kpis');
+        $this->assertEquals(0, $kpis['projects_value_total']);
+        $this->assertEquals(0, $kpis['wip_projects_count']);
+        $this->assertCount(0, $response->json('data.exceeds_margin'));
     }
 
     public function test_validation_fails_without_date_range(): void

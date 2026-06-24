@@ -291,9 +291,10 @@ Route::prefix('v1')->group(function () {
                 Route::middleware('role:admin,manager')->group(function () {
                     Route::get('time-tracking', [ReportingController::class, 'timeTracking']);
                 });
-                // Invoicing reporting — admin only (FEAT-007); managers must not
-                // see invoicing data. (FEAT-011 widens this to admin,accountant.)
-                Route::middleware('role:admin')->group(function () {
+                // Invoicing reporting — admin + accountant (FEAT-011, scoped to
+                // the accountant's own projects in the controller). Managers are
+                // excluded (FEAT-007).
+                Route::middleware('role:admin,accountant')->group(function () {
                     Route::get('invoicing', [ReportingController::class, 'invoicing']);
                 });
             });

@@ -523,7 +523,7 @@ const App = () => (
             <Route
               path="/admin/reports/invoicing"
               element={
-                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                <AdminRouteGuard allowedRoles={['admin', 'accountant']}>
                   <FeatureRoute flag="reports">
                     <InvoicingReportPage />
                   </FeatureRoute>

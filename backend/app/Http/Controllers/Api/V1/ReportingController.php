@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Reporting\InvoicingReportRequest;
 use App\Http\Requests\Reporting\TimeTrackingReportRequest;
+use App\Models\Project;
+use App\Services\AccountantScopeService;
 use App\Services\ManagerScopeService;
 use App\Services\ReportingService;
 use Carbon\Carbon;
@@ -20,9 +22,13 @@ use Illuminate\Http\JsonResponse;
  */
 class ReportingController extends Controller
 {
+    /** Sentinel id that matches no project/client — forces an empty result. */
+    private const NONE = '00000000-0000-0000-0000-000000000000';
+
     public function __construct(
         private readonly ReportingService $reporting,
         private readonly ManagerScopeService $managerScope,
+        private readonly AccountantScopeService $accountantScope,
     ) {
     }
 
@@ -85,13 +91,44 @@ class ReportingController extends Controller
     public function invoicing(InvoicingReportRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $user      = $request->user();
+
+        $projectIds = $validated['project_ids'] ?? [];
+        $clientIds  = $validated['client_ids'] ?? [];
+
+        // An accountant may only ever see invoicing for their own assigned
+        // projects (FEAT-011). Force-intersect any requested project_ids with
+        // their allowed set; an empty result (no projects, or only out-of-scope
+        // ids requested) resolves to a sentinel that matches nothing — never
+        // "no filter = the whole company".
+        if ($user->isAccountant()) {
+            $allowedProjects = $this->accountantScope->scopedProjectIds($user);
+
+            $projectIds = empty($projectIds)
+                ? $allowedProjects
+                : array_values(array_intersect($projectIds, $allowedProjects));
+            if (empty($projectIds)) {
+                $projectIds = [self::NONE];
+            }
+
+            // Keep the Clients filter within the accountant's own clients so it
+            // can't be used to aggregate unrelated clients.
+            if (! empty($clientIds)) {
+                $allowedClients = Project::whereIn('id', $allowedProjects)
+                    ->pluck('client_id')->filter()->unique()->values()->all();
+                $clientIds = array_values(array_intersect($clientIds, $allowedClients));
+                if (empty($clientIds)) {
+                    $clientIds = [self::NONE];
+                }
+            }
+        }
 
         $report = $this->reporting->invoicingReport(
             Carbon::parse($validated['from']),
             Carbon::parse($validated['to']),
             [
-                'client_ids' => $validated['client_ids'] ?? [],
-                'project_ids' => $validated['project_ids'] ?? [],
+                'client_ids' => $clientIds,
+                'project_ids' => $projectIds,
                 'country_ids' => $validated['country_ids'] ?? [],
                 'service_ids' => $validated['service_ids'] ?? [],
                 'project_kind_ids' => $validated['project_kind_ids'] ?? [],

@@ -42,12 +42,28 @@ Accountants should be able to view the Invoice Reporting page, but today it's ga
 - `src/components/layout/AccountantLayout.tsx` (lines 55-60)
 
 ## Acceptance criteria
-- [ ] Accountant can open `/admin/reports/invoicing` and see KPIs/exceedance tables limited to their own assigned projects (and those projects' clients).
-- [ ] An accountant with zero assigned projects sees an all-zero/empty report, not company-wide totals.
-- [ ] Manager still cannot access this report (`FEAT-007`'s restriction holds).
-- [ ] Admin's view is completely unaffected (sees everything, as today).
-- [ ] Accountant sidebar shows the new "Invoicing Reporting" entry when the `reports` flag is on.
-- [ ] Feature test: accountant token gets scoped results; accountant with no projects gets an empty report; manager token still gets 403.
+- [x] Accountant can open `/admin/reports/invoicing` and see KPIs/exceedance tables limited to their own assigned projects (and those projects' clients).
+- [x] An accountant with zero assigned projects sees an all-zero/empty report, not company-wide totals.
+- [x] Manager still cannot access this report (`FEAT-007`'s restriction holds).
+- [x] Admin's view is completely unaffected (sees everything, as today).
+- [x] Accountant sidebar shows the new "Invoicing Reporting" entry when the `reports` flag is on.
+- [x] Feature test: accountant token gets scoped results; accountant with no projects gets an empty report; manager token still gets 403.
+
+## Implementation note
+- Backend: invoicing route widened `role:admin` → `role:admin,accountant`
+  (building on FEAT-007). `ReportingController::invoicing` force-intersects an
+  accountant's requested `project_ids` with `AccountantScopeService::scopedProjectIds`
+  (sentinel UUID when empty), and narrows a requested `client_ids` to clients of
+  their projects. **Also fixed a latent leak** in `ReportingService::invoicingKpis`:
+  an empty filtered project set was treated as "no filter = all projects" for the
+  WIP project/client counts — so a zero-match filter (a no-project accountant)
+  would have shown company-wide WIP counts. Now empty ⇒ 0, consistent with
+  `projects_value`.
+- Frontend: `/admin/reports/invoicing` guard `['admin','manager']` →
+  `['admin','accountant']`; new flag-gated "Invoicing Reporting" entry in
+  `AccountantLayout` pointing at the same `/admin/...` path.
+- Tests: accountant sees only their assigned projects; zero-project accountant
+  gets an all-zero report; manager 403 (from FEAT-007). AR labels N/A (no i18n).
 
 ## Notes
 Reported against: https://erp.rigid-consultants.com/admin/reports/invoicing

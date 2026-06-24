@@ -352,16 +352,22 @@ class ReportingService
             ->sum('contract_price_piasters');
 
         // ---- WIP projects + clients (active = non-terminal status) ----
-        // "Active" is now expressed as a non-terminal linked status.
-        $wipQuery = DB::table('projects')
-            ->join('project_statuses', 'project_statuses.id', '=', 'projects.project_status_id')
-            ->where('project_statuses.is_terminal', false)
-            ->whereNull('projects.deleted_at');
+        // "Active" is now expressed as a non-terminal linked status. An empty
+        // filtered set means "no projects match" (0), NOT "no filter = all" —
+        // consistent with `projectsValue` above; a zero-match filter (e.g. a
+        // scoped accountant with no projects, FEAT-011) must report zero, never
+        // the whole company.
+        $wipProjects = 0;
+        $wipClients = 0;
         if (! empty($projectIds)) {
-            $wipQuery->whereIn('projects.id', $projectIds);
+            $wipQuery = DB::table('projects')
+                ->join('project_statuses', 'project_statuses.id', '=', 'projects.project_status_id')
+                ->where('project_statuses.is_terminal', false)
+                ->whereNull('projects.deleted_at')
+                ->whereIn('projects.id', $projectIds);
+            $wipProjects = (clone $wipQuery)->count();
+            $wipClients = (clone $wipQuery)->whereNotNull('projects.client_id')->distinct()->count('projects.client_id');
         }
-        $wipProjects = (clone $wipQuery)->count();
-        $wipClients = (clone $wipQuery)->whereNotNull('projects.client_id')->distinct()->count('projects.client_id');
 
         // ---- Collected / Remaining via project_payments (matches FinanceSummaryCard) ----
         $totalCollected = 0;

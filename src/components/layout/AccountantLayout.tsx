@@ -11,6 +11,7 @@ import {
   Building2,
   FileBarChart,
   Wallet,
+  Receipt,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,10 @@ const navItems: NavLeaf[] = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/accountant' },
   { icon: FolderKanban, label: 'My projects', path: '/accountant/projects' },
   { icon: Wallet, label: 'Payroll', path: '/accountant/payroll', flag: 'payroll' },
+  // Invoicing Reporting lives under /admin/* but is accountant-visible and
+  // backend-scoped to their projects (FEAT-011). Gated by `reports` (the
+  // route's own flag), NOT `invoicing` (a different module).
+  { icon: Receipt, label: 'Invoicing Reporting', path: '/admin/reports/invoicing', flag: 'reports' },
   { icon: Building2, label: 'Bank accounts', path: '/admin/settings/bank-accounts', flag: 'invoicing', adminOnly: true },
   { icon: FileBarChart, label: 'Invoice branding', path: '/admin/settings/invoice-branding', flag: 'invoicing', adminOnly: true },
 ];
