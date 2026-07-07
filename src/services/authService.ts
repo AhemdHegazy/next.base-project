@@ -29,7 +29,7 @@ export interface LaravelUser {
   id: number;
   name: string;
   email: string;
-  role: 'user' | 'admin' | 'provider';
+  role: 'admin' | 'manager' | 'teacher' | 'student';
   phone?: string | null;
   avatar_url?: string | null;
   interests?: string[] | null;
@@ -290,16 +290,15 @@ export async function login(
       password,
     });
 
-    const { user, access_token, refresh_token, expires_in, profile_completion } = response;
-    
-    // Store tokens
-    setAccessToken(access_token, expires_in);
-    setRefreshToken(refresh_token);
+    const { user, access_token, expires_in, profile_completion } = response as any;
 
-    return { 
-      user, 
+    // Store access token (Sanctum — no refresh token)
+    if (access_token) setAccessToken(access_token, expires_in ?? 31536000);
+
+    return {
+      user,
       profileCompletion: profile_completion || null,
-      error: null 
+      error: null
     };
   } catch (error) {
     if (error instanceof LaravelApiError) {
@@ -317,37 +316,12 @@ export async function login(
 }
 
 /**
- * Refresh access token using refresh token
+ * Refresh access token.
+ * Sanctum tokens don't expire by default — return the current token without a network call.
  */
 export async function refreshToken(): Promise<{ accessToken: string | null; error: Error | null }> {
-  const refreshTokenValue = getRefreshToken();
-  
-  if (!refreshTokenValue) {
-    return { accessToken: null, error: new Error('No refresh token available') };
-  }
-
-  try {
-    const response = await laravelPost<AuthTokens>('/auth/refresh', {
-      refresh_token: refreshTokenValue,
-    });
-
-    const { access_token, refresh_token, expires_in } = response;
-    
-    // Update tokens
-    setAccessToken(access_token, expires_in);
-    setRefreshToken(refresh_token);
-
-    return { accessToken: access_token, error: null };
-  } catch (error) {
-    // If refresh fails, clear all tokens
-    clearAccessToken();
-    clearRefreshToken();
-    
-    if (error instanceof LaravelApiError) {
-      return { accessToken: null, error: new Error(error.message) };
-    }
-    return { accessToken: null, error: error instanceof Error ? error : new Error('Token refresh failed') };
-  }
+  const token = getAccessToken();
+  return { accessToken: token, error: token ? null : new Error('No access token') };
 }
 
 /**

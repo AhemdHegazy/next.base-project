@@ -19,14 +19,14 @@ export function SEO({ title, description, image, noindex = false }: SEOProps) {
   const location = useLocation();
 
   useEffect(() => {
-    // Default site title
-    const siteTitle = 'Authentication + Admin Template';
-    const metaTitle = title || siteTitle;
-    const metaDescription = description || 'A reusable authentication and admin template built with React and Laravel.';
+    const isArabic = /[\u0600-\u06FF]/.test(title ?? '');
+    const siteName = isArabic ? 'رحلة المؤثر المهاري' : 'Future Skills Journey';
+    const metaTitle = title ? `${siteName} | ${title}` : siteName;
+    const metaDescription = description || 'منصة رحلة المؤثر المهاري لإدارة التعلم — للمشرفين والمنسقين والميسرين والطلاب.';
     const ogImage = image || '';
 
     // Update document title
-    document.title = metaTitle.length > 60 ? metaTitle.substring(0, 57) + '...' : metaTitle;
+    document.title = metaTitle.length > 70 ? metaTitle.substring(0, 67) + '...' : metaTitle;
 
     // Helper function to update or create meta tag
     const updateMetaTag = (property: string, content: string, isProperty = false) => {
@@ -74,7 +74,7 @@ export function SEO({ title, description, image, noindex = false }: SEOProps) {
     }
     updateMetaTag('og:type', 'website', true);
     updateMetaTag('og:url', window.location.href, true);
-    updateMetaTag('og:site_name', siteTitle, true);
+    updateMetaTag('og:site_name', siteName, true);
 
     // Update Twitter Card tags
     updateMetaTag('twitter:card', 'summary_large_image');

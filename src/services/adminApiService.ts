@@ -1,0 +1,357 @@
+/**
+ * Admin API Service
+ *
+ * Wraps the Laravel API endpoints under `/admin/*` consumed by the
+ * admin dashboard. Mirrors the API shape that previously lived in
+ * `frontend/src/api/admin.ts` so the ported pages can keep using the
+ * same call signatures.
+ *
+ * The Laravel responses from `laravelGet`/`laravelPost` etc. already
+ * unwrap the top-level `data` envelope but keep paginated payloads
+ * intact as `{ data: [...], meta: {...} }`. To preserve the original
+ * page code that expected an axios response (`.then((r) => r.data)`),
+ * each helper returns `{ data: <unwrapped payload> }`.
+ */
+import {
+  laravelGet,
+  laravelPost,
+  laravelPut,
+  laravelDelete,
+  laravelDownload,
+} from '@/integrations/laravel/client';
+import { getAccessToken } from '@/services/authService';
+
+export interface PaginatedMeta {
+  current_page?: number;
+  per_page?: number;
+  total?: number;
+  last_page?: number;
+  from?: number;
+  to?: number;
+}
+
+export interface PaginatedResult<T> {
+  data: T[];
+  meta?: PaginatedMeta;
+}
+
+export interface AxiosLikeResponse<T> {
+  data: T;
+}
+
+type Params = Record<string, unknown> | undefined;
+
+const toQueryParams = (p?: Record<string, unknown>) => {
+  if (!p) return undefined;
+  const out: Record<string, string | number | boolean> = {};
+  Object.entries(p).forEach(([k, v]) => {
+    if (v === undefined || v === null) return;
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+      out[k] = v;
+    } else {
+      out[k] = String(v);
+    }
+  });
+  return out;
+};
+
+const wrap = <T,>(data: T): AxiosLikeResponse<T> => ({ data });
+
+export const adminApi = {
+  // Areas
+  areas: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/areas', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/areas', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/areas/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/areas/${id}`)),
+  },
+  // Departments
+  departments: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/departments', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/departments', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/departments/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/departments/${id}`)),
+    activate: async (id: number) =>
+      wrap(await laravelPost(`/admin/departments/${id}/activate`)),
+    deactivate: async (id: number) =>
+      wrap(await laravelPost(`/admin/departments/${id}/deactivate`)),
+  },
+  // Schools
+  schools: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/schools', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/schools', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/schools/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/schools/${id}`)),
+  },
+  // Users
+  users: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/users', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/users', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/users/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/users/${id}`)),
+    activate: async (id: number) =>
+      wrap(await laravelPost(`/admin/users/${id}/activate`)),
+    deactivate: async (id: number) =>
+      wrap(await laravelPost(`/admin/users/${id}/deactivate`)),
+    autoAssignStudents: async (id: number) =>
+      wrap(await laravelPost(`/admin/users/${id}/auto-assign-students`)),
+  },
+  // Assignments
+  assignments: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/assignments', toQueryParams(p))),
+    assign: async (d: { teacher_id: number; student_id: number }) =>
+      wrap(await laravelPost('/admin/assignments', d)),
+    unassign: async (studentId: number) =>
+      wrap(await laravelDelete(`/admin/assignments/${studentId}`)),
+  },
+  // Activities
+  activities: {
+    list: async () => wrap(await laravelGet('/admin/activities')),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/activities/${id}`, d)),
+  },
+  // Districts
+  districts: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/districts', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/districts', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/districts/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/districts/${id}`)),
+  },
+  // Logs
+  logs: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/logs', toQueryParams(p))),
+    bulkDelete: async (ids: number[]) =>
+      wrap(await laravelPost('/admin/logs/bulk-delete', { ids })),
+  },
+  // Roles
+  roles: {
+    list: async () => wrap(await laravelGet('/admin/roles')),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/roles', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/roles/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/roles/${id}`)),
+    syncPermissions: async (id: number, permissions: string[]) =>
+      wrap(await laravelPost(`/admin/roles/${id}/permissions`, { permissions })),
+  },
+  // Permissions
+  permissions: {
+    list: async () => wrap(await laravelGet('/admin/permissions')),
+  },
+  // Profile
+  profile: {
+    get: async () => wrap(await laravelGet('/admin/profile')),
+    update: async (d: Record<string, unknown>) =>
+      wrap(await laravelPut('/admin/profile', d)),
+  },
+  // Reports
+  reports: {
+    overview: async () => wrap(await laravelGet('/admin/reports/overview')),
+    byArea: async () => wrap(await laravelGet('/admin/reports/by-area')),
+    byTeacher: async () => wrap(await laravelGet('/admin/reports/by-teacher')),
+  },
+  // Assessments
+  assessments: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/assessments', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/assessments', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/assessments/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/assessments/${id}`)),
+    activate: async (id: number) =>
+      wrap(await laravelPost(`/admin/assessments/${id}/activate`)),
+    deactivate: async (id: number) =>
+      wrap(await laravelPost(`/admin/assessments/${id}/deactivate`)),
+    duplicate: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPost(`/admin/assessments/${id}/duplicate`, d)),
+  },
+  // Categories
+  categories: {
+    list: async (assessmentId: number, p?: Params) =>
+      wrap(await laravelGet(`/admin/assessments/${assessmentId}/categories`, toQueryParams(p))),
+    get: async (id: number) =>
+      wrap(await laravelGet(`/admin/categories/${id}`)),
+    create: async (assessmentId: number, d: Record<string, unknown>) =>
+      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories`, d)),
+    update: async (assessmentId: number, id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/assessments/${assessmentId}/categories/${id}`, d)),
+    remove: async (assessmentId: number, id: number) =>
+      wrap(await laravelDelete(`/admin/assessments/${assessmentId}/categories/${id}`)),
+    reorder: async (assessmentId: number, items: { id: number; order: number }[]) =>
+      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories/reorder`, { items })),
+  },
+  // Questions
+  questions: {
+    list: async (categoryId: number, p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>(`/admin/categories/${categoryId}/questions`, toQueryParams(p))),
+    get: async (categoryId: number, id: number) =>
+      wrap(await laravelGet(`/admin/categories/${categoryId}/questions/${id}`)),
+    create: async (categoryId: number, d: Record<string, unknown>) =>
+      wrap(await laravelPost(`/admin/categories/${categoryId}/questions`, d)),
+    update: async (categoryId: number, id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/categories/${categoryId}/questions/${id}`, d)),
+    remove: async (categoryId: number, id: number) =>
+      wrap(await laravelDelete(`/admin/categories/${categoryId}/questions/${id}`)),
+    duplicate: async (categoryId: number, id: number) =>
+      wrap(await laravelPost(`/admin/categories/${categoryId}/questions/${id}/duplicate`)),
+  },
+  // Skills
+  skills: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet('/admin/skills', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/skills', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/skills/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/skills/${id}`)),
+  },
+  // Levels
+  levels: {
+    list: async () =>
+      wrap(await laravelGet('/admin/levels')),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/levels', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/levels/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/levels/${id}`)),
+  },
+  // Recommendations
+  recommendations: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/recommendations', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/recommendations', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/recommendations/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/recommendations/${id}`)),
+    activate: async (id: number) =>
+      wrap(await laravelPost(`/admin/recommendations/${id}/activate`)),
+    deactivate: async (id: number) =>
+      wrap(await laravelPost(`/admin/recommendations/${id}/deactivate`)),
+  },
+  // Assigns
+  assigns: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/assigns', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/assigns', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/assigns/${id}`, d)),
+    revoke: async (id: number) =>
+      wrap(await laravelPost(`/admin/assigns/${id}/revoke`)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/assigns/${id}`)),
+  },
+  // Assessment-level options
+  assessmentOptions: {
+    list: async (assessmentId: number) =>
+      wrap(await laravelGet(`/admin/assessments/${assessmentId}/options`)),
+    create: async (assessmentId: number, d: Record<string, unknown>) =>
+      wrap(await laravelPost(`/admin/assessments/${assessmentId}/options`, d)),
+    update: async (assessmentId: number, id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/assessments/${assessmentId}/options/${id}`, d)),
+    remove: async (assessmentId: number, id: number) =>
+      wrap(await laravelDelete(`/admin/assessments/${assessmentId}/options/${id}`)),
+  },
+  // Category-level options
+  categoryOptions: {
+    list: async (categoryId: number) =>
+      wrap(await laravelGet(`/admin/categories/${categoryId}/options`)),
+    create: async (categoryId: number, d: Record<string, unknown>) =>
+      wrap(await laravelPost(`/admin/categories/${categoryId}/options`, d)),
+    update: async (categoryId: number, id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/categories/${categoryId}/options/${id}`, d)),
+    remove: async (categoryId: number, id: number) =>
+      wrap(await laravelDelete(`/admin/categories/${categoryId}/options/${id}`)),
+  },
+  // Journeys
+  journeys: {
+    list: async () => wrap(await laravelGet('/admin/journeys')),
+    create: async (d: Record<string, unknown>) => wrap(await laravelPost('/admin/journeys', d)),
+    get: async (id: number) => wrap(await laravelGet(`/admin/journeys/${id}`)),
+    update: async (id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/journeys/${id}`, d)),
+    remove: async (id: number) => wrap(await laravelDelete(`/admin/journeys/${id}`)),
+    activate: async (id: number) => wrap(await laravelPost(`/admin/journeys/${id}/activate`)),
+    deactivate: async (id: number) => wrap(await laravelPost(`/admin/journeys/${id}/deactivate`)),
+  },
+  // Journey Phases
+  journeyPhases: {
+    list: async (journeyId: number) => wrap(await laravelGet(`/admin/journeys/${journeyId}/phases`)),
+    create: async (journeyId: number, d: Record<string, unknown>) => wrap(await laravelPost(`/admin/journeys/${journeyId}/phases`, d)),
+    update: async (journeyId: number, id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/journeys/${journeyId}/phases/${id}`, d)),
+    remove: async (journeyId: number, id: number) => wrap(await laravelDelete(`/admin/journeys/${journeyId}/phases/${id}`)),
+    reorder: async (journeyId: number, ids: number[]) => wrap(await laravelPost(`/admin/journeys/${journeyId}/phases/reorder`, { ids })),
+  },
+  // Journey Stations
+  journeyStations: {
+    list: async (phaseId: number) => wrap(await laravelGet(`/admin/phases/${phaseId}/stations`)),
+    create: async (phaseId: number, d: Record<string, unknown>) => wrap(await laravelPost(`/admin/phases/${phaseId}/stations`, d)),
+    update: async (phaseId: number, id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/phases/${phaseId}/stations/${id}`, d)),
+    remove: async (phaseId: number, id: number) => wrap(await laravelDelete(`/admin/phases/${phaseId}/stations/${id}`)),
+    reorder: async (phaseId: number, ids: number[]) => wrap(await laravelPost(`/admin/phases/${phaseId}/stations/reorder`, { ids })),
+  },
+  // Journey Steps
+  journeySteps: {
+    list: async (stationId: number) => wrap(await laravelGet(`/admin/stations/${stationId}/steps`)),
+    create: async (stationId: number, d: Record<string, unknown>) => wrap(await laravelPost(`/admin/stations/${stationId}/steps`, d)),
+    update: async (stationId: number, id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/stations/${stationId}/steps/${id}`, d)),
+    remove: async (stationId: number, id: number) => wrap(await laravelDelete(`/admin/stations/${stationId}/steps/${id}`)),
+    reorder: async (stationId: number, ids: number[]) => wrap(await laravelPost(`/admin/stations/${stationId}/steps/reorder`, { ids })),
+  },
+  // Journey Phase Activities (attached directly to a phase, no station — admin-only documentation)
+  journeyActivities: {
+    list: async (journeyId: number, phaseId: number) => wrap(await laravelGet(`/admin/journeys/${journeyId}/phases/${phaseId}/activities`)),
+    create: async (journeyId: number, phaseId: number, d: Record<string, unknown>) => wrap(await laravelPost(`/admin/journeys/${journeyId}/phases/${phaseId}/activities`, d)),
+    update: async (journeyId: number, phaseId: number, id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/journeys/${journeyId}/phases/${phaseId}/activities/${id}`, d)),
+    remove: async (journeyId: number, phaseId: number, id: number) => wrap(await laravelDelete(`/admin/journeys/${journeyId}/phases/${phaseId}/activities/${id}`)),
+    reorder: async (journeyId: number, phaseId: number, ids: number[]) => wrap(await laravelPost(`/admin/journeys/${journeyId}/phases/${phaseId}/activities/reorder`, { ids })),
+  },
+  // Journey Overview
+  journeyOverview: {
+    get: async () => wrap(await laravelGet('/admin/journey/overview')),
+  },
+  // User Import
+  importUsers: {
+    template: async (role: string) => laravelDownload('/admin/users/import/template', { role }),
+    upload: async (formData: FormData) => {
+      const baseUrl = (import.meta.env.VITE_LARAVEL_API_BASE_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
+      const token   = getAccessToken();
+      const res     = await fetch(`${baseUrl}/admin/users/import`, {
+        method: 'POST',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/json' },
+        body: formData,
+      });
+      const json = await res.json() as { success: boolean; data?: { imported: number; errors: { row: number; message: string }[] } };
+      if (!res.ok || !json.success) throw new Error('فشل الاستيراد');
+      return json.data!;
+    },
+  },
+};

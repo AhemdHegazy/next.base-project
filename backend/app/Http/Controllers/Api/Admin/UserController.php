@@ -11,9 +11,11 @@ use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Http\Traits\ApiResponse;
+use App\Models\School;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class UserController extends Controller
 {
@@ -35,6 +37,21 @@ class UserController extends Controller
                 $q->where('name', 'like', "%{$request->search}%")
                   ->orWhere('email', 'like', "%{$request->search}%")
             );
+        }
+
+        if ($request->role === 'teacher') {
+            $query->withCount('students as students_count');
+        }
+
+        if ($request->role === 'manager') {
+            $query->select('users.*')
+                ->selectSub(
+                    User::select(\DB::raw('COUNT(*)'))->whereColumn('department_id', 'users.department_id')->where('role', 'teacher'),
+                    'teachers_count'
+                )->selectSub(
+                    User::select(\DB::raw('COUNT(*)'))->whereColumn('department_id', 'users.department_id')->where('role', 'student'),
+                    'students_count'
+                );
         }
 
         return $this->paginatedResponse($query->paginate($perPage), UserResource::class);
@@ -75,5 +92,49 @@ class UserController extends Controller
     {
         $action->execute($user, false);
         return response()->json(['success' => true, 'data' => null, 'message' => 'User deactivated']);
+    }
+
+    public function autoAssignStudents(User $user): JsonResponse
+    {
+        abort_if($user->role !== 'teacher', 422, 'المستخدم ليس ميسراً');
+
+        // Resolve department: prefer direct column, fall back through school
+        $deptId = $user->department_id
+            ?? $user->school?->department_id
+            ?? optional(School::find($user->school_id))->department_id;
+
+        abort_if(!$deptId, 422, 'الميسر غير مرتبط بإدارة تعليمية');
+
+        $current  = $user->assignedStudents()->count();
+        $capacity = 100 - $current;
+
+        if ($capacity <= 0) {
+            return $this->successResponse(['assigned' => 0, 'total' => $current]);
+        }
+
+        $takenIds = DB::table('teacher_student')->pluck('student_id');
+
+        $studentIds = User::where('role', 'student')
+            ->where(fn ($q) => $q
+                ->where('department_id', $deptId)
+                ->orWhereHas('school', fn ($sq) => $sq->where('department_id', $deptId))
+            )
+            ->whereNotIn('id', $takenIds)
+            ->limit($capacity)
+            ->pluck('id');
+
+        if ($studentIds->isEmpty()) {
+            return $this->successResponse(['assigned' => 0, 'total' => $current]);
+        }
+
+        $adminId   = request()->user()?->id;
+        $now       = now();
+        $pivotRows = $studentIds->mapWithKeys(
+            fn ($id) => [$id => ['assigned_at' => $now, 'assigned_by' => $adminId]]
+        )->all();
+
+        $user->assignedStudents()->attach($pivotRows);
+
+        return $this->successResponse(['assigned' => $studentIds->count(), 'total' => $current + $studentIds->count()]);
     }
 }

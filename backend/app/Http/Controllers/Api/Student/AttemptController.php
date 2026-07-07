@@ -1,0 +1,323 @@
+<?php
+
+namespace App\Http\Controllers\Api\Student;
+
+use App\Domain\Assessments\Actions\SaveAnswer;
+use App\Domain\Assessments\Actions\StartAttempt;
+use App\Domain\Assessments\Actions\SubmitAttempt;
+use App\Domain\Assessments\Services\AssessmentScoringService;
+use App\Domain\Journey\Actions\SyncAssessmentStepSubmission;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\TakeCategoryResource;
+use App\Http\Traits\ApiResponse;
+use App\Jobs\CheckPassportEligibility;
+use App\Models\Assessment;
+use App\Models\AssessmentAttempt;
+use App\Models\Option;
+use App\Models\Question;
+use App\Models\Recommendation;
+use App\Models\Assign;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class AttemptController extends Controller
+{
+    use ApiResponse;
+
+    public function start(Assessment $assessment, StartAttempt $action): JsonResponse
+    {
+        $user = auth()->user();
+        $now  = now();
+
+        $assign = Assign::where('assessment_id', $assessment->id)
+            ->where('is_active', true)
+            ->where(function ($q) use ($now) {
+                $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now);
+            })
+            ->where(function ($q) use ($now) {
+                $q->whereNull('ends_at')->orWhere('ends_at', '>=', $now);
+            })
+            ->where(function ($q) use ($user) {
+                $q->where(function ($inner) use ($user) {
+                    $inner->where('assignable_type', 'App\\Models\\Department')
+                          ->where('assignable_id', $user->department_id);
+                })->orWhere(function ($inner) use ($user) {
+                    $inner->where('assignable_type', 'App\\Models\\School')
+                          ->where('assignable_id', $user->school_id);
+                });
+            })
+            ->first();
+
+        if ($assign) {
+            $attempt = $action->execute($user, $assign);
+        } elseif (SyncAssessmentStepSubmission::isLinkedToActiveJourney($assessment->id)) {
+            $attempt = $action->executeForJourney($user, $assessment);
+        } else {
+            return $this->errorResponse('غير مصرح لك بهذا الاختبار', 'UNAUTHORIZED', null, 403);
+        }
+
+        return $this->successResponse($this->buildTakePayload($attempt, $assessment), 'بدأ الاختبار');
+    }
+
+    /**
+     * Full take-screen payload for an in-progress attempt (resume / journey redirect).
+     */
+    public function take(AssessmentAttempt $attempt): JsonResponse
+    {
+        if ($attempt->student_id !== auth()->id() || $attempt->status !== 'in_progress') {
+            return $this->errorResponse('غير مصرح', 'UNAUTHORIZED', null, 403);
+        }
+
+        $assessment = $attempt->assessment()->firstOrFail();
+
+        return $this->successResponse($this->buildTakePayload($attempt, $assessment));
+    }
+
+    public function show(AssessmentAttempt $attempt): JsonResponse
+    {
+        if ($attempt->student_id !== auth()->id() || $attempt->status !== 'in_progress') {
+            return $this->errorResponse('غير مصرح', 'UNAUTHORIZED', null, 403);
+        }
+
+        $savedAnswers = $this->savedAnswersMap($attempt);
+
+        return $this->successResponse([
+            'attempt_id'            => $attempt->id,
+            'assessment_id'         => $attempt->assessment_id,
+            'started_at'            => $attempt->started_at->toISOString(),
+            'status'                => $attempt->status,
+            'saved_answers'         => $savedAnswers,
+            'answered_question_ids' => array_map('intval', array_keys($savedAnswers)),
+        ]);
+    }
+
+    public function answer(Request $request, AssessmentAttempt $attempt, SaveAnswer $action): JsonResponse
+    {
+        if ($attempt->student_id !== auth()->id()) {
+            return $this->errorResponse('غير مصرح', 'UNAUTHORIZED', null, 403);
+        }
+
+        if ($attempt->status !== 'in_progress') {
+            return $this->errorResponse('الاختبار غير قيد التقدم', 'ATTEMPT_NOT_ACTIVE', null, 422);
+        }
+
+        $request->validate([
+            'question_id' => ['required', 'integer', 'exists:questions,id'],
+            'option_id'   => ['required', 'integer', 'exists:options,id'],
+        ]);
+
+        $question = Question::findOrFail($request->question_id);
+        $option   = Option::findOrFail($request->option_id);
+
+        $action->execute($attempt, $question, $option);
+
+        $totalActiveQuestions = Question::whereIn(
+            'category_id',
+            $attempt->assessment->categories()->pluck('id')
+        )->where('is_active', true)->count();
+
+        return $this->successResponse([
+            'is_saved'        => true,
+            'question_id'     => $question->id,
+            'answered_count'  => $attempt->answers()->count(),
+            'total_questions' => $totalActiveQuestions,
+        ]);
+    }
+
+    public function submit(
+        AssessmentAttempt $attempt,
+        SubmitAttempt $action,
+        AssessmentScoringService $scorer
+    ): JsonResponse {
+        if ($attempt->student_id !== auth()->id()) {
+            return $this->errorResponse('غير مصرح', 'UNAUTHORIZED', null, 403);
+        }
+
+        if ($attempt->status !== 'in_progress') {
+            return $this->errorResponse('الاختبار غير قيد التقدم', 'ATTEMPT_NOT_ACTIVE', null, 422);
+        }
+
+        $scored = $action->execute($attempt, $scorer);
+
+        $stepSubmission = app(SyncAssessmentStepSubmission::class)->execute($scored);
+
+        $journeyStep = SyncAssessmentStepSubmission::findStepForAssessment($attempt->assessment_id);
+        if ($journeyStep && SyncAssessmentStepSubmission::isPostAssessmentStep($journeyStep)) {
+            CheckPassportEligibility::dispatch($attempt->student_id);
+        }
+
+        $results = $this->buildResults($scored);
+        if ($stepSubmission) {
+            $results['journey_step'] = [
+                'step_id'       => $stepSubmission->step_id,
+                'status'        => $stepSubmission->status,
+                'grade_awarded' => $stepSubmission->grade_awarded,
+            ];
+        }
+
+        return $this->successResponse($results);
+    }
+
+    public function results(AssessmentAttempt $attempt): JsonResponse
+    {
+        if ($attempt->student_id !== auth()->id()) {
+            return $this->errorResponse('غير مصرح', 'UNAUTHORIZED', null, 403);
+        }
+
+        if ($attempt->status !== 'completed') {
+            return $this->errorResponse('الاختبار لم يكتمل بعد', 'ATTEMPT_NOT_COMPLETED', null, 422);
+        }
+
+        $attempt->load([
+            'assessment:id,title_ar,title_en,pass_score',
+            'categoryScores.category:id,name_ar,name_en',
+            'categoryScores.level:id,name_ar,name_en,color',
+            'skillScores.skill:id,name_ar,name_en,icon,color',
+            'level:id,name_ar,name_en,color',
+        ]);
+
+        return $this->successResponse($this->buildResults($attempt));
+    }
+
+    private function buildResults(AssessmentAttempt $attempt): array
+    {
+        $attempt->loadMissing([
+            'assessment:id,title_ar,title_en,pass_score',
+            'categoryScores.category:id,name_ar,name_en',
+            'categoryScores.level:id,name_ar,name_en,color',
+            'skillScores.skill:id,name_ar,name_en,icon,color',
+            'level:id,name_ar,name_en,color',
+        ]);
+
+        $overallPct = $attempt->total_score_percentage ?? 0;
+
+        // Category scores with recommendations
+        $categoryScores = $attempt->categoryScores->map(function ($cs) {
+            $recs = Recommendation::where('category_id', $cs->category_id)
+                ->whereNull('skill_id')
+                ->where('is_active', true)
+                ->where('min_score', '<=', $cs->score_percentage)
+                ->where('max_score', '>=', $cs->score_percentage)
+                ->get(['title_ar', 'title_en', 'body_ar', 'body_en', 'type']);
+
+            return [
+                'category'         => $cs->category ? [
+                    'id'      => $cs->category->id,
+                    'name_ar' => $cs->category->name_ar,
+                    'name_en' => $cs->category->name_en,
+                ] : null,
+                'earned_points'    => $cs->earned_points,
+                'total_points'     => $cs->total_points,
+                'score_percentage' => $cs->score_percentage,
+                'level'            => $cs->level ? [
+                    'name_ar' => $cs->level->name_ar,
+                    'name_en' => $cs->level->name_en,
+                    'color'   => $cs->level->color,
+                ] : null,
+                'recommendations'  => $recs->map(fn ($r) => [
+                    'title_ar' => $r->title_ar,
+                    'title_en' => $r->title_en,
+                    'body_ar'  => $r->body_ar,
+                    'body_en'  => $r->body_en,
+                    'type'     => $r->type,
+                ])->values(),
+            ];
+        })->values();
+
+        // Skill scores
+        $skillScores = $attempt->skillScores->map(fn ($ss) => [
+            'skill' => $ss->skill ? [
+                'id'      => $ss->skill->id,
+                'name_ar' => $ss->skill->name_ar,
+                'name_en' => $ss->skill->name_en,
+                'icon'    => $ss->skill->icon ?? null,
+                'color'   => $ss->skill->color ?? null,
+            ] : null,
+            'earned_points'    => $ss->earned_points,
+            'total_points'     => $ss->total_points,
+            'score_percentage' => $ss->score_percentage,
+        ])->values();
+
+        // Overall recommendations
+        $overallRecs = Recommendation::where('assessment_id', $attempt->assessment_id)
+            ->whereNull('category_id')
+            ->whereNull('skill_id')
+            ->where('is_active', true)
+            ->where('min_score', '<=', $overallPct)
+            ->where('max_score', '>=', $overallPct)
+            ->get(['title_ar', 'title_en', 'body_ar', 'body_en', 'type']);
+
+        return [
+            'attempt' => [
+                'id'                     => $attempt->id,
+                'completed_at'           => $attempt->completed_at?->toISOString(),
+                'total_score_percentage' => $attempt->total_score_percentage,
+                'passed'                 => $attempt->passed,
+                'level'                  => $attempt->level ? [
+                    'id'      => $attempt->level->id,
+                    'name_ar' => $attempt->level->name_ar,
+                    'name_en' => $attempt->level->name_en,
+                    'color'   => $attempt->level->color,
+                ] : null,
+            ],
+            'assessment' => $attempt->assessment ? [
+                'id'         => $attempt->assessment->id,
+                'title_ar'   => $attempt->assessment->title_ar,
+                'title_en'   => $attempt->assessment->title_en,
+                'pass_score' => $attempt->assessment->pass_score,
+            ] : null,
+            'category_scores'          => $categoryScores,
+            'skill_scores'             => $skillScores,
+            'overall_recommendations'  => $overallRecs->map(fn ($r) => [
+                'title_ar' => $r->title_ar,
+                'title_en' => $r->title_en,
+                'body_ar'  => $r->body_ar,
+                'body_en'  => $r->body_en,
+                'type'     => $r->type,
+            ])->values(),
+        ];
+    }
+
+    /** @return array<int, int> question_id => option_id */
+    private function savedAnswersMap(AssessmentAttempt $attempt): array
+    {
+        return $attempt->answers()
+            ->pluck('option_id', 'question_id')
+            ->map(fn ($optionId) => (int) $optionId)
+            ->all();
+    }
+
+    private function buildTakePayload(AssessmentAttempt $attempt, Assessment $assessment): array
+    {
+        $assessment->load([
+            'options',
+            'categories.options',
+            'categories.questions.options',
+        ]);
+
+        foreach ($assessment->categories as $category) {
+            $category->setRelation('assessment', $assessment);
+            foreach ($category->questions as $question) {
+                $question->setRelation('category', $category);
+            }
+        }
+
+        $expiresAt = $assessment->duration_minutes
+            ? $attempt->started_at->addMinutes($assessment->duration_minutes)->toISOString()
+            : null;
+
+        return [
+            'attempt_id'    => $attempt->id,
+            'expires_at'    => $expiresAt,
+            'saved_answers' => $this->savedAnswersMap($attempt),
+            'assessment'    => [
+                'id'         => $assessment->id,
+                'title_ar'   => $assessment->title_ar,
+                'title_en'   => $assessment->title_en,
+                'categories' => TakeCategoryResource::collection(
+                    $assessment->categories->sortBy('order')->values()
+                ),
+            ],
+        ];
+    }
+}

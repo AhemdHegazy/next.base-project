@@ -4,12 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Mail\PasswordResetOtpMail;
+use App\Models\PasswordResetOtp;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
 class AuthController extends Controller
@@ -19,7 +20,7 @@ class AuthController extends Controller
     public function login(Request $request): JsonResponse
     {
         $request->validate([
-            'email' => 'required|email',
+            'email'    => 'required|email',
             'password' => 'required|string',
         ]);
 
@@ -37,15 +38,17 @@ class AuthController extends Controller
 
         return $this->successResponse([
             'user' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $user->role,
-                'area_id' => $user->area_id,
+                'id'            => $user->id,
+                'name'          => $user->name,
+                'email'         => $user->email,
+                'role'          => $user->role,
+                'area_id'       => $user->area_id,
                 'department_id' => $user->department_id,
-                'school_id' => $user->school_id,
+                'school_id'     => $user->school_id,
             ],
-            'token' => $token,
+            'access_token' => $token,
+            'token_type'   => 'Bearer',
+            'expires_in'   => 31536000, // Sanctum tokens don't expire — send 1yr for client compatibility
         ], 'Login successful');
     }
 
@@ -67,32 +70,53 @@ class AuthController extends Controller
     {
         $request->validate(['email' => 'required|email']);
 
-        Password::sendResetLink($request->only('email'));
+        $email = $request->email;
+        $user  = User::where('email', $email)->first();
 
-        return $this->successResponse(null, __('auth.resetLinkSent'));
+        if ($user) {
+            $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+            PasswordResetOtp::where('email', $email)->delete();
+
+            PasswordResetOtp::create([
+                'email'      => $email,
+                'otp_code'   => Hash::make($otp),
+                'expires_at' => now()->addMinutes(10),
+            ]);
+
+            Mail::to($email)->send(new PasswordResetOtpMail($otp, $user->name));
+        }
+
+        return $this->successResponse(null, 'If this email is registered, an OTP has been sent.');
     }
 
     public function resetPassword(Request $request): JsonResponse
     {
         $request->validate([
-            'token' => 'required|string',
-            'email' => 'required|email',
-            'password' => ['required', 'confirmed', PasswordRule::min(8)],
+            'email'                 => 'required|email',
+            'otp'                   => 'required|digits:6',
+            'password'              => ['required', 'confirmed', PasswordRule::min(8)],
         ]);
 
-        $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
-            function (User $user, string $password) {
-                $user->forceFill(['password' => Hash::make($password)])
-                    ->setRememberToken(Str::random(60));
-                $user->save();
-            },
-        );
+        $record = PasswordResetOtp::where('email', $request->email)
+            ->valid()
+            ->latest()
+            ->first();
 
-        if ($status !== Password::PASSWORD_RESET) {
-            return $this->errorResponse(__($status), 'RESET_FAILED', null, 422);
+        if (! $record || ! Hash::check($request->otp, $record->otp_code)) {
+            return $this->errorResponse('رمز التحقق غير صحيح أو منتهي الصلاحية', 'OTP_INVALID', null, 422);
         }
 
-        return $this->successResponse(null, __('auth.passwordResetSuccess'));
+        $user = User::where('email', $request->email)->first();
+
+        if (! $user) {
+            return $this->errorResponse('User not found', 'USER_NOT_FOUND', null, 404);
+        }
+
+        $user->forceFill(['password' => Hash::make($request->password)])->save();
+
+        $record->update(['used_at' => now()]);
+
+        return $this->successResponse(null, 'Password reset successfully.');
     }
 }

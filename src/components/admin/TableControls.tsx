@@ -113,11 +113,11 @@ export function ColumnToggle<K extends string>({
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
           <Settings2 className="h-4 w-4" />
-          Columns
+          الأعمدة
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuLabel>Toggle Columns</DropdownMenuLabel>
+      <DropdownMenuContent align="end" dir="rtl" className="w-52">
+        <DropdownMenuLabel>إظهار/إخفاء الأعمدة</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {columns.map(column => (
           <DropdownMenuCheckboxItem
@@ -128,7 +128,7 @@ export function ColumnToggle<K extends string>({
           >
             <span className="flex items-center gap-2">
               {column.label}
-              {column.fixed && <Badge variant="outline" className="text-[10px] px-1">Fixed</Badge>}
+              {column.fixed && <Badge variant="outline" className="text-[10px] px-1">ثابت</Badge>}
             </span>
           </DropdownMenuCheckboxItem>
         ))}

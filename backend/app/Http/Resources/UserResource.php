@@ -24,6 +24,8 @@ class UserResource extends JsonResource
             'department'    => $this->whenLoaded('department', fn () => new DepartmentResource($this->department)),
             'school'        => $this->whenLoaded('school', fn () => new SchoolResource($this->school)),
             'created_at'    => $this->created_at?->toISOString(),
+            'students_count' => $this->students_count ?? null,
+            'teachers_count' => $this->teachers_count ?? null,
         ];
     }
 }

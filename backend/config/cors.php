@@ -21,6 +21,9 @@ return [
 
     'allowed_origins' => array_filter([
         'http://localhost:5173',
+        'http://localhost:8080',
+        'https://socitiesfutureskills.com',
+        'https://portal.socitiesfutureskills.com',
         'http://localhost:3000',
         env('FRONTEND_URL'),
     ]),

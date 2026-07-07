@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { EgyptianPhoneInput } from '@/components/forms/EgyptianPhoneInput';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArrowLeft, Mail, Lock, User, Eye, EyeOff, Loader2, Phone, Shield } from 'lucide-react';
-import { toast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 import { z } from 'zod';
 import { ValidationError } from '@/utils/ValidationError';
 
@@ -170,13 +170,11 @@ const AuthPage = () => {
             firstErrorField?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           } else {
             // Non-validation errors (500, network, etc.) - show toast
-            toast({
-              title: 'Login failed',
-              description: error.message.includes('Invalid') || error.message.includes('credentials')
-                ? 'Invalid email or password. Please try again.'
-                : error.message,
-              variant: 'destructive',
-            });
+            toast.error(
+              error.message.includes('Invalid') || error.message.includes('credentials')
+                ? 'البريد الإلكتروني أو كلمة المرور غير صحيحة.'
+                : error.message
+            );
           }
         } else {
           // Login successful
@@ -219,22 +217,17 @@ const AuthPage = () => {
             firstErrorField?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           } else {
             // Non-validation errors - show toast
-            toast({
-              title: error.message.includes('already registered') ? 'Account exists' : 'Sign up failed',
-              description: error.message.includes('already registered')
-                ? 'This email is already registered. Please log in instead.'
-                : error.message,
-              variant: 'destructive',
-            });
+            toast.error(
+              error.message.includes('already registered')
+                ? 'البريد الإلكتروني مسجل بالفعل. يرجى تسجيل الدخول.'
+                : error.message
+            );
           }
         } else {
           // Save email for verification
           sessionStorage.setItem('pending_verification_email', email);
           
-          toast({
-            title: 'Account created!',
-            description: 'Please check your email for verification code.',
-          });
+          toast.success('تم إنشاء الحساب! يرجى التحقق من بريدك الإلكتروني.');
           // Navigate to phone verification (actually email OTP verification)
           navigate('/verify-phone');
         }
@@ -251,17 +244,10 @@ const AuthPage = () => {
             firstErrorField?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           } else {
             // Non-validation errors - show toast
-            toast({
-              title: 'Error',
-              description: error.message,
-              variant: 'destructive',
-            });
+            toast.error(error.message);
           }
         } else {
-          toast({
-            title: 'Check your email',
-            description: 'If the email exists, a reset code has been sent.',
-          });
+          toast.success('تحقق من بريدك الإلكتروني — تم إرسال رمز إعادة التعيين.');
           // Switch to reset mode with email prefilled
           setOtpSent(true);
           setOtpExpiresAt(new Date(Date.now() + 10 * 60 * 1000)); // 10 minutes
@@ -283,17 +269,10 @@ const AuthPage = () => {
             firstErrorField?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           } else {
             // Non-validation errors - show toast
-            toast({
-              title: 'Error',
-              description: error.message,
-              variant: 'destructive',
-            });
+            toast.error(error.message);
           }
         } else {
-          toast({
-            title: 'Password reset successful!',
-            description: 'You can now login with your new password.',
-          });
+          toast.success('تمت إعادة تعيين كلمة المرور! يمكنك الآن تسجيل الدخول.');
           // Clear OTP state and redirect to login
           setOtp('');
           setOtpSent(false);
@@ -475,16 +454,9 @@ const AuthPage = () => {
                     const { error } = await resetPassword(email);
                     setLoading(false);
                     if (error) {
-                      toast({
-                        title: 'Error',
-                        description: error.message,
-                        variant: 'destructive',
-                      });
+                      toast.error(error.message);
                     } else {
-                      toast({
-                        title: 'Code sent',
-                        description: 'A new code has been sent to your email.',
-                      });
+                      toast.success('تم إرسال رمز جديد إلى بريدك الإلكتروني.');
                       setOtpExpiresAt(new Date(Date.now() + 10 * 60 * 1000));
                       setOtp('');
                     }
@@ -618,16 +590,9 @@ const AuthPage = () => {
                   const { error } = await resetPassword(email);
                   setLoading(false);
                   if (error) {
-                    toast({
-                      title: 'Error',
-                      description: error.message,
-                      variant: 'destructive',
-                    });
+                    toast.error(error.message);
                   } else {
-                    toast({
-                      title: 'Code sent',
-                      description: 'A new code has been sent to your email.',
-                    });
+                    toast.success('تم إرسال رمز جديد إلى بريدك الإلكتروني.');
                     setOtpExpiresAt(new Date(Date.now() + 10 * 60 * 1000));
                     setOtp('');
                   }

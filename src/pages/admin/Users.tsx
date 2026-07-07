@@ -273,12 +273,12 @@ export default function AdminUsers() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>User</TableHead>
-                  <TableHead className="hidden md:table-cell">Phone</TableHead>
-                  <TableHead className="hidden lg:table-cell">Role</TableHead>
-                  <TableHead className="hidden sm:table-cell">Joined</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-12"></TableHead>
+                  <TableHead className="text-right">User</TableHead>
+                  <TableHead className="hidden md:table-cell text-right">Phone</TableHead>
+                  <TableHead className="hidden lg:table-cell text-right">Role</TableHead>
+                  <TableHead className="hidden sm:table-cell text-right">Joined</TableHead>
+                  <TableHead className="text-right">Status</TableHead>
+                  <TableHead className="w-12 text-right"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

@@ -5,7 +5,7 @@
  */
 
 import { LaravelApiError } from '@/integrations/laravel/client';
-import { toast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 
 /**
  * Extract error message from various error types.
@@ -166,11 +166,11 @@ export function handleApiError(
   }
 
   if (showToast) {
-    toast({
-      title,
-      description,
-      variant,
-    });
+    if (variant === 'destructive') {
+      toast.error(title, { description });
+    } else {
+      toast(title, { description });
+    }
   }
 
   return description;

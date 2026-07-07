@@ -1,0 +1,80 @@
+export interface StepSubmissionSummary {
+  id: number;
+  status: 'not_started' | 'in_progress' | 'submitted' | 'approved';
+  grade_awarded?: number | null;
+  teacher_note_ar?: string | null;
+  attempt_id?: number | null;
+  approved_at?: string | null;
+  updated_at?: string | null;
+  content_json?: Record<string, unknown> | null;
+}
+
+export interface JourneyStep {
+  id: number;
+  title_ar: string;
+  title_en: string;
+  type: string;
+  order: number;
+  is_primary: boolean;
+  grade_upper?: number | null;
+  grade_lower?: number | null;
+  approval_indicator: string;
+  criterion_upper_ar?: string | null;
+  criterion_lower_ar?: string | null;
+  config_json?: Record<string, unknown> | null;
+  assessment_id?: number | null;
+  completed_attempt_id?: number | null;
+  is_locked: boolean;
+  submission?: StepSubmissionSummary | null;
+}
+
+export interface JourneyStation {
+  id: number;
+  title_ar: string;
+  title_en: string;
+  order: number;
+  duration_hours?: number | null;
+  is_locked: boolean;
+  steps: JourneyStep[];
+}
+
+export interface JourneyPhase {
+  id: number;
+  title_ar: string;
+  title_en: string;
+  order: number;
+  duration_hours?: number | null;
+  is_external: boolean;
+  is_locked: boolean;
+  stations: JourneyStation[];
+  activities?: JourneyStep[];
+}
+
+export interface JourneyProgress {
+  earned_points: number;
+  total_points: number;
+  score_percentage: number;
+  approved_count: number;
+  submitted_count?: number;
+  total_steps: number;
+}
+
+export interface JourneyData {
+  journey: { id: number; title_ar: string; title_en: string } | null;
+  phases: JourneyPhase[];
+  progress: JourneyProgress;
+}
+
+export const STATUS_LABEL: Record<string, string> = {
+  not_started: 'لم تبدأ',
+  in_progress: 'جارٍ',
+  submitted:   'قيد المراجعة',
+  approved:    'معتمدة',
+};
+
+export const STATUS_COLOR: Record<string, string> = {
+  not_started: 'bg-gray-100 text-gray-600',
+  in_progress: 'bg-blue-100 text-blue-700',
+  submitted:   'bg-amber-100 text-amber-700',
+  approved:    'bg-green-100 text-green-700',
+};

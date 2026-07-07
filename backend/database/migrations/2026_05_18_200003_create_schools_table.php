@@ -10,8 +10,8 @@ return new class extends Migration
     {
         Schema::create('schools', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('department_id')->constrained('departments')->cascadeOnDelete();
-            $table->foreignId('area_id')->constrained('areas')->cascadeOnDelete();
+            $table->foreignId('department_id')->nullable()->constrained('departments')->nullOnDelete();
+            $table->foreignId('area_id')->nullable()->constrained('areas')->nullOnDelete();
             $table->string('name_ar');
             $table->string('name_en');
             $table->string('address')->nullable();

@@ -1,3 +1,4 @@
+import { ThemeProvider } from 'next-themes';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -7,8 +8,11 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { AuthRouteGuard } from "@/components/AuthRouteGuard";
 import { SEO } from "@/components/SEO";
 
+import LandingPage from "./pages/public/LandingPage";
+import PassportPublicPage from "./pages/public/PassportPublicPage";
 import Auth from "./pages/Auth";
 import ResetPassword from "./pages/ResetPassword";
+import ForgotPassword from "./pages/ForgotPassword";
 import VerifyPhone from "./pages/VerifyPhone";
 import NotFound from "./pages/NotFound";
 
@@ -19,7 +23,72 @@ import AdminUsers from "./pages/admin/Users";
 import AdminNewUser from "./pages/admin/NewUser";
 import AdminUsersPage from "./pages/admin/AdminUsers";
 import NewAdminUser from "./pages/admin/NewAdminUser";
+import AdminAreasPage from "./pages/admin/AreasPage";
+import AdminDistrictsPage from "./pages/admin/DistrictsPage";
+import AdminDepartmentsPage from "./pages/admin/DepartmentsPage";
+import AdminSchoolsPage from "./pages/admin/SchoolsPage";
+import AdminPeoplePage from "./pages/admin/UsersPage";
+import AdminAssignmentsPage from "./pages/admin/AssignmentsPage";
+import AdminActivitiesPage from "./pages/admin/ActivitiesPage";
+import AdminReportsPage from "./pages/admin/ReportsPage";
+import AdminLogsPage from "./pages/admin/LogsPage";
+import AdminRolesPage from "./pages/admin/RolesPermissionsPage";
+import AdminProfilePage from "./pages/admin/ProfilePage";
+import AdminAssessmentsPage from "./pages/admin/AssessmentsPage";
+import AdminAssessmentCategoriesPage from "./pages/admin/AssessmentCategoriesPage";
+import AdminCategoryQuestionsPage from "./pages/admin/CategoryQuestionsPage";
+import AdminSkillsPage from "./pages/admin/SkillsPage";
+import AdminLevelsPage from "./pages/admin/LevelsPage";
+import AdminRecommendationsPage from "./pages/admin/RecommendationsPage";
+import AdminAssignsPage from "./pages/admin/AssignsPage";
+import AdminJourneysPage from "./pages/admin/JourneysPage";
+import AdminJourneyEditorPage from "./pages/admin/JourneyEditorPage";
+import AdminStepListPage from "./pages/admin/StepListPage";
+import AdminJourneyOverviewPage from "./pages/admin/JourneyOverviewPage";
 import { AdminRouteGuard } from "@/components/admin/AdminRouteGuard";
+
+// Manager pages
+import ManagerLogin from "./pages/manager/Login";
+import ManagerDashboard from "./pages/manager/Dashboard";
+import ManagerDepartmentsPage from "./pages/manager/DepartmentsPage";
+import ManagerSchoolsPage from "./pages/manager/SchoolsPage";
+import ManagerTeachersPage from "./pages/manager/TeachersPage";
+import ManagerStudentsPage from "./pages/manager/StudentsPage";
+import ManagerReportsPage from "./pages/manager/ReportsPage";
+import ManagerProfilePage from "./pages/manager/ProfilePage";
+import ManagerJourneyPage from "./pages/manager/JourneyPage";
+import { ManagerRouteGuard } from "@/components/manager/ManagerRouteGuard";
+
+// Teacher pages
+import TeacherLogin from "./pages/teacher/Login";
+import TeacherDashboard from "./pages/teacher/Dashboard";
+import TeacherStudentsPage from "./pages/teacher/StudentsPage";
+import TeacherReportsPage from "./pages/teacher/ReportsPage";
+import TeacherProfilePage from "./pages/teacher/ProfilePage";
+import TeacherNotificationsPage from "./pages/teacher/NotificationsPage";
+import TeacherStudentDetailPage from "./pages/teacher/StudentDetailPage";
+import TeacherJourneyDashboard from "./pages/teacher/journey/TeacherJourneyDashboard";
+import TeacherApprovalQueue from "./pages/teacher/journey/ApprovalQueue";
+import TeacherStepApprovalView from "./pages/teacher/journey/StepApprovalView";
+import TeacherAttendanceRoster from "./pages/teacher/journey/AttendanceRoster";
+import TeacherCommunityOverview from "./pages/teacher/journey/CommunityOverview";
+import TeacherStudentJourneyDetail from "./pages/teacher/journey/StudentJourneyDetail";
+import { TeacherRouteGuard } from "@/components/teacher/TeacherRouteGuard";
+
+// Student pages
+import StudentLogin from "./pages/student/Login";
+import StudentDashboard from "./pages/student/Dashboard";
+import StudentJourneyPage from "./pages/student/JourneyPage";
+import StudentStepViewPage from "./pages/student/StepViewPage";
+import StudentGradesPage from "./pages/student/GradesPage";
+import StudentTeacherPage from "./pages/student/TeacherPage";
+import StudentNotificationsPage from "./pages/student/NotificationsPage";
+import StudentProfilePage from "./pages/student/ProfilePage";
+import AssessmentsPage from "./pages/student/AssessmentsPage";
+import AssessmentTakePage from "./pages/student/AssessmentTakePage";
+import AssessmentResultsPage from "./pages/student/AssessmentResultsPage";
+import AssessmentHistoryPage from "./pages/student/AssessmentHistoryPage";
+import { StudentRouteGuard } from "@/components/student/StudentRouteGuard";
 
 // Configure React Query with proper caching to prevent duplicate requests
 const queryClient = new QueryClient({
@@ -36,6 +105,7 @@ const queryClient = new QueryClient({
 });
 
 const App = () => (
+  <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <BrowserRouter>
@@ -44,12 +114,28 @@ const App = () => (
           <Toaster />
           <Sonner />
           <Routes>
-            {/* Default route - redirect to admin dashboard if authenticated, otherwise to auth */}
-            <Route path="/" element={<AdminRouteGuard><AdminDashboard /></AdminRouteGuard>} />
+            {/* Landing page */}
+            <Route path="/" element={<LandingPage />} />
+            {/* Public passport */}
+            <Route path="/passport/:uuid" element={<PassportPublicPage />} />
             {/* Auth routes */}
+            <Route path="/login" element={<StudentLogin />} />
             <Route path="/auth" element={<AuthRouteGuard><Auth /></AuthRouteGuard>} />
-            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/verify-phone" element={<VerifyPhone />} />
+
+            {/* Forgot password — per role */}
+            <Route path="/student/forgot-password" element={<ForgotPassword />} />
+            <Route path="/teacher/forgot-password" element={<ForgotPassword />} />
+            <Route path="/manager/forgot-password" element={<ForgotPassword />} />
+            <Route path="/admin/forgot-password" element={<ForgotPassword />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+
+            {/* Reset password — per role */}
+            <Route path="/student/reset-password" element={<ResetPassword />} />
+            <Route path="/teacher/reset-password" element={<ResetPassword />} />
+            <Route path="/manager/reset-password" element={<ResetPassword />} />
+            <Route path="/admin/reset-password" element={<ResetPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
 
             {/* Admin Routes */}
             <Route path="/admin/login" element={<AdminLogin />} />
@@ -58,6 +144,71 @@ const App = () => (
             <Route path="/admin/users/new" element={<AdminRouteGuard><AdminNewUser /></AdminRouteGuard>} />
             <Route path="/admin/admin-users" element={<AdminRouteGuard><AdminUsersPage /></AdminRouteGuard>} />
             <Route path="/admin/admin-users/new" element={<AdminRouteGuard><NewAdminUser /></AdminRouteGuard>} />
+            <Route path="/admin/areas" element={<AdminRouteGuard><AdminAreasPage /></AdminRouteGuard>} />
+            <Route path="/admin/districts" element={<AdminRouteGuard><AdminDistrictsPage /></AdminRouteGuard>} />
+            <Route path="/admin/departments" element={<AdminRouteGuard><AdminDepartmentsPage /></AdminRouteGuard>} />
+            <Route path="/admin/schools" element={<AdminRouteGuard><AdminSchoolsPage /></AdminRouteGuard>} />
+            <Route path="/admin/managers" element={<AdminRouteGuard><AdminPeoplePage role="manager" /></AdminRouteGuard>} />
+            <Route path="/admin/teachers" element={<AdminRouteGuard><AdminPeoplePage role="teacher" /></AdminRouteGuard>} />
+            <Route path="/admin/students" element={<AdminRouteGuard><AdminPeoplePage role="student" /></AdminRouteGuard>} />
+            <Route path="/admin/assignments" element={<AdminRouteGuard><AdminAssignmentsPage /></AdminRouteGuard>} />
+            <Route path="/admin/activities" element={<AdminRouteGuard><AdminActivitiesPage /></AdminRouteGuard>} />
+            <Route path="/admin/reports" element={<AdminRouteGuard><AdminReportsPage /></AdminRouteGuard>} />
+            <Route path="/admin/logs" element={<AdminRouteGuard><AdminLogsPage /></AdminRouteGuard>} />
+            <Route path="/admin/roles" element={<AdminRouteGuard><AdminRolesPage /></AdminRouteGuard>} />
+            <Route path="/admin/profile" element={<AdminRouteGuard><AdminProfilePage /></AdminRouteGuard>} />
+            <Route path="/admin/assessments" element={<AdminRouteGuard><AdminAssessmentsPage /></AdminRouteGuard>} />
+            <Route path="/admin/assessments/:assessmentId/categories" element={<AdminRouteGuard><AdminAssessmentCategoriesPage /></AdminRouteGuard>} />
+            <Route path="/admin/categories/:categoryId/questions" element={<AdminRouteGuard><AdminCategoryQuestionsPage /></AdminRouteGuard>} />
+            <Route path="/admin/skills" element={<AdminRouteGuard><AdminSkillsPage /></AdminRouteGuard>} />
+            <Route path="/admin/levels" element={<AdminRouteGuard><AdminLevelsPage /></AdminRouteGuard>} />
+            <Route path="/admin/recommendations" element={<AdminRouteGuard><AdminRecommendationsPage /></AdminRouteGuard>} />
+            <Route path="/admin/assigns" element={<AdminRouteGuard><AdminAssignsPage /></AdminRouteGuard>} />
+            <Route path="/admin/journeys" element={<AdminRouteGuard><AdminJourneysPage /></AdminRouteGuard>} />
+            <Route path="/admin/journeys/:journeyId" element={<AdminRouteGuard><AdminJourneyEditorPage /></AdminRouteGuard>} />
+            <Route path="/admin/journeys/:journeyId/stations/:stationId/steps" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />
+            <Route path="/admin/journeys/:journeyId/phases/:phaseId/activities" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />
+            <Route path="/admin/journey-overview" element={<AdminRouteGuard><AdminJourneyOverviewPage /></AdminRouteGuard>} />
+
+            {/* Manager Routes */}
+            <Route path="/manager/login" element={<ManagerLogin />} />
+            <Route path="/manager" element={<ManagerRouteGuard><ManagerDashboard /></ManagerRouteGuard>} />
+            <Route path="/manager/departments" element={<ManagerRouteGuard><ManagerDepartmentsPage /></ManagerRouteGuard>} />
+            <Route path="/manager/schools" element={<ManagerRouteGuard><ManagerSchoolsPage /></ManagerRouteGuard>} />
+            <Route path="/manager/teachers" element={<ManagerRouteGuard><ManagerTeachersPage /></ManagerRouteGuard>} />
+            <Route path="/manager/students" element={<ManagerRouteGuard><ManagerStudentsPage /></ManagerRouteGuard>} />
+            <Route path="/manager/journey" element={<ManagerRouteGuard><ManagerJourneyPage /></ManagerRouteGuard>} />
+            <Route path="/manager/reports" element={<ManagerRouteGuard><ManagerReportsPage /></ManagerRouteGuard>} />
+            <Route path="/manager/profile" element={<ManagerRouteGuard><ManagerProfilePage /></ManagerRouteGuard>} />
+
+            {/* Teacher Routes */}
+            <Route path="/teacher/login" element={<TeacherLogin />} />
+            <Route path="/teacher" element={<TeacherRouteGuard><TeacherDashboard /></TeacherRouteGuard>} />
+            <Route path="/teacher/students" element={<TeacherRouteGuard><TeacherStudentsPage /></TeacherRouteGuard>} />
+            <Route path="/teacher/students/:id" element={<TeacherRouteGuard><TeacherStudentDetailPage /></TeacherRouteGuard>} />
+            <Route path="/teacher/journey" element={<TeacherRouteGuard><TeacherJourneyDashboard /></TeacherRouteGuard>} />
+            <Route path="/teacher/journey/queue" element={<TeacherRouteGuard><TeacherApprovalQueue /></TeacherRouteGuard>} />
+            <Route path="/teacher/journey/submissions/:submissionId" element={<TeacherRouteGuard><TeacherStepApprovalView /></TeacherRouteGuard>} />
+            <Route path="/teacher/journey/steps/:stepId/attendance" element={<TeacherRouteGuard><TeacherAttendanceRoster /></TeacherRouteGuard>} />
+            <Route path="/teacher/journey/steps/:stepId/community" element={<TeacherRouteGuard><TeacherCommunityOverview /></TeacherRouteGuard>} />
+            <Route path="/teacher/journey/students/:studentId" element={<TeacherRouteGuard><TeacherStudentJourneyDetail /></TeacherRouteGuard>} />
+            <Route path="/teacher/reports" element={<TeacherRouteGuard><TeacherReportsPage /></TeacherRouteGuard>} />
+            <Route path="/teacher/profile" element={<TeacherRouteGuard><TeacherProfilePage /></TeacherRouteGuard>} />
+            <Route path="/teacher/notifications" element={<TeacherRouteGuard><TeacherNotificationsPage /></TeacherRouteGuard>} />
+
+            {/* Student Routes (no /student prefix) */}
+            <Route path="/dashboard"     element={<StudentRouteGuard><StudentDashboard /></StudentRouteGuard>} />
+            <Route path="/journey"       element={<StudentRouteGuard><StudentJourneyPage /></StudentRouteGuard>} />
+            <Route path="/journey/stations/:stationId/steps/:stepId" element={<StudentRouteGuard><StudentStepViewPage /></StudentRouteGuard>} />
+            <Route path="/journey/steps/:stepId" element={<StudentRouteGuard><StudentStepViewPage /></StudentRouteGuard>} />
+            <Route path="/grades"        element={<StudentRouteGuard><StudentGradesPage /></StudentRouteGuard>} />
+            <Route path="/my-teacher"    element={<StudentRouteGuard><StudentTeacherPage /></StudentRouteGuard>} />
+            <Route path="/notifications" element={<StudentRouteGuard><StudentNotificationsPage /></StudentRouteGuard>} />
+            <Route path="/profile"       element={<StudentRouteGuard><StudentProfilePage /></StudentRouteGuard>} />
+            <Route path="/assessments"   element={<StudentRouteGuard><AssessmentsPage /></StudentRouteGuard>} />
+            <Route path="/assessment/:attemptId/take"    element={<StudentRouteGuard><AssessmentTakePage /></StudentRouteGuard>} />
+            <Route path="/assessment/:attemptId/results" element={<StudentRouteGuard><AssessmentResultsPage /></StudentRouteGuard>} />
+            <Route path="/my-assessments" element={<StudentRouteGuard><AssessmentHistoryPage /></StudentRouteGuard>} />
 
             {/* Catch-all route */}
             <Route path="*" element={<NotFound />} />
@@ -66,6 +217,7 @@ const App = () => (
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
+  </ThemeProvider>
 );
 
 export default App;

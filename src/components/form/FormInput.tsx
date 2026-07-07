@@ -19,7 +19,7 @@ export interface FormInputProps extends React.ComponentProps<"input"> {
  * - error is provided
  */
 export const FormInput = React.forwardRef<HTMLInputElement, FormInputProps>(
-  ({ className, label, error, helperText, touched = false, showError = false, ...props }, ref) => {
+  ({ className, label, error, helperText, touched = false, showError = true, ...props }, ref) => {
     const shouldShowError = showError && error;
     const errorId = React.useId();
     

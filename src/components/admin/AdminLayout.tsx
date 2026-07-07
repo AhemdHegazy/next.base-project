@@ -1,201 +1,184 @@
-import { ReactNode, useState, useEffect } from 'react';
+import React, { ReactNode, useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Users, 
+import {
+  LayoutDashboard,
+  Users,
   LogOut,
-  Menu,
-  X,
+  ChevronLeft,
   ChevronRight,
   Shield,
-  ChevronDown,
-  Cog
+  MapPin,
+  Building2,
+  School,
+  BarChart3,
+  GraduationCap,
+  Briefcase,
+  MapPinned,
+  ScrollText,
+  KeyRound,
+  ClipboardCheck,
+  Tag,
+  TrendingUp,
+  Lightbulb,
+  Map,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { UserMenu } from '@/components/shared/UserMenu';
+import { NotificationBell } from '@/components/shared/NotificationBell';
+import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
+import { SEO } from '@/components/SEO';
 
 interface AdminLayoutProps {
   children: ReactNode;
   title?: string;
 }
 
-// Main navigation items
-const mainNavItems = [
-  { icon: LayoutDashboard, label: 'Dashboard', path: '/admin' },
-  { icon: Users, label: 'Users', path: '/admin/users' },
+const topNavItems = [
+  { icon: LayoutDashboard, label: 'الرئيسية', path: '/admin' },
 ];
 
-// System Settings dropdown items (system-level content management)
+const geoItems = [
+  { icon: MapPin,    label: 'المناطق', path: '/admin/areas' },
+  { icon: MapPinned, label: 'الأحياء', path: '/admin/districts' },
+];
+
+const midNavItems = [
+  { icon: Building2, label: 'الإدارات التعليمية', path: '/admin/departments' },
+  { icon: School,    label: 'المدارس',             path: '/admin/schools' },
+];
+
+const usersItems = [
+  { icon: Briefcase,    label: 'المنسقون', path: '/admin/managers' },
+  { icon: GraduationCap, label: 'الميسرون', path: '/admin/teachers' },
+  { icon: Users,         label: 'الطلاب',   path: '/admin/students' },
+];
+
+const bottomNavItems = [
+  { icon: BarChart3,     label: 'التقارير',  path: '/admin/reports' },
+  { icon: ScrollText,    label: 'السجلات',   path: '/admin/logs' },
+];
+
 const systemSettingsItems = [
-  { icon: Shield, label: 'Admins', path: '/admin/admin-users' },
+  { icon: Shield,   label: 'المشرفون',   path: '/admin/admin-users' },
+  { icon: KeyRound, label: 'الصلاحيات',  path: '/admin/roles' },
 ];
 
+const assessmentSystemItems = [
+  { icon: ClipboardCheck, label: 'الاختبارات',  path: '/admin/assessments' },
+  { icon: Tag,            label: 'المهارات',    path: '/admin/skills' },
+  { icon: TrendingUp,     label: 'المستويات',   path: '/admin/levels' },
+  { icon: Lightbulb,      label: 'التوصيات',    path: '/admin/recommendations' },
+];
 
-// System Settings Dropdown Component
-function SystemSettingsDropdown({ 
-  location, 
-  onNavigate 
-}: { 
-  location: ReturnType<typeof useLocation>; 
-  onNavigate: (path: string) => void;
+const journeyItems = [
+  { icon: Map,     label: 'الرحلات',       path: '/admin/journeys' },
+  { icon: BarChart3, label: 'متابعة الرحلة', path: '/admin/journey-overview' },
+];
+
+function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+  onLogoutRequest: () => void;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
-  
-  // Check if any system settings item is active
-  const hasActiveSystemSetting = systemSettingsItems.some(item => 
-    location.pathname === item.path || 
-    (item.path !== '/admin' && location.pathname.startsWith(item.path))
-  );
-
-  // Auto-open if a system settings item is active
-  useEffect(() => {
-    if (hasActiveSystemSetting) {
-      setIsOpen(true);
-    }
-  }, [hasActiveSystemSetting]);
-
-  return (
-    <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-      <CollapsibleTrigger
-        className={cn(
-          'w-full flex items-center justify-between rounded-lg text-sm font-medium transition-all duration-200 px-3 py-2.5',
-          hasActiveSystemSetting
-            ? 'bg-primary text-primary-foreground shadow-sm'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        )}
-      >
-        <div className="flex items-center gap-3">
-          <Cog className="h-5 w-5 flex-shrink-0" />
-          <span>System Settings</span>
-        </div>
-        <ChevronDown className={cn(
-          "h-4 w-4 transition-transform duration-200",
-          isOpen && "rotate-180"
-        )} />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="mt-1 space-y-1 pl-8">
-        {systemSettingsItems.map((item) => {
-          const isActive = location.pathname === item.path || 
-            (item.path !== '/admin' && location.pathname.startsWith(item.path));
-          
-          return (
-            <button
-              key={item.path}
-              onClick={() => onNavigate(item.path)}
-              className={cn(
-                'w-full flex items-center gap-3 rounded-lg text-sm font-medium transition-all duration-200 px-3 py-2',
-                isActive 
-                  ? 'bg-primary/10 text-primary font-medium' 
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              )}
-            >
-              <item.icon className="h-4 w-4 flex-shrink-0" />
-              {item.label}
-            </button>
-          );
-        })}
-      </CollapsibleContent>
-    </Collapsible>
-  );
-}
-
-function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { signOut } = useAuth();
+  const navigate  = useNavigate();
 
   const handleNavigate = (path: string) => {
     navigate(path);
     onNavigate?.();
   };
 
-  const handleSignOut = async () => {
-    await signOut();
-    navigate('/');
-  };
-
   return (
-    <div className="flex flex-col h-full bg-card border-r border-border">
-      {/* Logo */}
+    <div dir="rtl" className="flex flex-col h-full bg-card border-l border-border">
       <div className={cn(
-        "flex items-center border-b border-border",
-        collapsed ? "h-16 justify-center px-2" : "h-16 px-6"
+        'flex items-center border-b border-border',
+        collapsed ? 'h-16 justify-center px-2' : 'h-16 px-6'
       )}>
         {collapsed ? (
-          <span className="text-xl font-display font-bold text-primary">Y</span>
+          <img src="/branding/fav.png" alt="FS" className="h-8 w-8 object-contain" />
         ) : (
-          <h1 className="text-xl font-display font-bold">
-            BaseProject <span className="text-primary">Admin</span>
-          </h1>
+          <>
+              <img src="/branding/logo.png"   alt="Future Skills" className="h-16 object-contain dark:hidden" />
+              <img src="/branding/logo-w.png" alt="Future Skills" className="h-16 object-contain hidden dark:block" />
+          </>
         )}
       </div>
 
-      {/* Nav Items */}
       <ScrollArea className="flex-1 py-4">
-        <nav className={cn("space-y-1", collapsed ? "px-2" : "px-3")}>
-          {/* Main Navigation Items */}
-          {mainNavItems.map((item) => {
-            const isActive = location.pathname === item.path || 
-              (item.path !== '/admin' && location.pathname.startsWith(item.path));
-            
-            return (
-              <button
-                key={item.path}
-                onClick={() => handleNavigate(item.path)}
-                title={collapsed ? item.label : undefined}
-                className={cn(
-                  'w-full flex items-center gap-3 rounded-lg text-sm font-medium transition-all duration-200',
-                  collapsed ? 'justify-center p-3' : 'px-3 py-2.5',
-                  isActive 
-                    ? 'bg-primary text-primary-foreground shadow-sm' 
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+        <nav className={cn('space-y-1', collapsed ? 'px-2' : 'px-3')}>
+          {/* Helpers to render nav items and grouped sections */}
+          {(() => {
+            const renderItem = (item: { icon: React.ElementType; label: string; path: string }) => {
+              const isActive =
+                location.pathname === item.path ||
+                (item.path !== '/admin' && location.pathname.startsWith(item.path));
+              return (
+                <button
+                  key={item.path}
+                  onClick={() => handleNavigate(item.path)}
+                  title={collapsed ? item.label : undefined}
+                  className={cn(
+                    'w-full flex flex-row-reverse items-center gap-3 rounded-lg text-sm font-medium transition-all duration-200',
+                    collapsed ? 'justify-center p-3' : 'px-3 py-2.5',
+                    isActive
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  )}
+                >
+                  <item.icon className="h-5 w-5 flex-shrink-0" />
+                  {!collapsed && <span className="flex-1 text-right">{item.label}</span>}
+                </button>
+              );
+            };
+
+            const renderSection = (
+              label: string,
+              items: { icon: React.ElementType; label: string; path: string }[],
+            ) => (
+              <div key={label} className="pt-3 first:pt-0 space-y-1">
+                {collapsed ? (
+                  <div className="mx-2 mb-1 border-t border-border/60" />
+                ) : (
+                  <p className="px-3 pb-1 text-xs font-semibold text-muted-foreground/70 text-right">
+                    {label}
+                  </p>
                 )}
-              >
-                <item.icon className="h-5 w-5 flex-shrink-0" />
-                {!collapsed && item.label}
-              </button>
+                {items.map(renderItem)}
+              </div>
             );
-          })}
 
-          {/* Divider */}
-          {!collapsed && <div className="h-px bg-border my-2" />}
-
-          {/* System Settings Dropdown */}
-          {collapsed ? (
-            // Collapsed: Show as single button (opens first item or shows tooltip)
-            <button
-              onClick={() => handleNavigate(systemSettingsItems[0].path)}
-              title="System Settings"
-              className="w-full flex items-center justify-center p-3 rounded-lg text-sm font-medium transition-all duration-200 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Cog className="h-5 w-5 flex-shrink-0" />
-            </button>
-          ) : (
-            <SystemSettingsDropdown 
-              location={location} 
-              onNavigate={handleNavigate}
-            />
-          )}
+            return (
+              <>
+                {topNavItems.map(renderItem)}
+                {renderSection('البنية التعليمية', midNavItems)}
+                {renderSection('المستخدمون', usersItems)}
+                {renderSection('منظومة التقييم', assessmentSystemItems)}
+                {renderSection('الرحلات', journeyItems)}
+                {renderSection('التقارير والسجلات', bottomNavItems)}
+                {renderSection('المعلومات الجغرافية', geoItems)}
+                {renderSection('إعدادات النظام', systemSettingsItems)}
+              </>
+            );
+          })()}
         </nav>
       </ScrollArea>
 
-      {/* Sign Out */}
-      <div className={cn("border-t border-border", collapsed ? "p-2" : "p-4")}>
-        <Button
-          variant="ghost"
+      <div className={cn('border-t border-border', collapsed ? 'p-1' : 'px-3 py-2')}>
+        <button
+          onClick={onLogoutRequest}
+          title={collapsed ? 'تسجيل الخروج' : undefined}
           className={cn(
-            "w-full text-muted-foreground hover:text-destructive hover:bg-destructive/10",
-            collapsed ? "justify-center p-3" : "justify-start gap-3"
+            'w-full flex flex-row-reverse items-center gap-3 rounded-lg text-sm font-medium transition-all duration-200 text-muted-foreground hover:text-destructive hover:bg-destructive/10',
+            collapsed ? 'justify-center p-3' : 'px-3 py-2.5'
           )}
-          onClick={handleSignOut}
-          title={collapsed ? "Sign Out" : undefined}
         >
-          <LogOut className="h-5 w-5" />
-          {!collapsed && "Sign Out"}
-        </Button>
+          <LogOut className="h-5 w-5 flex-shrink-0" />
+          {!collapsed && <span className="flex-1 text-right">تسجيل الخروج</span>}
+        </button>
       </div>
     </div>
   );
@@ -203,140 +186,107 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
 
 export function AdminLayout({ children, title }: AdminLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [mobileMenuOpen, setMobileMenuOpen]     = useState(false);
+  const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
+  const [logoutLoading, setLogoutLoading]       = useState(false);
+  const { signOut } = useAuth();
 
-  // Generate breadcrumbs from path
-  const pathSegments = location.pathname.split('/').filter(Boolean);
-  const breadcrumbs = pathSegments.map((segment, index) => ({
-    label: segment.charAt(0).toUpperCase() + segment.slice(1),
-    path: '/' + pathSegments.slice(0, index + 1).join('/'),
-    isLast: index === pathSegments.length - 1
-  }));
+  useEffect(() => {
+    document.body.dataset.role = 'admin';
+    return () => { delete document.body.dataset.role; };
+  }, []);
+
+  const handleToggle = () => {
+    if (window.innerWidth >= 1024) setSidebarCollapsed(v => !v);
+    else setMobileMenuOpen(v => !v);
+  };
+
+  const handleLogout = async () => {
+    setLogoutLoading(true);
+    try { await signOut(); } finally { setLogoutLoading(false); setLogoutDialogOpen(false); }
+  };
 
   return (
-    <div className="min-h-screen bg-muted/30 flex">
+    <div dir="rtl" className="min-h-screen bg-muted/30 flex" data-role="admin">
+      <SEO title={title} />
+
       {/* Desktop Sidebar */}
-      <aside 
-        className={cn(
-          "hidden lg:flex flex-col fixed h-full z-40 transition-all duration-300",
-          sidebarCollapsed ? "w-16" : "w-64"
-        )}
-      >
-        <SidebarNav collapsed={sidebarCollapsed} />
-        {/* Collapse Toggle */}
-        <button
-          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          className="absolute -right-3 top-20 w-6 h-6 bg-card border border-border rounded-full flex items-center justify-center shadow-sm hover:bg-muted transition-colors"
-        >
-          <ChevronRight className={cn(
-            "h-3 w-3 text-muted-foreground transition-transform",
-            sidebarCollapsed ? "" : "rotate-180"
-          )} />
-        </button>
+      <aside className={cn(
+        'hidden lg:flex flex-col fixed right-0 top-0 h-full z-40 transition-all duration-300',
+        sidebarCollapsed ? 'w-16' : 'w-64'
+      )}>
+        <SidebarNav
+          collapsed={sidebarCollapsed}
+          onLogoutRequest={() => setLogoutDialogOpen(true)}
+        />
       </aside>
 
-      {/* Mobile Sidebar Overlay */}
+      {/* Mobile Overlay */}
       {mobileMenuOpen && (
-        <div 
+        <div
           className="lg:hidden fixed inset-0 bg-background/80 backdrop-blur-sm z-40"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Mobile Sidebar */}
-      <aside 
-        className={cn(
-          "lg:hidden fixed inset-y-0 left-0 w-64 z-50 transform transition-transform duration-300",
-          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
-        <SidebarNav onNavigate={() => setMobileMenuOpen(false)} />
-        <button
-          onClick={() => setMobileMenuOpen(false)}
-          className="absolute top-4 right-4 p-2 hover:bg-muted rounded-lg"
-        >
-          <X className="h-5 w-5 text-muted-foreground" />
-        </button>
+      <aside className={cn(
+        'lg:hidden fixed inset-y-0 right-0 w-64 z-50 transform transition-transform duration-300',
+        mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+      )}>
+        <SidebarNav
+          onNavigate={() => setMobileMenuOpen(false)}
+          onLogoutRequest={() => { setMobileMenuOpen(false); setLogoutDialogOpen(true); }}
+        />
       </aside>
 
       {/* Main Content */}
       <div className={cn(
-        "flex-1 flex flex-col min-h-screen transition-all duration-300 w-full overflow-x-hidden",
-        sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"
+        'flex-1 flex flex-col min-h-screen transition-all duration-300 w-full overflow-x-hidden',
+        sidebarCollapsed ? 'lg:mr-16' : 'lg:mr-64'
       )}>
-        {/* Header */}
         <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border w-full">
-          <div className="flex items-center justify-between h-16 px-4 lg:px-6 w-full max-w-full">
-            <div className="flex items-center gap-4">
-              {/* Mobile Menu Toggle */}
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                className="lg:hidden"
-                onClick={() => setMobileMenuOpen(true)}
-              >
-                <Menu className="h-5 w-5" />
-              </Button>
-              
-              {/* Breadcrumbs */}
-              <nav className="hidden sm:flex items-center gap-1 text-sm">
-                {breadcrumbs.map((crumb, index) => (
-                  <div key={crumb.path} className="flex items-center gap-1">
-                    {index > 0 && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-                    {crumb.isLast ? (
-                      <span className="font-medium text-foreground">
-                        {crumb.label}
-                      </span>
-                    ) : (
-                      <button
-                        onClick={() => navigate(crumb.path)}
-                        className="text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        {crumb.label}
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </nav>
+          <div className="flex items-center justify-between h-16 px-4 lg:px-6 w-full">
+            {/* RIGHT in RTL — sidebar toggle */}
+            <Button variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
+              {sidebarCollapsed
+                ? <ChevronLeft className="h-5 w-5" />
+                : <ChevronRight className="h-5 w-5" />}
+            </Button>
 
-              {/* Mobile Title */}
-              {title && (
-                <h1 className="sm:hidden text-lg font-display font-semibold text-foreground">
-                  {title}
-                </h1>
-              )}
-            </div>
-
-            {/* Header Actions */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground hidden sm:block">
-                Admin Panel
-              </span>
+            {/* LEFT in RTL — user identity */}
+            <div className="flex items-center gap-1.5">
+              <ThemeToggle />
+              <NotificationBell />
+              <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} />
             </div>
           </div>
         </header>
 
-        {/* Page Content */}
         <main className="flex-1 p-4 lg:p-6 w-full overflow-x-hidden">
           <div className="max-w-7xl mx-auto w-full">
             {title && (
-              <div className="mb-6 hidden sm:block">
-                <h1 className="text-2xl font-display font-bold text-foreground">{title}</h1>
+              <div className="mb-6">
+                <h1 className="text-2xl font-bold text-foreground text-right">{title}</h1>
               </div>
             )}
             {children}
           </div>
         </main>
 
-        {/* Footer */}
-        <footer className="border-t border-border py-4 px-6">
+        <footer className="border-t border-border py-5  px-6">
           <p className="text-xs text-muted-foreground text-center">
-            © {new Date().getFullYear()} BaseProject Admin. All rights reserved.
+          © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المؤثر المهاري
           </p>
         </footer>
       </div>
+
+      <LogoutConfirmDialog
+        open={logoutDialogOpen}
+        onClose={() => setLogoutDialogOpen(false)}
+        onConfirm={handleLogout}
+        loading={logoutLoading}
+      />
     </div>
   );
 }

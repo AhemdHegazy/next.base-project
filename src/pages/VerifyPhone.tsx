@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArrowLeft, Loader2, Phone, CheckCircle2 } from 'lucide-react';
-import { toast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 import { getOnboardingState } from '@/utils/onboardingState';
 import { laravelPost } from '@/integrations/laravel/client';
 
@@ -51,20 +51,12 @@ const VerifyPhonePage = () => {
 
   const handleVerify = async () => {
     if (otp.length !== 6) {
-      toast({
-        title: 'Invalid code',
-        description: 'Please enter the 6-digit verification code.',
-        variant: 'destructive',
-      });
+      toast.error('يرجى إدخال رمز التحقق المكون من 6 أرقام');
       return;
     }
 
     if (!userEmail) {
-      toast({
-        title: 'Error',
-        description: 'Email not found. Please register again.',
-        variant: 'destructive',
-      });
+      toast.error('البريد الإلكتروني غير موجود. يرجى التسجيل مجدداً.');
       navigate('/auth?mode=signup');
       return;
     }
@@ -88,10 +80,7 @@ const VerifyPhonePage = () => {
       // This ensures we have the latest profile completion state
       await reloadSession();
       
-      toast({
-        title: 'Email verified!',
-        description: 'Your email has been verified successfully.',
-      });
+      toast.success('تم التحقق من البريد الإلكتروني بنجاح');
       
       // After OTP verification, redirect to first onboarding step
       // Complete Profile Flow: Use onboarding state to determine correct next step
@@ -101,11 +90,7 @@ const VerifyPhonePage = () => {
       // The Onboarding component will use getOnboardingState to redirect to the correct step
     } catch (error: any) {
       console.error('OTP verification error:', error);
-      toast({
-        title: 'Invalid code',
-        description: error.message || 'The verification code you entered is incorrect. Please try again.',
-        variant: 'destructive',
-      });
+      toast.error(error.message || 'رمز التحقق غير صحيح. يرجى المحاولة مرة أخرى.');
     } finally {
       setLoading(false);
     }
@@ -118,10 +103,7 @@ const VerifyPhonePage = () => {
       // Demo - in production, this would trigger SMS sending
       await new Promise(resolve => setTimeout(resolve, 1000));
       
-      toast({
-        title: 'Code sent!',
-        description: 'A new verification code has been sent to your phone.',
-      });
+      toast.success('تم إرسال رمز التحقق الجديد');
       
       setCountdown(60);
       setCanResend(false);

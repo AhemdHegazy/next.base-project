@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class AttemptSkillScore extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'attempt_id', 'skill_id', 'total_points', 'earned_points', 'score_percentage',
+    ];
+
+    public function attempt(): BelongsTo
+    {
+        return $this->belongsTo(AssessmentAttempt::class, 'attempt_id');
+    }
+
+    public function skill(): BelongsTo
+    {
+        return $this->belongsTo(Skill::class);
+    }
+}

@@ -13,15 +13,13 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 import {
   register as authRegister,
   login as authLogin,
   logout as authLogout,
   getCurrentUser,
   refreshToken,
-  isAuthenticated,
-  hasRefreshToken,
   forgotPassword as authForgotPassword,
   resetPasswordWithOtp as authResetPasswordWithOtp,
   type LaravelUser,
@@ -54,7 +52,7 @@ export interface User {
   id: string;
   email: string;
   name?: string;
-  role?: 'user' | 'admin' | 'provider';
+  role?: 'admin' | 'manager' | 'teacher' | 'student';
   phone?: string | null;
   avatar_url?: string | null;
 }
@@ -325,19 +323,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     initAuth();
 
-    // Set up periodic token refresh (every 30 minutes)
-    // NOTE: This only refreshes tokens, does NOT fetch user/onboarding status
-    const refreshInterval = setInterval(async () => {
-      if (isAuthenticated()) {
-        try {
-          await refreshToken();
-        } catch (error) {
-          console.error('Background token refresh failed:', error);
-        }
-      }
-    }, 30 * 60 * 1000); // 30 minutes
-
-    return () => clearInterval(refreshInterval);
+    // Sanctum tokens don't expire — no periodic refresh needed
   }, [clearSupabaseTokens]); // Removed fetchUser dependency - using bootstrap loader instead
 
   /**
@@ -425,11 +411,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error.code === 'TOKEN_INVALID' || error.code === 'UNAUTHENTICATED') {
           // Clear any remaining Supabase tokens
           clearSupabaseTokens();
-          toast({
-            title: 'Session Expired',
-            description: 'Your previous session has expired. Please login again.',
-            variant: 'destructive',
-          });
+          toast.error('انتهت صلاحية جلستك. يرجى تسجيل الدخول مجدداً.');
         }
       }
       
@@ -438,9 +420,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   /**
-   * Sign out user
+   * Sign out user — navigates to role-specific login page
    */
   const signOut = async () => {
+    // Capture role before clearing state
+    const role = user?.role;
+
     try {
       await authLogout();
     } catch (error) {
@@ -450,16 +435,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setSession(null);
       setProfile(null);
-      
+
       // Clear session cache
       const { clearAuthSession } = await import('@/services/authSession');
       clearAuthSession();
-      
+
       // Clear tokens
       const { clearAccessToken } = await import('@/services/authService');
       clearAccessToken();
-      
-      navigate('/auth');
+
+      // Navigate to role-specific login
+      const loginRoutes: Record<string, string> = {
+        admin: '/admin/login',
+        manager: '/manager/login',
+        teacher: '/teacher/login',
+        student: '/login',
+      };
+      navigate(role && loginRoutes[role] ? loginRoutes[role] : '/admin/login');
     }
   };
 

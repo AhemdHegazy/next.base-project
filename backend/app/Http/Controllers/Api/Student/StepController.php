@@ -1,0 +1,431 @@
+<?php
+
+namespace App\Http\Controllers\Api\Student;
+
+use App\Domain\Journey\Actions\SyncAssessmentStepSubmission;
+use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
+use App\Http\Controllers\Controller;
+use App\Http\Traits\ApiResponse;
+use App\Models\Activity;
+use App\Models\AssessmentAttempt;
+use App\Models\AttemptCategoryScore;
+use App\Models\AttemptSkillScore;
+use App\Models\Category;
+use App\Models\Question;
+use App\Models\StepSubmission;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class StepController extends Controller
+{
+    use ApiResponse;
+
+    public function show(int $stepId): JsonResponse
+    {
+        $student = auth()->user();
+        $step = Activity::findOrFail($stepId);
+
+        $submission = StepSubmission::firstOrCreate(
+            ['step_id' => $step->id, 'student_id' => $student->id],
+            ['status' => 'not_started']
+        );
+
+        if ($this->isAssessmentStep($step)) {
+            $synced = app(SyncAssessmentStepSubmission::class)->syncForStep($step, $student->id);
+            if ($synced) {
+                $submission = $synced;
+            }
+        }
+
+        $extra = [];
+
+        // For compass: load top skills from the student's pre-assessment attempt
+        if ($step->type === 'compass') {
+            $extra['top_skills'] = $this->loadTopSkills($student->id, $step);
+        }
+
+        // For assessment steps: load linked assessment + any in-progress attempt
+        if ($this->isAssessmentStep($step) && ! empty($step->config_json['assessment_id'])) {
+            $assessmentId = (int) $step->config_json['assessment_id'];
+            $attempt = AssessmentAttempt::where('student_id', $student->id)
+                ->where('assessment_id', $assessmentId)
+                ->latest()
+                ->first();
+            $extra['assessment_id'] = $assessmentId;
+            $extra['current_attempt'] = $attempt ? [
+                'id'     => $attempt->id,
+                'status' => $attempt->status,
+            ] : null;
+        }
+
+        // For reflection space: pre-assessment domain scores
+        if ($this->isReflectionSpaceStep($step)) {
+            $extra['pre_category_scores'] = $this->loadPreAssessmentCategoryScores($student->id, $step);
+            $extra['pre_skill_scores'] = $this->loadPreAssessmentSkillScores($student->id, $step);
+        }
+
+        if ($step->type === 'guided_reading') {
+            $extra['reading_categories'] = app(GuidedReadingCategoryLoader::class)->load($student->id, $step);
+        }
+
+        return $this->successResponse(array_merge([
+            'step'       => $this->stepData($step),
+            'submission' => $this->submissionData($submission),
+        ], $extra));
+    }
+
+    public function submission(int $stepId): JsonResponse
+    {
+        $student = auth()->user();
+        $step = Activity::findOrFail($stepId);
+
+        $submission = StepSubmission::where('step_id', $step->id)
+            ->where('student_id', $student->id)
+            ->first();
+
+        return $this->successResponse($submission ? $this->submissionData($submission) : null);
+    }
+
+    public function submit(Request $request, int $stepId): JsonResponse
+    {
+        $student = auth()->user();
+        $step = Activity::findOrFail($stepId);
+
+        // Block submitting approved or attendance steps
+        if (in_array($step->type, ['attendance', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
+            return $this->errorResponse('لا يمكن التقديم لهذا النوع من الخطوات', null, null, 422);
+        }
+
+        $contentJson = $this->validateContent($request, $step);
+
+        $submission = StepSubmission::firstOrCreate(
+            ['step_id' => $step->id, 'student_id' => $student->id],
+            ['status' => 'not_started']
+        );
+
+        if ($submission->status === 'approved') {
+            return $this->errorResponse('تم اعتماد هذه الخطوة بالفعل', null, null, 422);
+        }
+
+        $submission->update([
+            'content_json' => $contentJson,
+            'status'       => 'submitted',
+        ]);
+
+        return $this->successResponse($this->submissionData($submission->fresh()));
+    }
+
+    public function save(Request $request, int $stepId): JsonResponse
+    {
+        $student = auth()->user();
+        $step = Activity::findOrFail($stepId);
+
+        if (in_array($step->type, ['attendance', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
+            return $this->errorResponse('لا يمكن الحفظ لهذا النوع من الخطوات', null, null, 422);
+        }
+
+        $submission = StepSubmission::firstOrCreate(
+            ['step_id' => $step->id, 'student_id' => $student->id],
+            ['status' => 'not_started']
+        );
+
+        if ($submission->status === 'approved') {
+            return $this->errorResponse('تم اعتماد هذه الخطوة بالفعل', null, null, 422);
+        }
+
+        if ($submission->status === 'submitted') {
+            return $this->errorResponse('تم إرسال هذه الخطوة للمراجعة — لا يمكن تعديل المسودة', null, null, 422);
+        }
+
+        $contentJson = $this->validateDraftContent($request, $step);
+
+        $submission->update([
+            'content_json' => $contentJson,
+            'status'       => 'in_progress',
+        ]);
+
+        return $this->successResponse($this->submissionData($submission->fresh()), 'تم حفظ المسودة');
+    }
+
+    private function validateDraftContent(Request $request, Activity $step): ?array
+    {
+        return match ($step->type) {
+            'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'nullable|string|max:50000'])
+                + ['_type' => $step->type],
+            'guided_reading' => $this->validateGuidedReadingDraft($request),
+            'skill_plan' => $request->validate(['text' => 'nullable|string|max:50000'])
+                + ['_type' => 'skill_plan'],
+            'compass' => $this->validateCompassDraft($request),
+            'assessment' => $request->validate(['attempt_id' => 'nullable|integer']),
+            default => null,
+        };
+    }
+
+    private function validateGuidedReadingDraft(Request $request): array
+    {
+        $request->validate([
+            'responses'                  => 'nullable|array',
+            'responses.*.category_id'    => 'required_with:responses|integer',
+            'responses.*.reflection'     => 'nullable|string|max:50000',
+            'responses.*.questions'      => 'nullable|string|max:50000',
+            'responses.*.text'           => 'nullable|string|max:50000',
+        ]);
+
+        return ['responses' => $this->normalizeGuidedReadingResponses($request->input('responses', []))];
+    }
+
+    private function validateCompassDraft(Request $request): array
+    {
+        $request->validate([
+            'skills'                        => 'nullable|array',
+            'skills.*.skill_id'             => 'required_with:skills|integer',
+            'skills.*.skill_name_ar'        => 'required_with:skills|string',
+            'skills.*.current_level_label'  => 'nullable|string',
+            'skills.*.action_plan'          => 'nullable|string|max:50000',
+        ]);
+
+        return ['skills' => $request->input('skills', [])];
+    }
+
+    private function validateContent(Request $request, Activity $step): ?array
+    {
+        return match ($step->type) {
+            'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'required|string|min:10'])
+                + ['_type' => $step->type],
+            'guided_reading' => $this->validateGuidedReading($request),
+            'skill_plan'  => $request->validate(['text' => 'required|string|min:10'])
+                                     + ['_type' => 'skill_plan'],
+            'compass'     => $this->validateCompass($request),
+            'assessment'  => $request->validate(['attempt_id' => 'required|integer']),
+            default       => null,
+        };
+    }
+
+    private function validateGuidedReading(Request $request): array
+    {
+        $request->validate([
+            'responses'                  => 'required|array|min:1',
+            'responses.*.category_id'    => 'required|integer',
+            'responses.*.reflection'     => 'required|string|min:5',
+            'responses.*.questions'      => 'required|string|min:5',
+        ]);
+
+        return ['responses' => $this->normalizeGuidedReadingResponses($request->responses)];
+    }
+
+    /** @param  array<int, array<string, mixed>>  $responses */
+    private function normalizeGuidedReadingResponses(array $responses): array
+    {
+        $categoryIds = collect($responses)->pluck('category_id')->map(fn ($id) => (int) $id)->unique()->filter();
+        $names = Category::whereIn('id', $categoryIds)->pluck('name_ar', 'id');
+
+        return collect($responses)->map(function ($row) use ($names) {
+            $categoryId = (int) $row['category_id'];
+            $reflection = trim((string) ($row['reflection'] ?? $row['text'] ?? ''));
+
+            return [
+                'category_id' => $categoryId,
+                'name_ar'     => $names[$categoryId] ?? ($row['name_ar'] ?? null),
+                'reflection'  => $reflection,
+                'questions'   => trim((string) ($row['questions'] ?? '')),
+            ];
+        })->values()->all();
+    }
+
+    private function validateCompass(Request $request): array
+    {
+        $request->validate([
+            'skills'                        => 'required|array|min:1',
+            'skills.*.skill_id'             => 'required|integer',
+            'skills.*.skill_name_ar'        => 'required|string',
+            'skills.*.current_level_label'  => 'nullable|string',
+            'skills.*.action_plan'          => 'required|string|min:5',
+        ]);
+        return ['skills' => $request->skills];
+    }
+
+    private function loadTopSkills(int $studentId, Activity $step): array
+    {
+        $count = $step->config_json['top_skills_count'] ?? 3;
+        $preStep = $this->findPreAssessmentStep($step->journey_id);
+
+        if (!$preStep || empty($preStep->config_json['assessment_id'])) {
+            return [];
+        }
+
+        $attempt = AssessmentAttempt::where('student_id', $studentId)
+            ->where('assessment_id', $preStep->config_json['assessment_id'])
+            ->where('status', 'completed')
+            ->latest()
+            ->first();
+
+        if (!$attempt) return [];
+
+        return AttemptSkillScore::where('attempt_id', $attempt->id)
+            ->with('skill:id,name_ar,name_en,category_id')
+            ->orderByDesc('score_percentage')
+            ->take($count)
+            ->get()
+            ->map(fn ($s) => [
+                'skill_id'            => $s->skill_id,
+                'skill_name_ar'       => $s->skill->name_ar ?? '',
+                'skill_name_en'       => $s->skill->name_en ?? '',
+                'score_percentage'    => $s->score_percentage,
+                'current_level_label' => $s->score_percentage >= 75 ? 'مؤثر' : ($s->score_percentage >= 50 ? 'متقدم' : 'مبتدئ'),
+            ])
+            ->toArray();
+    }
+
+    private function findPreAssessmentStep(int $journeyId): ?Activity
+    {
+        return Activity::where('journey_id', $journeyId)
+            ->where(function ($q) {
+                $q->where('type', 'assessment_pre')
+                    ->orWhere(function ($q2) {
+                        $q2->where('type', 'assessment')
+                            ->whereJsonContains('config_json->assessment_type', 'pre');
+                    });
+            })
+            ->first();
+    }
+
+    private function loadPreAssessmentCategoryScores(int $studentId, Activity $step): array
+    {
+        $preStep = $this->findPreAssessmentStep($step->journey_id);
+
+        if (! $preStep || empty($preStep->config_json['assessment_id'])) {
+            return [];
+        }
+
+        $attempt = AssessmentAttempt::where('student_id', $studentId)
+            ->where('assessment_id', $preStep->config_json['assessment_id'])
+            ->where('status', 'completed')
+            ->latest()
+            ->first();
+
+        if (! $attempt) {
+            return [];
+        }
+
+        return AttemptCategoryScore::where('attempt_id', $attempt->id)
+            ->with(['category:id,name_ar', 'level:id,name_ar,color'])
+            ->orderByDesc('score_percentage')
+            ->get()
+            ->map(fn ($cs) => [
+                'category'         => $cs->category ? [
+                    'id'      => $cs->category->id,
+                    'name_ar' => $cs->category->name_ar,
+                ] : null,
+                'score_percentage' => (float) $cs->score_percentage,
+                'earned_points'    => $cs->earned_points,
+                'total_points'     => $cs->total_points,
+                'level'            => $cs->level ? [
+                    'name_ar' => $cs->level->name_ar,
+                    'color'   => $cs->level->color,
+                ] : null,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function loadPreAssessmentSkillScores(int $studentId, Activity $step): array
+    {
+        $preStep = $this->findPreAssessmentStep($step->journey_id);
+
+        if (! $preStep || empty($preStep->config_json['assessment_id'])) {
+            return [];
+        }
+
+        $assessmentId = (int) $preStep->config_json['assessment_id'];
+
+        $attempt = AssessmentAttempt::where('student_id', $studentId)
+            ->where('assessment_id', $assessmentId)
+            ->where('status', 'completed')
+            ->latest()
+            ->first();
+
+        if (! $attempt) {
+            return [];
+        }
+
+        $skillCategoryMap = Question::query()
+            ->join('categories', 'questions.category_id', '=', 'categories.id')
+            ->where('categories.assessment_id', $assessmentId)
+            ->where('questions.is_active', true)
+            ->whereNotNull('questions.skill_id')
+            ->select(
+                'questions.skill_id',
+                'categories.id as category_id',
+                'categories.name_ar as category_name_ar',
+            )
+            ->get()
+            ->unique('skill_id')
+            ->keyBy('skill_id');
+
+        return AttemptSkillScore::where('attempt_id', $attempt->id)
+            ->with('skill:id,name_ar')
+            ->orderByDesc('score_percentage')
+            ->get()
+            ->map(function ($s) use ($skillCategoryMap) {
+                $cat = $skillCategoryMap->get($s->skill_id);
+
+                return [
+                    'skill_id'         => $s->skill_id,
+                    'skill_name_ar'    => $s->skill->name_ar ?? '',
+                    'score_percentage' => (float) $s->score_percentage,
+                    'earned_points'    => $s->earned_points,
+                    'total_points'     => $s->total_points,
+                    'category'         => $cat ? [
+                        'id'      => $cat->category_id,
+                        'name_ar' => $cat->category_name_ar,
+                    ] : null,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    private function isReflectionSpaceStep(Activity $step): bool
+    {
+        if ($step->type === 'reflection_space') {
+            return true;
+        }
+
+        return $step->type === 'reflection' && ($step->config_json['subtype'] ?? null) === 'space';
+    }
+
+    private function isAssessmentStep(Activity $step): bool
+    {
+        return in_array($step->type, ['assessment', 'assessment_pre', 'assessment_post'], true);
+    }
+
+    private function stepData(Activity $step): array
+    {
+        return [
+            'id'                 => $step->id,
+            'title_ar'           => $step->title_ar,
+            'title_en'           => $step->title_en,
+            'type'               => $step->type,
+            'is_primary'         => $step->is_primary,
+            'grade_upper'        => $step->grade_upper,
+            'grade_lower'        => $step->grade_lower,
+            'approval_indicator' => $step->approval_indicator,
+            'criterion_upper_ar' => $step->criterion_upper_ar,
+            'criterion_lower_ar' => $step->criterion_lower_ar,
+            'config_json'        => $step->config_json,
+        ];
+    }
+
+    private function submissionData(StepSubmission $sub): array
+    {
+        return [
+            'id'              => $sub->id,
+            'status'          => $sub->status,
+            'content_json'    => $sub->content_json,
+            'grade_awarded'   => $sub->grade_awarded,
+            'teacher_note_ar' => $sub->teacher_note_ar,
+            'approved_at'     => $sub->approved_at?->toISOString(),
+            'updated_at'      => $sub->updated_at?->toISOString(),
+        ];
+    }
+}
