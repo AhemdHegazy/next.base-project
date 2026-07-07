@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Student;
 
 use App\Domain\Journey\Actions\SyncAssessmentStepSubmission;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
+use App\Domain\Journey\Services\SkillPlanLoader;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
@@ -11,6 +12,7 @@ use App\Models\AssessmentAttempt;
 use App\Models\AttemptCategoryScore;
 use App\Models\AttemptSkillScore;
 use App\Models\Category;
+use App\Models\Plan;
 use App\Models\Question;
 use App\Models\StepSubmission;
 use Illuminate\Http\JsonResponse;
@@ -66,6 +68,14 @@ class StepController extends Controller
 
         if ($step->type === 'guided_reading') {
             $extra['reading_categories'] = app(GuidedReadingCategoryLoader::class)->load($student->id, $step);
+        }
+
+        if ($step->type === 'skill_plan') {
+            $planPayload = app(SkillPlanLoader::class)->load($student->id, $step);
+            $extra['plan']               = $planPayload['plan'];
+            $extra['assessment_summary'] = $planPayload['assessment_summary'];
+            $extra['plan_options']       = $planPayload['plan_options'];
+            $submission                  = $submission->fresh();
         }
 
         return $this->successResponse(array_merge([
@@ -153,8 +163,7 @@ class StepController extends Controller
             'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'nullable|string|max:50000'])
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReadingDraft($request),
-            'skill_plan' => $request->validate(['text' => 'nullable|string|max:50000'])
-                + ['_type' => 'skill_plan'],
+            'skill_plan' => ['_type' => 'skill_plan'],
             'compass' => $this->validateCompassDraft($request),
             'assessment' => $request->validate(['attempt_id' => 'nullable|integer']),
             default => null,
@@ -193,8 +202,7 @@ class StepController extends Controller
             'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'required|string|min:10'])
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReading($request),
-            'skill_plan'  => $request->validate(['text' => 'required|string|min:10'])
-                                     + ['_type' => 'skill_plan'],
+            'skill_plan'  => $this->validateSkillPlanSubmit($request, $step),
             'compass'     => $this->validateCompass($request),
             'assessment'  => $request->validate(['attempt_id' => 'required|integer']),
             default       => null,
@@ -242,6 +250,42 @@ class StepController extends Controller
             'skills.*.action_plan'          => 'required|string|min:5',
         ]);
         return ['skills' => $request->skills];
+    }
+
+    private function validateSkillPlanSubmit(Request $request, Activity $step): array
+    {
+        $student = auth()->user();
+
+        $plan = Plan::with(['sections', 'works'])
+            ->where('activity_id', $step->id)
+            ->where('student_id', $student->id)
+            ->first();
+
+        $errors = [];
+
+        if (! $plan) {
+            $errors['plan'] = 'لم يتم إنشاء الخطة بعد';
+        } else {
+            if ($plan->sections->where('item_type', 'strengths_point')->isEmpty()) {
+                $errors['strengths_point'] = 'يجب إضافة نقطة قوة واحدة على الأقل';
+            }
+            if ($plan->sections->where('item_type', 'fields_of_development')->isEmpty()) {
+                $errors['fields_of_development'] = 'يجب إضافة مجال تطوير واحد على الأقل';
+            }
+            if ($plan->works->isEmpty()) {
+                $errors['works'] = 'يجب إضافة صف عمل واحد على الأقل في خطة العمل';
+            }
+        }
+
+        if (! empty($errors)) {
+            $validator = validator([], []);
+            foreach ($errors as $key => $msg) {
+                $validator->errors()->add($key, $msg);
+            }
+            throw new \Illuminate\Validation\ValidationException($validator);
+        }
+
+        return ['_type' => 'skill_plan'];
     }
 
     private function loadTopSkills(int $studentId, Activity $step): array

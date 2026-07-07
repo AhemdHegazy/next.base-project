@@ -12,6 +12,16 @@ import {
 } from '@/components/ui/select';
 import { MarkdownContent } from '@/components/journey/MarkdownContent';
 import { GuidedReadingContentPreview } from '@/components/journey/steps/GuidedReadingStep';
+import {
+  SkillPlanAssessmentSummary,
+  SkillPlanSectionGroups,
+  SkillPlanWorksTable,
+} from '@/components/journey/steps/SkillPlanStep';
+import type {
+  AssessmentSummary,
+  Plan,
+  PlanOptions,
+} from '@/types/plan';
 import { cn } from '@/lib/utils';
 
 interface StepRow {
@@ -125,14 +135,52 @@ function ContentPreview({
   type,
   content,
   readingCategories,
+  planPayload,
+  planLoading,
 }: {
   type: string;
   content: Record<string, unknown> | null | undefined;
   readingCategories?: { category_id: number; name_ar: string }[];
+  planPayload?: {
+    plan: Plan;
+    assessment_summary: AssessmentSummary | null;
+    plan_options: PlanOptions;
+  } | null;
+  planLoading?: boolean;
 }) {
+  if (type === 'skill_plan') {
+    if (planLoading) {
+      return <p className="text-sm text-muted-foreground">جارٍ تحميل تفاصيل الخطة…</p>;
+    }
+    if (planPayload) {
+      return (
+        <div className="space-y-4">
+          <SkillPlanAssessmentSummary summary={planPayload.assessment_summary} />
+          <SkillPlanSectionGroups
+            plan={planPayload.plan}
+            editable={false}
+            onAdd={() => {}}
+            onEdit={() => {}}
+            onDelete={() => {}}
+          />
+          <SkillPlanWorksTable
+            plan={planPayload.plan}
+            categories={planPayload.plan_options?.categories ?? []}
+            skills={planPayload.plan_options?.skills ?? []}
+            editable={false}
+            onAdd={() => {}}
+            onEdit={() => {}}
+            onDelete={() => {}}
+          />
+        </div>
+      );
+    }
+    return <p className="text-sm text-muted-foreground italic">لا يوجد محتوى مقدَّم بعد</p>;
+  }
+
   if (!content) return <p className="text-sm text-muted-foreground italic">لا يوجد محتوى مقدَّم بعد</p>;
 
-  if (type === 'reflection' || type === 'reflection_ambassador' || type === 'reflection_space' || type === 'skill_plan') {
+  if (type === 'reflection' || type === 'reflection_ambassador' || type === 'reflection_space') {
     return <MarkdownContent content={(content.text as string) ?? ''} />;
   }
   if (type === 'guided_reading') {
@@ -163,10 +211,19 @@ interface StepActionCardProps {
   onDraftChange: (patch: Partial<StepDraft>) => void;
   onSaveAttendance: () => void;
   onApprove: () => void;
+  planPayload: SubmissionPlanPayload | null;
+  planLoading: boolean;
 }
+
+export type SubmissionPlanPayload = {
+  plan: Plan;
+  assessment_summary: AssessmentSummary | null;
+  plan_options: PlanOptions;
+};
 
 function StepActionCard({
   step, expanded, draft, saving, onToggle, onDraftChange, onSaveAttendance, onApprove,
+  planPayload, planLoading,
 }: StepActionCardProps) {
   const status = step.submission?.status ?? 'not_started';
   const actionable = needsFacilitatorAction(step);
@@ -266,6 +323,8 @@ function StepActionCard({
                     type={step.type}
                     content={step.submission?.content_json}
                     readingCategories={step.reading_categories}
+                    planPayload={planPayload}
+                    planLoading={planLoading}
                   />
                 </div>
               </div>
@@ -360,6 +419,8 @@ export default function StudentJourneyDetail() {
   const [expandedStations, setExpandedStations] = useState<Set<number>>(new Set());
   const [drafts, setDrafts] = useState<Record<number, StepDraft>>({});
   const [savingStepId, setSavingStepId] = useState<number | null>(null);
+  const [planPayloads, setPlanPayloads] = useState<Record<number, SubmissionPlanPayload>>({});
+  const [planLoadingStepId, setPlanLoadingStepId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -399,6 +460,21 @@ export default function StudentJourneyDetail() {
     setExpandedStepId(prev => (prev === step.id ? null : step.id));
     if (!drafts[step.id]) {
       setDrafts(prev => ({ ...prev, [step.id]: defaultDraft(step) }));
+    }
+    if (step.type === 'skill_plan' && step.submission && !planPayloads[step.id]) {
+      setPlanLoadingStepId(step.id);
+      teacherApi.submissions.get(step.submission.id)
+        .then(r => {
+          const d = r.data as unknown as { plan_payload?: SubmissionPlanPayload | null };
+          const raw = 'plan_payload' in (d as { plan_payload?: SubmissionPlanPayload | null })
+            ? d as { plan_payload?: SubmissionPlanPayload | null }
+            : (d as { data?: { plan_payload?: SubmissionPlanPayload | null } }).data ?? d;
+          if (raw.plan_payload) {
+            setPlanPayloads(prev => ({ ...prev, [step.id]: raw.plan_payload! }));
+          }
+        })
+        .catch(() => toast.error('فشل تحميل تفاصيل الخطة'))
+        .finally(() => setPlanLoadingStepId(null));
     }
   };
 
@@ -468,6 +544,8 @@ export default function StudentJourneyDetail() {
     onDraftChange: (patch: Partial<StepDraft>) => updateDraft(step.id, patch),
     onSaveAttendance: () => saveAttendance(step),
     onApprove: () => approveSubmission(step),
+    planPayload: planPayloads[step.id] ?? null,
+    planLoading: planLoadingStepId === step.id,
   });
 
   return (

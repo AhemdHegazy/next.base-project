@@ -71,6 +71,9 @@ export interface StepViewPayload {
   pre_category_scores?: CategoryScoreItem[];
   pre_skill_scores?: SkillScoreItem[];
   reading_categories?: ReadingCategoryItem[];
+  plan?: import('@/types/plan').Plan | null;
+  assessment_summary?: import('@/types/plan').AssessmentSummary | null;
+  plan_options?: import('@/types/plan').PlanOptions | null;
 }
 
 function TeacherNote({ note }: { note?: string | null }) {
@@ -100,7 +103,7 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
     case 'reflection_ambassador': return <ReflectionStep {...props} />;
     case 'guided_reading':
       return <GuidedReadingStep {...props} readingCategories={payload.reading_categories ?? []} />;
-    case 'skill_plan':        return <SkillPlanStep {...props} />;
+    case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
     case 'community_forum':   return <CommunityForumStep {...props} />;
     case 'knowledge_map':     return <KnowledgeMapStep {...props} />;
     case 'compass':           return <CompassStep {...props} topSkills={payload.top_skills ?? []} />;

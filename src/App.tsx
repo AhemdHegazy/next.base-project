@@ -38,6 +38,7 @@ import AdminAssessmentsPage from "./pages/admin/AssessmentsPage";
 import AdminAssessmentCategoriesPage from "./pages/admin/AssessmentCategoriesPage";
 import AdminCategoryQuestionsPage from "./pages/admin/CategoryQuestionsPage";
 import AdminSkillsPage from "./pages/admin/SkillsPage";
+import AdminSkillPlansPage from "./pages/admin/SkillPlansPage";
 import AdminLevelsPage from "./pages/admin/LevelsPage";
 import AdminRecommendationsPage from "./pages/admin/RecommendationsPage";
 import AdminAssignsPage from "./pages/admin/AssignsPage";
@@ -161,6 +162,7 @@ const App = () => (
             <Route path="/admin/assessments/:assessmentId/categories" element={<AdminRouteGuard><AdminAssessmentCategoriesPage /></AdminRouteGuard>} />
             <Route path="/admin/categories/:categoryId/questions" element={<AdminRouteGuard><AdminCategoryQuestionsPage /></AdminRouteGuard>} />
             <Route path="/admin/skills" element={<AdminRouteGuard><AdminSkillsPage /></AdminRouteGuard>} />
+            <Route path="/admin/skill-plans" element={<AdminRouteGuard><AdminSkillPlansPage /></AdminRouteGuard>} />
             <Route path="/admin/levels" element={<AdminRouteGuard><AdminLevelsPage /></AdminRouteGuard>} />
             <Route path="/admin/recommendations" element={<AdminRouteGuard><AdminRecommendationsPage /></AdminRouteGuard>} />
             <Route path="/admin/assigns" element={<AdminRouteGuard><AdminAssignsPage /></AdminRouteGuard>} />

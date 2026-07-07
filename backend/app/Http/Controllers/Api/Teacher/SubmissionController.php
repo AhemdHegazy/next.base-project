@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api\Teacher;
 
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
+use App\Domain\Journey\Services\SkillPlanLoader;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Models\Plan;
 use App\Models\StepSubmission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +32,16 @@ class SubmissionController extends Controller
             ? app(GuidedReadingCategoryLoader::class)->load($sub->student_id, $sub->step)
             : null;
 
+        $planPayload = null;
+        if ($sub->step?->type === 'skill_plan') {
+            $payload = app(SkillPlanLoader::class)->load($sub->student_id, $sub->step);
+            $planPayload = [
+                'plan'               => $payload['plan'],
+                'assessment_summary' => $payload['assessment_summary'],
+                'plan_options'       => $payload['plan_options'],
+            ];
+        }
+
         return $this->successResponse([
             'submission' => [
                 'id'              => $sub->id,
@@ -53,6 +65,7 @@ class SubmissionController extends Controller
                 'config_json'        => $sub->step->config_json,
             ] : null,
             'reading_categories' => $readingCategories,
+            'plan_payload'       => $planPayload,
         ]);
     }
 

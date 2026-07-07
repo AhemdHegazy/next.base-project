@@ -68,6 +68,24 @@ export const studentApi = {
     addReply: async (commentId: number, body: string) =>
       wrap(await laravelPost(`/student/journey/comments/${commentId}/replies`, { body })),
   },
+  skillPlan: {
+    sections: {
+      create: async (stepId: number, data: Record<string, unknown>) =>
+        wrap(await laravelPost(`/student/journey/steps/${stepId}/plan/sections`, data)),
+      update: async (stepId: number, sectionId: number, data: Record<string, unknown>) =>
+        wrap(await laravelPut(`/student/journey/steps/${stepId}/plan/sections/${sectionId}`, data)),
+      remove: async (stepId: number, sectionId: number) =>
+        wrap(await laravelDelete(`/student/journey/steps/${stepId}/plan/sections/${sectionId}`)),
+    },
+    works: {
+      create: async (stepId: number, data: Record<string, unknown>) =>
+        wrap(await laravelPost(`/student/journey/steps/${stepId}/plan/works`, data)),
+      update: async (stepId: number, workId: number, data: Record<string, unknown>) =>
+        wrap(await laravelPut(`/student/journey/steps/${stepId}/plan/works/${workId}`, data)),
+      remove: async (stepId: number, workId: number) =>
+        wrap(await laravelDelete(`/student/journey/steps/${stepId}/plan/works/${workId}`)),
+    },
+  },
   passport: {
     get: async () => wrap(await laravelGet('/student/journey/passport')),
     getPublic: async (uuid: string) => wrap(await laravelGet(`/public/passport/${uuid}`)),
