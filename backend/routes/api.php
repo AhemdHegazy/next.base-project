@@ -38,6 +38,7 @@ use App\Http\Controllers\Api\Manager\JourneyController as ManagerJourneyControll
 use App\Http\Controllers\Api\Manager\ProfileController as ManagerProfileController;
 use App\Http\Controllers\Api\Manager\ReportController as ManagerReportController;
 use App\Http\Controllers\Api\Admin\JourneyOverviewController;
+use App\Http\Controllers\Api\Admin\SkillPlanController as AdminSkillPlanController;
 use App\Http\Controllers\Api\Teacher\DashboardController as TeacherDashboardController;
 use App\Http\Controllers\Api\Teacher\JourneyController as TeacherJourneyController;
 use App\Http\Controllers\Api\Teacher\SubmissionController as TeacherSubmissionController;
@@ -47,6 +48,7 @@ use App\Http\Controllers\Api\Teacher\GradeController;
 use App\Http\Controllers\Api\Teacher\ProfileController as TeacherProfileController;
 use App\Http\Controllers\Api\Teacher\StudentController as TeacherStudentController;
 use App\Http\Controllers\Api\Student\JourneyController;
+use App\Http\Controllers\Api\Student\SkillPlanController;
 use App\Http\Controllers\Api\Student\StepController;
 use App\Http\Controllers\Api\Student\GroupBoardController;
 use App\Http\Controllers\Api\Student\GroupReactionController;
@@ -193,6 +195,11 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
 
     Route::get('journey/overview', [JourneyOverviewController::class, 'overview']);
 
+    Route::get('skill-plans',                       [AdminSkillPlanController::class, 'index']);
+    Route::get('skill-plans/{plan}',                [AdminSkillPlanController::class, 'show']);
+    Route::put('skill-plans/{plan}/note',           [AdminSkillPlanController::class, 'updateNote']);
+    Route::delete('skill-plans/{plan}',             [AdminSkillPlanController::class, 'destroy']);
+
     Route::get('assigns',          [AssignController::class, 'index']);
     Route::post('assigns',         [AssignController::class, 'store']);
     Route::put('assigns/{assign}', [AssignController::class, 'update']);
@@ -256,6 +263,14 @@ Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])
     Route::get('journey/steps/{step}/submission', [StepController::class, 'submission']);
     Route::post('journey/steps/{step}/submit', [StepController::class, 'submit']);
     Route::post('journey/steps/{step}/save', [StepController::class, 'save']);
+
+    // ── Skill Plan ──────────────────────────────────────────────────────────
+    Route::post('journey/steps/{step}/plan/sections',           [SkillPlanController::class, 'storeSection']);
+    Route::put('journey/steps/{step}/plan/sections/{section}',  [SkillPlanController::class, 'updateSection']);
+    Route::delete('journey/steps/{step}/plan/sections/{section}', [SkillPlanController::class, 'destroySection']);
+    Route::post('journey/steps/{step}/plan/works',              [SkillPlanController::class, 'storeWork']);
+    Route::put('journey/steps/{step}/plan/works/{work}',        [SkillPlanController::class, 'updateWork']);
+    Route::delete('journey/steps/{step}/plan/works/{work}',     [SkillPlanController::class, 'destroyWork']);
     Route::get('journey/steps/{step}/board', [GroupBoardController::class, 'index']);
     Route::post('journey/steps/{step}/posts', [GroupBoardController::class, 'store']);
     Route::post('journey/posts/{post}/react', [GroupReactionController::class, 'toggle']);

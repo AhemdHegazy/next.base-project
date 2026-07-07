@@ -9,6 +9,19 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { MarkdownContent } from '@/components/journey/MarkdownContent';
 import { GuidedReadingContentPreview } from '@/components/journey/steps/GuidedReadingStep';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import {
+  SkillPlanAssessmentSummary,
+  SkillPlanSectionGroups,
+  SkillPlanWorksTable,
+} from '@/components/journey/steps/SkillPlanStep';
+import type {
+  AssessmentSummary,
+  Plan,
+  PlanOptions,
+} from '@/types/plan';
 
 interface SubmissionDetail {
   submission: {
@@ -23,20 +36,51 @@ interface SubmissionDetail {
     config_json?: Record<string, unknown> | null;
   } | null;
   reading_categories?: { category_id: number; name_ar: string }[];
+  plan_payload?: {
+    plan: Plan;
+    assessment_summary: AssessmentSummary | null;
+    plan_options: PlanOptions;
+  } | null;
 }
 
 function ContentPreview({
   type,
   content,
   readingCategories,
+  planPayload,
 }: {
   type: string;
   content: Record<string, unknown> | null;
   readingCategories?: { category_id: number; name_ar: string }[];
+  planPayload?: SubmissionDetail['plan_payload'];
 }) {
+  if (type === 'skill_plan' && planPayload) {
+    return (
+      <div className="space-y-4">
+        <SkillPlanAssessmentSummary summary={planPayload.assessment_summary} />
+        <SkillPlanSectionGroups
+          plan={planPayload.plan}
+          editable={false}
+          onAdd={() => {}}
+          onEdit={() => {}}
+          onDelete={() => {}}
+        />
+        <SkillPlanWorksTable
+          plan={planPayload.plan}
+          categories={planPayload.plan_options?.categories ?? []}
+          skills={planPayload.plan_options?.skills ?? []}
+          editable={false}
+          onAdd={() => {}}
+          onEdit={() => {}}
+          onDelete={() => {}}
+        />
+      </div>
+    );
+  }
+
   if (!content) return <p className="text-muted-foreground text-sm italic">لا يوجد محتوى</p>;
 
-  if (type === 'reflection' || type === 'reflection_space' || type === 'reflection_ambassador' || type === 'skill_plan') {
+  if (type === 'reflection' || type === 'reflection_space' || type === 'reflection_ambassador') {
     return <MarkdownContent content={(content.text as string) ?? ''} />;
   }
   if (type === 'guided_reading') {
@@ -150,6 +194,7 @@ export default function StepApprovalView() {
                 type={step?.type ?? ''}
                 content={sub?.content_json ?? null}
                 readingCategories={detail?.reading_categories}
+                planPayload={detail?.plan_payload}
               />
             </div>
 

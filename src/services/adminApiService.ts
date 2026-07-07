@@ -338,6 +338,15 @@ export const adminApi = {
   journeyOverview: {
     get: async () => wrap(await laravelGet('/admin/journey/overview')),
   },
+  // Skill Plans (admin oversight)
+  skillPlans: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/skill-plans', toQueryParams(p))),
+    get: async (id: number) => wrap(await laravelGet(`/admin/skill-plans/${id}`)),
+    remove: async (id: number) => wrap(await laravelDelete(`/admin/skill-plans/${id}`)),
+    updateNote: async (id: number, comment: string | null) =>
+      wrap(await laravelPut(`/admin/skill-plans/${id}/note`, { comment })),
+  },
   // User Import
   importUsers: {
     template: async (role: string) => laravelDownload('/admin/users/import/template', { role }),
