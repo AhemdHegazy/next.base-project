@@ -7,7 +7,7 @@ import { useState, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Upload, X, Loader2, ImagePlus, GripVertical } from 'lucide-react';
-import { toast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 
 // Image compression utility
 async function compressImage(file: File, maxWidth = 1200, quality = 0.85): Promise<File> {
@@ -95,21 +95,13 @@ export function ImageUpload({
   const processAndUpload = async (file: File) => {
     // Validate file type
     if (!file.type.startsWith('image/')) {
-      toast({
-        title: 'Invalid file type',
-        description: 'Please upload an image file.',
-        variant: 'destructive',
-      });
+      toast.error('Please upload an image file.');
       return;
     }
 
     // Validate file size (max 10MB before compression)
     if (file.size > 10 * 1024 * 1024) {
-      toast({
-        title: 'File too large',
-        description: 'Please upload an image smaller than 10MB.',
-        variant: 'destructive',
-      });
+      toast.error('Please upload an image smaller than 10MB.');
       return;
     }
 
@@ -169,22 +161,15 @@ export function ImageUpload({
       const savedBytes = file.size - compressedFile.size;
       const savedPercent = Math.round((savedBytes / file.size) * 100);
       
-      toast({
-        title: 'Image uploaded',
-        description: savedBytes > 0 
-          ? `Compressed by ${savedPercent}% (saved ${(savedBytes / 1024).toFixed(0)}KB)`
-          : 'Your image has been uploaded successfully.',
-      });
+      toast.success(savedBytes > 0
+        ? `Compressed by ${savedPercent}% (saved ${(savedBytes / 1024).toFixed(0)}KB)`
+        : 'Your image has been uploaded successfully.');
     } catch (error) {
       console.error('Upload error:', error);
       if (onFileChange) {
         onFileChange(null); // Clear file on error
       }
-      toast({
-        title: 'Upload failed',
-        description: 'Failed to upload image. Please try again.',
-        variant: 'destructive',
-      });
+      toast.error('Failed to upload image. Please try again.');
     } finally {
       setUploading(false);
       if (inputRef.current) {
@@ -317,11 +302,7 @@ export function GalleryUpload({
   const processFiles = async (files: File[]) => {
     const remainingSlots = maxImages - values.length;
     if (remainingSlots <= 0) {
-      toast({
-        title: 'Maximum images reached',
-        description: `You can only upload up to ${maxImages} images.`,
-        variant: 'destructive',
-      });
+      toast.error(`You can only upload up to ${maxImages} images.`);
       return;
     }
 
@@ -390,19 +371,12 @@ export function GalleryUpload({
       
       const savedPercent = totalOriginal > 0 ? Math.round((totalSaved / totalOriginal) * 100) : 0;
       
-      toast({
-        title: 'Images uploaded',
-        description: totalSaved > 0
-          ? `${uploadedUrls.length} image(s) uploaded. Compressed by ${savedPercent}% total.`
-          : `${uploadedUrls.length} image(s) uploaded successfully.`,
-      });
+      toast.success(totalSaved > 0
+        ? `${uploadedUrls.length} image(s) uploaded. Compressed by ${savedPercent}% total.`
+        : `${uploadedUrls.length} image(s) uploaded successfully.`);
     } catch (error) {
       console.error('Upload error:', error);
-      toast({
-        title: 'Upload failed',
-        description: 'Failed to upload some images. Please try again.',
-        variant: 'destructive',
-      });
+      toast.error('Failed to upload some images. Please try again.');
     } finally {
       setUploading(false);
       if (inputRef.current) {

@@ -9,15 +9,26 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Activitylog\Support\LogOptions;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable, HasRoles, LogsActivity;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->logOnly(['name', 'email', 'role', 'is_active', 'area_id', 'department_id', 'school_id'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
 
     protected $fillable = [
         'name', 'email', 'password', 'role',
         'phone', 'address',
-        'area_id', 'department_id', 'school_id',
+        'area_id', 'district_id', 'department_id', 'school_id',
         'is_active',
     ];
 
@@ -83,7 +94,7 @@ class User extends Authenticatable
         return $this->assignedStudents()->count() >= 100;
     }
 
-    public function hasAnyRole(array $roles): bool
+    public function hasEnumRole(array $roles): bool
     {
         return in_array($this->role, $roles);
     }

@@ -16,25 +16,27 @@ export interface DateFilterState {
   range: DateRange | undefined;
 }
 
-export function useColumnVisibility<K extends string>(columns: ColumnConfig<K>[]) {
+export function useColumnVisibility<K extends string>(columns: ColumnConfig<K>[], storageKey?: string) {
   const [visibleColumns, setVisibleColumns] = useState<Set<K>>(() => {
+    if (storageKey) {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved) {
+        try { return new Set(JSON.parse(saved) as K[]); } catch { /* fall through */ }
+      }
+    }
     return new Set(columns.filter(c => c.defaultVisible).map(c => c.key));
   });
 
   const toggleColumn = useCallback((key: K) => {
     const column = columns.find(c => c.key === key);
     if (column?.fixed) return;
-    
     setVisibleColumns(prev => {
       const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
+      if (next.has(key)) { next.delete(key); } else { next.add(key); }
+      if (storageKey) sessionStorage.setItem(storageKey, JSON.stringify([...next]));
       return next;
     });
-  }, [columns]);
+  }, [columns, storageKey]);
 
   const isVisible = useCallback((key: K) => visibleColumns.has(key), [visibleColumns]);
 

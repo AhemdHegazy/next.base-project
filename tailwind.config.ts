@@ -23,8 +23,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        display: ["Plus Jakarta Sans", "Inter", "system-ui", "sans-serif"],
+        sans: ["GE SS Two", "system-ui", "sans-serif"],
+        display: ["GE SS Two", "system-ui", "sans-serif"],
+        arabic: ["GE SS Two", "system-ui", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

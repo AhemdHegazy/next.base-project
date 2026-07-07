@@ -38,7 +38,31 @@
       "Bash(git push *)",
       "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(list\\(d.keys\\(\\)\\)\\)\")",
       "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('landing' in d, 'landing' in d and list\\(d['landing'].keys\\(\\)\\)\\)\")",
-      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); files=[k for k in d.get\\('program',{}\\).get\\('fileNames',[]\\) if 'MobileLayout' in k or 'color-picker' in k]; print\\(files\\)\")"
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); files=[k for k in d.get\\('program',{}\\).get\\('fileNames',[]\\) if 'MobileLayout' in k or 'color-picker' in k]; print\\(files\\)\")",
+      "Bash(git tag *)",
+      "Bash(cat frontend/index.html)",
+      "Bash(cat frontend/public/index.html)",
+      "Bash(tee /tmp/tsc.log)",
+      "Bash(npx tsc *)",
+      "Bash(echo \"exit=$?\")",
+      "Read(//tmp/**)",
+      "Bash(node -e \"const p=require\\('./package.json'\\); console.log\\('next-themes:', p.dependencies?.['next-themes'] || p.devDependencies?.['next-themes'] || 'NOT INSTALLED'\\)\")",
+      "Bash(grep -E \"\\\\.tsx$\")",
+      "Bash(grep -r \"namespace App\\\\\\\\Models\" /d/Projects/Devolopment/bis.futureskill/backend/app --include=\"*.php\" -l)",
+      "Bash(grep -E \"\\\\.tsx$|\\\\.ts$\")",
+      "Read(//d/d/Projects/Devolopment/**)",
+      "Read(//d/Projects/Devolopment/**)",
+      "Bash(grep -r 'protected $routeMiddleware' /d/Projects/Devolopment/bis.futureskill/backend/app '--include=*.php')",
+      "Bash(find /d/Projects/Devolopment/bis.futureskill/src/pages/teacher -name \"*.tsx\" -exec wc -l {} \\\\;)",
+      "Bash(grep -r 'protected $fillable' /d/Projects/Devolopment/bis.futureskill/backend/app/Models/)",
+      "Bash(dir \"d:\\\\Projects\\\\Devolopment\\\\bis.futureskill\\\\frontend\\\\src\\\\pages\\\\\" /b 2>/dev/null)",
+      "Bash(php -r \"require 'd:/Projects/Devolopment/bis.futureskill/backend/vendor/autoload.php'; echo class_exists\\('App\\\\\\\\Http\\\\\\\\Controllers\\\\\\\\Api\\\\\\\\Teacher\\\\\\\\DashboardController'\\) ? 'EXISTS' : 'NOT FOUND';\")",
+      "Bash(grep -rn \"Spatie\\\\\\\\\\\\\\\\Activitylog\\\\\\\\\\\\\\\\Traits\\\\\\\\\\\\\\\\LogsActivity\" /d/Projects/Devolopment/bis.futureskill/backend/app/)",
+      "Bash(python3 -)",
+      "Bash(find /d/Projects/Devolopment/bis.futureskill/src/components -name \"TableControls.tsx\" -exec cat {} \\\\;)"
+    ],
+    "additionalDirectories": [
+      "d:\\Projects\\Devolopment\\bis.futureskill\\docs\\journey"
     ]
   }
 }

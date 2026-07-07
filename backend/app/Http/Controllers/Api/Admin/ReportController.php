@@ -36,9 +36,12 @@ class ReportController extends Controller
 
     public function byArea(): JsonResponse
     {
-        $areas = Area::withCount(['users as student_count' => fn ($q) => $q->where('role', 'student')])
-            ->withCount(['users as teacher_count' => fn ($q) => $q->where('role', 'teacher')])
-            ->get();
+        $areas = Area::withCount([
+            'departments',
+            'schools',
+            'users as teachers_count' => fn ($q) => $q->where('role', 'teacher'),
+            'users as students_count' => fn ($q) => $q->where('role', 'student'),
+        ])->get();
 
         return $this->successResponse($areas);
     }

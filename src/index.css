@@ -266,151 +266,172 @@
    All colors in HSL format
 */
 
+@font-face {
+  font-family: 'GE SS Two';
+  src: url('/fonts/gess-two/GE-SS-Two.otf') format('opentype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'GE SS Two';
+  src: url('/fonts/gess-two/GE-SS-Two-Light.otf') format('opentype');
+  font-weight: 300 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'GE SS Two';
+  src: url('/fonts/gess-two/GE_SS_Two_Light.otf') format('opentype');
+  font-weight: 300;
+  font-display: swap;
+}
+
+body {
+  font-family: 'GE SS Two', system-ui, sans-serif;
+}
+
+.font-arabic {
+  font-family: 'GE SS Two', system-ui, sans-serif;
+}
+
 @layer base {
   :root {
-    /* Core brand colors */
-    --primary: 174 72% 40%;
+    /* Future Skills Brand Palette */
+    --primary: 174 48% 42%;
     --primary-foreground: 0 0% 100%;
-    --primary-light: 174 65% 95%;
-    --primary-glow: 174 72% 50%;
+    --primary-light: 174 48% 95%;
+    --primary-glow: 174 48% 52%;
 
-    /* Accent - Coral for CTAs */
-    --accent: 12 90% 60%;
+    --accent: 14 76% 60%;
     --accent-foreground: 0 0% 100%;
-    --accent-light: 12 90% 95%;
+    --accent-light: 14 76% 95%;
 
-    /* Backgrounds */
     --background: 210 20% 98%;
-    --foreground: 220 25% 10%;
+    --foreground: 198 38% 15%;
 
-    /* Cards & surfaces */
     --card: 0 0% 100%;
-    --card-foreground: 220 25% 10%;
-    --card-hover: 210 20% 96%;
+    --card-foreground: 198 38% 15%;
+    --card-hover: 180 8% 96%;
 
-    /* Muted elements */
-    --muted: 210 15% 94%;
-    --muted-foreground: 220 10% 45%;
+    --muted: 180 8% 93%;
+    --muted-foreground: 196 10% 50%;
 
-    /* Secondary */
-    --secondary: 210 15% 96%;
-    --secondary-foreground: 220 25% 15%;
+    --secondary: 198 17% 92%;
+    --secondary-foreground: 198 38% 23%;
 
-    /* Popover */
     --popover: 0 0% 100%;
-    --popover-foreground: 220 25% 10%;
+    --popover-foreground: 198 38% 15%;
 
-    /* Borders & inputs */
-    --border: 210 15% 88%;
-    --input: 210 15% 92%;
-    --ring: 174 72% 40%;
+    --border: 180 8% 84%;
+    --input: 180 8% 90%;
+    --ring: 174 48% 42%;
 
-    /* Status colors */
     --success: 152 70% 40%;
     --success-foreground: 0 0% 100%;
     --success-light: 152 70% 94%;
 
-    --warning: 38 95% 50%;
-    --warning-foreground: 38 95% 15%;
-    --warning-light: 38 95% 94%;
+    --warning: 28 87% 67%;
+    --warning-foreground: 28 87% 15%;
+    --warning-light: 28 87% 94%;
 
     --destructive: 0 75% 55%;
     --destructive-foreground: 0 0% 100%;
     --destructive-light: 0 75% 95%;
 
-    --info: 210 90% 55%;
+    --info: 198 17% 39%;
     --info-foreground: 0 0% 100%;
-    --info-light: 210 90% 95%;
+    --info-light: 198 17% 92%;
 
-    /* Booking status colors */
-    --status-pending: 38 95% 50%;
-    --status-confirmed: 174 72% 40%;
+    --status-pending: 28 87% 67%;
+    --status-confirmed: 174 48% 42%;
     --status-completed: 152 70% 40%;
     --status-cancelled: 0 75% 55%;
     --status-refunded: 270 60% 55%;
 
-    /* Verified badge */
-    --verified: 174 72% 40%;
+    --verified: 174 48% 42%;
     --verified-foreground: 0 0% 100%;
 
-    /* Discount/deal colors */
-    --discount: 12 90% 55%;
-    --discount-light: 12 90% 95%;
-    --original-price: 220 10% 55%;
+    --discount: 14 76% 55%;
+    --discount-light: 14 76% 95%;
+    --original-price: 196 10% 55%;
 
-    /* Radius */
     --radius: 0.75rem;
     --radius-sm: 0.5rem;
     --radius-lg: 1rem;
     --radius-xl: 1.5rem;
 
-    /* Shadows */
-    --shadow-sm: 0 1px 2px 0 hsl(220 25% 10% / 0.05);
-    --shadow: 0 4px 12px -2px hsl(220 25% 10% / 0.08);
-    --shadow-lg: 0 12px 24px -4px hsl(220 25% 10% / 0.12);
-    --shadow-glow: 0 0 20px hsl(174 72% 40% / 0.15);
+    --shadow-sm: 0 1px 2px 0 hsl(198 38% 23% / 0.05);
+    --shadow: 0 4px 12px -2px hsl(198 38% 23% / 0.08);
+    --shadow-lg: 0 12px 24px -4px hsl(198 38% 23% / 0.12);
+    --shadow-glow: 0 0 20px hsl(174 48% 42% / 0.15);
 
-    /* Sidebar (admin) */
-    --sidebar-background: 220 25% 8%;
-    --sidebar-foreground: 210 20% 90%;
-    --sidebar-primary: 174 72% 50%;
+    --sidebar-background: 198 38% 23%;
+    --sidebar-foreground: 180 8% 90%;
+    --sidebar-primary: 174 48% 55%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 25% 15%;
-    --sidebar-accent-foreground: 210 20% 90%;
-    --sidebar-border: 220 25% 18%;
-    --sidebar-ring: 174 72% 50%;
+    --sidebar-accent: 198 38% 30%;
+    --sidebar-accent-foreground: 180 8% 90%;
+    --sidebar-border: 198 38% 30%;
+    --sidebar-ring: 174 48% 55%;
 
-    /* Bottom nav (mobile) */
     --nav-background: 0 0% 100%;
-    --nav-foreground: 220 10% 45%;
-    --nav-active: 174 72% 40%;
+    --nav-foreground: 196 10% 50%;
+    --nav-active: 174 48% 42%;
   }
 
   .dark {
-    --primary: 174 65% 50%;
-    --primary-foreground: 220 25% 8%;
-    --primary-light: 174 50% 15%;
-    --primary-glow: 174 65% 60%;
+    --primary: 174 48% 55%;
+    --primary-foreground: 198 38% 10%;
+    --primary-light: 174 48% 18%;
+    --primary-glow: 174 48% 65%;
 
-    --accent: 12 85% 55%;
+    --accent: 14 76% 65%;
     --accent-foreground: 0 0% 100%;
-    --accent-light: 12 50% 15%;
+    --accent-light: 14 50% 18%;
 
-    --background: 220 25% 6%;
-    --foreground: 210 20% 95%;
+    --background: 198 38% 10%;
+    --foreground: 180 8% 92%;
 
-    --card: 220 25% 10%;
-    --card-foreground: 210 20% 95%;
-    --card-hover: 220 25% 12%;
+    --card: 198 38% 14%;
+    --card-foreground: 180 8% 92%;
+    --card-hover: 198 38% 17%;
 
-    --muted: 220 20% 15%;
-    --muted-foreground: 210 15% 60%;
+    --muted: 198 30% 18%;
+    --muted-foreground: 196 10% 62%;
 
-    --secondary: 220 20% 14%;
-    --secondary-foreground: 210 20% 95%;
+    --secondary: 198 30% 17%;
+    --secondary-foreground: 180 8% 92%;
 
-    --popover: 220 25% 10%;
-    --popover-foreground: 210 20% 95%;
+    --popover: 198 38% 14%;
+    --popover-foreground: 180 8% 92%;
 
-    --border: 220 20% 18%;
-    --input: 220 20% 18%;
-    --ring: 174 65% 50%;
+    --border: 198 30% 22%;
+    --input: 198 30% 22%;
+    --ring: 174 48% 55%;
 
     --success: 152 65% 45%;
     --success-light: 152 40% 15%;
 
-    --warning: 38 90% 50%;
-    --warning-light: 38 50% 15%;
+    --warning: 28 87% 60%;
+    --warning-light: 28 50% 15%;
 
     --destructive: 0 70% 50%;
     --destructive-light: 0 50% 15%;
 
-    --info: 210 85% 55%;
-    --info-light: 210 50% 15%;
+    --info: 198 17% 50%;
+    --info-light: 198 17% 18%;
 
-    --nav-background: 220 25% 8%;
-    --nav-foreground: 210 15% 60%;
-    --nav-active: 174 65% 50%;
+    --nav-background: 198 38% 10%;
+    --nav-foreground: 196 10% 62%;
+    --nav-active: 174 48% 55%;
+
+    --sidebar-background: 198 38% 10%;
+    --sidebar-foreground: 180 8% 88%;
+    --sidebar-primary: 174 48% 55%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 198 38% 17%;
+    --sidebar-accent-foreground: 180 8% 88%;
+    --sidebar-border: 198 30% 18%;
+    --sidebar-ring: 174 48% 55%;
   }
 }
 
@@ -439,6 +460,33 @@
   }
   .hide-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Journey assessment results modal */
+  .journey-results-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--primary) / 0.45) hsl(var(--muted) / 0.5);
+  }
+  .journey-results-scroll::-webkit-scrollbar {
+    width: 8px;
+  }
+  .journey-results-scroll::-webkit-scrollbar-track {
+    margin: 4px 0;
+    background: hsl(var(--muted) / 0.35);
+    border-radius: 999px;
+  }
+  .journey-results-scroll::-webkit-scrollbar-thumb {
+    background: linear-gradient(
+      180deg,
+      hsl(var(--primary) / 0.55),
+      hsl(var(--primary) / 0.85)
+    );
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  .journey-results-scroll::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--primary));
   }
 }
 
@@ -512,5 +560,160 @@
   .animate-confetti {
     animation: confetti-fall 3s ease-out forwards;
     font-size: 1.5rem;
+  }
+}
+
+/* ── Per-role dashboard theme overrides ─────────────────────── */
+[data-role="student"] {
+  --primary: 174 48% 42%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 174 48% 42%;
+}
+
+[data-role="teacher"] {
+  --primary: 243 75% 59%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 243 75% 59%;
+}
+
+[data-role="manager"] {
+  --primary: 38 93% 44%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 38 93% 44%;
+}
+
+[data-role="admin"] {
+  --primary: 0 84% 60%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 0 84% 60%;
+}
+
+/* ── Admin Panel Animations ─────────────────────────────────── */
+@keyframes admin-shimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+@keyframes admin-row-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes admin-page-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes admin-card-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes admin-spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+/* Shimmer skeleton */
+.admin-shimmer-row {
+  display: block;
+  height: 20px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    hsl(var(--muted)) 0%,
+    hsl(var(--muted-foreground) / 0.12) 40%,
+    hsl(var(--muted-foreground) / 0.08) 50%,
+    hsl(var(--muted-foreground) / 0.12) 60%,
+    hsl(var(--muted)) 100%
+  );
+  background-size: 800px 100%;
+  animation: admin-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Staggered row entry */
+.admin-row-in {
+  animation: admin-row-in 0.22s ease-out both;
+}
+
+/* Page content entry */
+.admin-page-in {
+  animation: admin-page-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Card staggered entry */
+.admin-card-in {
+  animation: admin-card-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Table row hover accent */
+[data-role="admin"] .admin-table-row {
+  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+  border-left: 2px solid transparent;
+}
+[data-role="admin"] .admin-table-row:hover {
+  background-color: hsl(var(--muted) / 0.5);
+  border-left-color: hsl(var(--primary) / 0.5);
+}
+
+/* Preloader overlay */
+.admin-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: hsl(var(--background));
+  animation: admin-page-in 0.2s ease-out both;
+}
+
+.admin-preloader-ring {
+  width: 40px;
+  height: 40px;
+  border: 3px solid hsl(var(--muted));
+  border-top-color: hsl(var(--primary));
+  border-radius: 50%;
+  animation: admin-spin-slow 0.8s linear infinite;
+}
+
+@keyframes journey-step-focus {
+  0%, 100% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 5px hsl(var(--primary) / 0.12);
+  }
+}
+
+.journey-step-current {
+  border-color: hsl(var(--primary)) !important;
+  background: linear-gradient(
+    135deg,
+    hsl(var(--primary) / 0.1) 0%,
+    hsl(var(--primary) / 0.03) 100%
+  ) !important;
+  animation: journey-step-focus 2.8s ease-in-out infinite;
+}
+
+.reflection-best-category {
+  border-color: hsl(var(--primary)) !important;
+  border-width: 2px;
+  background: linear-gradient(
+    135deg,
+    hsl(var(--primary) / 0.14) 0%,
+    hsl(var(--primary) / 0.04) 100%
+  ) !important;
+  animation: journey-step-focus 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-step-current {
+    animation: none;
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.22);
+  }
+
+  .reflection-best-category {
+    animation: none;
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.22);
   }
 }

@@ -12,59 +12,47 @@ class ManagerSchoolController extends Controller
 {
     use ApiResponse;
 
-    private function areaId(): int
+    private function deptId(): ?int
     {
-        return auth()->user()->area_id;
+        /** @var \App\Models\User|null $user */
+        $user = request()->user();
+        return $user?->department_id;
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        return $this->successResponse(
-            School::where('area_id', $this->areaId())->with('department')->get()
-        );
-    }
+        $deptId = $this->deptId();
+        if (!$deptId) {
+            return $this->successResponse(['data' => [], 'meta' => []]);
+        }
 
-    public function store(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'department_id' => 'required|exists:departments,id',
-            'name_ar' => 'required|string|max:255',
-            'name_en' => 'required|string|max:255',
-            'address' => 'nullable|string|max:500',
-        ]);
+        $perPage = min($request->integer('per_page', 15), 100);
+        $query = School::where('department_id', $deptId)->with('department')
+            ->withCount([
+                'users as teachers_count' => fn ($q) => $q->where('role', 'teacher'),
+                'users as students_count' => fn ($q) => $q->where('role', 'student'),
+            ]);
 
-        $data['area_id'] = $this->areaId();
+        if ($request->filled('search')) {
+            $query->where(fn ($q) => $q->where('name_ar', 'like', "%{$request->search}%")
+                ->orWhere('name_en', 'like', "%{$request->search}%"));
+        }
 
-        return $this->successResponse(School::create($data), null, 201);
+        if ($request->boolean('no_pagination')) {
+            return $this->successResponse($query->get());
+        }
+
+        return $this->successResponse($query->paginate($perPage));
     }
 
     public function show(School $school): JsonResponse
     {
-        abort_unless($school->area_id === $this->areaId(), 403);
-
+        abort_unless($school->department_id === $this->deptId(), 403);
         return $this->successResponse($school->load('department'));
     }
 
-    public function update(Request $request, School $school): JsonResponse
-    {
-        abort_unless($school->area_id === $this->areaId(), 403);
-
-        $data = $request->validate([
-            'name_ar' => 'sometimes|string|max:255',
-            'name_en' => 'sometimes|string|max:255',
-            'address' => 'nullable|string|max:500',
-        ]);
-
-        $school->update($data);
-
-        return $this->successResponse($school);
-    }
-
-    public function destroy(School $school): JsonResponse
-    {
-        abort_unless($school->area_id === $this->areaId(), 403);
-        $school->delete();
-
-        return $this->successResponse(null, 'School deleted');
-    }
+    // Managers cannot create/update/delete schools
+    public function store(): JsonResponse  { abort(403); }
+    public function update(): JsonResponse { abort(403); }
+    public function destroy(): JsonResponse { abort(403); }
 }

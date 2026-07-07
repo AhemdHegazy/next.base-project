@@ -4,23 +4,70 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Admin\AreaController;
 use App\Http\Controllers\Api\Admin\DepartmentController;
+use App\Http\Controllers\Api\Admin\DistrictController;
 use App\Http\Controllers\Api\Admin\SchoolController;
 use App\Http\Controllers\Api\Admin\UserController;
 use App\Http\Controllers\Api\Admin\AssignmentController;
 use App\Http\Controllers\Api\Admin\ActivityController;
+use App\Http\Controllers\Api\Admin\AnalyticsController;
+use App\Http\Controllers\Api\Admin\LogController;
+use App\Http\Controllers\Api\Admin\PermissionController;
+use App\Http\Controllers\Api\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Api\Admin\RoleController;
+use App\Http\Controllers\Api\Admin\AssessmentController;
+use App\Http\Controllers\Api\Admin\CategoryController;
+use App\Http\Controllers\Api\Admin\QuestionController;
+use App\Http\Controllers\Api\Admin\OptionController;
+use App\Http\Controllers\Api\Admin\AssessmentOptionController;
+use App\Http\Controllers\Api\Admin\CategoryOptionController;
+use App\Http\Controllers\Api\Admin\SkillController;
+use App\Http\Controllers\Api\Admin\LevelController;
+use App\Http\Controllers\Api\Admin\RecommendationController;
+use App\Http\Controllers\Api\Admin\AssignController;
+use App\Http\Controllers\Api\Admin\JourneyController as AdminJourneyController;
+use App\Http\Controllers\Api\Admin\JourneyPhaseController;
+use App\Http\Controllers\Api\Admin\JourneyPhaseActivityController;
+use App\Http\Controllers\Api\Admin\JourneyStationController;
+use App\Http\Controllers\Api\Admin\JourneyStepController;
+use App\Http\Controllers\Api\Admin\UserImportController;
 use App\Http\Controllers\Api\Manager\ManagerDepartmentController;
 use App\Http\Controllers\Api\Manager\ManagerSchoolController;
 use App\Http\Controllers\Api\Manager\ManagerUserController;
+use App\Http\Controllers\Api\Manager\JourneyController as ManagerJourneyController;
+use App\Http\Controllers\Api\Manager\ProfileController as ManagerProfileController;
 use App\Http\Controllers\Api\Manager\ReportController as ManagerReportController;
-use App\Http\Controllers\Api\Teacher\StudentController as TeacherStudentController;
+use App\Http\Controllers\Api\Admin\JourneyOverviewController;
+use App\Http\Controllers\Api\Teacher\DashboardController as TeacherDashboardController;
+use App\Http\Controllers\Api\Teacher\JourneyController as TeacherJourneyController;
+use App\Http\Controllers\Api\Teacher\SubmissionController as TeacherSubmissionController;
+use App\Http\Controllers\Api\Teacher\AttendanceController as TeacherAttendanceController;
+use App\Http\Controllers\Api\Teacher\CommunityController as TeacherCommunityController;
 use App\Http\Controllers\Api\Teacher\GradeController;
+use App\Http\Controllers\Api\Teacher\ProfileController as TeacherProfileController;
+use App\Http\Controllers\Api\Teacher\StudentController as TeacherStudentController;
 use App\Http\Controllers\Api\Student\JourneyController;
+use App\Http\Controllers\Api\Student\StepController;
+use App\Http\Controllers\Api\Student\GroupBoardController;
+use App\Http\Controllers\Api\Student\GroupReactionController;
+use App\Http\Controllers\Api\Student\GroupCommentController;
 use App\Http\Controllers\Api\Student\StudentGradeController;
+use App\Http\Controllers\Api\Student\ProfileController;
+use App\Http\Controllers\Api\Student\AssessmentController as StudentAssessmentController;
+use App\Http\Controllers\Api\Student\AttemptController as StudentAttemptController;
 use App\Http\Controllers\Api\Public\LandingController;
+use App\Http\Controllers\Api\Public\LocationController;
+use App\Http\Controllers\Api\Public\PassportController as PublicPassportController;
+use App\Http\Controllers\Api\Student\PassportController as StudentPassportController;
 
 // ─── Public ──────────────────────────────────────────────────────────────────
+Route::get('/public/passport/{uuid}', [PublicPassportController::class, 'show']);
 Route::get('/public/stats', [LandingController::class, 'index']);
+Route::get('/public/areas', [LocationController::class, 'areas']);
+Route::get('/public/districts', [LocationController::class, 'districts']);
+Route::get('/public/departments', [LocationController::class, 'departments']);
+Route::get('/public/schools', [LocationController::class, 'schools']);
+Route::post('/public/schools', [LocationController::class, 'storeSchool']);
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
@@ -36,12 +83,19 @@ Route::prefix('auth')->group(function () {
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
 Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->group(function () {
+    Route::get('analytics/overview', [AnalyticsController::class, 'overview']);
     Route::apiResource('areas', AreaController::class);
+    Route::apiResource('districts', DistrictController::class);
     Route::apiResource('departments', DepartmentController::class);
+    Route::post('departments/{department}/activate',   [DepartmentController::class, 'activate']);
+    Route::post('departments/{department}/deactivate', [DepartmentController::class, 'deactivate']);
     Route::apiResource('schools', SchoolController::class);
+    Route::get('users/import/template', [UserImportController::class, 'template']);
+    Route::post('users/import',          [UserImportController::class, 'import']);
     Route::apiResource('users', UserController::class);
     Route::post('users/{user}/activate', [UserController::class, 'activate']);
     Route::post('users/{user}/deactivate', [UserController::class, 'deactivate']);
+    Route::post('users/{user}/auto-assign-students', [UserController::class, 'autoAssignStudents']);
     Route::get('assignments', [AssignmentController::class, 'index']);
     Route::post('assignments', [AssignmentController::class, 'assign']);
     Route::delete('assignments/{student}', [AssignmentController::class, 'unassign']);
@@ -50,6 +104,100 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::get('reports/by-area', [AdminReportController::class, 'byArea']);
     Route::get('reports/by-teacher', [AdminReportController::class, 'byTeacher']);
     Route::get('reports/export', [AdminReportController::class, 'export']);
+    Route::get('logs', [LogController::class, 'index']);
+    Route::post('logs/bulk-delete', [LogController::class, 'bulkDestroy']);
+    Route::apiResource('roles', RoleController::class);
+    Route::post('roles/{role}/permissions', [RoleController::class, 'syncPermissions']);
+    Route::get('permissions', [PermissionController::class, 'index']);
+    Route::get('profile', [AdminProfileController::class, 'show']);
+    Route::put('profile', [AdminProfileController::class, 'update']);
+
+    // ── Assessment System ────────────────────────────────────────────────────
+    Route::apiResource('assessments', AssessmentController::class);
+    Route::post('assessments/{assessment}/activate',   [AssessmentController::class, 'activate']);
+    Route::post('assessments/{assessment}/deactivate', [AssessmentController::class, 'deactivate']);
+    Route::post('assessments/{assessment}/duplicate',  [AssessmentController::class, 'duplicate']);
+
+    Route::get('assessments/{assessment}/categories',                        [CategoryController::class, 'index']);
+    Route::post('assessments/{assessment}/categories',                       [CategoryController::class, 'store']);
+    Route::put('assessments/{assessment}/categories/{category}',             [CategoryController::class, 'update']);
+    Route::delete('assessments/{assessment}/categories/{category}',          [CategoryController::class, 'destroy']);
+    Route::post('assessments/{assessment}/categories/reorder',               [CategoryController::class, 'reorder']);
+
+    Route::get('categories/{category}',                                        [CategoryController::class, 'show']);
+    Route::get('categories/{category}/questions',                            [QuestionController::class, 'index']);
+    Route::post('categories/{category}/questions',                           [QuestionController::class, 'store']);
+    Route::get('categories/{category}/questions/{question}',                 [QuestionController::class, 'show']);
+    Route::put('categories/{category}/questions/{question}',                 [QuestionController::class, 'update']);
+    Route::delete('categories/{category}/questions/{question}',              [QuestionController::class, 'destroy']);
+    Route::post('categories/{category}/questions/{question}/duplicate',      [QuestionController::class, 'duplicate']);
+
+    Route::get('questions/{question}/options',                               [OptionController::class, 'index']);
+    Route::post('questions/{question}/options',                              [OptionController::class, 'store']);
+    Route::put('questions/{question}/options/{option}',                      [OptionController::class, 'update']);
+    Route::delete('questions/{question}/options/{option}',                   [OptionController::class, 'destroy']);
+
+    Route::get('assessments/{assessment}/options',                           [AssessmentOptionController::class, 'index']);
+    Route::post('assessments/{assessment}/options',                          [AssessmentOptionController::class, 'store']);
+    Route::put('assessments/{assessment}/options/{option}',                  [AssessmentOptionController::class, 'update']);
+    Route::delete('assessments/{assessment}/options/{option}',               [AssessmentOptionController::class, 'destroy']);
+
+    Route::get('categories/{category}/options',                              [CategoryOptionController::class, 'index']);
+    Route::post('categories/{category}/options',                             [CategoryOptionController::class, 'store']);
+    Route::put('categories/{category}/options/{option}',                     [CategoryOptionController::class, 'update']);
+    Route::delete('categories/{category}/options/{option}',                  [CategoryOptionController::class, 'destroy']);
+
+    Route::apiResource('skills', SkillController::class);
+
+    Route::apiResource('levels', LevelController::class)->except(['show']);
+    Route::post('levels/reorder', [LevelController::class, 'reorder']);
+
+    Route::apiResource('recommendations', RecommendationController::class);
+    Route::post('recommendations/{recommendation}/activate',   [RecommendationController::class, 'activate']);
+    Route::post('recommendations/{recommendation}/deactivate', [RecommendationController::class, 'deactivate']);
+
+    // ── Journey Builder ──────────────────────────────────────────────────────
+    Route::get('journeys',                                       [AdminJourneyController::class, 'index']);
+    Route::post('journeys',                                      [AdminJourneyController::class, 'store']);
+    Route::get('journeys/{journey}',                             [AdminJourneyController::class, 'show']);
+    Route::put('journeys/{journey}',                             [AdminJourneyController::class, 'update']);
+    Route::delete('journeys/{journey}',                          [AdminJourneyController::class, 'destroy']);
+    Route::post('journeys/{journey}/activate',                   [AdminJourneyController::class, 'activate']);
+    Route::post('journeys/{journey}/deactivate',                 [AdminJourneyController::class, 'deactivate']);
+
+    Route::get('journeys/{journey}/phases',                      [JourneyPhaseController::class, 'index']);
+    Route::post('journeys/{journey}/phases',                     [JourneyPhaseController::class, 'store']);
+    Route::put('journeys/{journey}/phases/{phase}',              [JourneyPhaseController::class, 'update']);
+    Route::delete('journeys/{journey}/phases/{phase}',           [JourneyPhaseController::class, 'destroy']);
+    Route::post('journeys/{journey}/phases/reorder',             [JourneyPhaseController::class, 'reorder']);
+
+    Route::get('phases/{phase}/stations',                        [JourneyStationController::class, 'index']);
+    Route::post('phases/{phase}/stations',                       [JourneyStationController::class, 'store']);
+    Route::put('phases/{phase}/stations/{station}',              [JourneyStationController::class, 'update']);
+    Route::delete('phases/{phase}/stations/{station}',           [JourneyStationController::class, 'destroy']);
+    Route::post('phases/{phase}/stations/reorder',               [JourneyStationController::class, 'reorder']);
+
+    Route::get('stations/{station}/steps',                       [JourneyStepController::class, 'index']);
+    Route::post('stations/{station}/steps',                      [JourneyStepController::class, 'store']);
+    Route::get('stations/{station}/steps/{step}',                [JourneyStepController::class, 'show']);
+    Route::put('stations/{station}/steps/{step}',                [JourneyStepController::class, 'update']);
+    Route::delete('stations/{station}/steps/{step}',             [JourneyStepController::class, 'destroy']);
+    Route::post('stations/{station}/steps/reorder',              [JourneyStepController::class, 'reorder']);
+
+    // Activities attached directly to a phase (no station) — admin-only documentation
+    Route::get('journeys/{journey}/phases/{phase}/activities',                [JourneyPhaseActivityController::class, 'index']);
+    Route::post('journeys/{journey}/phases/{phase}/activities',               [JourneyPhaseActivityController::class, 'store']);
+    Route::post('journeys/{journey}/phases/{phase}/activities/reorder',       [JourneyPhaseActivityController::class, 'reorder']);
+    Route::put('journeys/{journey}/phases/{phase}/activities/{activity}',     [JourneyPhaseActivityController::class, 'update']);
+    Route::delete('journeys/{journey}/phases/{phase}/activities/{activity}',  [JourneyPhaseActivityController::class, 'destroy']);
+
+    Route::get('journey/overview', [JourneyOverviewController::class, 'overview']);
+
+    Route::get('assigns',          [AssignController::class, 'index']);
+    Route::post('assigns',         [AssignController::class, 'store']);
+    Route::put('assigns/{assign}', [AssignController::class, 'update']);
+    Route::post('assigns/{assign}/revoke', [AssignController::class, 'revoke']);
+    Route::delete('assigns/{assign}',      [AssignController::class, 'destroy']);
 });
 
 // ─── Manager ─────────────────────────────────────────────────────────────────
@@ -57,9 +205,14 @@ Route::prefix('manager')->middleware(['auth:sanctum', 'active', 'role:manager'])
     Route::apiResource('departments', ManagerDepartmentController::class);
     Route::apiResource('schools', ManagerSchoolController::class);
     Route::get('teachers', [ManagerUserController::class, 'teachers']);
+    Route::get('teachers/{teacher}/students', [ManagerUserController::class, 'teacherStudents']);
+    Route::get('journey/overview', [ManagerJourneyController::class, 'overview']);
+    Route::get('journey/teachers/{teacher}', [ManagerJourneyController::class, 'teacherStudents']);
     Route::get('students', [ManagerUserController::class, 'students']);
     Route::get('reports/overview', [ManagerReportController::class, 'overview']);
     Route::get('reports/export', [ManagerReportController::class, 'export']);
+    Route::get('profile', [ManagerProfileController::class, 'show']);
+    Route::put('profile', [ManagerProfileController::class, 'update']);
 });
 
 // ─── Teacher ─────────────────────────────────────────────────────────────────
@@ -71,12 +224,59 @@ Route::prefix('teacher')->middleware(['auth:sanctum', 'active', 'role:teacher'])
     Route::post('grades', [GradeController::class, 'store']);
     Route::put('grades/{grade}', [GradeController::class, 'update']);
     Route::get('reports', [GradeController::class, 'teacherReport']);
+    Route::get('stats',   [TeacherDashboardController::class, 'stats']);
+
+    // ── Journey ──────────────────────────────────────────────────────────────
+    Route::get('journey',                                           [TeacherJourneyController::class, 'dashboard']);
+    Route::get('journey/queue',                                     [TeacherJourneyController::class, 'queue']);
+    Route::get('journey/students/{student}',                        [TeacherJourneyController::class, 'studentDetail']);
+
+    Route::get('journey/submissions/{submission}',                  [TeacherSubmissionController::class, 'show']);
+    Route::post('journey/submissions/{submission}/approve',         [TeacherSubmissionController::class, 'approve']);
+    Route::post('journey/submissions/{submission}/revise',          [TeacherSubmissionController::class, 'revise']);
+
+    Route::get('journey/steps/{step}/attendance',                   [TeacherAttendanceController::class, 'index']);
+    Route::post('journey/steps/{step}/attendance',                  [TeacherAttendanceController::class, 'store']);
+
+    Route::get('journey/steps/{step}/engagement',                   [TeacherCommunityController::class, 'engagement']);
+    Route::post('journey/posts/{post}/pin',                         [TeacherCommunityController::class, 'pin']);
+    Route::post('journey/posts/{post}/nominate',                    [TeacherCommunityController::class, 'nominate']);
+    Route::post('journey/steps/{step}/bulk-approve',                [TeacherCommunityController::class, 'bulkApprove']);
+    Route::get('profile', [TeacherProfileController::class, 'show']);
+    Route::put('profile', [TeacherProfileController::class, 'update']);
 });
 
 // ─── Student ─────────────────────────────────────────────────────────────────
 Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])->group(function () {
     Route::get('journey', [JourneyController::class, 'index']);
+    Route::get('journey/progress-report', [JourneyController::class, 'progressReport']);
+    Route::get('journey/nominations', [JourneyController::class, 'nominations']);
+    Route::get('journey/final-report', [JourneyController::class, 'finalReport']);
+    Route::get('journey/steps/{step}', [StepController::class, 'show']);
+    Route::get('journey/steps/{step}/submission', [StepController::class, 'submission']);
+    Route::post('journey/steps/{step}/submit', [StepController::class, 'submit']);
+    Route::post('journey/steps/{step}/save', [StepController::class, 'save']);
+    Route::get('journey/steps/{step}/board', [GroupBoardController::class, 'index']);
+    Route::post('journey/steps/{step}/posts', [GroupBoardController::class, 'store']);
+    Route::post('journey/posts/{post}/react', [GroupReactionController::class, 'toggle']);
+    Route::get('journey/posts/{post}/comments', [GroupCommentController::class, 'index']);
+    Route::post('journey/posts/{post}/comments', [GroupCommentController::class, 'store']);
+    Route::post('journey/comments/{comment}/replies', [GroupCommentController::class, 'storeReply']);
+    Route::get('journey/passport', [StudentPassportController::class, 'show']);
     Route::get('grades', [StudentGradeController::class, 'index']);
     Route::get('teacher', [JourneyController::class, 'teacher']);
     Route::get('progress', [JourneyController::class, 'progress']);
+    Route::get('profile', [ProfileController::class, 'show']);
+    Route::put('profile', [ProfileController::class, 'update']);
+
+    // ── Assessments ─────────────────────────────────────────────────────────
+    Route::get('assessments',                            [StudentAssessmentController::class, 'index']);
+    Route::get('assessments/{assessment}',               [StudentAssessmentController::class, 'show']);
+    Route::get('my-assessments',                         [StudentAssessmentController::class, 'myHistory']);
+    Route::post('assessments/{assessment}/start',        [StudentAttemptController::class, 'start']);
+    Route::get('attempts/{attempt}/take',                 [StudentAttemptController::class, 'take']);
+    Route::get('attempts/{attempt}',                     [StudentAttemptController::class, 'show']);
+    Route::post('attempts/{attempt}/answer',             [StudentAttemptController::class, 'answer']);
+    Route::post('attempts/{attempt}/submit',             [StudentAttemptController::class, 'submit']);
+    Route::get('attempts/{attempt}/results',             [StudentAttemptController::class, 'results']);
 });

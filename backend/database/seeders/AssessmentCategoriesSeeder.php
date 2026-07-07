@@ -1,0 +1,63 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+class AssessmentCategoriesSeeder extends Seeder
+{
+    public function run(): void
+    {
+        DB::table('categories')->insertOrIgnore([
+            [
+                'id'             => 1,
+                'assessment_id'  => 1,
+                'name_ar'        => 'المهارات الذهنية',
+                'name_en'        => 'المهارات الذهنية',
+                'description_ar' => "تتضمن 10 فقرات تقيس قدرة الطالب على التفكير النقدي والتحليلي والإبداعي، وحل المشكلات المعقدة، واتخاذ القرارات الرشيدة؛ بما يضمن التعامل مع مواقف جديدة بمرونة وابتكار",
+                'description_en' => null,
+                'weight'         => 1,
+                'order'          => 1,
+                'created_at'     => '2025-09-12 20:25:26',
+                'updated_at'     => '2025-09-13 19:10:42',
+            ],
+            [
+                'id'             => 2,
+                'assessment_id'  => 1,
+                'name_ar'        => 'المهارات الرقمية',
+                'name_en'        => 'المهارات الرقمية',
+                'description_ar' => "تتضمن 10 فقرات تقيس قدرة الطالب على التعامل مع التقنية، وإدارة المعلومات، وضمان الاستخدام الآمن والمسؤول للأدوات الرقمية، إلى جانب توظيفها في التعلم والإنتاجية",
+                'description_en' => null,
+                'weight'         => 1,
+                'order'          => 2,
+                'created_at'     => '2025-09-12 20:29:03',
+                'updated_at'     => '2025-09-13 19:11:02',
+            ],
+            [
+                'id'             => 3,
+                'assessment_id'  => 1,
+                'name_ar'        => 'المهارات الشخصية',
+                'name_en'        => 'المهارات الشخصية',
+                'description_ar' => "تتضمن 10 فقرات تقيس قدرة الطالب على إدارة الذات مثل المرونة، الانضباط، المبادرة، والقدرة على التعلم المستمر",
+                'description_en' => null,
+                'weight'         => 1,
+                'order'          => 3,
+                'created_at'     => '2025-09-12 20:29:08',
+                'updated_at'     => '2025-09-13 19:11:17',
+            ],
+            [
+                'id'             => 4,
+                'assessment_id'  => 1,
+                'name_ar'        => 'المهارات الاجتماعية',
+                'name_en'        => 'المهارات الاجتماعية',
+                'description_ar' => "تتضمن 10 فقرات تغطي مهارات التواصل الفعّال، التعاون، العمل بروح الفريق، والقدرة على بناء علاقات إيجابية، بما يعزز المواطنة الفاعلة والمسؤولية المجتمعية",
+                'description_en' => null,
+                'weight'         => 1,
+                'order'          => 4,
+                'created_at'     => '2025-09-13 19:11:34',
+                'updated_at'     => '2025-09-16 00:39:59',
+            ],
+        ]);
+    }
+}

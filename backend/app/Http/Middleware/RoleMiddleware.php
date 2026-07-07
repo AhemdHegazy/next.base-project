@@ -28,7 +28,7 @@ class RoleMiddleware
 
         $user = auth()->user();
 
-        if (!$user->hasAnyRole($roles)) {
+        if (!$user->hasEnumRole($roles)) {
             return response()->json([
                 'success' => false,
                 'error' => [

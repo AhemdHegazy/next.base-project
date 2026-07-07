@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import { Bell, CheckCheck, Package } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
+
+interface Notification {
+  id: string;
+  title: string;
+  body: string;
+  read: boolean;
+  createdAt: Date;
+}
+
+function timeAgo(date: Date): string {
+  const diff = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diff < 60) return 'الآن';
+  if (diff < 3600) return `منذ ${Math.floor(diff / 60)} دقيقة`;
+  if (diff < 86400) return `منذ ${Math.floor(diff / 3600)} ساعة`;
+  return `منذ ${Math.floor(diff / 86400)} يوم`;
+}
+
+export function NotificationBell() {
+  const [open, setOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
+  const notificationsPath = user?.role === 'student' ? '/notifications' : `/${user?.role ?? 'admin'}/notifications`;
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative h-9 w-9 rounded-full"
+          aria-label="الإشعارات"
+        >
+          <Bell className="h-5 w-5" />
+          {unreadCount > 0 && (
+            <span className="absolute top-1 right-1 min-w-[18px] h-[18px] rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center px-1 leading-none">
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        dir="rtl"
+        className="w-[calc(100vw-2rem)] sm:w-[360px] max-w-[360px] p-0 overflow-hidden flex flex-col"
+        style={{ maxHeight: '480px' }}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
+          <h3 className="font-semibold text-sm">الإشعارات</h3>
+          {unreadCount > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={markAllRead}
+              className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              تحديد الكل كمقروء
+            </Button>
+          )}
+        </div>
+
+        {/* Notifications list (scrollable) */}
+        <div className="overflow-y-auto flex-1">
+          {notifications.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-3 text-center px-6">
+              <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
+                <Package className="h-6 w-6 text-muted-foreground" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-foreground">لا توجد إشعارات</p>
+                <p className="text-xs text-muted-foreground mt-0.5">ستظهر إشعاراتك الجديدة هنا</p>
+              </div>
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {notifications.map((n) => (
+                <li
+                  key={n.id}
+                  className={cn(
+                    'flex gap-3 px-4 py-3 text-right hover:bg-muted/50 transition-colors cursor-pointer',
+                    !n.read && 'bg-primary/5'
+                  )}
+                  onClick={() => setNotifications((prev) =>
+                    prev.map((x) => (x.id === n.id ? { ...x, read: true } : x))
+                  )}
+                >
+                  {!n.read && (
+                    <span className="mt-1.5 w-2 h-2 rounded-full bg-primary shrink-0" />
+                  )}
+                  <div className={cn('flex-1', n.read && 'pr-5')}>
+                    <p className="text-sm font-medium leading-tight">{n.title}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.body}</p>
+                    <p className="text-[10px] text-muted-foreground/60 mt-1">{timeAgo(n.createdAt)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Sticky bottom bar */}
+        <div className="border-t border-border px-4 py-2.5 shrink-0 bg-muted/30">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full h-8 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => { setOpen(false); navigate(notificationsPath); }}
+          >
+            عرض جميع الإشعارات
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

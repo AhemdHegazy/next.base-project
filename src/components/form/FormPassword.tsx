@@ -20,7 +20,7 @@ export interface FormPasswordProps extends Omit<React.ComponentProps<"input">, "
  * - error is provided
  */
 export const FormPassword = React.forwardRef<HTMLInputElement, FormPasswordProps>(
-  ({ className, label, error, helperText, touched = false, showError = false, ...props }, ref) => {
+  ({ className, label, error, helperText, touched = false, showError = true, ...props }, ref) => {
     const [showPassword, setShowPassword] = React.useState(false);
     const shouldShowError = showError && error;
     const errorId = React.useId();

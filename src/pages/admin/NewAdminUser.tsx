@@ -8,11 +8,15 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { EgyptianPhoneInput } from '@/components/forms/EgyptianPhoneInput';
 import { toast } from 'sonner';
+import { handleFormError } from '@/lib/handle-form-error';
+import { FieldError } from '@/components/ui/field-error';
 import { createAdminUser } from '@/services/adminUsersGateway';
 
 export default function NewAdminUser() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -52,9 +56,9 @@ export default function NewAdminUser() {
 
       toast.success('Admin user created successfully');
       navigate('/admin/admin-users');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error creating admin user:', error);
-      toast.error(error.message || 'Failed to create admin user');
+      handleFormError(error, setFieldErrors, 'Failed to create admin user');
     } finally {
       setLoading(false);
     }
@@ -78,37 +82,40 @@ export default function NewAdminUser() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label>Name *</Label>
-              <Input 
-                value={formData.name} 
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })} 
-                placeholder="John Doe" 
+              <Input
+                value={formData.name}
+                onChange={(e) => { setFormData({ ...formData, name: e.target.value }); clearFieldError('name'); }}
+                placeholder="John Doe"
                 required
               />
+              <FieldError msg={fieldErrors.name} />
             </div>
             <div className="space-y-2">
               <Label>Email *</Label>
-              <Input 
-                type="email" 
-                value={formData.email} 
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })} 
-                placeholder="admin@example.com" 
+              <Input
+                type="email"
+                value={formData.email}
+                onChange={(e) => { setFormData({ ...formData, email: e.target.value }); clearFieldError('email'); }}
+                placeholder="admin@example.com"
                 required
               />
+              <FieldError msg={fieldErrors.email} />
             </div>
             <div className="space-y-2">
               <Label>Password *</Label>
               <div className="flex gap-2">
-                <Input 
-                  type="text" 
-                  value={formData.password} 
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })} 
-                  placeholder="Min 6 characters" 
+                <Input
+                  type="text"
+                  value={formData.password}
+                  onChange={(e) => { setFormData({ ...formData, password: e.target.value }); clearFieldError('password'); }}
+                  placeholder="Min 6 characters"
                   required
                 />
                 <Button type="button" variant="outline" onClick={generatePassword}>
                   Generate
                 </Button>
               </div>
+              <FieldError msg={fieldErrors.password} />
             </div>
             <EgyptianPhoneInput
               value={formData.phone}

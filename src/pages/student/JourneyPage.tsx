@@ -1,0 +1,463 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Lock, CheckCircle, Clock, ChevronDown, ChevronRight, AlertCircle, BarChart3, MessageSquare } from 'lucide-react';
+import { StudentLayout } from '@/components/student/StudentLayout';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { JourneyAssessmentResultsDialog } from '@/components/journey/JourneyAssessmentResultsDialog';
+import { studentApi } from '@/services/studentApiService';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+import type { JourneyData, JourneyPhase, JourneyStation, JourneyStep } from '@/types/journey';
+import { STATUS_LABEL, STATUS_COLOR } from '@/types/journey';
+
+const ASSESSMENT_TYPES = new Set(['assessment', 'assessment_pre', 'assessment_post']);
+
+type CurrentStepRef = {
+  stepId: number;
+  phaseId: number;
+  stationId?: number;
+};
+
+function isActivityFinished(step: JourneyStep): boolean {
+  return step.submission?.status === 'approved';
+}
+
+function isStationComplete(station: JourneyStation): boolean {
+  if (station.steps.length === 0) return false;
+  return station.steps.every(isActivityFinished);
+}
+
+function isPhaseComplete(phase: JourneyPhase): boolean {
+  const activities = phase.activities ?? [];
+  const stationSteps = phase.stations.flatMap((s) => s.steps);
+  const allSteps = [...stationSteps, ...activities];
+  if (allSteps.length === 0) return false;
+  return allSteps.every(isActivityFinished);
+}
+
+function findCurrentStep(phases: JourneyPhase[]): CurrentStepRef | null {
+  for (const phase of phases.filter((p) => !p.is_external)) {
+    for (const station of phase.stations) {
+      for (const step of station.steps) {
+        if (!step.is_locked && step.submission?.status !== 'approved') {
+          return { stepId: step.id, phaseId: phase.id, stationId: station.id };
+        }
+      }
+    }
+    for (const step of phase.activities ?? []) {
+      if (!step.is_locked && step.submission?.status !== 'approved') {
+        return { stepId: step.id, phaseId: phase.id };
+      }
+    }
+  }
+  return null;
+}
+
+function StepStatusIcon({ status, isLocked, isCurrent }: { status?: string; isLocked: boolean; isCurrent?: boolean }) {
+  if (isLocked) return <Lock className="h-4 w-4 text-muted-foreground" />;
+  if (isCurrent) {
+    return (
+      <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/50" />
+        <span className="relative inline-flex h-3 w-3 rounded-full bg-primary ring-2 ring-primary/25" />
+      </span>
+    );
+  }
+  if (status === 'approved') return <CheckCircle className="h-4 w-4 text-green-600" />;
+  if (status === 'submitted') return <Clock className="h-4 w-4 text-amber-500" />;
+  if (status === 'in_progress') return <AlertCircle className="h-4 w-4 text-blue-500" />;
+  return <div className="h-4 w-4 rounded-full border-2 border-gray-300" />;
+}
+
+function CurrentStepMark({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/10 border border-primary/30 rounded-full px-2 py-0.5 shrink-0',
+        className,
+      )}
+    >
+      <span className="relative flex h-1.5 w-1.5">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-70" />
+        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
+      </span>
+      الخطوة الحالية
+    </span>
+  );
+}
+
+function StepCard({
+  step,
+  stationId,
+  isCurrent,
+  onViewResults,
+}: {
+  step: JourneyStep;
+  stationId?: number;
+  isCurrent?: boolean;
+  onViewResults: (step: JourneyStep) => void;
+}) {
+  const navigate = useNavigate();
+  const status = step.submission?.status;
+  const stepPath = stationId != null
+    ? `/journey/stations/${stationId}/steps/${step.id}`
+    : `/journey/steps/${step.id}`;
+  const isAssessment = ASSESSMENT_TYPES.has(step.type);
+  const isAttendance = step.type === 'attendance';
+  const facilitatorNote = step.submission?.teacher_note_ar?.trim();
+  const canViewResults = isAssessment && !!step.completed_attempt_id
+    && (status === 'approved' || status === 'submitted');
+
+  const cardInner = (
+    <>
+      <StepStatusIcon status={status} isLocked={step.is_locked} isCurrent={isCurrent} />
+      <div className="flex-1 min-w-0">
+        <div className="font-medium text-sm flex items-center gap-1.5 flex-wrap">
+          {isCurrent && <CurrentStepMark />}
+          <span className="truncate">{step.title_ar}</span>
+          {isAttendance && facilitatorNote && (
+            <MessageSquare className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden />
+          )}
+        </div>
+        <div className="text-xs text-muted-foreground mt-0.5">
+          {step.is_primary && 'نشاط رئيسي'}
+          {step.submission?.grade_awarded != null && (
+            <span className={step.is_primary ? ' · ' : ''}>
+              درجتك: {step.submission.grade_awarded}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        {canViewResults && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs gap-1 border-primary/30 text-primary hover:bg-primary/5"
+            onClick={(e) => {
+              e.stopPropagation();
+              onViewResults(step);
+            }}
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            عرض النتائج
+          </Button>
+        )}
+        {status && (
+          <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', STATUS_COLOR[status])}>
+            {STATUS_LABEL[status]}
+          </span>
+        )}
+      </div>
+    </>
+  );
+
+  const card = (
+    <button
+      id={`journey-step-${step.id}`}
+      disabled={step.is_locked}
+      onClick={() => navigate(stepPath)}
+      className={cn(
+        'w-full text-right flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors scroll-mt-28',
+        step.is_locked
+          ? 'opacity-50 cursor-not-allowed bg-muted/30'
+          : 'hover:bg-accent cursor-pointer bg-card',
+        status === 'approved' && !isCurrent && 'border-green-200 bg-green-50/50 dark:bg-green-950/20',
+        isCurrent && 'journey-step-current ring-1 ring-primary/40 relative overflow-hidden before:absolute before:right-0 before:top-0 before:bottom-0 before:w-1 before:rounded-r-lg before:bg-primary',
+        isAttendance && facilitatorNote && !step.is_locked && 'hover:border-primary/30',
+      )}
+    >
+      {cardInner}
+    </button>
+  );
+
+  if (isAttendance && facilitatorNote) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>{card}</TooltipTrigger>
+        <TooltipContent side="top" className="max-w-xs text-right p-3" dir="rtl">
+          <p className="text-xs font-semibold text-primary mb-1">ملاحظة الميسر</p>
+          <p className="text-sm leading-relaxed">{facilitatorNote}</p>
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+
+  return card;
+}
+
+function StationCard({
+  station,
+  currentStepId,
+  onViewResults,
+}: {
+  station: JourneyStation;
+  currentStepId?: number;
+  onViewResults: (step: JourneyStep) => void;
+}) {
+  const containsCurrent = station.steps.some((s) => s.id === currentStepId);
+  const [expanded, setExpanded] = useState(containsCurrent || !station.is_locked);
+  const approvedCount = station.steps.filter((s) => s.submission?.status === 'approved').length;
+  const total = station.steps.length;
+  const isComplete = isStationComplete(station);
+
+  useEffect(() => {
+    if (containsCurrent) setExpanded(true);
+  }, [containsCurrent]);
+
+  return (
+    <div
+      className={cn(
+        'rounded-xl border',
+        station.is_locked && 'opacity-60',
+        isComplete && 'border-green-200 bg-green-50/30 dark:bg-green-950/10',
+        containsCurrent && !isComplete && 'border-primary/40 ring-1 ring-primary/20',
+      )}
+    >
+      <button
+        className="w-full text-right flex items-center gap-3 p-4 hover:bg-accent/50 rounded-xl transition-colors"
+        onClick={() => !station.is_locked && setExpanded((p) => !p)}
+      >
+        {station.is_locked
+          ? <Lock className="h-5 w-5 text-muted-foreground shrink-0" />
+          : expanded
+            ? <ChevronDown className="h-5 w-5 text-muted-foreground shrink-0" />
+            : <ChevronRight className="h-5 w-5 text-muted-foreground shrink-0" />
+        }
+        <div className="flex-1">
+          <div className="font-semibold flex items-center gap-2 flex-wrap">
+            {isComplete && <CheckCircle className="h-4 w-4 text-green-600 shrink-0" />}
+            <span>{station.title_ar}</span>
+            {containsCurrent && !isComplete && <CurrentStepMark />}
+            {isComplete && (
+              <span className="text-[10px] font-medium text-green-700 bg-green-100 dark:bg-green-950/40 dark:text-green-400 px-2 py-0.5 rounded-full">
+                مكتملة
+              </span>
+            )}
+          </div>
+          {station.duration_hours && (
+            <div className="text-xs text-muted-foreground">{station.duration_hours} ساعة</div>
+          )}
+        </div>
+        <div className="text-sm text-muted-foreground shrink-0">
+          {approvedCount} / {total}
+        </div>
+      </button>
+
+      {expanded && !station.is_locked && (
+        <div className="px-4 pb-4 space-y-2 border-t pt-3">
+          {station.steps.map((step) => (
+            <StepCard
+              key={step.id}
+              step={step}
+              stationId={station.id}
+              isCurrent={step.id === currentStepId}
+              onViewResults={onViewResults}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PhaseCard({
+  phase,
+  currentStep,
+  onViewResults,
+}: {
+  phase: JourneyPhase;
+  currentStep: CurrentStepRef | null;
+  onViewResults: (step: JourneyStep) => void;
+}) {
+  const isCurrentPhase = currentStep?.phaseId === phase.id;
+  const [expanded, setExpanded] = useState(isCurrentPhase || phase.order === 2);
+
+  useEffect(() => {
+    if (isCurrentPhase) setExpanded(true);
+  }, [isCurrentPhase]);
+
+  if (phase.is_external) {
+    return (
+      <div className="rounded-xl border bg-muted/30 p-4">
+        <div className="flex items-center gap-3">
+          <CheckCircle className="h-5 w-5 text-green-600 shrink-0" />
+          <div>
+            <div className="font-semibold">{phase.title_ar}</div>
+            <div className="text-xs text-muted-foreground">مرحلة خارجية — تمت قبل الانضمام للمنصة</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const activities = phase.activities ?? [];
+  const stationSteps = phase.stations.flatMap((s) => s.steps);
+  const allSteps = [...stationSteps, ...activities];
+  const totalSteps = allSteps.length;
+  const approvedSteps = allSteps.filter((st) => st.submission?.status === 'approved').length;
+  const isComplete = isPhaseComplete(phase);
+
+  return (
+    <div className={cn(
+      'rounded-xl border bg-card',
+      isCurrentPhase && !isComplete && 'border-primary/40 ring-1 ring-primary/20',
+      isComplete && 'border-green-200 bg-green-50/30 dark:bg-green-950/10',
+    )}>
+      <button
+        className="w-full text-right flex items-center gap-3 p-4 hover:bg-accent/50 rounded-xl transition-colors"
+        onClick={() => setExpanded((p) => !p)}
+      >
+        {expanded ? <ChevronDown className="h-5 w-5 shrink-0" /> : <ChevronRight className="h-5 w-5 shrink-0" />}
+        <div className="flex-1">
+          <div className="font-bold text-lg flex items-center gap-2 flex-wrap">
+            {isComplete && <CheckCircle className="h-5 w-5 text-green-600 shrink-0" />}
+            <span>{phase.title_ar}</span>
+            {isCurrentPhase && !isComplete && <CurrentStepMark />}
+            {isComplete && (
+              <span className="text-[10px] font-medium text-green-700 bg-green-100 dark:bg-green-950/40 dark:text-green-400 px-2 py-0.5 rounded-full">
+                مكتملة
+              </span>
+            )}
+          </div>
+          {phase.duration_hours && (
+            <div className="text-xs text-muted-foreground">{phase.duration_hours} ساعة إجمالية</div>
+          )}
+        </div>
+        <div className="text-sm font-medium shrink-0">{approvedSteps} / {totalSteps} خطوة</div>
+      </button>
+
+      {expanded && (
+        <div className="px-4 pb-4 space-y-3 border-t pt-3">
+          {phase.stations.map((station) => (
+            <StationCard
+              key={station.id}
+              station={station}
+              currentStepId={currentStep?.stepId}
+              onViewResults={onViewResults}
+            />
+          ))}
+          {activities.length > 0 && phase.stations.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground px-1">أنشطة المرحلة</p>
+              {activities.map((step) => (
+                <StepCard
+                  key={step.id}
+                  step={step}
+                  isCurrent={step.id === currentStep?.stepId}
+                  onViewResults={onViewResults}
+                />
+              ))}
+            </div>
+          )}
+          {phase.stations.length === 0 && activities.length > 0 && (
+            activities.map((step) => (
+              <StepCard
+                key={step.id}
+                step={step}
+                isCurrent={step.id === currentStep?.stepId}
+                onViewResults={onViewResults}
+              />
+            ))
+          )}
+          {phase.stations.length === 0 && activities.length === 0 && (
+            <p className="text-sm text-muted-foreground py-4 text-center">لا توجد محطات أو أنشطة في هذه المرحلة</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function StudentJourneyPage() {
+  const [data, setData] = useState<JourneyData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [resultsDialog, setResultsDialog] = useState<{ attemptId: number; title: string } | null>(null);
+
+  const handleViewResults = (step: JourneyStep) => {
+    if (!step.completed_attempt_id) return;
+    setResultsDialog({ attemptId: step.completed_attempt_id, title: step.title_ar });
+  };
+
+  useEffect(() => {
+    studentApi.journey()
+      .then((r) => {
+        const payload = r.data as JourneyData | { data: JourneyData };
+        setData('journey' in (payload as JourneyData) ? (payload as JourneyData) : (payload as { data: JourneyData }).data);
+      })
+      .catch(() => toast.error('فشل تحميل الرحلة'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const phases = data?.phases.filter((p) => !p.is_external) ?? [];
+  const currentStep = useMemo(() => (data ? findCurrentStep(data.phases) : null), [data]);
+
+  useEffect(() => {
+    if (!currentStep || loading) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(`journey-step-${currentStep.stepId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [currentStep?.stepId, loading]);
+
+  const progress = data?.progress;
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <StudentLayout title="رحلتي">
+        <div className="space-y-6 max-w-2xl mx-auto" dir="rtl">
+        {data?.journey && (
+          <div className="rounded-xl border bg-card p-5">
+            <h1 className="text-2xl font-bold">{data.journey.title_ar}</h1>
+            {progress && (
+              <div className="mt-4 space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">التقدم الإجمالي</span>
+                  <span className="font-semibold">{progress.earned_points} / {progress.total_points} نقطة</span>
+                </div>
+                <div className="h-2.5 rounded-full bg-muted overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${Math.min(progress.score_percentage, 100)}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>{progress.approved_count} خطوة معتمدة من {progress.total_steps}</span>
+                  <span className="font-medium">{progress.score_percentage}%</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {loading && (
+          <div className="text-center py-20 text-muted-foreground">جارٍ تحميل رحلتك…</div>
+        )}
+
+        {!loading && !data?.journey && (
+          <div className="text-center py-20 text-muted-foreground">
+            <p>لا توجد رحلة نشطة حالياً.</p>
+            <p className="text-sm mt-1">تواصل مع الميسر للمزيد من المعلومات.</p>
+          </div>
+        )}
+
+        {!loading && phases.map((phase) => (
+          <PhaseCard key={phase.id} phase={phase} currentStep={currentStep} onViewResults={handleViewResults} />
+        ))}
+        </div>
+
+        <JourneyAssessmentResultsDialog
+          open={!!resultsDialog}
+          onOpenChange={(open) => !open && setResultsDialog(null)}
+          attemptId={resultsDialog?.attemptId ?? null}
+          stepTitle={resultsDialog?.title ?? ''}
+        />
+      </StudentLayout>
+    </TooltipProvider>
+  );
+}

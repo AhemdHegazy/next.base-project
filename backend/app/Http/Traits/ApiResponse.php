@@ -70,12 +70,14 @@ trait ApiResponse
 
         return response()->json([
             'success' => true,
-            'data' => $items,
-            'meta' => [
-                'page'      => $paginator->currentPage(),
-                'per_page'  => $paginator->perPage(),
-                'total'     => $paginator->total(),
-                'last_page' => $paginator->lastPage(),
+            'data' => [
+                'data' => $items,
+                'meta' => [
+                    'current_page' => $paginator->currentPage(),
+                    'per_page'     => $paginator->perPage(),
+                    'total'        => $paginator->total(),
+                    'last_page'    => $paginator->lastPage(),
+                ],
             ],
         ]);
     }

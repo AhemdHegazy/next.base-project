@@ -6,16 +6,23 @@ use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class StudentController extends Controller
 {
     use ApiResponse;
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $students = auth()->user()->students()->with(['school', 'grades.activity'])->get();
+        $perPage = min((int) ($request->per_page ?? 15), 100);
+        $query = auth()->user()->students()->with(['school', 'grades.activity']);
 
-        return $this->successResponse($students);
+        if ($request->filled('search')) {
+            $query->where(fn ($q) => $q->where('name', 'like', "%{$request->search}%")
+                ->orWhere('email', 'like', "%{$request->search}%"));
+        }
+
+        return $this->successResponse($query->paginate($perPage));
     }
 
     public function show(User $student): JsonResponse
