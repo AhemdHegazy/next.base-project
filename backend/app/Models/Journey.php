@@ -12,11 +12,16 @@ class Journey extends Model
 
     protected $fillable = [
         'title_ar', 'title_en', 'description_ar', 'description_en', 'is_active',
+        'passport_threshold', 'badge_threshold',
     ];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return [
+            'is_active'           => 'boolean',
+            'passport_threshold'  => 'integer',
+            'badge_threshold'     => 'integer',
+        ];
     }
 
     public function phases(): HasMany

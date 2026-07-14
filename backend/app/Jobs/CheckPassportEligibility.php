@@ -3,12 +3,13 @@
 namespace App\Jobs;
 
 use App\Models\Activity;
-use App\Models\AssessmentAttempt;
-use App\Models\AttemptCategoryScore;
 use App\Models\Journey;
 use App\Models\PassportRecord;
 use App\Models\StepSubmission;
 use App\Models\User;
+use App\Domain\Passport\Services\PassportPdfService;
+use App\Domain\Passport\Services\TopCategoryResolver;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,6 +27,9 @@ class CheckPassportEligibility implements ShouldQueue
         $journey = Journey::where('is_active', true)->first();
         if (!$journey) return;
 
+        $passportThreshold = $journey->passport_threshold ?? PHP_INT_MAX;
+        $badgeThreshold    = $journey->badge_threshold ?? PHP_INT_MAX;
+
         // Phase 2 steps are those with a station_id (not phase 3/4 steps)
         $phase2Steps = Activity::where('journey_id', $journey->id)
             ->whereNotNull('station_id')
@@ -42,20 +46,17 @@ class CheckPassportEligibility implements ShouldQueue
             ->where('status', 'approved')
             ->get();
 
-        $totalPossible = $phase2Steps->sum('grade_upper');
-        $totalEarned   = $submissions->sum('grade_awarded');
+        $totalEarned = (int) $submissions->sum('grade_awarded');
 
-        if ($totalPossible === 0) return;
+        // Absolute-point threshold: no percentage-based eligibility check.
+        if ($totalEarned < $passportThreshold) return;
 
-        $scorePercentage = round(($totalEarned / $totalPossible) * 100, 2);
+        $hasBadge = $totalEarned >= $badgeThreshold;
 
-        // Require at least 50% to earn a passport
-        if ($scorePercentage < 50) return;
-
-        $student    = User::with(['school.area', 'area'])->find($this->studentId);
+        $student = User::with(['school.area', 'area'])->find($this->studentId);
         if (!$student) return;
 
-        $topCategory = $this->findTopCategory($journey);
+        $topCategory = app(TopCategoryResolver::class)->resolve($this->studentId)['top_category'];
 
         $fieldsJson = [
             'student_name' => $student->name,
@@ -83,64 +84,61 @@ class CheckPassportEligibility implements ShouldQueue
             $submissionId = $sub->id;
         }
 
-        // Also auto-approve badge step
-        $badgeStep = Activity::where('journey_id', $journey->id)->where('type', 'badge')->first();
-        if ($badgeStep) {
-            $badgeSub = StepSubmission::firstOrCreate(
-                ['step_id' => $badgeStep->id, 'student_id' => $this->studentId],
-                ['status' => 'not_started']
-            );
-            if ($badgeSub->status !== 'approved') {
-                $badgeSub->update(['status' => 'approved', 'approved_at' => now()]);
+        // Auto-approve badge step only when has_badge is true (otherwise leave untouched).
+        if ($hasBadge) {
+            $badgeStep = Activity::where('journey_id', $journey->id)->where('type', 'badge')->first();
+            if ($badgeStep) {
+                $badgeSub = StepSubmission::firstOrCreate(
+                    ['step_id' => $badgeStep->id, 'student_id' => $this->studentId],
+                    ['status' => 'not_started']
+                );
+                if ($badgeSub->status !== 'approved') {
+                    $badgeSub->update(['status' => 'approved', 'approved_at' => now()]);
+                }
             }
         }
 
+        // Compute legacy score_percentage (kept for backward compatibility / UI).
+        $totalPossible = $phase2Steps->sum('grade_upper');
+        $scorePercentage = $totalPossible > 0
+            ? round(($totalEarned / $totalPossible) * 100, 2)
+            : 0;
+
         // Create or refresh passport record
         $existing = PassportRecord::where('student_id', $this->studentId)->first();
+        $record = null;
         if ($existing) {
             $existing->update([
                 'score_percentage'   => $scorePercentage,
+                'total_score'        => $totalEarned,
+                'has_badge'          => $hasBadge,
                 'category_id'        => $topCategory?->id,
                 'fields_json'        => $fieldsJson,
                 'step_submission_id' => $submissionId ?? $existing->step_submission_id,
             ]);
+            $record = $existing;
         } else {
-            PassportRecord::create([
+            $record = PassportRecord::create([
                 'student_id'         => $this->studentId,
                 'step_submission_id' => $submissionId,
                 'category_id'        => $topCategory?->id,
                 'score_percentage'   => $scorePercentage,
+                'total_score'        => $totalEarned,
+                'has_badge'          => $hasBadge,
                 'issued_at'          => now(),
                 'fields_json'        => $fieldsJson,
             ]);
         }
-    }
 
-    private function findTopCategory(Journey $journey): ?object
-    {
-        // Try post-assessment first, fall back to pre
-        foreach (['post', 'pre'] as $type) {
-            $step = Activity::where('journey_id', $journey->id)
-                ->where('type', 'assessment')
-                ->whereJsonContains('config_json->assessment_type', $type)
-                ->first();
-
-            if (!$step || empty($step->config_json['assessment_id'])) continue;
-
-            $attempt = AssessmentAttempt::where('student_id', $this->studentId)
-                ->where('assessment_id', $step->config_json['assessment_id'])
-                ->where('status', 'completed')
-                ->latest()
-                ->first();
-
-            if (!$attempt) continue;
-
-            return AttemptCategoryScore::where('attempt_id', $attempt->id)
-                ->orderByDesc('score_percentage')
-                ->with('category')
-                ->first()?->category;
+        // Generate the PDF and resolve the badge image (don't fail the job if these error out).
+        try {
+            app(PassportPdfService::class)->resolveBadge($record);
+            app(PassportPdfService::class)->generate($record);
+        } catch (\Throwable $e) {
+            Log::warning('Passport PDF/badge generation failed', [
+                'student_id' => $this->studentId,
+                'error'      => $e->getMessage(),
+            ]);
         }
-
-        return null;
     }
 }

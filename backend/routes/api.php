@@ -22,10 +22,12 @@ use App\Http\Controllers\Api\Admin\OptionController;
 use App\Http\Controllers\Api\Admin\AssessmentOptionController;
 use App\Http\Controllers\Api\Admin\CategoryOptionController;
 use App\Http\Controllers\Api\Admin\SkillController;
+use App\Http\Controllers\Api\Admin\SupportingResourceController;
 use App\Http\Controllers\Api\Admin\LevelController;
 use App\Http\Controllers\Api\Admin\RecommendationController;
 use App\Http\Controllers\Api\Admin\AssignController;
 use App\Http\Controllers\Api\Admin\JourneyController as AdminJourneyController;
+use App\Http\Controllers\Api\Admin\PassportDesignController;
 use App\Http\Controllers\Api\Admin\JourneyPhaseController;
 use App\Http\Controllers\Api\Admin\JourneyPhaseActivityController;
 use App\Http\Controllers\Api\Admin\JourneyStationController;
@@ -49,6 +51,7 @@ use App\Http\Controllers\Api\Teacher\ProfileController as TeacherProfileControll
 use App\Http\Controllers\Api\Teacher\StudentController as TeacherStudentController;
 use App\Http\Controllers\Api\Student\JourneyController;
 use App\Http\Controllers\Api\Student\SkillPlanController;
+use App\Http\Controllers\Api\Student\SupportingResourceController as StudentSupportingResourceController;
 use App\Http\Controllers\Api\Student\StepController;
 use App\Http\Controllers\Api\Student\GroupBoardController;
 use App\Http\Controllers\Api\Student\GroupReactionController;
@@ -200,6 +203,16 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::put('skill-plans/{plan}/note',           [AdminSkillPlanController::class, 'updateNote']);
     Route::delete('skill-plans/{plan}',             [AdminSkillPlanController::class, 'destroy']);
 
+    // ── Passport Designs ────────────────────────────────────────────────────
+    Route::get('journeys/{journey}/passport-designs',                  [PassportDesignController::class, 'index']);
+    Route::post('journeys/{journey}/passport-designs/{category}',      [PassportDesignController::class, 'upsert']);
+    Route::delete('journeys/{journey}/passport-designs/{category}/image/{which}', [PassportDesignController::class, 'destroyImage']);
+
+    // ── Supporting Resources (Workshops) ────────────────────────────────────
+    Route::apiResource('supporting-resources', SupportingResourceController::class);
+    Route::post('supporting-resources/reorder',                          [SupportingResourceController::class, 'reorder']);
+    Route::delete('supporting-resources/{supportingResource}/files/{file}', [SupportingResourceController::class, 'removeFile']);
+
     Route::get('assigns',          [AssignController::class, 'index']);
     Route::post('assigns',         [AssignController::class, 'store']);
     Route::put('assigns/{assign}', [AssignController::class, 'update']);
@@ -256,6 +269,7 @@ Route::prefix('teacher')->middleware(['auth:sanctum', 'active', 'role:teacher'])
 // ─── Student ─────────────────────────────────────────────────────────────────
 Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])->group(function () {
     Route::get('journey', [JourneyController::class, 'index']);
+    Route::get('journey/compass', [JourneyController::class, 'compass']);
     Route::get('journey/progress-report', [JourneyController::class, 'progressReport']);
     Route::get('journey/nominations', [JourneyController::class, 'nominations']);
     Route::get('journey/final-report', [JourneyController::class, 'finalReport']);
@@ -278,6 +292,9 @@ Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])
     Route::post('journey/posts/{post}/comments', [GroupCommentController::class, 'store']);
     Route::post('journey/comments/{comment}/replies', [GroupCommentController::class, 'storeReply']);
     Route::get('journey/passport', [StudentPassportController::class, 'show']);
+    Route::get('journey/passport/download', [StudentPassportController::class, 'download']);
+
+    Route::get('supporting-resources', [StudentSupportingResourceController::class, 'index']);
     Route::get('grades', [StudentGradeController::class, 'index']);
     Route::get('teacher', [JourneyController::class, 'teacher']);
     Route::get('progress', [JourneyController::class, 'progress']);

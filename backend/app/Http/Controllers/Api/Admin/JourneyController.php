@@ -21,10 +21,14 @@ class JourneyController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'title_ar'       => 'required|string|max:200',
-            'title_en'       => 'required|string|max:200',
-            'description_ar' => 'nullable|string',
-            'description_en' => 'nullable|string',
+            'title_ar'            => 'required|string|max:200',
+            'title_en'            => 'required|string|max:200',
+            'description_ar'      => 'nullable|string',
+            'description_en'      => 'nullable|string',
+            'passport_threshold'  => 'nullable|integer|min:0',
+            'badge_threshold'     => 'nullable|integer|min:0|gte:passport_threshold',
+        ], [
+            'badge_threshold.gte' => 'عتبة البادج لازم تكون أكبر من أو تساوي عتبة الجواز',
         ]);
 
         $journey = Journey::create(array_merge($data, ['is_active' => false]));
@@ -46,10 +50,14 @@ class JourneyController extends Controller
     public function update(Request $request, Journey $journey): JsonResponse
     {
         $data = $request->validate([
-            'title_ar'       => 'sometimes|required|string|max:200',
-            'title_en'       => 'sometimes|required|string|max:200',
-            'description_ar' => 'nullable|string',
-            'description_en' => 'nullable|string',
+            'title_ar'            => 'sometimes|required|string|max:200',
+            'title_en'            => 'sometimes|required|string|max:200',
+            'description_ar'      => 'nullable|string',
+            'description_en'      => 'nullable|string',
+            'passport_threshold'  => 'nullable|integer|min:0',
+            'badge_threshold'     => 'nullable|integer|min:0|gte:passport_threshold',
+        ], [
+            'badge_threshold.gte' => 'عتبة البادج لازم تكون أكبر من أو تساوي عتبة الجواز',
         ]);
 
         $journey->update($data);

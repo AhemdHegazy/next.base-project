@@ -62,6 +62,21 @@ export interface ReadingCategoryItem {
   score_percentage?: number | null;
 }
 
+export interface CompassCategoryItem {
+  category_id: number;
+  name_ar: string;
+  name_en?: string | null;
+  score_percentage: number;
+  earned_points: number;
+  total_points: number;
+  level?: { name_ar: string; color?: string | null } | null;
+}
+
+export interface CompassData {
+  categories: CompassCategoryItem[];
+  top_category_id: number | null;
+}
+
 export interface StepViewPayload {
   step: StepData;
   submission: StepSubmissionSummary | null;
@@ -74,6 +89,7 @@ export interface StepViewPayload {
   plan?: import('@/types/plan').Plan | null;
   assessment_summary?: import('@/types/plan').AssessmentSummary | null;
   plan_options?: import('@/types/plan').PlanOptions | null;
+  compass?: CompassData | null;
 }
 
 function TeacherNote({ note }: { note?: string | null }) {
@@ -106,7 +122,7 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
     case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
     case 'community_forum':   return <CommunityForumStep {...props} />;
     case 'knowledge_map':     return <KnowledgeMapStep {...props} />;
-    case 'compass':           return <CompassStep {...props} topSkills={payload.top_skills ?? []} />;
+    case 'compass':           return <CompassStep {...props} topSkills={payload.top_skills ?? []} compass={payload.compass ?? null} />;
     case 'assessment':
     case 'assessment_pre':
     case 'assessment_post':

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowRight, Plus, Pencil, Trash2, ChevronDown, ChevronRight, List } from 'lucide-react';
+import { ArrowRight, Plus, Pencil, Trash2, ChevronDown, ChevronRight, List, Award } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { adminApi } from '@/services/adminApiService';
 import { STEP_TYPE_LABELS } from './StepListPage';
@@ -249,10 +249,14 @@ export default function JourneyEditorPage() {
             الرحلات
           </Button>
           <span className="text-muted-foreground">/</span>
-          <div>
+          <div className="flex-1">
             <h1 className="text-2xl font-bold">{journey?.title_ar}</h1>
             <p className="text-sm text-muted-foreground">{journey?.title_en}</p>
           </div>
+          <Button variant="outline" onClick={() => navigate(`/admin/journeys/${id}/passport-design`)}>
+            <Award className="h-4 w-4 ml-1" />
+            تصميم جواز المعرفة
+          </Button>
         </div>
 
         {/* Phase list */}

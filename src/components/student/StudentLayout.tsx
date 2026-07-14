@@ -7,6 +7,7 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
+  Library,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -34,6 +35,9 @@ const topNavItems: NavItem[] = [
 const navSections: { label: string; items: NavItem[] }[] = [
   { label: 'رحلتي', items: [
     { icon: Map, label: 'الرحلة', path: '/journey' },
+  ]},
+  { label: 'المرفقات المساندة', items: [
+    { icon: Library, label: 'الورش', path: '/workshops' },
   ]},
 ];
 
