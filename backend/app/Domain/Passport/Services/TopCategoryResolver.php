@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Domain\Passport\Services;
+
+use App\Models\Activity;
+use App\Models\AssessmentAttempt;
+use App\Models\AttemptCategoryScore;
+use App\Models\Category;
+use App\Models\Journey;
+
+/**
+ * Shared between CheckPassportEligibility and the compass student endpoint.
+ * Returns category percentages from the most recent assessment (post first, then pre).
+ */
+class TopCategoryResolver
+{
+    /**
+     * @return array{
+     *   categories: array<int, array{category_id:int,name_ar:string,name_en:?string,score_percentage:float,earned_points:int,total_points:int,level:?array{name_ar:string,color:?string}}>,
+     *   top_category_id: ?int,
+     *   top_category: ?Category,
+     *   recommended_path: ?string,
+     * }
+     */
+    public function resolve(int $studentId): array
+    {
+        $journey = Journey::where('is_active', true)->first();
+
+        $assessmentId = null;
+        $attempt      = null;
+
+        if ($journey) {
+            // Prefer post-assessment; fall back to pre.
+            foreach (['post', 'pre'] as $type) {
+                $step = Activity::where('journey_id', $journey->id)
+                    ->where('type', 'assessment')
+                    ->whereJsonContains('config_json->assessment_type', $type)
+                    ->first();
+                if (!$step || empty($step->config_json['assessment_id'])) {
+                    continue;
+                }
+                $attempt = AssessmentAttempt::where('student_id', $studentId)
+                    ->where('assessment_id', $step->config_json['assessment_id'])
+                    ->where('status', 'completed')
+                    ->latest()
+                    ->first();
+                if ($attempt) {
+                    $assessmentId = $step->config_json['assessment_id'];
+                    break;
+                }
+            }
+        }
+
+        if (!$attempt) {
+            // No assessment yet → return the four assessment categories with zero scores.
+            $categoryList = Category::where('assessment_id', 1)
+                ->orderBy('order')
+                ->get(['id', 'name_ar', 'name_en']);
+
+            return [
+                'categories'       => $categoryList->map(fn ($c) => [
+                    'category_id'      => $c->id,
+                    'name_ar'          => $c->name_ar,
+                    'name_en'          => $c->name_en,
+                    'score_percentage' => 0.0,
+                    'earned_points'    => 0,
+                    'total_points'     => 0,
+                    'level'            => null,
+                ])->all(),
+                'top_category_id'  => null,
+                'top_category'     => null,
+                'recommended_path' => null,
+            ];
+        }
+
+        $scores = AttemptCategoryScore::where('attempt_id', $attempt->id)
+            ->with(['category:id,name_ar,name_en', 'level:id,name_ar,color'])
+            ->orderByDesc('score_percentage')
+            ->get();
+
+        $categories = $scores->map(fn ($cs) => [
+            'category_id'      => $cs->category_id,
+            'name_ar'          => $cs->category?->name_ar ?? '',
+            'name_en'          => $cs->category?->name_en ?? null,
+            'score_percentage' => (float) $cs->score_percentage,
+            'earned_points'    => (int) $cs->earned_points,
+            'total_points'     => (int) $cs->total_points,
+            'level'            => $cs->level ? ['name_ar' => $cs->level->name_ar, 'color' => $cs->level->color] : null,
+        ])->all();
+
+        $topRow = $scores->first();
+
+        return [
+            'categories'       => $categories,
+            'top_category_id'  => $topRow?->category_id,
+            'top_category'     => $topRow?->category,
+            'recommended_path' => null,
+        ];
+    }
+}

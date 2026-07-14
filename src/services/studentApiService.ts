@@ -108,4 +108,7 @@ export const studentApi = {
     wrap(await laravelGet(`/public/schools?department_id=${departmentId}&search=${encodeURIComponent(search)}`)),
   addSchool: async (payload: { name_ar: string; name_en?: string; area_id: number; department_id: number }) =>
     wrap(await laravelPost('/public/schools', payload)),
+  supportingResources: {
+    list: async () => wrap(await laravelGet('/student/supporting-resources')),
+  },
 };

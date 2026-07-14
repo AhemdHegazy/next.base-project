@@ -6,6 +6,7 @@ use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Jobs\CheckPassportEligibility;
 use App\Models\Plan;
 use App\Models\StepSubmission;
 use Illuminate\Http\JsonResponse;
@@ -94,6 +95,8 @@ class SubmissionController extends Controller
             'approved_at'     => now(),
             'teacher_note_ar' => $request->note_ar,
         ]);
+
+        CheckPassportEligibility::dispatch($sub->student_id);
 
         return $this->successResponse(['id' => $sub->id, 'status' => 'approved', 'grade_awarded' => $grade]);
     }

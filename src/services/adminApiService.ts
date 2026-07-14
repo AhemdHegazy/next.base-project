@@ -347,6 +347,14 @@ export const adminApi = {
     updateNote: async (id: number, comment: string | null) =>
       wrap(await laravelPut(`/admin/skill-plans/${id}/note`, { comment })),
   },
+  // Passport Designs (per journey, per category)
+  passportDesigns: {
+    list: async (journeyId: number) => wrap(await laravelGet(`/admin/journeys/${journeyId}/passport-designs`)),
+    upsert: async (journeyId: number, categoryId: number, formData: FormData) =>
+      wrap(await laravelPost(`/admin/journeys/${journeyId}/passport-designs/${categoryId}`, formData)),
+    deleteImage: async (journeyId: number, categoryId: number, which: 'cover' | 'badge') =>
+      wrap(await laravelDelete(`/admin/journeys/${journeyId}/passport-designs/${categoryId}/image/${which}`)),
+  },
   // User Import
   importUsers: {
     template: async (role: string) => laravelDownload('/admin/users/import/template', { role }),
@@ -362,5 +370,26 @@ export const adminApi = {
       if (!res.ok || !json.success) throw new Error('فشل الاستيراد');
       return json.data!;
     },
+  },
+  // Supporting Resources (Workshops)
+  supportingResources: {
+    list: async (p?: { q?: string; type?: string; page?: number; per_page?: number }) => {
+      const qs: Record<string, string | number> = {};
+      if (p?.q) qs.q = p.q;
+      if (p?.type) qs.type = p.type;
+      if (p?.page) qs.page = p.page;
+      if (p?.per_page) qs.per_page = p.per_page;
+      return wrap(await laravelGet('/admin/supporting-resources', qs));
+    },
+    create: async (formData: FormData) => wrap(await laravelPost('/admin/supporting-resources', formData)),
+    update: async (id: number, formData: FormData) => {
+      formData.append('_method', 'PUT');
+      return wrap(await laravelPost(`/admin/supporting-resources/${id}`, formData));
+    },
+    remove: async (id: number) => wrap(await laravelDelete(`/admin/supporting-resources/${id}`)),
+    removeFile: async (resourceId: number, fileId: number) =>
+      wrap(await laravelDelete(`/admin/supporting-resources/${resourceId}/files/${fileId}`)),
+    reorder: async (items: { id: number; order: number }[]) =>
+      wrap(await laravelPost('/admin/supporting-resources/reorder', { items })),
   },
 };

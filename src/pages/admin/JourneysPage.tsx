@@ -30,10 +30,28 @@ interface Journey {
   description_ar?: string;
   description_en?: string;
   is_active: boolean;
+  passport_threshold?: number | null;
+  badge_threshold?: number | null;
   phases_count?: number;
 }
 
-const emptyForm = { title_ar: '', title_en: '', description_ar: '', description_en: '' };
+interface JourneyForm {
+  title_ar: string;
+  title_en: string;
+  description_ar: string;
+  description_en: string;
+  passport_threshold: string;
+  badge_threshold: string;
+}
+
+const emptyForm: JourneyForm = {
+  title_ar: '',
+  title_en: '',
+  description_ar: '',
+  description_en: '',
+  passport_threshold: '',
+  badge_threshold: '',
+};
 
 export default function JourneysPage() {
   const navigate = useNavigate();
@@ -42,7 +60,7 @@ export default function JourneysPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Journey | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Journey | null>(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState<JourneyForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -72,19 +90,35 @@ export default function JourneysPage() {
 
   const openEdit = (j: Journey) => {
     setEditing(j);
-    setForm({ title_ar: j.title_ar, title_en: j.title_en, description_ar: j.description_ar ?? '', description_en: j.description_en ?? '' });
+    setForm({
+      title_ar: j.title_ar,
+      title_en: j.title_en,
+      description_ar: j.description_ar ?? '',
+      description_en: j.description_en ?? '',
+      passport_threshold: j.passport_threshold != null ? String(j.passport_threshold) : '',
+      badge_threshold: j.badge_threshold != null ? String(j.badge_threshold) : '',
+    });
     setFieldErrors({});
     setDialogOpen(true);
   };
 
   const save = async () => {
     setSaving(true);
+    const payload: Record<string, unknown> = {
+      title_ar: form.title_ar,
+      title_en: form.title_en,
+      description_ar: form.description_ar,
+      description_en: form.description_en,
+    };
+    if (form.passport_threshold !== '') payload.passport_threshold = Number(form.passport_threshold);
+    if (form.badge_threshold !== '') payload.badge_threshold = Number(form.badge_threshold);
+
     try {
       if (editing) {
-        await adminApi.journeys.update(editing.id, form);
+        await adminApi.journeys.update(editing.id, payload);
         toast.success('تم تحديث الرحلة');
       } else {
-        await adminApi.journeys.create(form);
+        await adminApi.journeys.create(payload);
         toast.success('تمت إضافة الرحلة');
       }
       setDialogOpen(false);
@@ -146,13 +180,14 @@ export default function JourneysPage() {
                   <TableHead className="text-right">العنوان</TableHead>
                   <TableHead className="text-right">الحالة</TableHead>
                   <TableHead className="text-right">المراحل</TableHead>
+                  <TableHead className="text-right">عتبات الجواز/البادج</TableHead>
                   <TableHead className="text-right">الإجراءات</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {journeys.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={4} className="text-center py-12 text-muted-foreground">
+                    <TableCell colSpan={5} className="text-center py-12 text-muted-foreground">
                       لا توجد رحلات بعد
                     </TableCell>
                   </TableRow>
@@ -169,6 +204,12 @@ export default function JourneysPage() {
                       </Badge>
                     </TableCell>
                     <TableCell>{j.phases_count ?? '—'} مراحل</TableCell>
+                    <TableCell>
+                      <div className="text-xs">
+                        <div>جواز: {j.passport_threshold ?? '—'}</div>
+                        <div>بادج: {j.badge_threshold ?? '—'}</div>
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Button size="sm" variant="outline" onClick={() => navigate(`/admin/journeys/${j.id}`)}>
@@ -235,6 +276,37 @@ export default function JourneysPage() {
                 onChange={e => setForm({ ...form, description_en: e.target.value })}
               />
             </div>
+
+            <div className="rounded-md border bg-muted/30 p-3 space-y-3">
+              <p className="text-xs text-muted-foreground">
+                عتبات إصدار الجواز والبادج محسوبة كنقاط مطلقة (مجموع درجات التسليمات المعتمَدة).
+              </p>
+              <div className="space-y-1">
+                <Label>عتبة جواز المعرفة (مجموع النقاط)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  placeholder="اتركه فارغًا لتعطيل الإصدار"
+                  className={cn(fieldErrors.passport_threshold && 'border-destructive')}
+                  value={form.passport_threshold}
+                  onChange={e => { clearFieldError('passport_threshold'); setForm({ ...form, passport_threshold: e.target.value }); }}
+                />
+                <FieldError msg={fieldErrors.passport_threshold} />
+              </div>
+              <div className="space-y-1">
+                <Label>عتبة بادج المؤثر (مجموع النقاط)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  placeholder="يجب أن تكون ≥ عتبة الجواز"
+                  className={cn(fieldErrors.badge_threshold && 'border-destructive')}
+                  value={form.badge_threshold}
+                  onChange={e => { clearFieldError('badge_threshold'); setForm({ ...form, badge_threshold: e.target.value }); }}
+                />
+                <FieldError msg={fieldErrors.badge_threshold} />
+              </div>
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setDialogOpen(false)}>إلغاء</Button>
               <Button onClick={save} disabled={saving}>{saving ? 'جارٍ الحفظ…' : 'حفظ'}</Button>

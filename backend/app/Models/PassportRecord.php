@@ -15,6 +15,7 @@ class PassportRecord extends Model
         'student_id', 'step_submission_id', 'category_id',
         'score_percentage', 'uuid', 'issued_at',
         'pdf_path', 'badge_path', 'fields_json', 'is_ready',
+        'total_score', 'has_badge',
     ];
 
     protected function casts(): array
@@ -23,6 +24,8 @@ class PassportRecord extends Model
             'fields_json'      => 'array',
             'issued_at'        => 'datetime',
             'score_percentage' => 'decimal:2',
+            'total_score'      => 'integer',
+            'has_badge'        => 'boolean',
         ];
     }
 

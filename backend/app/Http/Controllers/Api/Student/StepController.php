@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Student;
 use App\Domain\Journey\Actions\SyncAssessmentStepSubmission;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
+use App\Domain\Passport\Services\TopCategoryResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
@@ -44,6 +45,11 @@ class StepController extends Controller
         // For compass: load top skills from the student's pre-assessment attempt
         if ($step->type === 'compass') {
             $extra['top_skills'] = $this->loadTopSkills($student->id, $step);
+            $resolved = app(TopCategoryResolver::class)->resolve($student->id);
+            $extra['compass'] = [
+                'categories'      => $resolved['categories'],
+                'top_category_id' => $resolved['top_category_id'],
+            ];
         }
 
         // For assessment steps: load linked assessment + any in-progress attempt
@@ -191,9 +197,17 @@ class StepController extends Controller
             'skills.*.skill_name_ar'        => 'required_with:skills|string',
             'skills.*.current_level_label'  => 'nullable|string',
             'skills.*.action_plan'          => 'nullable|string|max:50000',
+            'chosen_category_id'            => 'nullable|integer|exists:categories,id',
+            'top_category_id'               => 'nullable|integer|exists:categories,id',
         ]);
 
-        return ['skills' => $request->input('skills', [])];
+        $chosen = $request->input('chosen_category_id') ?? $request->input('top_category_id');
+
+        return [
+            'skills'              => $request->input('skills', []),
+            'chosen_category_id'  => $chosen ? (int) $chosen : null,
+            'top_category_id'     => $chosen ? (int) $chosen : null,
+        ];
     }
 
     private function validateContent(Request $request, Activity $step): ?array
@@ -248,8 +262,14 @@ class StepController extends Controller
             'skills.*.skill_name_ar'        => 'required|string',
             'skills.*.current_level_label'  => 'nullable|string',
             'skills.*.action_plan'          => 'required|string|min:5',
+            'chosen_category_id'            => 'required|integer|exists:categories,id',
         ]);
-        return ['skills' => $request->skills];
+        $chosen = (int) $request->input('chosen_category_id');
+        return [
+            'skills'             => $request->skills,
+            'chosen_category_id' => $chosen,
+            'top_category_id'    => $chosen,
+        ];
     }
 
     private function validateSkillPlanSubmit(Request $request, Activity $step): array

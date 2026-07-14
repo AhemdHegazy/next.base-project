@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Student;
 
+use App\Domain\Passport\Services\TopCategoryResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
@@ -380,5 +381,25 @@ class JourneyController extends Controller
     private function emptyProgress(): array
     {
         return ['earned_points' => 0, 'total_points' => 0, 'score_percentage' => 0, 'approved_count' => 0, 'total_steps' => 0];
+    }
+
+    /**
+     * Compass data: per-category percentages + top_category_id (the strongest domain).
+     * Shared with the StepController show() payload — same resolver used by passport eligibility.
+     */
+    public function compass(): JsonResponse
+    {
+        $student = auth()->user();
+        $resolved = app(TopCategoryResolver::class)->resolve($student->id);
+
+        return $this->successResponse([
+            'categories'       => $resolved['categories'],
+            'top_category_id'  => $resolved['top_category_id'],
+            'top_category'     => $resolved['top_category'] ? [
+                'id'      => $resolved['top_category']->id,
+                'name_ar' => $resolved['top_category']->name_ar,
+                'name_en' => $resolved['top_category']->name_en,
+            ] : null,
+        ]);
     }
 }

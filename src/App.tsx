@@ -44,7 +44,9 @@ import AdminRecommendationsPage from "./pages/admin/RecommendationsPage";
 import AdminAssignsPage from "./pages/admin/AssignsPage";
 import AdminJourneysPage from "./pages/admin/JourneysPage";
 import AdminJourneyEditorPage from "./pages/admin/JourneyEditorPage";
+import AdminPassportDesignPage from "./pages/admin/PassportDesignPage";
 import AdminStepListPage from "./pages/admin/StepListPage";
+import AdminWorkshopsPage from "./pages/admin/WorkshopsPage";
 import AdminJourneyOverviewPage from "./pages/admin/JourneyOverviewPage";
 import { AdminRouteGuard } from "@/components/admin/AdminRouteGuard";
 
@@ -89,6 +91,7 @@ import AssessmentsPage from "./pages/student/AssessmentsPage";
 import AssessmentTakePage from "./pages/student/AssessmentTakePage";
 import AssessmentResultsPage from "./pages/student/AssessmentResultsPage";
 import AssessmentHistoryPage from "./pages/student/AssessmentHistoryPage";
+import StudentWorkshopsPage from "./pages/student/WorkshopsPage";
 import { StudentRouteGuard } from "@/components/student/StudentRouteGuard";
 
 // Configure React Query with proper caching to prevent duplicate requests
@@ -163,11 +166,13 @@ const App = () => (
             <Route path="/admin/categories/:categoryId/questions" element={<AdminRouteGuard><AdminCategoryQuestionsPage /></AdminRouteGuard>} />
             <Route path="/admin/skills" element={<AdminRouteGuard><AdminSkillsPage /></AdminRouteGuard>} />
             <Route path="/admin/skill-plans" element={<AdminRouteGuard><AdminSkillPlansPage /></AdminRouteGuard>} />
+            <Route path="/admin/workshops" element={<AdminRouteGuard><AdminWorkshopsPage /></AdminRouteGuard>} />
             <Route path="/admin/levels" element={<AdminRouteGuard><AdminLevelsPage /></AdminRouteGuard>} />
             <Route path="/admin/recommendations" element={<AdminRouteGuard><AdminRecommendationsPage /></AdminRouteGuard>} />
             <Route path="/admin/assigns" element={<AdminRouteGuard><AdminAssignsPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys" element={<AdminRouteGuard><AdminJourneysPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId" element={<AdminRouteGuard><AdminJourneyEditorPage /></AdminRouteGuard>} />
+            <Route path="/admin/journeys/:journeyId/passport-design" element={<AdminRouteGuard><AdminPassportDesignPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId/stations/:stationId/steps" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId/phases/:phaseId/activities" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />
             <Route path="/admin/journey-overview" element={<AdminRouteGuard><AdminJourneyOverviewPage /></AdminRouteGuard>} />
@@ -208,6 +213,7 @@ const App = () => (
             <Route path="/notifications" element={<StudentRouteGuard><StudentNotificationsPage /></StudentRouteGuard>} />
             <Route path="/profile"       element={<StudentRouteGuard><StudentProfilePage /></StudentRouteGuard>} />
             <Route path="/assessments"   element={<StudentRouteGuard><AssessmentsPage /></StudentRouteGuard>} />
+            <Route path="/workshops"    element={<StudentRouteGuard><StudentWorkshopsPage /></StudentRouteGuard>} />
             <Route path="/assessment/:attemptId/take"    element={<StudentRouteGuard><AssessmentTakePage /></StudentRouteGuard>} />
             <Route path="/assessment/:attemptId/results" element={<StudentRouteGuard><AssessmentResultsPage /></StudentRouteGuard>} />
             <Route path="/my-assessments" element={<StudentRouteGuard><AssessmentHistoryPage /></StudentRouteGuard>} />

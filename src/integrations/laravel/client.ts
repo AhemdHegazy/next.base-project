@@ -229,20 +229,21 @@ export async function laravelPost<T = unknown>(
   
   try {
     const accessToken = getAccessToken();
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       'Accept': 'application/json',
       ...options?.headers,
     };
-    
+
     if (accessToken) {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
-    
+
     const response = await fetch(url.toString(), {
       method: 'POST',
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? (isFormData ? (body as FormData) : JSON.stringify(body)) : undefined,
       signal: controller.signal,
     });
     
@@ -325,20 +326,21 @@ export async function laravelPut<T = unknown>(
   
   try {
     const accessToken = getAccessToken();
+    const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       'Accept': 'application/json',
       ...options?.headers,
     };
-    
+
     if (accessToken) {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
-    
+
     const response = await fetch(url.toString(), {
       method: 'PUT',
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? (isFormData ? (body as FormData) : JSON.stringify(body)) : undefined,
       signal: controller.signal,
     });
     

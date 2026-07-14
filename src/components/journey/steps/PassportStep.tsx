@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Award, Clock, Share2, ExternalLink } from 'lucide-react';
+import { Award, Clock, Share2, ExternalLink, Download, BadgeCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { studentApi } from '@/services/studentApiService';
 import { cn } from '@/lib/utils';
@@ -9,6 +9,8 @@ import type { StepSubmissionSummary } from '@/types/journey';
 interface PassportData {
   uuid: string;
   score_percentage: number;
+  total_score?: number | null;
+  has_badge?: boolean;
   issued_at?: string | null;
   category?: { id: number; name_ar: string } | null;
   fields: {
@@ -20,6 +22,8 @@ interface PassportData {
     role?: string;
   };
   public_url: string;
+  pdf_url?: string | null;
+  badge_url?: string | null;
 }
 
 interface Props {
@@ -47,14 +51,11 @@ function PassportCard({ passport }: { passport: PassportData }) {
 
   return (
     <div className="space-y-4">
-      {/* Passport card */}
       <div className="relative rounded-2xl border-2 border-primary/20 bg-gradient-to-br from-primary/5 via-background to-amber-50/30 dark:to-amber-950/10 p-6 overflow-hidden">
-        {/* Decorative circles */}
         <div className="absolute -top-8 -left-8 h-24 w-24 rounded-full bg-primary/5" />
         <div className="absolute -bottom-6 -right-6 h-20 w-20 rounded-full bg-amber-400/10" />
 
         <div className="relative space-y-4">
-          {/* Header */}
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-widest">جواز المعرفة المهاري</p>
@@ -63,7 +64,6 @@ function PassportCard({ passport }: { passport: PassportData }) {
             <Award className="h-10 w-10 text-amber-500 shrink-0" />
           </div>
 
-          {/* Score bar */}
           <div className="space-y-1">
             <div className="flex justify-between text-xs text-muted-foreground">
               <span>مستوى التحقق</span>
@@ -77,7 +77,6 @@ function PassportCard({ passport }: { passport: PassportData }) {
             </div>
           </div>
 
-          {/* Fields grid */}
           <div className="grid grid-cols-2 gap-3 text-sm">
             {fields.school && (
               <div>
@@ -103,9 +102,14 @@ function PassportCard({ passport }: { passport: PassportData }) {
                 <p className="font-medium">{fields.role}</p>
               </div>
             )}
+            {passport.total_score != null && (
+              <div className="col-span-2">
+                <p className="text-xs text-muted-foreground">مجموع النقاط</p>
+                <p className="font-medium">{passport.total_score}</p>
+              </div>
+            )}
           </div>
 
-          {/* UUID + issued date */}
           {passport.issued_at && (
             <p className="text-xs text-muted-foreground">
               صدر في: {new Date(passport.issued_at).toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' })}
@@ -114,8 +118,45 @@ function PassportCard({ passport }: { passport: PassportData }) {
         </div>
       </div>
 
-      {/* Actions */}
-      <div className="flex gap-2">
+      {passport.has_badge && (
+        <div className="rounded-xl border bg-gradient-to-br from-amber-50 to-yellow-100 dark:from-amber-950/30 dark:to-yellow-950/30 p-5 flex items-center gap-4">
+          {passport.badge_url ? (
+            <img src={passport.badge_url} alt="بادج المؤثر المهاري" className="h-20 w-20 object-contain" />
+          ) : (
+            <div className="h-20 w-20 rounded-full bg-amber-200/60 flex items-center justify-center">
+              <BadgeCheck className="h-10 w-10 text-amber-700" />
+            </div>
+          )}
+          <div className="flex-1">
+            <p className="font-bold">بادج المؤثر المهاري</p>
+            <p className="text-xs text-muted-foreground mt-1">حصلت على البادج لتخطي عتبة المؤثر المهاري</p>
+          </div>
+        </div>
+      )}
+
+      {passport.pdf_url ? (
+        <div className="rounded-lg overflow-hidden border bg-card">
+          <div className="px-4 py-2 bg-muted/50 text-xs font-medium flex items-center justify-between">
+            <span>معاينة جواز المعرفة (PDF)</span>
+            <span className="text-muted-foreground">{passport.fields.student_name}</span>
+          </div>
+          <iframe src={passport.pdf_url} title="جواز المعرفة" className="w-full" style={{ height: '70vh', border: 0 }} />
+        </div>
+      ) : (
+        <div className="rounded-lg border bg-muted/30 p-4 text-center text-sm text-muted-foreground">
+          ملف الـ PDF قيد الإصدار…
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {passport.pdf_url && (
+          <Button variant="default" className="flex-1 gap-2" asChild>
+            <a href={`${passport.public_url.replace('/passport/', '/api/v1/student/journey/passport/download?uuid=')}`} target="_blank" rel="noopener noreferrer">
+              <Download className="h-4 w-4" />
+              تحميل جواز المعرفة (PDF)
+            </a>
+          </Button>
+        )}
         <Button variant="outline" className="flex-1 gap-2" onClick={copyLink}>
           <Share2 className="h-4 w-4" />
           نسخ الرابط
@@ -151,7 +192,6 @@ export default function PassportStep({ step, submission }: Props) {
     }
   }, [step.type, isApproved]);
 
-  // Badge, progress_report, nominations_view, final_report — simple status view
   if (step.type !== 'passport') {
     return (
       <div className="rounded-xl border bg-card p-8 text-center space-y-4">
@@ -175,7 +215,6 @@ export default function PassportStep({ step, submission }: Props) {
     );
   }
 
-  // Passport step
   if (!isApproved) {
     return (
       <div className="rounded-xl border bg-card p-8 text-center space-y-4">

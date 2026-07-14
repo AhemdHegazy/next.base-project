@@ -22,6 +22,7 @@ import {
   Lightbulb,
   Map,
   ClipboardList,
+  Library,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -74,6 +75,7 @@ const assessmentSystemItems = [
   { icon: TrendingUp,     label: 'المستويات',   path: '/admin/levels' },
   { icon: Lightbulb,      label: 'التوصيات',    path: '/admin/recommendations' },
   { icon: ClipboardList,  label: 'خطط المهارات', path: '/admin/skill-plans' },
+  { icon: Library,        label: 'الورش',       path: '/admin/workshops' },
 ];
 
 const journeyItems = [

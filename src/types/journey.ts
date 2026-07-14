@@ -65,6 +65,18 @@ export interface JourneyData {
   progress: JourneyProgress;
 }
 
+export interface JourneyAdmin {
+  id: number;
+  title_ar: string;
+  title_en: string;
+  description_ar?: string;
+  description_en?: string;
+  is_active: boolean;
+  passport_threshold?: number | null;
+  badge_threshold?: number | null;
+  phases_count?: number;
+}
+
 export const STATUS_LABEL: Record<string, string> = {
   not_started: 'لم تبدأ',
   in_progress: 'جارٍ',
