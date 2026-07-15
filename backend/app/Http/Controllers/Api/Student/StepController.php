@@ -12,12 +12,15 @@ use App\Models\Activity;
 use App\Models\AssessmentAttempt;
 use App\Models\AttemptCategoryScore;
 use App\Models\AttemptSkillScore;
+use App\Models\CareerPath;
 use App\Models\Category;
 use App\Models\Plan;
 use App\Models\Question;
+use App\Models\Skill;
 use App\Models\StepSubmission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class StepController extends Controller
 {
@@ -74,6 +77,24 @@ class StepController extends Controller
 
         if ($step->type === 'guided_reading') {
             $extra['reading_categories'] = app(GuidedReadingCategoryLoader::class)->load($student->id, $step);
+        }
+
+        if ($step->type === 'knowledge_map') {
+            $extra['skills'] = Skill::orderBy('name_ar')->get(['id', 'name_ar']);
+
+            // القيم المرتبطة — options from /admin/career-paths, grouped by domain
+            // in the UI. An empty career_paths table just yields no options; the
+            // field is optional.
+            $extra['related_values'] = CareerPath::with('category:id,name_ar')
+                ->orderBy('category_id')->orderBy('order')
+                ->get(['id', 'name', 'type', 'category_id'])
+                ->map(fn (CareerPath $cp) => [
+                    'id'            => $cp->id,
+                    'name'          => $cp->name,
+                    'type'          => $cp->type,
+                    'category_id'   => $cp->category_id,
+                    'category_name' => $cp->category?->name_ar,
+                ]);
         }
 
         if ($step->type === 'skill_plan') {
@@ -169,6 +190,7 @@ class StepController extends Controller
             'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'nullable|string|max:50000'])
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReadingDraft($request),
+            'knowledge_map' => $this->validateKnowledgeMapDraft($request),
             'skill_plan' => ['_type' => 'skill_plan'],
             'compass' => $this->validateCompassDraft($request),
             'assessment' => $request->validate(['attempt_id' => 'nullable|integer']),
@@ -216,6 +238,7 @@ class StepController extends Controller
             'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'required|string|min:10'])
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReading($request),
+            'knowledge_map' => $this->validateKnowledgeMap($request),
             'skill_plan'  => $this->validateSkillPlanSubmit($request, $step),
             'compass'     => $this->validateCompass($request),
             'assessment'  => $request->validate(['attempt_id' => 'required|integer']),
@@ -252,6 +275,67 @@ class StepController extends Controller
                 'questions'   => trim((string) ($row['questions'] ?? '')),
             ];
         })->values()->all();
+    }
+
+    /** The four fixed application contexts of the خرائط المعرفة sheet. */
+    private const KNOWLEDGE_MAP_CONTEXTS = ['اجتماعية', 'تعليمية', 'مهنية', 'ذاتية'];
+
+    private function validateKnowledgeMap(Request $request): array
+    {
+        $request->validate([
+            'expectations'               => 'required|string|min:3|max:50000',
+            'skill_id'                   => 'required|integer|exists:skills,id',
+            'definition_and_goal'        => 'required|string|min:3|max:50000',
+            'related_value_id'           => 'nullable|integer|exists:career_paths,id',
+            'governing_principles'       => 'required|string|min:3|max:50000',
+            'mature_behaviors'           => 'required|string|min:3|max:50000',
+            'applied_contexts'           => 'required|array|min:1',
+            'applied_contexts.*'         => ['string', Rule::in(self::KNOWLEDGE_MAP_CONTEXTS)],
+            'improvement_after_applying' => 'required|string|min:3|max:50000',
+        ]);
+
+        return $this->normalizeKnowledgeMap($request);
+    }
+
+    private function validateKnowledgeMapDraft(Request $request): array
+    {
+        $request->validate([
+            'expectations'               => 'nullable|string|max:50000',
+            'skill_id'                   => 'nullable|integer|exists:skills,id',
+            'definition_and_goal'        => 'nullable|string|max:50000',
+            'related_value_id'           => 'nullable|integer|exists:career_paths,id',
+            'governing_principles'       => 'nullable|string|max:50000',
+            'mature_behaviors'           => 'nullable|string|max:50000',
+            'applied_contexts'           => 'nullable|array',
+            'applied_contexts.*'         => ['string', Rule::in(self::KNOWLEDGE_MAP_CONTEXTS)],
+            'improvement_after_applying' => 'nullable|string|max:50000',
+        ]);
+
+        return $this->normalizeKnowledgeMap($request);
+    }
+
+    /**
+     * Resolves the skill and related-value labels from the DB rather than trusting
+     * the client's, so renaming either can't leave a stale label in a stored sheet.
+     */
+    private function normalizeKnowledgeMap(Request $request): array
+    {
+        $skillId = $request->input('skill_id') ? (int) $request->input('skill_id') : null;
+        $valueId = $request->input('related_value_id') ? (int) $request->input('related_value_id') : null;
+
+        return [
+            '_type'                      => 'knowledge_map',
+            'expectations'               => trim((string) $request->input('expectations', '')),
+            'skill_id'                   => $skillId,
+            'skill_name'                 => $skillId ? Skill::whereKey($skillId)->value('name_ar') : null,
+            'definition_and_goal'        => trim((string) $request->input('definition_and_goal', '')),
+            'related_value_id'           => $valueId,
+            'related_value'              => $valueId ? CareerPath::whereKey($valueId)->value('name') : null,
+            'governing_principles'       => trim((string) $request->input('governing_principles', '')),
+            'mature_behaviors'           => trim((string) $request->input('mature_behaviors', '')),
+            'applied_contexts'           => array_values($request->input('applied_contexts', [])),
+            'improvement_after_applying' => trim((string) $request->input('improvement_after_applying', '')),
+        ];
     }
 
     private function validateCompass(Request $request): array

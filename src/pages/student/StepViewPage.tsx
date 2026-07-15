@@ -86,6 +86,9 @@ export interface StepViewPayload {
   pre_category_scores?: CategoryScoreItem[];
   pre_skill_scores?: SkillScoreItem[];
   reading_categories?: ReadingCategoryItem[];
+  /** knowledge_map: the skill list and the career-path related values. */
+  skills?: import('@/components/journey/steps/KnowledgeMapStep').SkillOption[];
+  related_values?: import('@/components/journey/steps/KnowledgeMapStep').RelatedValueOption[];
   plan?: import('@/types/plan').Plan | null;
   assessment_summary?: import('@/types/plan').AssessmentSummary | null;
   plan_options?: import('@/types/plan').PlanOptions | null;
@@ -121,7 +124,8 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
       return <GuidedReadingStep {...props} readingCategories={payload.reading_categories ?? []} />;
     case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
     case 'community_forum':   return <CommunityForumStep {...props} />;
-    case 'knowledge_map':     return <KnowledgeMapStep {...props} />;
+    case 'knowledge_map':
+      return <KnowledgeMapStep {...props} skills={payload.skills ?? []} relatedValues={payload.related_values ?? []} />;
     case 'compass':           return <CompassStep {...props} topSkills={payload.top_skills ?? []} compass={payload.compass ?? null} />;
     case 'assessment':
     case 'assessment_pre':

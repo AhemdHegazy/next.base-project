@@ -13,6 +13,10 @@ import {
 import { MarkdownContent } from '@/components/journey/MarkdownContent';
 import { GuidedReadingContentPreview } from '@/components/journey/steps/GuidedReadingStep';
 import {
+  KnowledgeMapContentView,
+  type KnowledgeMapContent,
+} from '@/components/journey/steps/KnowledgeMapContentView';
+import {
   SkillPlanAssessmentSummary,
   SkillPlanSectionGroups,
   SkillPlanWorksTable,
@@ -104,7 +108,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 const SUBMISSION_TYPES = new Set([
   'reflection', 'reflection_ambassador', 'reflection_space',
-  'guided_reading', 'skill_plan', 'compass',
+  'guided_reading', 'skill_plan', 'compass', 'knowledge_map',
 ]);
 
 const ASSESSMENT_TYPES = new Set(['assessment', 'assessment_pre', 'assessment_post']);
@@ -185,6 +189,9 @@ function ContentPreview({
   }
   if (type === 'guided_reading') {
     return <GuidedReadingContentPreview content={content} categories={readingCategories} />;
+  }
+  if (type === 'knowledge_map') {
+    return <KnowledgeMapContentView content={content as KnowledgeMapContent} />;
   }
   if (type === 'compass') {
     const skills = content.skills as { skill_name_ar: string; current_level_label: string; action_plan: string }[] ?? [];
