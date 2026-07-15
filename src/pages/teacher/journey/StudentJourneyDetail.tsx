@@ -33,6 +33,7 @@ import type {
 } from '@/types/plan';
 import { cn } from '@/lib/utils';
 import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
+import { StationProgressCounts, type Counts } from '@/components/teacher/StationProgressCounts';
 
 interface StepRow {
   id: number;
@@ -62,6 +63,7 @@ interface StationRow {
   order: number;
   duration_hours?: number | null;
   steps: StepRow[];
+  counts?: Counts;
 }
 
 interface PhaseRow {
@@ -71,6 +73,7 @@ interface PhaseRow {
   duration_hours?: number | null;
   stations: StationRow[];
   activities: StepRow[];
+  counts?: Counts;
 }
 
 interface DetailData {
@@ -80,6 +83,7 @@ interface DetailData {
   earned: number;
   total_points: number;
   passport?: PassportSummary | null;
+  counts?: Counts;
 }
 
 interface StepDraft {
@@ -590,12 +594,16 @@ export default function StudentJourneyDetail() {
               </div>
             </div>
 
+            <StationProgressCounts phases={data.phases} totalCounts={data.counts} />
+
             <div className="space-y-3">
               {data.phases.map(phase => {
                 const phaseExpanded = expandedPhases.has(phase.id);
                 const stationSteps = phase.stations.flatMap(s => s.steps);
-                const totalItems = stationSteps.length + phase.activities.length;
-                const approvedCount = [...stationSteps, ...phase.activities]
+                // Server-computed counts are authoritative; the inline math is a
+                // fallback for payloads that predate the `counts` key.
+                const totalItems = phase.counts?.total ?? stationSteps.length + phase.activities.length;
+                const approvedCount = phase.counts?.finished ?? [...stationSteps, ...phase.activities]
                   .filter(s => s.submission?.status === 'approved').length;
 
                 return (
@@ -624,7 +632,9 @@ export default function StudentJourneyDetail() {
                       <div className="border-t px-4 pb-4 pt-3 space-y-3">
                         {phase.stations.map(station => {
                           const stationExpanded = expandedStations.has(station.id);
-                          const stApproved = station.steps.filter(s => s.submission?.status === 'approved').length;
+                          const stTotal = station.counts?.total ?? station.steps.length;
+                          const stApproved = station.counts?.finished
+                            ?? station.steps.filter(s => s.submission?.status === 'approved').length;
 
                           return (
                             <div key={station.id} className="rounded-lg border bg-muted/20 overflow-hidden">
@@ -644,7 +654,7 @@ export default function StudentJourneyDetail() {
                                   )}
                                 </div>
                                 <span className="text-xs text-muted-foreground shrink-0">
-                                  {stApproved} / {station.steps.length}
+                                  {stApproved} / {stTotal}
                                 </span>
                               </button>
 

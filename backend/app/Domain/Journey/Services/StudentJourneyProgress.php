@@ -40,6 +40,7 @@ class StudentJourneyProgress
                 'phases'       => [],
                 'earned'       => 0,
                 'total_points' => 0,
+                'counts'       => ['total' => 0, 'finished' => 0, 'awaiting' => 0, 'remaining' => 0],
             ];
         }
 
@@ -53,22 +54,38 @@ class StudentJourneyProgress
             ->get()
             ->keyBy('step_id');
 
-        $phases = $journey->phases->map(fn ($phase) => [
-            'id'             => $phase->id,
-            'title_ar'       => $phase->title_ar,
-            'title_en'       => $phase->title_en,
-            'order'          => $phase->order,
-            'duration_hours' => $phase->duration_hours,
-            'stations'       => $phase->stations->map(fn ($station) => [
-                'id'             => $station->id,
-                'title_ar'       => $station->title_ar,
-                'title_en'       => $station->title_en,
-                'order'          => $station->order,
-                'duration_hours' => $station->duration_hours,
-                'steps'          => $station->steps->map(fn ($step) => $this->stepRow($step, $subs, $student->id)),
-            ]),
-            'activities' => $phase->activities->map(fn ($step) => $this->stepRow($step, $subs, $student->id)),
-        ]);
+        $phases = $journey->phases->map(function ($phase) use ($subs, $student) {
+            $stations = $phase->stations->map(function ($station) use ($subs, $student) {
+                $steps = $station->steps->map(fn ($step) => $this->stepRow($step, $subs, $student->id));
+
+                return [
+                    'id'             => $station->id,
+                    'title_ar'       => $station->title_ar,
+                    'title_en'       => $station->title_en,
+                    'order'          => $station->order,
+                    'duration_hours' => $station->duration_hours,
+                    'steps'          => $steps,
+                    'counts'         => $this->countSteps($steps),
+                ];
+            });
+
+            $activities = $phase->activities->map(fn ($step) => $this->stepRow($step, $subs, $student->id));
+
+            // Station steps and phase activities are disjoint sets: a phase's
+            // activities() relation is scoped to whereNull('station_id').
+            $phaseSteps = $stations->flatMap(fn ($station) => $station['steps'])->concat($activities);
+
+            return [
+                'id'             => $phase->id,
+                'title_ar'       => $phase->title_ar,
+                'title_en'       => $phase->title_en,
+                'order'          => $phase->order,
+                'duration_hours' => $phase->duration_hours,
+                'stations'       => $stations,
+                'activities'     => $activities,
+                'counts'         => $this->countSteps($phaseSteps),
+            ];
+        });
 
         $totalPoints = (int) Activity::whereIn('id', $scoredStepIds)
             ->whereNotNull('grade_upper')
@@ -80,6 +97,47 @@ class StudentJourneyProgress
             'phases'       => $phases,
             'earned'       => (int) $subs->where('status', 'approved')->sum('grade_awarded'),
             'total_points' => $totalPoints,
+            // Aggregated from the built tree (never from $scoredStepIds, which
+            // also admits activities with a null phase_id that never surface
+            // in $phases) so top level always equals the sum of the phases.
+            'counts'       => [
+                'total'     => (int) $phases->sum(fn ($phase) => $phase['counts']['total']),
+                'finished'  => (int) $phases->sum(fn ($phase) => $phase['counts']['finished']),
+                'awaiting'  => (int) $phases->sum(fn ($phase) => $phase['counts']['awaiting']),
+                'remaining' => (int) $phases->sum(fn ($phase) => $phase['counts']['remaining']),
+            ],
+        ];
+    }
+
+    /**
+     * Finished = approved, awaiting = submitted, remaining = everything else
+     * (in_progress, not_started, or no submission row at all).
+     *
+     * @param  iterable<array<string, mixed>>  $steps  step rows produced by stepRow()
+     * @return array<string, int>
+     */
+    private function countSteps(iterable $steps): array
+    {
+        $total = 0;
+        $finished = 0;
+        $awaiting = 0;
+
+        foreach ($steps as $step) {
+            $total++;
+            $status = $step['submission']['status'] ?? 'not_started';
+
+            if ($status === 'approved') {
+                $finished++;
+            } elseif ($status === 'submitted') {
+                $awaiting++;
+            }
+        }
+
+        return [
+            'total'     => $total,
+            'finished'  => $finished,
+            'awaiting'  => $awaiting,
+            'remaining' => $total - $finished,
         ];
     }
 
