@@ -86,6 +86,13 @@ export const teacherApi = {
     save: async (stepId: number, attendances: { student_id: number; present: boolean; note_ar?: string }[]) =>
       wrap(await laravelPost(`/teacher/journey/steps/${stepId}/attendance`, { attendances })),
   },
+  notifications: {
+    list: async (p?: Record<string, unknown>) =>
+      wrap(await laravelGet('/teacher/notifications', toQueryParams(p))),
+    unreadCount: async () => wrap(await laravelGet('/teacher/notifications/unread-count')),
+    markRead: async (id: string) => wrap(await laravelPost(`/teacher/notifications/${id}/read`)),
+    markAllRead: async () => wrap(await laravelPost('/teacher/notifications/read-all')),
+  },
   community: {
     engagement: async (stepId: number) => wrap(await laravelGet(`/teacher/journey/steps/${stepId}/engagement`)),
     pin: async (postId: number) => wrap(await laravelPost(`/teacher/journey/posts/${postId}/pin`, {})),

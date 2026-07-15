@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck, Package } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import { studentApi } from '@/services/studentApiService';
+import { teacherApi } from '@/services/teacherApiService';
 import { managerApi } from '@/services/managerApiService';
+import { adminApi } from '@/services/adminApiService';
 import {
   Popover,
   PopoverContent,
@@ -37,23 +40,29 @@ function timeAgo(date: Date): string {
   return `منذ ${Math.floor(diff / 86400)} يوم`;
 }
 
+/** Every role has a wired notification backend; pick the matching API client. */
+const NOTI_API = {
+  student: studentApi.notifications,
+  teacher: teacherApi.notifications,
+  manager: managerApi.notifications,
+  admin: adminApi.notifications,
+} as const;
+
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  // Only managers have a wired notification backend today; other roles keep the
-  // existing empty behaviour until their inbox is built.
-  const isWired = user?.role === 'manager';
+  const api = user?.role ? NOTI_API[user.role as keyof typeof NOTI_API] : undefined;
 
   const notificationsPath = user?.role === 'student' ? '/notifications' : `/${user?.role ?? 'admin'}/notifications`;
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const load = useCallback(async () => {
-    if (!isWired) return;
+    if (!api) return;
     try {
-      const res = await managerApi.notifications.list({ per_page: 10 });
+      const res = await api.list({ per_page: 10 });
       const payload = res.data as unknown as { data: ApiNotification[] };
       setNotifications((payload?.data ?? []).map((n) => ({
         id: n.id,
@@ -66,9 +75,28 @@ export function NotificationBell() {
     } catch (err) {
       console.error(err);
     }
-  }, [isWired]);
+  }, [api]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Keep the badge fresh without needing the popover to be opened. Poll the cheap
+  // count endpoint and only re-fetch the list when the server disagrees with us.
+  const unreadRef = useRef(unreadCount);
+  useEffect(() => { unreadRef.current = unreadCount; }, [unreadCount]);
+
+  useEffect(() => {
+    if (!api) return;
+    const id = window.setInterval(async () => {
+      try {
+        const res = await api.unreadCount();
+        const payload = res.data as unknown as { count: number };
+        if ((payload?.count ?? 0) !== unreadRef.current) load();
+      } catch (err) {
+        console.error(err);
+      }
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [api, load]);
 
   const handleOpenChange = (o: boolean) => {
     setOpen(o);
@@ -76,12 +104,12 @@ export function NotificationBell() {
   };
 
   const markAllRead = async () => {
-    if (!isWired) {
+    if (!api) {
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       return;
     }
     try {
-      await managerApi.notifications.markAllRead();
+      await api.markAllRead();
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     } catch (err) {
       console.error(err);
@@ -92,9 +120,9 @@ export function NotificationBell() {
     if (n.link) window.open(n.link, '_blank', 'noopener,noreferrer');
     if (n.read) return;
     setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
-    if (!isWired) return;
+    if (!api) return;
     try {
-      await managerApi.notifications.markRead(n.id);
+      await api.markRead(n.id);
     } catch (err) {
       console.error(err);
       setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: false } : x)));

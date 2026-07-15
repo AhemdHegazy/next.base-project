@@ -448,4 +448,11 @@ export const adminApi = {
     reorder: async (items: { id: number; order: number }[]) =>
       wrap(await laravelPost('/admin/supporting-resources/reorder', { items })),
   },
+  notifications: {
+    list: async (p?: Record<string, unknown>) =>
+      wrap(await laravelGet('/admin/notifications', toQueryParams(p))),
+    unreadCount: async () => wrap(await laravelGet('/admin/notifications/unread-count')),
+    markRead: async (id: string) => wrap(await laravelPost(`/admin/notifications/${id}/read`)),
+    markAllRead: async () => wrap(await laravelPost('/admin/notifications/read-all')),
+  },
 };

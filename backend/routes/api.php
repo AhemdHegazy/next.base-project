@@ -45,6 +45,9 @@ use App\Http\Controllers\Api\Manager\ProfileController as ManagerProfileControll
 use App\Http\Controllers\Api\Manager\ReportController as ManagerReportController;
 use App\Http\Controllers\Api\Manager\ReportLinkController as ManagerReportLinkController;
 use App\Http\Controllers\Api\Manager\NotificationController as ManagerNotificationController;
+use App\Http\Controllers\Api\Student\NotificationController as StudentNotificationController;
+use App\Http\Controllers\Api\Teacher\NotificationController as TeacherNotificationController;
+use App\Http\Controllers\Api\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Api\Admin\JourneyOverviewController;
 use App\Http\Controllers\Api\Admin\SkillPlanController as AdminSkillPlanController;
 use App\Http\Controllers\Api\Teacher\DashboardController as TeacherDashboardController;
@@ -247,6 +250,11 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::put('assigns/{assign}', [AssignController::class, 'update']);
     Route::post('assigns/{assign}/revoke', [AssignController::class, 'revoke']);
     Route::delete('assigns/{assign}',      [AssignController::class, 'destroy']);
+
+    Route::get('notifications', [AdminNotificationController::class, 'index']);
+    Route::get('notifications/unread-count', [AdminNotificationController::class, 'unreadCount']);
+    Route::post('notifications/read-all', [AdminNotificationController::class, 'markAllRead']);
+    Route::post('notifications/{id}/read', [AdminNotificationController::class, 'markRead']);
 });
 
 // ─── Manager ─────────────────────────────────────────────────────────────────
@@ -298,6 +306,11 @@ Route::prefix('teacher')->middleware(['auth:sanctum', 'active', 'role:teacher'])
     Route::post('journey/steps/{step}/bulk-approve',                [TeacherCommunityController::class, 'bulkApprove']);
     Route::get('profile', [TeacherProfileController::class, 'show']);
     Route::put('profile', [TeacherProfileController::class, 'update']);
+
+    Route::get('notifications', [TeacherNotificationController::class, 'index']);
+    Route::get('notifications/unread-count', [TeacherNotificationController::class, 'unreadCount']);
+    Route::post('notifications/read-all', [TeacherNotificationController::class, 'markAllRead']);
+    Route::post('notifications/{id}/read', [TeacherNotificationController::class, 'markRead']);
 });
 
 // ─── Student ─────────────────────────────────────────────────────────────────
@@ -345,4 +358,10 @@ Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])
     Route::post('attempts/{attempt}/answer',             [StudentAttemptController::class, 'answer']);
     Route::post('attempts/{attempt}/submit',             [StudentAttemptController::class, 'submit']);
     Route::get('attempts/{attempt}/results',             [StudentAttemptController::class, 'results']);
+
+    // ── Notifications ───────────────────────────────────────────────────────
+    Route::get('notifications', [StudentNotificationController::class, 'index']);
+    Route::get('notifications/unread-count', [StudentNotificationController::class, 'unreadCount']);
+    Route::post('notifications/read-all', [StudentNotificationController::class, 'markAllRead']);
+    Route::post('notifications/{id}/read', [StudentNotificationController::class, 'markRead']);
 });

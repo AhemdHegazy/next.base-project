@@ -65,6 +65,7 @@ import ManagerStudentsPage from "./pages/manager/StudentsPage";
 import ManagerReportsPage from "./pages/manager/ReportsPage";
 import ManagerReportLinksPage from "./pages/manager/ReportLinksPage";
 import ManagerNotificationsPage from "./pages/manager/NotificationsPage";
+import AdminNotificationsPage from "./pages/admin/NotificationsPage";
 import ManagerProfilePage from "./pages/manager/ProfilePage";
 import ManagerJourneyPage from "./pages/manager/JourneyPage";
 import { ManagerRouteGuard } from "@/components/manager/ManagerRouteGuard";
@@ -189,6 +190,7 @@ const App = () => (
             <Route path="/admin/journeys/:journeyId/stations/:stationId/steps" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId/phases/:phaseId/activities" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />
             <Route path="/admin/journey-overview" element={<AdminRouteGuard><AdminJourneyOverviewPage /></AdminRouteGuard>} />
+            <Route path="/admin/notifications" element={<AdminRouteGuard><AdminNotificationsPage /></AdminRouteGuard>} />
 
             {/* Manager Routes */}
             <Route path="/manager/login" element={<ManagerLogin />} />

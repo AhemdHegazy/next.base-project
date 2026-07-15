@@ -1,13 +1,25 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, Package } from 'lucide-react';
 import { TeacherLayout } from '@/components/teacher/TeacherLayout';
+import { teacherApi } from '@/services/teacherApiService';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
+
+interface ApiNotification {
+  id: string;
+  title: string;
+  body: string;
+  link: string | null;
+  read: boolean;
+  created_at: string | null;
+}
 
 interface Notification {
   id: string;
   title: string;
   body: string;
+  link: string | null;
   read: boolean;
   createdAt: Date;
 }
@@ -22,16 +34,53 @@ function timeAgo(date: Date): string {
 
 export default function TeacherNotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await teacherApi.notifications.list({ per_page: 50 });
+      const payload = res.data as unknown as { data: ApiNotification[] };
+      setNotifications((payload?.data ?? []).map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        link: n.link,
+        read: n.read,
+        createdAt: n.created_at ? new Date(n.created_at) : new Date(),
+      })));
+    } catch (err) {
+      console.error(err);
+      toast.error('فشل تحميل الإشعارات');
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const markAllRead = () =>
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const markAllRead = async () => {
+    try {
+      await teacherApi.notifications.markAllRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch (err) {
+      console.error(err);
+      toast.error('فشل تحديد الكل كمقروء');
+    }
+  };
 
-  const markRead = (id: string) =>
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
-    );
+  const handleClick = async (n: Notification) => {
+    if (n.link) window.open(n.link, '_blank', 'noopener,noreferrer');
+    if (n.read) return;
+    setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+    try {
+      await teacherApi.notifications.markRead(n.id);
+    } catch (err) {
+      console.error(err);
+      setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: false } : x)));
+      toast.error('فشل تحديد الإشعار كمقروء');
+    }
+  };
 
   return (
     <TeacherLayout title="الإشعارات">
@@ -62,7 +111,16 @@ export default function TeacherNotificationsPage() {
 
         {/* Notifications list */}
         <div className="rounded-lg border border-border overflow-hidden bg-card">
-          {notifications.length === 0 ? (
+          {loading ? (
+            <ul className="divide-y divide-border">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <li key={i} className="px-5 py-4">
+                  <div className="h-4 w-1/3 bg-muted rounded animate-pulse" />
+                  <div className="h-3 w-2/3 bg-muted rounded animate-pulse mt-2" />
+                </li>
+              ))}
+            </ul>
+          ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 gap-4 text-center px-6">
               <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
                 <Package className="h-8 w-8 text-muted-foreground" />
@@ -77,7 +135,7 @@ export default function TeacherNotificationsPage() {
               {notifications.map((n) => (
                 <li
                   key={n.id}
-                  onClick={() => markRead(n.id)}
+                  onClick={() => handleClick(n)}
                   className={cn(
                     'flex gap-3 px-5 py-4 text-right hover:bg-muted/50 transition-colors cursor-pointer',
                     !n.read && 'bg-primary/5'

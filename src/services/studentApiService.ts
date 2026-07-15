@@ -111,4 +111,11 @@ export const studentApi = {
   supportingResources: {
     list: async () => wrap(await laravelGet('/student/supporting-resources')),
   },
+  notifications: {
+    list: async (p?: Record<string, unknown>) =>
+      wrap(await laravelGet('/student/notifications', p as Record<string, string | number | boolean> | undefined)),
+    unreadCount: async () => wrap(await laravelGet('/student/notifications/unread-count')),
+    markRead: async (id: string) => wrap(await laravelPost(`/student/notifications/${id}/read`)),
+    markAllRead: async () => wrap(await laravelPost('/student/notifications/read-all')),
+  },
 };

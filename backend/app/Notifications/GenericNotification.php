@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Notifications;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+/**
+ * One in-app (database) notification for any simple event. Optionally also emails
+ * a plain-text version. Rich passport/badge emails have their own classes (P5).
+ *
+ * data contract (must match the manager controller + ReportLinkNotification):
+ *   type, title, description, link  (+ any extra keys passed in $extra)
+ */
+class GenericNotification extends Notification
+{
+    use Queueable;
+
+    /**
+     * @param  array<int,string>  $channels  e.g. ['database'] or ['database','mail']
+     * @param  array<string,mixed>  $extra  extra data keys merged into toArray()
+     */
+    public function __construct(
+        public string $type,
+        public string $title,
+        public string $description = '',
+        public ?string $link = null,
+        public array $channels = ['database'],
+        public array $extra = [],
+    ) {}
+
+    /** @return array<int,string> */
+    public function via(object $notifiable): array
+    {
+        // Never try to email a notifiable with no address.
+        if (in_array('mail', $this->channels, true) && empty($notifiable->email)) {
+            return array_values(array_diff($this->channels, ['mail']));
+        }
+
+        return $this->channels;
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $mail = (new MailMessage)
+            ->subject($this->title)
+            ->greeting('مرحباً '.($notifiable->name ?? ''))
+            ->line($this->description !== '' ? $this->description : $this->title);
+
+        if ($this->link) {
+            $mail->action('فتح', $this->link);
+        }
+
+        return $mail->line('شكراً لك.');
+    }
+
+    /** @return array<string,mixed> */
+    public function toArray(object $notifiable): array
+    {
+        return array_merge([
+            'type'        => $this->type,
+            'title'       => $this->title,
+            'description' => $this->description,
+            'link'        => $this->link,
+        ], $this->extra);
+    }
+}
