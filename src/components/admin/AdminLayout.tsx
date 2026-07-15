@@ -23,6 +23,9 @@ import {
   Map,
   ClipboardList,
   Library,
+  Compass,
+  Shapes,
+  FileText,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -61,6 +64,7 @@ const usersItems = [
 
 const bottomNavItems = [
   { icon: BarChart3,     label: 'التقارير',  path: '/admin/reports' },
+  { icon: FileText,      label: 'روابط التقارير', path: '/admin/report-links' },
   { icon: ScrollText,    label: 'السجلات',   path: '/admin/logs' },
 ];
 
@@ -71,7 +75,9 @@ const systemSettingsItems = [
 
 const assessmentSystemItems = [
   { icon: ClipboardCheck, label: 'الاختبارات',  path: '/admin/assessments' },
+  { icon: Shapes,         label: 'مجالات المهارات', path: '/admin/categories' },
   { icon: Tag,            label: 'المهارات',    path: '/admin/skills' },
+  { icon: Compass,        label: 'المسارات والأدوار', path: '/admin/career-paths' },
   { icon: TrendingUp,     label: 'المستويات',   path: '/admin/levels' },
   { icon: Lightbulb,      label: 'التوصيات',    path: '/admin/recommendations' },
   { icon: ClipboardList,  label: 'خطط المهارات', path: '/admin/skill-plans' },

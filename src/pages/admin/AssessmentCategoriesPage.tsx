@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
-  Plus, MoreVertical, Pencil, Trash2, HelpCircle, ChevronRight,
-  SlidersHorizontal, PlusCircle, Info,
+  MoreVertical, Trash2, HelpCircle, ChevronRight, Link2,
+  SlidersHorizontal, PlusCircle, Pencil, Info, Settings2,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { adminApi } from '@/services/adminApiService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
@@ -29,52 +29,45 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { handleFormError } from '@/lib/handle-form-error';
-import { FieldError } from '@/components/ui/field-error';
-import { cn } from '@/lib/utils';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
+import type { SkillDomain } from './CategoriesPage';
 
 interface Assessment { id: number; title_ar: string; title_en: string }
-interface Category {
-  id: number;
-  assessment_id: number;
-  name_ar: string;
-  name_en: string;
-  description_ar?: string;
-  description_en?: string;
-  weight: number;
-  order: number;
-  questions_count?: number;
-}
-interface FormState {
-  name_ar: string; name_en: string;
-  description_ar: string; description_en: string;
-  weight: string; order: string;
-}
-const emptyForm: FormState = { name_ar: '', name_en: '', description_ar: '', description_en: '', weight: '1', order: '0' };
 
 interface CatOption { id: number; text_ar: string; text_en?: string; weight: number; type: 'positive' | 'negative'; order: number }
 interface CatOptForm { text_ar: string; text_en: string; weight: string; type: 'positive' | 'negative' }
 const emptyCatOptForm: CatOptForm = { text_ar: '', text_en: '', weight: '1', type: 'positive' };
 
+function unwrapList<T>(payload: unknown): T[] {
+  if (Array.isArray(payload)) return payload as T[];
+  const d = (payload as { data?: T[] })?.data;
+  return Array.isArray(d) ? d : [];
+}
+
+/**
+ * Which global skill domains an assessment tests.
+ *
+ * The domains themselves are created and edited in CategoriesPage — here you
+ * only link/unlink them, and the question counts shown are THIS assessment's.
+ */
 export default function AssessmentCategoriesPage() {
   const { assessmentId } = useParams<{ assessmentId: string }>();
   const navigate = useNavigate();
-  const [assessment, setAssessment] = useState<Assessment | null>(null);
-  const [items, setItems] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<Category | null>(null);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [form, setForm] = useState<FormState>(emptyForm);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
+  const id = Number(assessmentId);
 
-  // Category options sheet state
-  const [optCategory, setOptCategory] = useState<Category | null>(null);
+  const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [items, setItems] = useState<SkillDomain[]>([]);
+  const [allDomains, setAllDomains] = useState<SkillDomain[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [linking, setLinking] = useState(false);
+  const [linkSelection, setLinkSelection] = useState<Set<number>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const [detachItem, setDetachItem] = useState<SkillDomain | null>(null);
+  const [detaching, setDetaching] = useState(false);
+
+  // Domain options sheet state (options are per assessment + domain)
+  const [optCategory, setOptCategory] = useState<SkillDomain | null>(null);
   const [optItems, setOptItems] = useState<CatOption[]>([]);
   const [optLoading, setOptLoading] = useState(false);
   const [asmHasOptions, setAsmHasOptions] = useState(false);
@@ -85,102 +78,87 @@ export default function AssessmentCategoriesPage() {
   const [optSaving, setOptSaving] = useState(false);
   const [optDeleting, setOptDeleting] = useState(false);
 
-  const id = Number(assessmentId);
-
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const catRes = await adminApi.categories.list(id);
-      const cats = catRes.data as unknown as Category[] | { data: Category[] };
-      setItems(Array.isArray(cats) ? cats : (cats as { data: Category[] }).data ?? []);
+      const [linkedRes, allRes, asmRes] = await Promise.all([
+        adminApi.assessmentCategories.list(id),
+        adminApi.categories.list(),
+        adminApi.assessments.get(id),
+      ]);
+      setItems(unwrapList<SkillDomain>(linkedRes.data));
+      setAllDomains(unwrapList<SkillDomain>(allRes.data));
 
-      const fullRes = await fetch(`/api/admin/assessments/${id}`, { headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token') ?? ''}` } });
-      if (fullRes.ok) {
-        const json = await fullRes.json();
-        setAssessment(json.data ?? null);
-      }
+      const asm = asmRes.data as unknown as Assessment | { data: Assessment };
+      setAssessment('id' in (asm as Assessment) ? asm as Assessment : (asm as { data: Assessment }).data ?? null);
     } catch (err) {
       console.error(err);
-      toast.error('فشل تحميل الفئات');
+      toast.error('فشل تحميل المجالات');
     } finally { setLoading(false); }
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
 
-  const openCreate = () => { setForm(emptyForm); setFieldErrors({}); setCreating(true); };
-  const openEdit = (c: Category) => {
-    setForm({ name_ar: c.name_ar, name_en: c.name_en, description_ar: c.description_ar ?? '', description_en: c.description_en ?? '', weight: String(c.weight), order: String(c.order) });
-    setFieldErrors({});
-    setEditing(c);
+  const openLink = () => {
+    setLinkSelection(new Set(items.map(i => i.id)));
+    setLinking(true);
   };
 
-  const buildPayload = () => {
-    if (!form.name_ar.trim() || !form.name_en.trim()) {
-      toast.error('الاسم مطلوب');
-      return null;
+  const toggleLink = (categoryId: number) =>
+    setLinkSelection(prev => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) next.delete(categoryId); else next.add(categoryId);
+      return next;
+    });
+
+  const submitLink = async () => {
+    const toAttach = [...linkSelection].filter(cid => !items.some(i => i.id === cid));
+
+    if (toAttach.length === 0) {
+      setLinking(false);
+      return;
     }
-    return { name_ar: form.name_ar, name_en: form.name_en, description_ar: form.description_ar || null, description_en: form.description_en || null, weight: Number(form.weight), order: Number(form.order) };
-  };
 
-  const submitCreate = async () => {
-    const payload = buildPayload(); if (!payload) return;
     setSaving(true);
     try {
-      await adminApi.categories.create(id, payload);
-      toast.success('تمت إضافة الفئة');
-      setCreating(false); await load();
+      await adminApi.assessmentCategories.attach(id, toAttach);
+      toast.success('تم ربط المجالات');
+      setLinking(false); await load();
     } catch (err) {
       console.error(err);
-      handleFormError(err, setFieldErrors, 'فشل إضافة الفئة');
+      toast.error('فشل ربط المجالات');
     } finally { setSaving(false); }
   };
 
-  const submitUpdate = async () => {
-    if (!editing) return;
-    const payload = buildPayload(); if (!payload) return;
-    setSaving(true);
+  const submitDetach = async () => {
+    if (!detachItem) return;
+    setDetaching(true);
     try {
-      await adminApi.categories.update(id, editing.id, payload);
-      toast.success('تم تحديث الفئة');
-      setEditing(null); await load();
+      await adminApi.assessmentCategories.detach(id, detachItem.id);
+      toast.success('تم إلغاء ربط المجال');
+      setDetachItem(null); await load();
     } catch (err) {
       console.error(err);
-      handleFormError(err, setFieldErrors, 'فشل تحديث الفئة');
-    } finally { setSaving(false); }
-  };
-
-  const submitDelete = async () => {
-    if (deleteId === null) return;
-    setDeleting(true);
-    try {
-      await adminApi.categories.remove(id, deleteId);
-      toast.success('تم حذف الفئة');
-      setDeleteId(null); await load();
-    } catch (err) {
-      console.error(err);
-      toast.error('فشل حذف الفئة');
-    } finally { setDeleting(false); }
+      // Refused (422) while this assessment still has questions in the domain.
+      toast.error(err instanceof Error ? err.message : 'فشل إلغاء الربط');
+    } finally { setDetaching(false); }
   };
 
   const reloadCatOpts = async (catId: number) => {
-    const res = await adminApi.categoryOptions.list(catId);
-    const data = res.data as unknown as CatOption[];
-    setOptItems(Array.isArray(data) ? data : (data as unknown as { data: CatOption[] }).data ?? []);
+    const res = await adminApi.categoryOptions.list(id, catId);
+    setOptItems(unwrapList<CatOption>(res.data));
   };
 
-  const openOptionsSheet = async (cat: Category) => {
+  const openOptionsSheet = async (cat: SkillDomain) => {
     setOptCategory(cat);
     setOptLoading(true);
     try {
       const [catRes, asmRes] = await Promise.all([
-        adminApi.categoryOptions.list(cat.id),
+        adminApi.categoryOptions.list(id, cat.id),
         adminApi.assessmentOptions.list(id),
       ]);
-      const catData = catRes.data as unknown as CatOption[];
-      setOptItems(Array.isArray(catData) ? catData : (catData as unknown as { data: CatOption[] }).data ?? []);
-      const asmData = asmRes.data as unknown as CatOption[];
-      const asmOpts = Array.isArray(asmData) ? asmData : (asmData as unknown as { data: CatOption[] }).data ?? [];
-      setAsmHasOptions(asmOpts.length > 0);
+      setOptItems(unwrapList<CatOption>(catRes.data));
+      setAsmHasOptions(unwrapList<CatOption>(asmRes.data).length > 0);
     } catch { setOptItems([]); setAsmHasOptions(false); }
     finally { setOptLoading(false); }
   };
@@ -196,11 +174,10 @@ export default function AssessmentCategoriesPage() {
   };
 
   const submitOptCreate = async () => {
-    if (!optCategory || !optCreatingType) return;
-    if (!optForm.text_ar.trim()) return;
+    if (!optCategory || !optCreatingType || !optForm.text_ar.trim()) return;
     setOptSaving(true);
     try {
-      await adminApi.categoryOptions.create(optCategory.id, { text_ar: optForm.text_ar, text_en: optForm.text_en || null, weight: Number(optForm.weight), type: optForm.type });
+      await adminApi.categoryOptions.create(id, optCategory.id, { text_ar: optForm.text_ar, text_en: optForm.text_en || null, weight: Number(optForm.weight), type: optForm.type });
       setOptCreatingType(null);
       await reloadCatOpts(optCategory.id);
     } catch {
@@ -212,7 +189,7 @@ export default function AssessmentCategoriesPage() {
     if (!optCategory || !optEditing) return;
     setOptSaving(true);
     try {
-      await adminApi.categoryOptions.update(optCategory.id, optEditing.id, { text_ar: optForm.text_ar, text_en: optForm.text_en || null, weight: Number(optForm.weight), type: optForm.type });
+      await adminApi.categoryOptions.update(id, optCategory.id, optEditing.id, { text_ar: optForm.text_ar, text_en: optForm.text_en || null, weight: Number(optForm.weight), type: optForm.type });
       setOptEditing(null);
       await reloadCatOpts(optCategory.id);
     } catch {
@@ -224,7 +201,7 @@ export default function AssessmentCategoriesPage() {
     if (!optCategory || optDeleteId === null) return;
     setOptDeleting(true);
     try {
-      await adminApi.categoryOptions.remove(optCategory.id, optDeleteId);
+      await adminApi.categoryOptions.remove(id, optCategory.id, optDeleteId);
       setOptDeleteId(null);
       await reloadCatOpts(optCategory.id);
     } catch {
@@ -232,56 +209,48 @@ export default function AssessmentCategoriesPage() {
     } finally { setOptDeleting(false); }
   };
 
-  const ActionMenu = ({ item }: { item: Category }) => (
+  const ActionMenu = ({ item }: { item: SkillDomain }) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon"><MoreVertical className="h-4 w-4" /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" style={{ direction: 'rtl' }}>
-        <DropdownMenuItem onClick={() => openEdit(item)}><Pencil className="ml-2 h-4 w-4" /> تعديل</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate(`/admin/categories/${item.id}/questions`)}>
+        <DropdownMenuItem onClick={() => navigate(`/admin/assessments/${id}/categories/${item.id}/questions`)}>
           <HelpCircle className="ml-2 h-4 w-4" /> إدارة الأسئلة
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => openOptionsSheet(item)}>
-          <SlidersHorizontal className="ml-2 h-4 w-4" /> خيارات الفئة
+          <SlidersHorizontal className="ml-2 h-4 w-4" /> خيارات المجال
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-destructive" onClick={() => setDeleteId(item.id)}>
-          <Trash2 className="ml-2 h-4 w-4" /> حذف
+        <DropdownMenuItem onClick={() => navigate('/admin/categories')}>
+          <Settings2 className="ml-2 h-4 w-4" /> تعديل المجال (عام)
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="text-destructive" onClick={() => setDetachItem(item)}>
+          <Trash2 className="ml-2 h-4 w-4" /> إلغاء الربط
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 
-  const FormBody = () => (
-    <div className="space-y-4 mt-4">
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2"><Label>الاسم (عربي)</Label><Input value={form.name_ar} onChange={(e) => { setForm({ ...form, name_ar: e.target.value }); clearFieldError('name_ar'); }} className={cn(fieldErrors.name_ar && 'border-destructive')} /><FieldError msg={fieldErrors.name_ar} /></div>
-        <div className="space-y-2"><Label>الاسم (إنجليزي)</Label><Input value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} className={cn(fieldErrors.name_en && 'border-destructive')} /><FieldError msg={fieldErrors.name_en} /></div>
-      </div>
-      <div className="space-y-2"><Label>الوصف (عربي)</Label><Textarea value={form.description_ar} onChange={(e) => setForm({ ...form, description_ar: e.target.value })} rows={2} /></div>
-      <div className="space-y-2"><Label>الوصف (إنجليزي)</Label><Textarea value={form.description_en} onChange={(e) => setForm({ ...form, description_en: e.target.value })} rows={2} /></div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2"><Label>الوزن (1–255)</Label><Input type="number" min={1} max={255} value={form.weight} onChange={(e) => { setForm({ ...form, weight: e.target.value }); clearFieldError('weight'); }} className={cn(fieldErrors.weight && 'border-destructive')} /><FieldError msg={fieldErrors.weight} /></div>
-        <div className="space-y-2"><Label>الترتيب</Label><Input type="number" min={0} value={form.order} onChange={(e) => { setForm({ ...form, order: e.target.value }); clearFieldError('order'); }} className={cn(fieldErrors.order && 'border-destructive')} /><FieldError msg={fieldErrors.order} /></div>
-      </div>
-    </div>
-  );
-
   return (
-    <AdminLayout title="فئات الاختبار">
+    <AdminLayout title="مجالات الاختبار">
       <div className="space-y-4">
-        {/* Breadcrumb */}
         <nav className="flex items-center gap-1 text-sm text-muted-foreground flex-row-reverse">
           <Link to="/admin/assessments" className="hover:text-foreground">الاختبارات</Link>
           <ChevronRight className="h-4 w-4" />
           <span className="text-foreground font-medium">{assessment?.title_ar ?? '...'}</span>
           <ChevronRight className="h-4 w-4" />
-          <span>الفئات</span>
+          <span>المجالات</span>
         </nav>
 
+        <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+          <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <p>المجالات مشتركة بين جميع الاختبارات. هنا تختار المجالات التي يقيسها هذا الاختبار فقط — لتعديل أسماء المجالات أو إضافة مجال جديد، افتح <Link to="/admin/categories" className="underline font-medium">مجالات المهارات</Link>.</p>
+        </div>
+
         <div className="flex items-center justify-end">
-          <Button onClick={openCreate}><Plus className="h-4 w-4 ml-2" /> إضافة فئة</Button>
+          <Button onClick={openLink}><Link2 className="h-4 w-4 ml-2" /> ربط المجالات</Button>
         </div>
 
         <AdminTableShell>
@@ -289,9 +258,9 @@ export default function AssessmentCategoriesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="text-right">الترتيب</TableHead>
-                <TableHead className="text-right">الاسم (عربي)</TableHead>
+                <TableHead className="text-right">المجال</TableHead>
                 <TableHead className="text-right">الوزن</TableHead>
-                <TableHead className="text-right">الأسئلة</TableHead>
+                <TableHead className="text-right">أسئلة هذا الاختبار</TableHead>
                 <TableHead className="text-right">الإجراءات</TableHead>
               </TableRow>
             </TableHeader>
@@ -300,13 +269,20 @@ export default function AssessmentCategoriesPage() {
                 <AdminShimmer cols={5} rows={4} />
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">لا توجد فئات</TableCell>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                    لا توجد مجالات مرتبطة بهذا الاختبار — اضغط «ربط المجالات».
+                  </TableCell>
                 </TableRow>
               ) : (
                 [...items].sort((a, b) => a.order - b.order).map((item, idx) => (
                   <TableRow key={item.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
                     <TableCell className="text-right"><span dir="ltr">{item.order}</span></TableCell>
-                    <TableCell className="text-right font-medium">{item.name_ar}</TableCell>
+                    <TableCell className="text-right font-medium">
+                      <span className="flex items-center gap-2 justify-start">
+                        {item.color && <span className="w-3 h-3 rounded-full border flex-shrink-0" style={{ background: item.color }} />}
+                        {item.name_ar}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-right"><Badge variant="outline"><span dir="ltr">{item.weight}</span></Badge></TableCell>
                     <TableCell className="text-right"><Badge variant="outline"><span dir="ltr">{item.questions_count ?? 0}</span></Badge></TableCell>
                     <TableCell className="text-right"><ActionMenu item={item} /></TableCell>
@@ -317,47 +293,73 @@ export default function AssessmentCategoriesPage() {
           </Table>
         </AdminTableShell>
 
-        {/* Category CRUD Dialogs */}
-        <Dialog open={creating} onOpenChange={(o) => !o && setCreating(false)}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader><DialogTitle>إضافة فئة</DialogTitle></DialogHeader>
-            {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+        {/* Link domains */}
+        <Dialog open={linking} onOpenChange={(o) => !o && setLinking(false)}>
+          <DialogContent className="max-w-md" style={{ direction: 'rtl' }}>
+            <DialogHeader><DialogTitle>ربط المجالات بهذا الاختبار</DialogTitle></DialogHeader>
+            <div className="space-y-2 mt-3 max-h-80 overflow-y-auto">
+              {allDomains.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-4">لا توجد مجالات. أضِف مجالاً أولاً.</p>
+              )}
+              {[...allDomains].sort((a, b) => a.order - b.order).map((d) => {
+                const alreadyLinked = items.some(i => i.id === d.id);
+                return (
+                  <label
+                    key={d.id}
+                    className="flex items-center gap-3 rounded-lg border p-3 cursor-pointer hover:bg-muted/40 transition-colors"
+                  >
+                    <Checkbox
+                      checked={linkSelection.has(d.id)}
+                      // Unlinking is a guarded action (questions would be orphaned), so it
+                      // goes through the row menu rather than this checkbox.
+                      disabled={alreadyLinked}
+                      onCheckedChange={() => toggleLink(d.id)}
+                    />
+                    {d.color && <span className="w-3 h-3 rounded-full border flex-shrink-0" style={{ background: d.color }} />}
+                    <span className="flex-1 text-sm font-medium">{d.name_ar}</span>
+                    {alreadyLinked && <Badge variant="outline" className="text-xs">مرتبط</Badge>}
+                  </label>
+                );
+              })}
+            </div>
+            <Button onClick={submitLink} disabled={saving} className="w-full mt-3">
+              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+            </Button>
           </DialogContent>
         </Dialog>
 
-        <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader><DialogTitle>تعديل فئة</DialogTitle></DialogHeader>
-            {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
-          </DialogContent>
-        </Dialog>
-
-        <AlertDialog open={deleteId !== null} onOpenChange={(o) => !o && setDeleteId(null)}>
+        <AlertDialog open={!!detachItem} onOpenChange={(o) => !o && setDetachItem(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>حذف الفئة؟</AlertDialogTitle>
-              <AlertDialogDescription>سيُحذف مع جميع الأسئلة والخيارات المرتبطة بها.</AlertDialogDescription>
+              <AlertDialogTitle>إلغاء ربط المجال؟</AlertDialogTitle>
+              <AlertDialogDescription>
+                لن يُحذف المجال — سيبقى متاحاً للاختبارات الأخرى. سيُرفض الإلغاء إذا كان هذا
+                الاختبار يحتوي على أسئلة في هذا المجال.
+              </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel disabled={deleting}>إلغاء</AlertDialogCancel>
-              <AlertDialogAction onClick={submitDelete} disabled={deleting}>{deleting ? 'جارٍ الحذف...' : 'حذف'}</AlertDialogAction>
+              <AlertDialogCancel disabled={detaching}>إلغاء</AlertDialogCancel>
+              <AlertDialogAction onClick={submitDetach} disabled={detaching}>{detaching ? 'جارٍ...' : 'إلغاء الربط'}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
 
-        {/* Category Options Sheet */}
+        {/* Domain options sheet (per assessment + domain) */}
         <Sheet open={!!optCategory} onOpenChange={(o) => !o && setOptCategory(null)}>
           <SheetContent side="left" className="w-full sm:max-w-lg overflow-y-auto" style={{ direction: 'rtl' }}>
             <SheetHeader className="text-right">
-              <SheetTitle>خيارات الفئة — {optCategory?.name_ar}</SheetTitle>
+              <SheetTitle>خيارات المجال — {optCategory?.name_ar}</SheetTitle>
             </SheetHeader>
 
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-muted bg-muted/40 p-3 text-xs text-muted-foreground">
+              <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+              <p>هذه الخيارات تخص هذا الاختبار في هذا المجال فقط، ولا تؤثر على الاختبارات الأخرى التي تستخدم المجال نفسه.</p>
+            </div>
+
             {asmHasOptions && (
-              <div className="mt-4 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
                 <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                <p>هذا الاختبار يحتوي على خيارات عامة — خيارات الفئة ستأخذ الأولوية عليها عند وجودها.</p>
+                <p>هذا الاختبار يحتوي على خيارات عامة — خيارات المجال ستأخذ الأولوية عليها عند وجودها.</p>
               </div>
             )}
 
@@ -406,7 +408,6 @@ export default function AssessmentCategoriesPage() {
           </SheetContent>
         </Sheet>
 
-        {/* Option Create/Edit Dialog */}
         <Dialog open={!!optCreatingType || !!optEditing} onOpenChange={(o) => { if (!o) { setOptCreatingType(null); setOptEditing(null); } }}>
           <DialogContent className="max-w-sm" style={{ direction: 'rtl' }}>
             <DialogHeader><DialogTitle>{optEditing ? 'تعديل خيار' : 'إضافة خيار'}</DialogTitle></DialogHeader>
@@ -421,7 +422,6 @@ export default function AssessmentCategoriesPage() {
           </DialogContent>
         </Dialog>
 
-        {/* Option Delete */}
         <AlertDialog open={optDeleteId !== null} onOpenChange={(o) => !o && setOptDeleteId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>

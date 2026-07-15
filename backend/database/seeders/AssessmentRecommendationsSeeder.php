@@ -56,7 +56,7 @@ class AssessmentRecommendationsSeeder extends Seeder
              'created_at' => '2025-09-13 19:31:19', 'updated_at' => '2025-09-13 19:31:19'],
             ['id' =>  9, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => null, 'skill_id' => null,
              'title_ar' => 'الطالب يمتلك أساسيات مهارات المستقبل', 'title_en' => 'Student has basic future skills',
-             'body_ar' => 'يمتلك الطالب أساسيات مهارات المستقبل لكن بشكل متباين، أي أن بعض المجالات أقوى من الأخرى. يظهر استعدادًا للتطور لكنه يحتاج إلى تعزيز وصقل في عدة أبعاد.',
+             'body_ar' => 'يمتلك الطالب أساسيات مهارات المستقبل لكن بشكل متباين، أي أن بعض المجالات أقوى من الأخرى. يظهر استعدادًا للتطور لكنه يحتاج إلى تعزيز وصقل في عدة أبعاد. ويظهر هذا المستوى حاجة إلى تنمية المهارات لتصل إلى الهدف المنشود.',
              'created_at' => '2025-09-13 19:54:42', 'updated_at' => '2025-09-13 19:54:42'],
             ['id' => 10, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => 1, 'skill_id' => null,
              'title_ar' => 'قدرة متوسطة في التحليل وحل المشكلات', 'title_en' => 'Average analytical and problem-solving skills',
@@ -64,7 +64,7 @@ class AssessmentRecommendationsSeeder extends Seeder
              'created_at' => '2025-09-13 19:55:24', 'updated_at' => '2025-09-13 19:55:24'],
             ['id' => 11, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => 2, 'skill_id' => null,
              'title_ar' => 'قدرة متوسطة في المهارات الرقمية', 'title_en' => 'Average digital skills',
-             'body_ar' => 'يظهر الطالب قدرة على استخدام التقنية في بعض جوانب التعلم والإنتاجية، إلا أن ممارساته قد لا تكون دائمًا منظمة أو آمنة. لديه وعي أوَّلي بالمواطنة الرقمية، لكنه يحتاج إلى تعزيز مهارات الإدارة والتحليل الرقمي بشكل أعمق.',
+             'body_ar' => 'يظهر الطالب قدرة على استخدام التقنية في بعض جوانب التعلم والإنتاجية، إلا أن ممارساته قد لا تكون دائمًا منظمة أو آمنة. لديه وعي أوَّلي بالمواطنة الرقمية، لكنه يحتاج إلى تعزيز مهارات الإدارة والتحليل الرقمي بشكل أعمق.',
              'created_at' => '2025-09-13 19:55:35', 'updated_at' => '2025-09-13 19:56:07'],
             ['id' => 12, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => 3, 'skill_id' => null,
              'title_ar' => 'قدرة متوسطة في المهارات الشخصية', 'title_en' => 'Average personal skills',
@@ -72,7 +72,7 @@ class AssessmentRecommendationsSeeder extends Seeder
              'created_at' => '2025-09-13 19:55:51', 'updated_at' => '2025-09-13 19:55:51'],
             ['id' => 13, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => 4, 'skill_id' => null,
              'title_ar' => 'قدرة متوسطة في المهارات الاجتماعية', 'title_en' => 'Average social skills',
-             'body_ar' => 'يظهر الطالب قدرة على التواصل والتعاون في مواقف مألوفة، إلا أن كفاءته قد تقل في البيئات الجديدة أو تحت الضغط. يشارك أحيانًا في العمل الجماعي، لكنه يحتاج إلى تطوير إستراتيجيات أعمق لبناء علاقات إيجابية.',
+             'body_ar' => 'يظهر الطالب قدرة على التواصل والتعاون في مواقف مألوفة، إلا أن كفاءته قد تقل في البيئات الجديدة أو تحت الضغط. يشارك أحيانًا في العمل الجماعي، لكنه يحتاج إلى تطوير إستراتيجيات أعمق لبناء علاقات إيجابية وممارسة القيادة.',
              'created_at' => '2025-09-13 19:56:23', 'updated_at' => '2025-09-13 19:56:23'],
             ['id' => 14, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => null, 'skill_id' => null,
              'title_ar' => 'تطوير نقاط القوة للمستوى المتوسط', 'title_en' => 'Develop strengths for average level',
@@ -80,7 +80,7 @@ class AssessmentRecommendationsSeeder extends Seeder
              'created_at' => '2025-09-13 19:57:44', 'updated_at' => '2025-09-13 19:57:44'],
             ['id' => 15, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => null, 'skill_id' => null,
              'title_ar' => 'التعلم الذاتي عبر منصات رقمية', 'title_en' => 'Self-learning via digital platforms',
-             'body_ar' => 'توفير فرص للتعلم الذاتي عبر منصات رقمية مع متابعة وتغذية راجعة.',
+             'body_ar' => 'توفير فرص للتعلم الذاتي عبر منصات رقمية مع متابعة وتغذية راجعة',
              'created_at' => '2025-09-13 19:58:06', 'updated_at' => '2025-09-13 19:58:06'],
             ['id' => 16, 'level_id' => 2, 'assessment_id' => 1, 'category_id' => null, 'skill_id' => null,
              'title_ar' => 'أدوار قيادية تدريجية', 'title_en' => 'Gradual leadership roles',
@@ -130,10 +130,15 @@ class AssessmentRecommendationsSeeder extends Seeder
 
         foreach ($rows as &$row) {
             $row['type']      = $this->mapType($row['level_id']);
+            // body_en is NOT NULL with no default. Omitting it let insertOrIgnore
+            // downgrade the error to a warning and store an empty string, so mirror
+            // the Arabic until real translations exist (same convention as text_en).
+            $row['body_en']   = $row['body_ar'];
             $row['min_score'] = 0;
             $row['max_score'] = 100;
             $row['is_active'] = 1;
         }
+        unset($row);
 
         DB::table('recommendations')->insertOrIgnore($rows);
     }

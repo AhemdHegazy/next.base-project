@@ -77,7 +77,10 @@ const emptyForm: FormState = {
 };
 
 export default function CategoryQuestionsPage() {
-  const { categoryId } = useParams<{ categoryId: string }>();
+  // Both are load-bearing: a domain is shared across assessments, so questions
+  // must be scoped by assessment AND domain or they mix.
+  const { assessmentId, categoryId } = useParams<{ assessmentId: string; categoryId: string }>();
+  const asmId = Number(assessmentId);
   const catId = Number(categoryId);
 
   const [category, setCategory] = useState<Category | null>(null);
@@ -103,21 +106,25 @@ export default function CategoryQuestionsPage() {
 
   const loadMeta = useCallback(async () => {
     try {
-      const [sRes, catRes] = await Promise.all([
+      // The assessment comes from the route now — a shared domain no longer names one.
+      const [sRes, catRes, asmRes] = await Promise.all([
         adminApi.skills.list(),
         adminApi.categories.get(catId),
+        adminApi.assessments.get(asmId),
       ]);
       const sp = sRes.data as unknown as Skill[];
       setSkills(Array.isArray(sp) ? sp : []);
 
-      const cat = catRes.data as unknown as { id: number; name_ar: string; assessment_id?: number; assessment?: Assessment };
+      const cat = catRes.data as unknown as { id: number; name_ar: string };
       setCategory(cat);
-      if (cat.assessment) setAssessment(cat.assessment);
 
-      // Determine inherited options: check category first, then assessment
+      const asm = asmRes.data as unknown as Assessment | { data: Assessment };
+      setAssessment('id' in (asm as Assessment) ? asm as Assessment : (asm as { data: Assessment }).data ?? null);
+
+      // Inherited options: this assessment's domain options first, then its global ones.
       const [catOptRes, asmOptRes] = await Promise.all([
-        adminApi.categoryOptions.list(catId),
-        cat.assessment_id ? adminApi.assessmentOptions.list(cat.assessment_id) : Promise.resolve({ data: [] }),
+        adminApi.categoryOptions.list(asmId, catId),
+        adminApi.assessmentOptions.list(asmId),
       ]);
       const catOpts = catOptRes.data as unknown as InheritedOption[];
       const catOptArr = Array.isArray(catOpts) ? catOpts : (catOpts as unknown as { data: InheritedOption[] }).data ?? [];
@@ -131,12 +138,12 @@ export default function CategoryQuestionsPage() {
         setInheritedOptions({ source: 'assessment', items: asmOptArr });
       }
     } catch (err) { console.error(err); }
-  }, [catId]);
+  }, [asmId, catId]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.questions.list(catId, { page, per_page: perPage });
+      const res = await adminApi.questions.list(asmId, catId, { page, per_page: perPage });
       const payload = res.data as unknown as { data: Question[]; meta?: PaginatedMeta };
       setItems(payload.data ?? []);
       setMeta(payload.meta);
@@ -144,7 +151,7 @@ export default function CategoryQuestionsPage() {
       console.error(err);
       toast.error('فشل تحميل الأسئلة');
     } finally { setLoading(false); }
-  }, [catId, page, perPage]);
+  }, [asmId, catId, page, perPage]);
 
   useEffect(() => { loadMeta(); }, [loadMeta]);
   useEffect(() => { load(); }, [load]);
@@ -152,7 +159,7 @@ export default function CategoryQuestionsPage() {
   const openCreate = () => { setForm(emptyForm); setFieldErrors({}); setCreating(true); };
   const openEdit = async (q: Question) => {
     try {
-      const res = await adminApi.questions.get(catId, q.id);
+      const res = await adminApi.questions.get(asmId, catId, q.id);
       const full = res.data as unknown as Question & { options?: FormOption[] };
       setForm({
         text_ar: full.text_ar, text_en: full.text_en,
@@ -214,7 +221,7 @@ export default function CategoryQuestionsPage() {
     const payload = buildPayload(); if (!payload) return;
     setSaving(true);
     try {
-      await adminApi.questions.create(catId, payload);
+      await adminApi.questions.create(asmId, catId, payload);
       toast.success('تمت إضافة السؤال');
       setCreating(false); await load();
     } catch (err) {
@@ -228,7 +235,7 @@ export default function CategoryQuestionsPage() {
     const payload = buildPayload(); if (!payload) return;
     setSaving(true);
     try {
-      await adminApi.questions.update(catId, editing.id, payload);
+      await adminApi.questions.update(asmId, catId, editing.id, payload);
       toast.success('تم تحديث السؤال');
       setEditing(null); await load();
     } catch (err) {
@@ -241,7 +248,7 @@ export default function CategoryQuestionsPage() {
     if (deleteId === null) return;
     setDeleting(true);
     try {
-      await adminApi.questions.remove(catId, deleteId);
+      await adminApi.questions.remove(asmId, catId, deleteId);
       toast.success('تم حذف السؤال');
       setDeleteId(null); await load();
     } catch (err) {
@@ -252,7 +259,7 @@ export default function CategoryQuestionsPage() {
 
   const submitDuplicate = async (q: Question) => {
     try {
-      await adminApi.questions.duplicate(catId, q.id);
+      await adminApi.questions.duplicate(asmId, catId, q.id);
       toast.success('تم نسخ السؤال');
       await load();
     } catch (err) {
@@ -367,7 +374,7 @@ export default function CategoryQuestionsPage() {
         <FieldError msg={fieldErrors.type} />
         <div className="space-y-3">
           {inheritedOptions.items.length > 0 && form.options.length === 0 && InheritedOptionsPanel()}
-          <OptionsEditor />
+          {OptionsEditor()}
         </div>
       </div>
       <div className="space-y-2">
@@ -388,17 +395,17 @@ export default function CategoryQuestionsPage() {
   );
 
   return (
-    <AdminLayout title="أسئلة الفئة">
+    <AdminLayout title="أسئلة المجال">
       <div className="space-y-4">
+        {/* Sourced from the route, so it always names the assessment being edited —
+            a shared domain has no single parent to derive it from. */}
         <nav className="flex items-center gap-1 text-sm text-muted-foreground flex-row-reverse">
           <Link to="/admin/assessments" className="hover:text-foreground">الاختبارات</Link>
           <ChevronRight className="h-4 w-4" />
-          {assessment && (
-            <>
-              <Link to={`/admin/assessments/${assessment.id}/categories`} className="hover:text-foreground">{assessment.title_ar}</Link>
-              <ChevronRight className="h-4 w-4" />
-            </>
-          )}
+          <Link to={`/admin/assessments/${asmId}/categories`} className="hover:text-foreground">
+            {assessment?.title_ar ?? '...'}
+          </Link>
+          <ChevronRight className="h-4 w-4" />
           <span className="text-foreground font-medium">{category?.name_ar ?? '...'}</span>
           <ChevronRight className="h-4 w-4" />
           <span>الأسئلة</span>
@@ -409,8 +416,8 @@ export default function CategoryQuestionsPage() {
             <Info className="h-4 w-4 flex-shrink-0" />
             <span>
               خيارات الإجابة مورّثة من{' '}
-              <strong>{inheritedOptions.source === 'assessment' ? 'الاختبار' : 'الفئة'}</strong>
-              {' '}— يشترك بها جميع أسئلة هذه الفئة
+              <strong>{inheritedOptions.source === 'assessment' ? 'الاختبار' : 'المجال'}</strong>
+              {' '}— يشترك بها جميع أسئلة هذا الاختبار في هذا المجال
             </span>
           </div>
         )}

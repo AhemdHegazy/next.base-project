@@ -52,9 +52,9 @@ class TopCategoryResolver
         }
 
         if (!$attempt) {
-            // No assessment yet → return the four assessment categories with zero scores.
-            $categoryList = Category::where('assessment_id', 1)
-                ->orderBy('order')
+            // No assessment yet → return the skill domains with zero scores. These are
+            // global now, so this no longer has to guess that assessment 1 owns them.
+            $categoryList = Category::orderBy('order')
                 ->get(['id', 'name_ar', 'name_en']);
 
             return [

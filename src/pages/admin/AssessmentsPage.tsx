@@ -357,7 +357,7 @@ export default function AssessmentsPage() {
           <Pencil className="ml-2 h-4 w-4" /> تعديل
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate(`/admin/assessments/${item.id}/categories`)}>
-          <FolderOpen className="ml-2 h-4 w-4" /> إدارة الفئات
+          <FolderOpen className="ml-2 h-4 w-4" /> ربط المجالات
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => openOptionsSheet(item)}>
           <SlidersHorizontal className="ml-2 h-4 w-4" /> إدارة الخيارات

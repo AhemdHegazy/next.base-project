@@ -55,3 +55,9 @@ migration/data/logs/*.log
 !migration/data/logs/.gitkeep
 migration/config/*.env
 !migration/config/*.env.example
+
+# Local database dumps at repo root — these contain real user rows
+# (names, emails, phones, password hashes). Never commit them.
+# Anchored with a leading slash so backend/database/data/*.sql stays tracked.
+/bispacen_future.sql
+/u252359879_socities_db.sql

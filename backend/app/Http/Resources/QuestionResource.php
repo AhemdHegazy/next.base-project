@@ -11,6 +11,7 @@ class QuestionResource extends JsonResource
     {
         return [
             'id'               => $this->id,
+            'assessment_id'    => $this->assessment_id,
             'category_id'      => $this->category_id,
             'skill_id'         => $this->skill_id,
             'level_id'         => $this->level_id,
@@ -25,6 +26,10 @@ class QuestionResource extends JsonResource
             'options'          => $this->whenLoaded('options', fn () => OptionResource::collection($this->options)),
             'skill'            => $this->whenLoaded('skill', fn () => new SkillResource($this->skill)),
             'level'            => $this->whenLoaded('level', fn () => new LevelResource($this->level)),
+            // question → domain → assessment. The domain tier must be eager-loaded
+            // already scoped to this question's assessment (a shared domain's options
+            // span every assessment); the assessment tier reads off the question,
+            // since a domain no longer names one.
             'effective_options' => $this->when(
                 $this->relationLoaded('options') || $this->relationLoaded('category'),
                 function () {
@@ -32,10 +37,10 @@ class QuestionResource extends JsonResource
                         return ['source' => 'question', 'items' => OptionResource::collection($this->options)];
                     }
                     $cat = $this->relationLoaded('category') ? $this->category : null;
-                    if ($cat && $cat->relationLoaded('options') && $cat->options->isNotEmpty()) {
-                        return ['source' => 'category', 'items' => OptionResource::collection($cat->options)];
+                    if ($cat && $cat->relationLoaded('allOptions') && $cat->allOptions->isNotEmpty()) {
+                        return ['source' => 'category', 'items' => OptionResource::collection($cat->allOptions)];
                     }
-                    $assessment = $cat?->relationLoaded('assessment') ? $cat->assessment : null;
+                    $assessment = $this->relationLoaded('assessment') ? $this->assessment : null;
                     if ($assessment && $assessment->relationLoaded('options') && $assessment->options->isNotEmpty()) {
                         return ['source' => 'assessment', 'items' => OptionResource::collection($assessment->options)];
                     }

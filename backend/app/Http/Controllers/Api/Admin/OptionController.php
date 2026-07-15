@@ -22,17 +22,23 @@ class OptionController extends Controller
 
     public function store(StoreOptionRequest $request, Question $question): JsonResponse
     {
-        $question->load('category.options', 'category.assessment.options');
-        $cat = $question->category;
+        // Both tiers are read for THIS question's assessment: the domain is shared,
+        // so its options span every assessment unless scoped.
+        $question->load([
+            'category.allOptions' => fn ($q) => $q->where('assessment_id', $question->assessment_id),
+            'assessment.options',
+        ]);
 
-        if ($cat?->options->isNotEmpty()) {
-            abort(422, 'الفئة تحتوي على خيارات. لا يمكن إضافة خيارات مخصصة للسؤال.');
+        if ($question->category?->allOptions->isNotEmpty()) {
+            abort(422, 'المجال يحتوي على خيارات. لا يمكن إضافة خيارات مخصصة للسؤال.');
         }
 
-        if ($cat?->assessment?->options->isNotEmpty()) {
+        if ($question->assessment?->options->isNotEmpty()) {
             abort(422, 'الاختبار يحتوي على خيارات عامة. لا يمكن إضافة خيارات مخصصة للسؤال.');
         }
 
+        // question_id alone identifies the owner (and through it the assessment),
+        // so this stays a pure question-level row.
         $data = array_merge($request->validated(), [
             'question_id' => $question->id,
             'order'       => $question->options()->max('order') + 1,

@@ -80,9 +80,13 @@ class AssessmentController extends Controller
             return $this->errorResponse('غير مصرح لك بهذا الاختبار', 'UNAUTHORIZED', null, 403);
         }
 
-        $assessment->load(['categories' => function ($q) {
-            $q->withCount(['questions as total_questions' => fn ($q) => $q->where('is_active', true)])
-              ->withSum(['questions as total_points' => fn ($q) => $q->where('is_active', true)], 'points')
+        // Counts must be scoped to this assessment — a shared domain's questions
+        // otherwise total every assessment's, inflating the pre-take summary.
+        $assessment->load(['categories' => function ($q) use ($assessment) {
+            $scope = fn ($q) => $q->where('assessment_id', $assessment->id)->where('is_active', true);
+
+            $q->withCount(['allQuestions as total_questions' => $scope])
+              ->withSum(['allQuestions as total_points' => $scope], 'points')
               ->orderBy('order');
         }]);
 

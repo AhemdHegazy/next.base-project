@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use Spatie\Activitylog\Support\LogOptions;
@@ -30,9 +31,16 @@ class Assessment extends Model
         static::creating(fn ($m) => $m->slug ??= Str::slug($m->title_en));
     }
 
-    public function categories(): HasMany
+    /** The skill domains this assessment tests — a subset of the global set. */
+    public function categories(): BelongsToMany
     {
-        return $this->hasMany(Category::class)->orderBy('order');
+        return $this->belongsToMany(Category::class)->orderBy('order');
+    }
+
+    /** This assessment's own questions, regardless of domain. */
+    public function questions(): HasMany
+    {
+        return $this->hasMany(Question::class);
     }
 
     public function assigns(): HasMany
@@ -40,14 +48,30 @@ class Assessment extends Model
         return $this->hasMany(Assign::class);
     }
 
+    /**
+     * Assessment-level recommendations only.
+     *
+     * Domain-scoped rows also carry an assessment_id (they have to — the domain
+     * itself is shared and can't imply one), so without this filter they would
+     * masquerade as assessment-level. Use Category::allRecommendations() for those.
+     */
     public function recommendations(): HasMany
     {
-        return $this->hasMany(Recommendation::class);
+        return $this->hasMany(Recommendation::class)->whereNull('category_id');
     }
 
+    /**
+     * Assessment-level answer options only — the fallback scale for questions
+     * with no options of their own. Domain- and question-scoped rows carry an
+     * assessment_id too, so they must be excluded here.
+     */
     public function options(): HasMany
     {
-        return $this->hasMany(Option::class)->orderBy('type')->orderBy('order');
+        return $this->hasMany(Option::class)
+            ->whereNull('category_id')
+            ->whereNull('question_id')
+            ->orderBy('type')
+            ->orderBy('order');
     }
 
     public function levels(): HasMany

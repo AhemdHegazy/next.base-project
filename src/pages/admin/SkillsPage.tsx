@@ -2,20 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { FieldError } from '@/components/ui/field-error';
 import { handleFormError } from '@/lib/handle-form-error';
 import { cn } from '@/lib/utils';
-import {
-  Plus, MoreVertical, Pencil, Trash2, FileDown,
-  Brain, Lightbulb, Target, Award, Star, Zap, Flame, Heart, Shield,
-  BookOpen, Code, Globe, Leaf, Rocket, Crown, Trophy, Medal, CheckCircle,
-  Users, UserCheck, Settings, Calculator, Palette, Music, Microscope,
-  Compass, TrendingUp, BarChart3, MessageCircle, Phone, Network, Cpu,
-  Database, Cloud, Lock, Key, Eye, Search, FileText, Clock, Calendar,
-  Smile, ThumbsUp, GraduationCap, Briefcase, DollarSign, Wallet,
-  PiggyBank, Activity, Bike, Package, Gift, Tag, Bell, Video, Monitor,
-  Smartphone, Wifi, Sun, Moon, Wind, Droplet, Mountain, Wrench, Hammer,
-  Pen, Edit3, Handshake, Swords, Gauge, Layers, Map, Grid2x2, LayoutGrid,
-  type LucideIcon,
-} from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Plus, MoreVertical, Pencil, Trash2, FileDown } from 'lucide-react';
+import { ICON_MAP, IconPicker } from '@/components/admin/IconPicker';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { ViewToggle } from '@/components/admin/ViewToggle';
 import { adminApi } from '@/services/adminApiService';
@@ -63,87 +51,6 @@ interface FormState {
   color: string;
 }
 const emptyForm: FormState = { name_ar: '', name_en: '', description_ar: '', description_en: '', icon: '', color: '' };
-
-const ICON_MAP: Record<string, LucideIcon> = {
-  brain: Brain, lightbulb: Lightbulb, target: Target, award: Award,
-  star: Star, zap: Zap, flame: Flame, heart: Heart, shield: Shield,
-  'book-open': BookOpen, code: Code, globe: Globe, leaf: Leaf,
-  rocket: Rocket, crown: Crown, trophy: Trophy, medal: Medal,
-  'check-circle': CheckCircle, users: Users, 'user-check': UserCheck,
-  settings: Settings, calculator: Calculator, palette: Palette,
-  music: Music, microscope: Microscope, compass: Compass,
-  'trending-up': TrendingUp, 'bar-chart-3': BarChart3,
-  'message-circle': MessageCircle, phone: Phone, network: Network,
-  cpu: Cpu, database: Database, cloud: Cloud, lock: Lock, key: Key,
-  eye: Eye, search: Search, 'file-text': FileText, clock: Clock,
-  calendar: Calendar, smile: Smile, 'thumbs-up': ThumbsUp,
-  'graduation-cap': GraduationCap, briefcase: Briefcase,
-  'dollar-sign': DollarSign, wallet: Wallet, 'piggy-bank': PiggyBank,
-  activity: Activity, bike: Bike, package: Package, gift: Gift,
-  tag: Tag, bell: Bell, video: Video, monitor: Monitor,
-  smartphone: Smartphone, wifi: Wifi, sun: Sun, moon: Moon,
-  wind: Wind, droplet: Droplet, mountain: Mountain, wrench: Wrench,
-  hammer: Hammer, pen: Pen, 'edit-3': Edit3, handshake: Handshake,
-  swords: Swords, gauge: Gauge, layers: Layers, map: Map,
-  'grid-2x2': Grid2x2, 'layout-grid': LayoutGrid,
-};
-
-function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const filtered = Object.entries(ICON_MAP).filter(([name]) => name.includes(q.toLowerCase()));
-  const SelectedIcon = value && ICON_MAP[value] ? ICON_MAP[value] : null;
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="flex items-center gap-2 w-full border border-input rounded-md px-3 py-2 text-sm bg-background hover:bg-muted transition-colors text-right"
-        >
-          {SelectedIcon
-            ? <><SelectedIcon className="h-4 w-4 flex-shrink-0" /><span className="font-mono text-xs flex-1 text-right">{value}</span></>
-            : <span className="text-muted-foreground flex-1 text-right">اختر أيقونة...</span>}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72 p-3" align="start">
-        <input
-          autoFocus
-          placeholder="بحث..."
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="w-full border border-input rounded-md px-2 py-1.5 text-sm mb-3 bg-background outline-none focus:ring-1 focus:ring-ring"
-          dir="ltr"
-        />
-        <div className="grid grid-cols-7 gap-1 max-h-52 overflow-y-auto">
-          {filtered.map(([name, Icon]) => (
-            <button
-              key={name}
-              type="button"
-              title={name}
-              onClick={() => { onChange(name); setOpen(false); setQ(''); }}
-              className={`flex items-center justify-center p-1.5 rounded hover:bg-muted transition-colors ${value === name ? 'bg-primary text-primary-foreground' : ''}`}
-            >
-              <Icon className="h-4 w-4" />
-            </button>
-          ))}
-          {filtered.length === 0 && (
-            <p className="col-span-7 text-center text-xs text-muted-foreground py-4">لا نتائج</p>
-          )}
-        </div>
-        {value && (
-          <button
-            type="button"
-            onClick={() => { onChange(''); setOpen(false); }}
-            className="mt-2 w-full text-xs text-destructive hover:underline text-center"
-          >
-            مسح الأيقونة
-          </button>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 export default function SkillsPage() {
   const [items, setItems] = useState<Skill[]>([]);
@@ -360,7 +267,7 @@ export default function SkillsPage() {
                       <TableCell className="text-right text-muted-foreground font-mono text-xs" dir="ltr">{item.slug}</TableCell>
                       <TableCell className="text-right">
                         {item.icon && ICON_MAP[item.icon]
-                          ? (() => { const I = ICON_MAP[item.icon!]!; return <span className="flex items-center gap-1 justify-end"><I className="h-4 w-4" /><span className="text-xs text-muted-foreground font-mono">{item.icon}</span></span>; })()
+                          ? (() => { const I = ICON_MAP[item.icon!]!; return <span className="flex items-center gap-1 justify-start"><I className="h-4 w-4 flex-shrink-0" /><span className="text-xs text-muted-foreground font-mono" dir="ltr">{item.icon}</span></span>; })()
                           : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell className="text-right">

@@ -19,7 +19,12 @@ class AssessmentScoringService
             $attempt->load([
                 'answers.question.options',
                 'answers.question.skill',
-                'assessment.categories.questions',
+                // Domains are shared, so their questions MUST be constrained to this
+                // attempt's assessment — otherwise every other assessment's questions
+                // inflate total_points and every score below is wrong.
+                'assessment.categories.allQuestions' => fn ($q) => $q
+                    ->where('assessment_id', $attempt->assessment_id)
+                    ->where('is_active', true),
                 'assessment.levels',
             ]);
 
@@ -27,8 +32,17 @@ class AssessmentScoringService
             AttemptSkillScore::where('attempt_id', $attempt->id)->delete();
 
             // 1. Per-category scores
+        $scoredCategories = collect();
+
         foreach ($attempt->assessment->categories as $category) {
-            $categoryQuestions = $category->questions->where('is_active', true);
+            $categoryQuestions = $category->allQuestions;
+
+            // A domain can be linked to an assessment that asks nothing in it.
+            // Scoring it would write a 0% row and drag the weighted overall down.
+            if ($categoryQuestions->isEmpty()) {
+                continue;
+            }
+
             $totalPoints  = $this->maxPointsForQuestions($categoryQuestions);
             $earnedPoints = $attempt->answers
                 ->whereIn('question_id', $categoryQuestions->pluck('id'))
@@ -44,10 +58,12 @@ class AssessmentScoringService
                 'score_percentage' => $pct,
                 'level_id'         => $level?->id,
             ]);
+
+            $scoredCategories->push($category);
         }
 
         // 2. Per-skill scores
-        $allQuestions = $attempt->assessment->categories->flatMap->questions->where('is_active', true);
+        $allQuestions = $attempt->assessment->categories->flatMap->allQuestions;
         $bySkill      = $allQuestions->whereNotNull('skill_id')->groupBy('skill_id');
 
         foreach ($bySkill as $skillId => $skillQuestions) {
@@ -66,11 +82,12 @@ class AssessmentScoringService
             ]);
         }
 
-        // 3. Weighted overall score
-        $totalWeight   = $attempt->assessment->categories->sum('weight');
+        // 3. Weighted overall score — over the domains that actually scored, so a
+        //    linked-but-empty domain neither contributes weight nor dilutes the result.
+        $totalWeight   = $scoredCategories->sum('weight');
         $weightedScore = 0;
 
-        foreach ($attempt->assessment->categories as $cat) {
+        foreach ($scoredCategories as $cat) {
             $catScore = AttemptCategoryScore::where('attempt_id', $attempt->id)
                 ->where('category_id', $cat->id)
                 ->first();

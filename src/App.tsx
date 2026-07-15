@@ -36,8 +36,12 @@ import AdminRolesPage from "./pages/admin/RolesPermissionsPage";
 import AdminProfilePage from "./pages/admin/ProfilePage";
 import AdminAssessmentsPage from "./pages/admin/AssessmentsPage";
 import AdminAssessmentCategoriesPage from "./pages/admin/AssessmentCategoriesPage";
+import AdminCategoriesPage from "./pages/admin/CategoriesPage";
 import AdminCategoryQuestionsPage from "./pages/admin/CategoryQuestionsPage";
 import AdminSkillsPage from "./pages/admin/SkillsPage";
+import AdminReportLinksPage from "./pages/admin/ReportLinksPage";
+import AdminCareerPathsPage from "./pages/admin/CareerPathsPage";
+import AdminCareerPathDetailPage from "./pages/admin/CareerPathDetailPage";
 import AdminSkillPlansPage from "./pages/admin/SkillPlansPage";
 import AdminLevelsPage from "./pages/admin/LevelsPage";
 import AdminRecommendationsPage from "./pages/admin/RecommendationsPage";
@@ -58,6 +62,8 @@ import ManagerSchoolsPage from "./pages/manager/SchoolsPage";
 import ManagerTeachersPage from "./pages/manager/TeachersPage";
 import ManagerStudentsPage from "./pages/manager/StudentsPage";
 import ManagerReportsPage from "./pages/manager/ReportsPage";
+import ManagerReportLinksPage from "./pages/manager/ReportLinksPage";
+import ManagerNotificationsPage from "./pages/manager/NotificationsPage";
 import ManagerProfilePage from "./pages/manager/ProfilePage";
 import ManagerJourneyPage from "./pages/manager/JourneyPage";
 import { ManagerRouteGuard } from "@/components/manager/ManagerRouteGuard";
@@ -158,13 +164,18 @@ const App = () => (
             <Route path="/admin/assignments" element={<AdminRouteGuard><AdminAssignmentsPage /></AdminRouteGuard>} />
             <Route path="/admin/activities" element={<AdminRouteGuard><AdminActivitiesPage /></AdminRouteGuard>} />
             <Route path="/admin/reports" element={<AdminRouteGuard><AdminReportsPage /></AdminRouteGuard>} />
+            <Route path="/admin/report-links" element={<AdminRouteGuard><AdminReportLinksPage /></AdminRouteGuard>} />
             <Route path="/admin/logs" element={<AdminRouteGuard><AdminLogsPage /></AdminRouteGuard>} />
             <Route path="/admin/roles" element={<AdminRouteGuard><AdminRolesPage /></AdminRouteGuard>} />
             <Route path="/admin/profile" element={<AdminRouteGuard><AdminProfilePage /></AdminRouteGuard>} />
             <Route path="/admin/assessments" element={<AdminRouteGuard><AdminAssessmentsPage /></AdminRouteGuard>} />
             <Route path="/admin/assessments/:assessmentId/categories" element={<AdminRouteGuard><AdminAssessmentCategoriesPage /></AdminRouteGuard>} />
-            <Route path="/admin/categories/:categoryId/questions" element={<AdminRouteGuard><AdminCategoryQuestionsPage /></AdminRouteGuard>} />
+            {/* The assessment is load-bearing: a domain is shared, so questions must be scoped by both. */}
+            <Route path="/admin/assessments/:assessmentId/categories/:categoryId/questions" element={<AdminRouteGuard><AdminCategoryQuestionsPage /></AdminRouteGuard>} />
+            <Route path="/admin/categories" element={<AdminRouteGuard><AdminCategoriesPage /></AdminRouteGuard>} />
             <Route path="/admin/skills" element={<AdminRouteGuard><AdminSkillsPage /></AdminRouteGuard>} />
+            <Route path="/admin/career-paths" element={<AdminRouteGuard><AdminCareerPathsPage /></AdminRouteGuard>} />
+            <Route path="/admin/career-paths/:categoryId" element={<AdminRouteGuard><AdminCareerPathDetailPage /></AdminRouteGuard>} />
             <Route path="/admin/skill-plans" element={<AdminRouteGuard><AdminSkillPlansPage /></AdminRouteGuard>} />
             <Route path="/admin/workshops" element={<AdminRouteGuard><AdminWorkshopsPage /></AdminRouteGuard>} />
             <Route path="/admin/levels" element={<AdminRouteGuard><AdminLevelsPage /></AdminRouteGuard>} />
@@ -186,6 +197,8 @@ const App = () => (
             <Route path="/manager/students" element={<ManagerRouteGuard><ManagerStudentsPage /></ManagerRouteGuard>} />
             <Route path="/manager/journey" element={<ManagerRouteGuard><ManagerJourneyPage /></ManagerRouteGuard>} />
             <Route path="/manager/reports" element={<ManagerRouteGuard><ManagerReportsPage /></ManagerRouteGuard>} />
+            <Route path="/manager/report-links" element={<ManagerRouteGuard><ManagerReportLinksPage /></ManagerRouteGuard>} />
+            <Route path="/manager/notifications" element={<ManagerRouteGuard><ManagerNotificationsPage /></ManagerRouteGuard>} />
             <Route path="/manager/profile" element={<ManagerRouteGuard><ManagerProfilePage /></ManagerRouteGuard>} />
 
             {/* Teacher Routes */}

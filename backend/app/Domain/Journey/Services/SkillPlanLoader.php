@@ -130,11 +130,12 @@ class SkillPlanLoader
         $level = $attempt->level;
 
         $categoryScores = AttemptCategoryScore::where('attempt_id', $attempt->id)
-            ->with(['category:id,name_ar,name_en,assessment_id', 'level:id,name_ar,name_en,color'])
+            ->with(['category:id,name_ar,name_en', 'level:id,name_ar,name_en,color'])
             ->orderBy('score_percentage')
             ->get()
-            ->map(function ($cs) {
-                $recommendations = Recommendation::where('assessment_id', $cs->category?->assessment_id)
+            ->map(function ($cs) use ($attempt) {
+                // Off the attempt: a shared domain no longer names an assessment.
+                $recommendations = Recommendation::where('assessment_id', $attempt->assessment_id)
                     ->where(function ($q) use ($cs) {
                         $q->where('category_id', $cs->category_id)
                           ->where('level_id', $cs->level_id);
@@ -205,7 +206,7 @@ class SkillPlanLoader
 
     private function planOptions(int $assessmentId): array
     {
-        $categories = Category::where('assessment_id', $assessmentId)
+        $categories = Category::forAssessment($assessmentId)
             ->orderBy('order')
             ->get(['id', 'name_ar', 'name_en'])
             ->map(fn ($c) => ['id' => $c->id, 'name_ar' => $c->name_ar, 'name_en' => $c->name_en])

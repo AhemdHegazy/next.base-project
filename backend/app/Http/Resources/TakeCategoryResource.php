@@ -13,8 +13,10 @@ class TakeCategoryResource extends JsonResource
             'id'        => $this->id,
             'name_ar'   => $this->name_ar,
             'name_en'   => $this->name_en,
+            // Already constrained to this assessment's active questions by the eager
+            // load in AttemptController::buildTakePayload; the filter is belt-and-braces.
             'questions' => TakeQuestionResource::collection(
-                $this->questions->where('is_active', true)->values()
+                $this->allQuestions->where('is_active', true)->values()
             ),
         ];
     }

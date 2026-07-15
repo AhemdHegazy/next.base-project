@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             TestUsersSeeder::class,
             AssessmentSeeder::class,
             AssessmentCategoriesSeeder::class,
+            CareerPathSeeder::class,
             AssessmentSkillsSeeder::class,
             AssessmentLevelsSeeder::class,
             AssessmentOptionsSeeder::class,

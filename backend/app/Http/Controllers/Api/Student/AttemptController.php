@@ -111,10 +111,9 @@ class AttemptController extends Controller
 
         $action->execute($attempt, $question, $option);
 
-        $totalActiveQuestions = Question::whereIn(
-            'category_id',
-            $attempt->assessment->categories()->pluck('id')
-        )->where('is_active', true)->count();
+        $totalActiveQuestions = Question::where('assessment_id', $attempt->assessment_id)
+            ->where('is_active', true)
+            ->count();
 
         return $this->successResponse([
             'is_saved'        => true,
@@ -192,8 +191,11 @@ class AttemptController extends Controller
         $overallPct = $attempt->total_score_percentage ?? 0;
 
         // Category scores with recommendations
-        $categoryScores = $attempt->categoryScores->map(function ($cs) {
+        $categoryScores = $attempt->categoryScores->map(function ($cs) use ($attempt) {
+            // Scoped to this assessment: domain-scoped recommendations are shared by
+            // domain, so without it a sibling assessment's copies show up as extras.
             $recs = Recommendation::where('category_id', $cs->category_id)
+                ->where('assessment_id', $attempt->assessment_id)
                 ->whereNull('skill_id')
                 ->where('is_active', true)
                 ->where('min_score', '<=', $cs->score_percentage)
@@ -289,16 +291,24 @@ class AttemptController extends Controller
 
     private function buildTakePayload(AssessmentAttempt $attempt, Assessment $assessment): array
     {
+        // Domains are shared, so every domain-scoped relation MUST be constrained to
+        // this assessment — otherwise the student is served every other assessment's
+        // questions and answer scales.
         $assessment->load([
             'options',
-            'categories.options',
-            'categories.questions.options',
+            'categories.allOptions'   => fn ($q) => $q->where('assessment_id', $assessment->id),
+            'categories.allQuestions' => fn ($q) => $q->where('assessment_id', $assessment->id)
+                ->where('is_active', true)
+                ->orderBy('order'),
+            'categories.allQuestions.options',
         ]);
 
         foreach ($assessment->categories as $category) {
-            $category->setRelation('assessment', $assessment);
-            foreach ($category->questions as $question) {
+            foreach ($category->allQuestions as $question) {
                 $question->setRelation('category', $category);
+                // The assessment tier of resolvedTakeOptions() hangs off the question
+                // now that a domain no longer belongs to one.
+                $question->setRelation('assessment', $assessment);
             }
         }
 

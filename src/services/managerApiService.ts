@@ -68,6 +68,16 @@ export const managerApi = {
   reports: {
     overview: async () => wrap(await laravelGet('/manager/reports/overview')),
   },
+  reportLinks: {
+    list: async () => wrap(await laravelGet('/manager/report-links')),
+  },
+  notifications: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet('/manager/notifications', toQueryParams(p))),
+    unreadCount: async () => wrap(await laravelGet('/manager/notifications/unread-count')),
+    markRead: async (id: string) => wrap(await laravelPost(`/manager/notifications/${id}/read`)),
+    markAllRead: async () => wrap(await laravelPost('/manager/notifications/read-all')),
+  },
   profile: {
     get: async () => wrap(await laravelGet('/manager/profile')),
     update: async (d: Record<string, unknown>) => wrap(await laravelPut('/manager/profile', d)),

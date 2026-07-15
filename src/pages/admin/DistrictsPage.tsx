@@ -372,7 +372,7 @@ export default function AdminDistrictsPage() {
         <Dialog open={creating} onOpenChange={(o) => { if (!o) { setCreating(false); setFieldErrors({}); } }}>
           <DialogContent>
             <DialogHeader><DialogTitle>إضافة حي</DialogTitle></DialogHeader>
-            <DistrictForm />
+            {DistrictForm()}
             <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
               {saving ? 'جارٍ الحفظ...' : 'حفظ'}
             </Button>
@@ -382,7 +382,7 @@ export default function AdminDistrictsPage() {
         <Dialog open={!!editing} onOpenChange={(o) => { if (!o) { setEditing(null); setFieldErrors({}); } }}>
           <DialogContent>
             <DialogHeader><DialogTitle>تعديل حي</DialogTitle></DialogHeader>
-            <DistrictForm />
+            {DistrictForm()}
             <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
               {saving ? 'جارٍ الحفظ...' : 'حفظ'}
             </Button>

@@ -177,6 +177,8 @@ export const adminApi = {
   assessments: {
     list: async (p?: Params) =>
       wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/assessments', toQueryParams(p))),
+    get: async (id: number) =>
+      wrap(await laravelGet(`/admin/assessments/${id}`)),
     create: async (d: Record<string, unknown>) =>
       wrap(await laravelPost('/admin/assessments', d)),
     update: async (id: number, d: Record<string, unknown>) =>
@@ -190,35 +192,45 @@ export const adminApi = {
     duplicate: async (id: number, d: Record<string, unknown>) =>
       wrap(await laravelPost(`/admin/assessments/${id}/duplicate`, d)),
   },
-  // Categories
+  // Skill domains (global — shared by every assessment, career paths, passport designs)
   categories: {
-    list: async (assessmentId: number, p?: Params) =>
-      wrap(await laravelGet(`/admin/assessments/${assessmentId}/categories`, toQueryParams(p))),
+    list: async (p?: Params) =>
+      wrap(await laravelGet('/admin/categories', toQueryParams(p))),
     get: async (id: number) =>
       wrap(await laravelGet(`/admin/categories/${id}`)),
-    create: async (assessmentId: number, d: Record<string, unknown>) =>
-      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories`, d)),
-    update: async (assessmentId: number, id: number, d: Record<string, unknown>) =>
-      wrap(await laravelPut(`/admin/assessments/${assessmentId}/categories/${id}`, d)),
-    remove: async (assessmentId: number, id: number) =>
-      wrap(await laravelDelete(`/admin/assessments/${assessmentId}/categories/${id}`)),
-    reorder: async (assessmentId: number, items: { id: number; order: number }[]) =>
-      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories/reorder`, { items })),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/categories', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/categories/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/categories/${id}`)),
+    reorder: async (items: { id: number; order: number }[]) =>
+      wrap(await laravelPost('/admin/categories/reorder', { items })),
   },
-  // Questions
+  // Which domains an assessment tests (the pivot)
+  assessmentCategories: {
+    list: async (assessmentId: number) =>
+      wrap(await laravelGet(`/admin/assessments/${assessmentId}/categories`)),
+    attach: async (assessmentId: number, categoryIds: number[]) =>
+      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories`, { category_ids: categoryIds })),
+    detach: async (assessmentId: number, categoryId: number) =>
+      wrap(await laravelDelete(`/admin/assessments/${assessmentId}/categories/${categoryId}`)),
+  },
+  // Questions — an assessment's questions within a (shared) domain. Both ids are
+  // load-bearing: keying by domain alone would mix every assessment's questions.
   questions: {
-    list: async (categoryId: number, p?: Params) =>
-      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>(`/admin/categories/${categoryId}/questions`, toQueryParams(p))),
-    get: async (categoryId: number, id: number) =>
-      wrap(await laravelGet(`/admin/categories/${categoryId}/questions/${id}`)),
-    create: async (categoryId: number, d: Record<string, unknown>) =>
-      wrap(await laravelPost(`/admin/categories/${categoryId}/questions`, d)),
-    update: async (categoryId: number, id: number, d: Record<string, unknown>) =>
-      wrap(await laravelPut(`/admin/categories/${categoryId}/questions/${id}`, d)),
-    remove: async (categoryId: number, id: number) =>
-      wrap(await laravelDelete(`/admin/categories/${categoryId}/questions/${id}`)),
-    duplicate: async (categoryId: number, id: number) =>
-      wrap(await laravelPost(`/admin/categories/${categoryId}/questions/${id}/duplicate`)),
+    list: async (assessmentId: number, categoryId: number, p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>(`/admin/assessments/${assessmentId}/categories/${categoryId}/questions`, toQueryParams(p))),
+    get: async (assessmentId: number, categoryId: number, id: number) =>
+      wrap(await laravelGet(`/admin/assessments/${assessmentId}/categories/${categoryId}/questions/${id}`)),
+    create: async (assessmentId: number, categoryId: number, d: Record<string, unknown>) =>
+      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories/${categoryId}/questions`, d)),
+    update: async (assessmentId: number, categoryId: number, id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/assessments/${assessmentId}/categories/${categoryId}/questions/${id}`, d)),
+    remove: async (assessmentId: number, categoryId: number, id: number) =>
+      wrap(await laravelDelete(`/admin/assessments/${assessmentId}/categories/${categoryId}/questions/${id}`)),
+    duplicate: async (assessmentId: number, categoryId: number, id: number) =>
+      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories/${categoryId}/questions/${id}/duplicate`)),
   },
   // Skills
   skills: {
@@ -230,6 +242,34 @@ export const adminApi = {
       wrap(await laravelPut(`/admin/skills/${id}`, d)),
     remove: async (id: number) =>
       wrap(await laravelDelete(`/admin/skills/${id}`)),
+  },
+  // Report Links
+  reportLinks: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet('/admin/report-links', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/report-links', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/report-links/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/report-links/${id}`)),
+    notify: async (id: number) =>
+      wrap(await laravelPost(`/admin/report-links/${id}/notify`)),
+    notifyEmail: async (id: number) =>
+      wrap(await laravelPost(`/admin/report-links/${id}/notify-email`)),
+  },
+  // Career Paths & Roles (per skill domain)
+  careerPaths: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/career-paths', toQueryParams(p))),
+    categories: async () =>
+      wrap(await laravelGet('/admin/career-paths/categories')),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/career-paths', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/career-paths/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/career-paths/${id}`)),
   },
   // Levels
   levels: {
@@ -281,16 +321,16 @@ export const adminApi = {
     remove: async (assessmentId: number, id: number) =>
       wrap(await laravelDelete(`/admin/assessments/${assessmentId}/options/${id}`)),
   },
-  // Category-level options
+  // Domain-level options — per assessment, since the domain itself is shared
   categoryOptions: {
-    list: async (categoryId: number) =>
-      wrap(await laravelGet(`/admin/categories/${categoryId}/options`)),
-    create: async (categoryId: number, d: Record<string, unknown>) =>
-      wrap(await laravelPost(`/admin/categories/${categoryId}/options`, d)),
-    update: async (categoryId: number, id: number, d: Record<string, unknown>) =>
-      wrap(await laravelPut(`/admin/categories/${categoryId}/options/${id}`, d)),
-    remove: async (categoryId: number, id: number) =>
-      wrap(await laravelDelete(`/admin/categories/${categoryId}/options/${id}`)),
+    list: async (assessmentId: number, categoryId: number) =>
+      wrap(await laravelGet(`/admin/assessments/${assessmentId}/categories/${categoryId}/options`)),
+    create: async (assessmentId: number, categoryId: number, d: Record<string, unknown>) =>
+      wrap(await laravelPost(`/admin/assessments/${assessmentId}/categories/${categoryId}/options`, d)),
+    update: async (assessmentId: number, categoryId: number, id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/assessments/${assessmentId}/categories/${categoryId}/options/${id}`, d)),
+    remove: async (assessmentId: number, categoryId: number, id: number) =>
+      wrap(await laravelDelete(`/admin/assessments/${assessmentId}/categories/${categoryId}/options/${id}`)),
   },
   // Journeys
   journeys: {
@@ -337,6 +377,10 @@ export const adminApi = {
   // Journey Overview
   journeyOverview: {
     get: async () => wrap(await laravelGet('/admin/journey/overview')),
+    students: async (p?: Params) =>
+      wrap(await laravelGet('/admin/journey/students', toQueryParams(p))),
+    studentDetail: async (id: number) =>
+      wrap(await laravelGet(`/admin/journey/students/${id}`)),
   },
   // Skill Plans (admin oversight)
   skillPlans: {

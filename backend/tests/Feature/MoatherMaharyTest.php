@@ -134,7 +134,7 @@ test('admin cannot set badge_threshold lower than passport_threshold', function 
     $admin = User::factory()->admin()->create();
     $this->actingAs($admin, 'sanctum');
 
-    $this->postJson('/api/admin/journeys', [
+    $this->postJson('/api/v1/admin/journeys', [
         'title_ar'           => 'رحلة',
         'title_en'           => 'J',
         'passport_threshold' => 100,
@@ -147,7 +147,7 @@ test('admin can create journey with valid thresholds', function () {
     $admin = User::factory()->admin()->create();
     $this->actingAs($admin, 'sanctum');
 
-    $this->postJson('/api/admin/journeys', [
+    $this->postJson('/api/v1/admin/journeys', [
         'title_ar'           => 'رحلة',
         'title_en'           => 'J',
         'passport_threshold' => 50,
@@ -164,8 +164,10 @@ test('admin can list passport designs for a journey', function () {
     $this->actingAs($admin, 'sanctum');
 
     $journey = Journey::create(['title_ar' => 'ر', 'title_en' => 'J', 'is_active' => true]);
+    // The endpoint lists every skill domain; without one there is nothing to assert on.
+    Category::create(['name_ar' => 'المهارات الذهنية', 'name_en' => 'Cognitive', 'order' => 1, 'weight' => 1]);
 
-    $this->getJson("/api/admin/journeys/{$journey->id}/passport-designs")
+    $this->getJson("/api/v1/admin/journeys/{$journey->id}/passport-designs")
         ->assertOk()
         ->assertJsonStructure([
             'success',
@@ -179,11 +181,11 @@ test('admin can upsert a passport design', function () {
 
     $journey  = Journey::create(['title_ar' => 'ر', 'title_en' => 'J', 'is_active' => true]);
     $category = Category::firstOrCreate(
-        ['assessment_id' => 1, 'name_ar' => 'مجال اختبار'],
+        ['name_ar' => 'مجال اختبار'],
         ['name_en' => 'Test Domain', 'order' => 99, 'weight' => 1],
     );
 
-    $this->postJson("/api/admin/journeys/{$journey->id}/passport-designs/{$category->id}", [
+    $this->postJson("/api/v1/admin/journeys/{$journey->id}/passport-designs/{$category->id}", [
         'cover_color'         => '#1F6B4C',
         'default_future_path' => 'ريادة',
         'default_role'        => 'مؤثر',
@@ -203,7 +205,7 @@ test('admin can create a video_youtube supporting resource', function () {
     $admin = User::factory()->admin()->create();
     $this->actingAs($admin, 'sanctum');
 
-    $this->postJson('/api/admin/supporting-resources', [
+    $this->postJson('/api/v1/admin/supporting-resources', [
         'title_ar' => 'ورشة مثال',
         'type'     => 'video_youtube',
         'url'      => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
@@ -216,7 +218,7 @@ test('supporting resource requires URL for video/podcast/link types', function (
     $admin = User::factory()->admin()->create();
     $this->actingAs($admin, 'sanctum');
 
-    $this->postJson('/api/admin/supporting-resources', [
+    $this->postJson('/api/v1/admin/supporting-resources', [
         'title_ar' => 'بدون رابط',
         'type'     => 'video_youtube',
     ])->assertUnprocessable()->assertJsonValidationErrors(['url']);
@@ -226,7 +228,7 @@ test('supporting resource requires body_markdown for article type', function () 
     $admin = User::factory()->admin()->create();
     $this->actingAs($admin, 'sanctum');
 
-    $this->postJson('/api/admin/supporting-resources', [
+    $this->postJson('/api/v1/admin/supporting-resources', [
         'title_ar' => 'مقال بدون محتوى',
         'type'     => 'article',
     ])->assertUnprocessable()->assertJsonValidationErrors(['body_markdown']);
@@ -249,7 +251,7 @@ test('student only sees published supporting resources', function () {
         'body_markdown' => '# مخفي',
     ]);
 
-    $response = $this->getJson('/api/student/supporting-resources')->assertOk();
+    $response = $this->getJson('/api/v1/student/supporting-resources')->assertOk();
     $titles  = collect($response->json('data'))->pluck('title_ar')->all();
 
     expect($titles)->toContain('منشور');
@@ -260,7 +262,7 @@ test('non-admin cannot create supporting resources', function () {
     $teacher = User::factory()->teacher()->create();
     $this->actingAs($teacher, 'sanctum');
 
-    $this->postJson('/api/admin/supporting-resources', [
+    $this->postJson('/api/v1/admin/supporting-resources', [
         'title_ar' => 'محاولة',
         'type'     => 'link',
         'url'      => 'https://example.com',
@@ -275,7 +277,7 @@ test('compass endpoint returns 4 categories for a fresh student', function () {
 
     Journey::create(['title_ar' => 'ر', 'title_en' => 'J', 'is_active' => true]);
 
-    $this->getJson('/api/student/journey/compass')
+    $this->getJson('/api/v1/student/journey/compass')
         ->assertOk()
         ->assertJsonStructure([
             'success',

@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers\Api\Teacher;
 
-use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
+use App\Domain\Journey\Services\StudentJourneyProgress;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
 use App\Models\Journey;
 use App\Models\StepSubmission;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -98,101 +99,9 @@ class JourneyController extends Controller
         $teacher = auth()->user();
         abort_unless($teacher->students()->where('users.id', $studentId)->exists(), 403);
 
-        $journey = Journey::where('is_active', true)
-            ->with([
-                'phases' => fn ($q) => $q
-                    ->where('is_external', false)
-                    ->orderBy('order')
-                    ->with([
-                        'stations' => fn ($q) => $q->orderBy('order')->with([
-                            'steps' => fn ($q) => $q->where('is_active', true)->orderBy('order'),
-                        ]),
-                        'activities' => fn ($q) => $q->where('is_active', true)->orderBy('order'),
-                    ]),
-            ])
-            ->first();
-
-        if (!$journey) {
-            return $this->successResponse(['journey' => null, 'phases' => [], 'earned' => 0, 'total_points' => 0]);
-        }
-
-        $scoredStepIds = Activity::where('journey_id', $journey->id)
-            ->where('is_active', true)
-            ->whereDoesntHave('phase', fn ($q) => $q->where('is_external', true))
-            ->pluck('id');
-
-        $subs = StepSubmission::where('student_id', $studentId)
-            ->whereIn('step_id', $scoredStepIds)
-            ->get()
-            ->keyBy('step_id');
-
-        $phases = $journey->phases->map(fn ($phase) => [
-            'id'             => $phase->id,
-            'title_ar'       => $phase->title_ar,
-            'title_en'       => $phase->title_en,
-            'order'          => $phase->order,
-            'duration_hours' => $phase->duration_hours,
-            'stations'       => $phase->stations->map(fn ($station) => [
-                'id'             => $station->id,
-                'title_ar'       => $station->title_ar,
-                'title_en'       => $station->title_en,
-                'order'          => $station->order,
-                'duration_hours' => $station->duration_hours,
-                'steps'          => $station->steps->map(fn ($step) => $this->stepRow($step, $subs, $studentId)),
-            ]),
-            'activities' => $phase->activities->map(fn ($step) => $this->stepRow($step, $subs, $studentId)),
-        ]);
-
-        $student = $teacher->students()->where('users.id', $studentId)->first();
-
-        $totalPoints = (int) Activity::whereIn('id', $scoredStepIds)
-            ->whereNotNull('grade_upper')
-            ->sum('grade_upper');
-
-        return $this->successResponse([
-            'student'      => ['id' => $student->id, 'name' => $student->name],
-            'journey'      => ['id' => $journey->id, 'title_ar' => $journey->title_ar],
-            'phases'       => $phases,
-            'earned'       => (int) $subs->where('status', 'approved')->sum('grade_awarded'),
-            'total_points' => $totalPoints,
-        ]);
-    }
-
-    private function stepRow(Activity $step, $subs, int $studentId): array
-    {
-        $submission = $subs->has($step->id) ? $subs[$step->id] : null;
-        $contentJson = $submission?->content_json;
-
-        if ($step->type === 'guided_reading' && $contentJson) {
-            $contentJson = app(GuidedReadingCategoryLoader::class)->enrichContent($contentJson, $studentId, $step);
-        }
-
-        $row = [
-            'id'                 => $step->id,
-            'title_ar'           => $step->title_ar,
-            'type'               => $step->type,
-            'order'              => $step->order,
-            'is_primary'         => $step->is_primary,
-            'grade_upper'        => $step->grade_upper,
-            'grade_lower'        => $step->grade_lower,
-            'approval_indicator' => $step->approval_indicator,
-            'criterion_upper_ar' => $step->criterion_upper_ar,
-            'criterion_lower_ar' => $step->criterion_lower_ar,
-            'submission'         => $submission ? [
-                'id'              => $submission->id,
-                'status'          => $submission->status,
-                'grade_awarded'   => $submission->grade_awarded,
-                'content_json'    => $contentJson,
-                'teacher_note_ar' => $submission->teacher_note_ar,
-                'updated_at'      => $submission->updated_at?->toISOString(),
-            ] : null,
-        ];
-
-        if ($step->type === 'guided_reading') {
-            $row['reading_categories'] = app(GuidedReadingCategoryLoader::class)->load($studentId, $step);
-        }
-
-        return $row;
+        return $this->successResponse(
+            app(StudentJourneyProgress::class)->build(User::findOrFail($studentId)),
+        );
     }
 
     private function submissionRow(StepSubmission $s): array

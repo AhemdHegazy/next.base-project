@@ -16,16 +16,14 @@ class PassportDesignController extends Controller
     use ApiResponse;
 
     /**
-     * List all categories with their (optional) design for this journey.
-     * Categories returned are the four assessment categories (id 1..4) — the same set
-     * the assessment seeder plants and the passport top-category resolver relies on.
+     * List every skill domain with its (optional) design for this journey.
+     * Domains are global now, so this no longer has to assume assessment 1 owns them.
      */
     public function index(Journey $journey): JsonResponse
     {
         $categories = Category::query()
-            ->where('assessment_id', 1)
             ->orderBy('order')
-            ->get(['id', 'name_ar', 'name_en']);
+            ->get(['id', 'name_ar', 'name_en', 'color']);
 
         $designs = PassportDesign::where('journey_id', $journey->id)
             ->get()

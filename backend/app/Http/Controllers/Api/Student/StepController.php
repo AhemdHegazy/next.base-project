@@ -412,9 +412,11 @@ class StepController extends Controller
             return [];
         }
 
+        // Filter on questions.assessment_id; the join now only supplies the domain
+        // name, since a (shared) domain no longer identifies an assessment.
         $skillCategoryMap = Question::query()
             ->join('categories', 'questions.category_id', '=', 'categories.id')
-            ->where('categories.assessment_id', $assessmentId)
+            ->where('questions.assessment_id', $assessmentId)
             ->where('questions.is_active', true)
             ->whereNotNull('questions.skill_id')
             ->select(

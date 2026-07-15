@@ -3,6 +3,8 @@
 namespace App\Domain\Assessments\Actions;
 
 use App\Models\Assessment;
+use App\Models\Option;
+use App\Models\Recommendation;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -10,13 +12,15 @@ use Illuminate\Support\Str;
 /**
  * Deep-clone an assessment and its entire content tree under a new title.
  *
- * Copies: categories → questions → question options, plus category-level
- * options, assessment-level options, and every recommendation (assessment-
- * and category-level). Does NOT copy assigns (assignments) or attempts/scores.
+ * Copies: the domain LINKS (not the domains — those are global and shared),
+ * questions → question options, plus domain-level options, assessment-level
+ * options, and every recommendation (assessment- and domain-level). Does NOT
+ * copy assigns (assignments) or attempts/scores.
  *
  * All scalar columns are preserved via Eloquent's replicate() — which excludes
  * the primary key and timestamps — so order/weight/type and any future column
- * are carried over automatically. Only the owning foreign keys are remapped.
+ * are carried over automatically. Only the owning foreign keys are remapped:
+ * every clone gets the new assessment_id and keeps its category_id.
  */
 class DuplicateAssessment
 {
@@ -28,52 +32,54 @@ class DuplicateAssessment
 
             // Load the full source tree once to avoid N+1 while cloning.
             $source->load([
-                'categories.questions.options',
-                'categories.options',
-                'categories.recommendations',
+                'categories',
+                'questions.options',
                 'options',
                 'recommendations',
             ]);
 
-            // 2. Categories → questions → options, plus per-category options & recommendations.
-            foreach ($source->categories as $category) {
-                $newCategory = $category->replicate();
-                $newCategory->assessment_id = $copy->id;
-                $newCategory->save();
+            // 2. Domain links. The domains themselves are global and shared — cloning
+            //    them is what produced the duplicate-name rows this model replaced.
+            $copy->categories()->attach($source->categories->pluck('id'));
 
-                foreach ($category->questions as $question) {
-                    $newQuestion = $question->replicate(); // keeps skill_id / level_id
-                    $newQuestion->category_id = $newCategory->id;
-                    $newQuestion->save();
+            // 3. Questions → question options. category_id is kept as-is (the domain is
+            //    shared); only the owning assessment changes.
+            foreach ($source->questions as $question) {
+                $newQuestion = $question->replicate(); // keeps category_id / skill_id / level_id
+                $newQuestion->assessment_id = $copy->id;
+                $newQuestion->save();
 
-                    foreach ($question->options as $option) {
-                        $newOption = $option->replicate();
-                        $newOption->question_id = $newQuestion->id;
-                        $newOption->save();
-                    }
-                }
-
-                foreach ($category->options as $option) {
+                foreach ($question->options as $option) {
                     $newOption = $option->replicate();
-                    $newOption->category_id = $newCategory->id;
+                    $newOption->question_id = $newQuestion->id;
                     $newOption->save();
-                }
-
-                foreach ($category->recommendations as $recommendation) {
-                    $newRecommendation = $recommendation->replicate(); // keeps skill_id / level_id
-                    $newRecommendation->category_id = $newCategory->id;
-                    $newRecommendation->save();
                 }
             }
 
-            // 3. Assessment-level options (owner = assessment).
+            // 4. Domain-level options & recommendations: same domain, new assessment.
+            //    Both relations are filtered to this assessment's rows, so a sibling's
+            //    rows in the same (shared) domain are not swept up.
+            foreach ($this->categoryScoped(Option::class, $source->id) as $option) {
+                $newOption = $option->replicate();
+                $newOption->assessment_id = $copy->id;
+                $newOption->save();
+            }
+
+            foreach ($this->categoryScoped(Recommendation::class, $source->id) as $recommendation) {
+                $newRecommendation = $recommendation->replicate(); // keeps category_id / skill_id / level_id
+                $newRecommendation->assessment_id = $copy->id;
+                $newRecommendation->save();
+            }
+
+            // 5. Assessment-level options. The relation excludes domain- and
+            //    question-scoped rows, which steps 3-4 already handled.
             foreach ($source->options as $option) {
                 $newOption = $option->replicate();
                 $newOption->assessment_id = $copy->id;
                 $newOption->save();
             }
 
-            // 4. Assessment-level recommendations.
+            // 6. Assessment-level recommendations (the relation excludes domain-scoped rows).
             foreach ($source->recommendations as $recommendation) {
                 $newRecommendation = $recommendation->replicate();
                 $newRecommendation->assessment_id = $copy->id;
@@ -82,6 +88,20 @@ class DuplicateAssessment
 
             return $copy;
         });
+    }
+
+    /**
+     * This assessment's domain-scoped rows of the given model.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $model
+     * @return \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>
+     */
+    private function categoryScoped(string $model, int $assessmentId)
+    {
+        return $model::query()
+            ->where('assessment_id', $assessmentId)
+            ->whereNotNull('category_id')
+            ->get();
     }
 
     /**

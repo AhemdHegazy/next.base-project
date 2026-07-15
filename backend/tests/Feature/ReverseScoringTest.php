@@ -32,16 +32,22 @@ beforeEach(function () {
         $t->string('title_ar')->nullable();
         $t->timestamps();
     });
+    // Domains are global — no assessment_id here; the link lives in the pivot.
     Schema::create('categories', function (Blueprint $t) {
         $t->id();
-        $t->unsignedBigInteger('assessment_id');
         $t->string('name_ar')->nullable();
         $t->integer('weight')->default(1);
         $t->integer('order')->default(0);
         $t->timestamps();
     });
+    Schema::create('assessment_category', function (Blueprint $t) {
+        $t->unsignedBigInteger('assessment_id');
+        $t->unsignedBigInteger('category_id');
+        $t->primary(['assessment_id', 'category_id']);
+    });
     Schema::create('questions', function (Blueprint $t) {
         $t->id();
+        $t->unsignedBigInteger('assessment_id');
         $t->unsignedBigInteger('category_id');
         $t->unsignedBigInteger('skill_id')->nullable();
         $t->unsignedBigInteger('level_id')->nullable();
@@ -90,6 +96,7 @@ afterEach(function () {
     Schema::dropIfExists('assessment_attempts');
     Schema::dropIfExists('options');
     Schema::dropIfExists('questions');
+    Schema::dropIfExists('assessment_category');
     Schema::dropIfExists('categories');
     Schema::dropIfExists('assessments');
 });
@@ -98,15 +105,18 @@ function seedLikert(): array
 {
     \Illuminate\Support\Facades\DB::table('assessments')->insert(['id' => 1, 'title_ar' => 'القبلي']);
     \Illuminate\Support\Facades\DB::table('categories')->insert([
-        'id' => 1, 'assessment_id' => 1, 'name_ar' => 'المهارات الذهنية', 'weight' => 1, 'order' => 1,
+        'id' => 1, 'name_ar' => 'المهارات الذهنية', 'weight' => 1, 'order' => 1,
+    ]);
+    \Illuminate\Support\Facades\DB::table('assessment_category')->insert([
+        'assessment_id' => 1, 'category_id' => 1,
     ]);
 
     $reverseQ  = Question::create([
-        'category_id' => 1, 'text_ar' => 'reverse item', 'text_en' => 'reverse item',
+        'assessment_id' => 1, 'category_id' => 1, 'text_ar' => 'reverse item', 'text_en' => 'reverse item',
         'type' => 'single_choice', 'is_reverse' => true, 'points' => 1, 'order' => 1, 'is_active' => true,
     ]);
     $positiveQ = Question::create([
-        'category_id' => 1, 'text_ar' => 'positive item', 'text_en' => 'positive item',
+        'assessment_id' => 1, 'category_id' => 1, 'text_ar' => 'positive item', 'text_en' => 'positive item',
         'type' => 'single_choice', 'is_reverse' => false, 'points' => 1, 'order' => 2, 'is_active' => true,
     ]);
 

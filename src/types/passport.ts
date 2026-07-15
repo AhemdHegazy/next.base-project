@@ -13,16 +13,14 @@ export interface PassportDesignCategoryEntry {
     id: number;
     name_ar: string;
     name_en: string;
+    /** The domain's own colour — see the categories admin page. */
+    color?: string | null;
   };
   design: PassportDesignRecord | null;
 }
 
-export const PASSPORT_DEFAULT_COLORS: Record<number, string> = {
-  1: '#1F6B4C',
-  2: '#1B2A4A',
-  3: '#7A5A1E',
-  4: '#6E1F2A',
-};
+/** Used only when a domain has no colour of its own yet. */
+export const PASSPORT_FALLBACK_COLOR = '#1F6B4C';
 
 export interface StudentPassport {
   uuid: string;

@@ -19,11 +19,15 @@ beforeEach(function () {
 });
 
 /**
- * Build a source assessment with TWO sibling categories, each with its own
- * question → question-option, category-level option and category-level
+ * Build a source assessment linked to TWO sibling skill domains, each with its
+ * own question → question-option, domain-level option and domain-level
  * recommendation, plus assessment-level option + recommendation. Two siblings
- * (not one) are required so the test can catch parent/child cross-wiring —
- * a child attached to the wrong new sibling parent.
+ * (not one) are required so the test can catch cross-wiring — a child attached
+ * to the wrong domain.
+ *
+ * The domains are GLOBAL: they are not owned by the assessment and must survive
+ * duplication un-cloned. Domain-scoped options/recommendations therefore carry
+ * an assessment_id of their own.
  *
  * Also seeds one assign (must NOT be copied) and skill/level FKs (must be kept).
  */
@@ -38,7 +42,7 @@ function seedSourceTree(User $admin): array
         'duration_minutes' => 30, 'pass_score' => 70, 'is_active' => false,
     ]);
 
-    // Two distinct sibling categories with distinct children.
+    // Two distinct sibling domains with distinct children.
     $specs = [
         ['name' => 'CatA', 'weight' => 2, 'order' => 1, 'q' => 'QA', 'points' => 3, 'qopt' => 'QAOpt',
             'copt' => 'CatAOpt', 'ctype' => 'positive', 'cweight' => 5, 'crec' => 'CatARec'],
@@ -46,24 +50,32 @@ function seedSourceTree(User $admin): array
             'copt' => 'CatBOpt', 'ctype' => 'negative', 'cweight' => 9, 'crec' => 'CatBRec'],
     ];
 
+    $categories = [];
+
     foreach ($specs as $s) {
         $category = Category::create([
-            'assessment_id' => $source->id, 'name_ar' => 'فئة', 'name_en' => $s['name'],
+            'name_ar' => 'مجال', 'name_en' => $s['name'],
             'weight' => $s['weight'], 'order' => $s['order'],
         ]);
+        $source->categories()->attach($category->id);
+        $categories[$s['name']] = $category;
+
         $question = Question::create([
-            'category_id' => $category->id, 'skill_id' => $skill->id, 'level_id' => $level->id,
+            'assessment_id' => $source->id, 'category_id' => $category->id,
+            'skill_id' => $skill->id, 'level_id' => $level->id,
             'text_ar' => 'سؤال', 'text_en' => $s['q'], 'type' => 'single_choice', 'points' => $s['points'], 'order' => 1,
         ]);
         Option::create([  // question-level option
             'question_id' => $question->id, 'text_ar' => 'إجابة', 'text_en' => $s['qopt'], 'weight' => 1, 'order' => 1,
         ]);
-        Option::create([  // category-level option
-            'category_id' => $category->id, 'text_ar' => 'خيار', 'text_en' => $s['copt'],
+        Option::create([  // domain-level option — needs its own assessment_id now
+            'assessment_id' => $source->id, 'category_id' => $category->id,
+            'text_ar' => 'خيار', 'text_en' => $s['copt'],
             'weight' => $s['cweight'], 'type' => $s['ctype'], 'order' => 1,
         ]);
-        Recommendation::create([  // category-level recommendation
-            'category_id' => $category->id, 'skill_id' => $skill->id, 'level_id' => $level->id,
+        Recommendation::create([  // domain-level recommendation — same
+            'assessment_id' => $source->id, 'category_id' => $category->id,
+            'skill_id' => $skill->id, 'level_id' => $level->id,
             'title_ar' => 'توصية', 'title_en' => $s['crec'], 'body_ar' => 'نص', 'body_en' => 'body',
             'min_score' => 0, 'max_score' => 50, 'type' => 'improvement',
         ]);
@@ -82,13 +94,15 @@ function seedSourceTree(User $admin): array
         'assessment_id' => $source->id, 'assigned_by' => $admin->id, 'is_active' => true,
     ]);
 
-    return compact('source', 'skill', 'level');
+    return compact('source', 'skill', 'level', 'categories');
 }
 
 test('admin deep-clones an assessment with its full content tree', function () {
-    ['source' => $source, 'skill' => $skill, 'level' => $level] = seedSourceTree($this->admin);
+    ['source' => $source, 'skill' => $skill, 'level' => $level, 'categories' => $categories] = seedSourceTree($this->admin);
+    $catA = $categories['CatA'];
+    $catB = $categories['CatB'];
 
-    $response = $this->postJson("/api/admin/assessments/{$source->id}/duplicate", [
+    $response = $this->postJson("/api/v1/admin/assessments/{$source->id}/duplicate", [
         'title_ar' => 'اختبار منسوخ', 'title_en' => 'Copied Assessment',
     ]);
 
@@ -115,23 +129,28 @@ test('admin deep-clones an assessment with its full content tree', function () {
     expect((int) $copy->pass_score)->toBe(70);
     expect($copy->description_en)->toBe('Desc');
 
-    // (b) nested rows cloned with correct NEW parent FKs — two siblings disambiguate cross-wiring
-    $newCatA = Category::where(['assessment_id' => $newId, 'name_en' => 'CatA'])->firstOrFail();
-    $newCatB = Category::where(['assessment_id' => $newId, 'name_en' => 'CatB'])->firstOrFail();
-    expect($newCatA->id)->not->toBe($newCatB->id);
-    $this->assertDatabaseHas('categories', ['id' => $newCatA->id, 'assessment_id' => $newId, 'weight' => 2, 'order' => 1]);
-    $this->assertDatabaseHas('categories', ['id' => $newCatB->id, 'assessment_id' => $newId, 'weight' => 4, 'order' => 2]);
+    // (b) the domains are GLOBAL — shared, never cloned. Only the LINK is copied.
+    expect(Category::count())->toBe(2);
+    expect($copy->categories()->pluck('categories.id')->sort()->values()->all())
+        ->toBe(collect([$catA->id, $catB->id])->sort()->values()->all());
+    expect($source->categories()->pluck('categories.id')->sort()->values()->all())
+        ->toBe(collect([$catA->id, $catB->id])->sort()->values()->all());
 
-    // each question under its OWN new category (not the sibling), skill/level kept
-    $newQA = Question::where(['category_id' => $newCatA->id, 'text_en' => 'QA'])->firstOrFail();
-    $newQB = Question::where(['category_id' => $newCatB->id, 'text_en' => 'QB'])->firstOrFail();
+    // each question keeps its domain and gains the NEW assessment; skill/level kept
+    $newQA = Question::where(['assessment_id' => $newId, 'text_en' => 'QA'])->firstOrFail();
+    $newQB = Question::where(['assessment_id' => $newId, 'text_en' => 'QB'])->firstOrFail();
     $this->assertDatabaseHas('questions', [
-        'id' => $newQA->id, 'category_id' => $newCatA->id, 'skill_id' => $skill->id, 'level_id' => $level->id, 'points' => 3,
+        'id' => $newQA->id, 'assessment_id' => $newId, 'category_id' => $catA->id,
+        'skill_id' => $skill->id, 'level_id' => $level->id, 'points' => 3,
     ]);
-    $this->assertDatabaseHas('questions', ['id' => $newQB->id, 'category_id' => $newCatB->id, 'points' => 7]);
-    // cross-wiring guard: A's question must NOT land under B, and vice-versa
-    $this->assertDatabaseMissing('questions', ['category_id' => $newCatB->id, 'text_en' => 'QA']);
-    $this->assertDatabaseMissing('questions', ['category_id' => $newCatA->id, 'text_en' => 'QB']);
+    $this->assertDatabaseHas('questions', [
+        'id' => $newQB->id, 'assessment_id' => $newId, 'category_id' => $catB->id, 'points' => 7,
+    ]);
+    // cross-wiring guard: A's question must NOT land in domain B, and vice-versa
+    $this->assertDatabaseMissing('questions', ['assessment_id' => $newId, 'category_id' => $catB->id, 'text_en' => 'QA']);
+    $this->assertDatabaseMissing('questions', ['assessment_id' => $newId, 'category_id' => $catA->id, 'text_en' => 'QB']);
+    // the source keeps its own questions, untouched
+    $this->assertDatabaseHas('questions', ['assessment_id' => $source->id, 'category_id' => $catA->id, 'text_en' => 'QA']);
 
     // question-level options remapped to their OWN new question (single owner FK)
     $this->assertDatabaseHas('options', [
@@ -141,24 +160,26 @@ test('admin deep-clones an assessment with its full content tree', function () {
         'question_id' => $newQB->id, 'category_id' => null, 'assessment_id' => null, 'text_en' => 'QBOpt',
     ]);
 
-    // category-level options remapped to their OWN new category, not the sibling
+    // domain-level options: same (shared) domain, NEW assessment
     $this->assertDatabaseHas('options', [
-        'category_id' => $newCatA->id, 'question_id' => null, 'assessment_id' => null,
+        'assessment_id' => $newId, 'category_id' => $catA->id, 'question_id' => null,
         'text_en' => 'CatAOpt', 'type' => 'positive', 'weight' => 5,
     ]);
     $this->assertDatabaseHas('options', [
-        'category_id' => $newCatB->id, 'question_id' => null, 'assessment_id' => null,
+        'assessment_id' => $newId, 'category_id' => $catB->id, 'question_id' => null,
         'text_en' => 'CatBOpt', 'type' => 'negative', 'weight' => 9,
     ]);
-    $this->assertDatabaseMissing('options', ['category_id' => $newCatB->id, 'text_en' => 'CatAOpt']);
+    $this->assertDatabaseMissing('options', ['assessment_id' => $newId, 'category_id' => $catB->id, 'text_en' => 'CatAOpt']);
 
-    // category-level recommendations remapped to their OWN new category (skill/level kept)
+    // domain-level recommendations: same domain, NEW assessment (skill/level kept)
     $this->assertDatabaseHas('recommendations', [
-        'category_id' => $newCatA->id, 'assessment_id' => null,
+        'assessment_id' => $newId, 'category_id' => $catA->id,
         'skill_id' => $skill->id, 'level_id' => $level->id, 'title_en' => 'CatARec',
     ]);
-    $this->assertDatabaseHas('recommendations', ['category_id' => $newCatB->id, 'assessment_id' => null, 'title_en' => 'CatBRec']);
-    $this->assertDatabaseMissing('recommendations', ['category_id' => $newCatB->id, 'title_en' => 'CatARec']);
+    $this->assertDatabaseHas('recommendations', [
+        'assessment_id' => $newId, 'category_id' => $catB->id, 'title_en' => 'CatBRec',
+    ]);
+    $this->assertDatabaseMissing('recommendations', ['assessment_id' => $newId, 'category_id' => $catB->id, 'title_en' => 'CatARec']);
 
     // assessment-level option + recommendation remapped to the new assessment
     $this->assertDatabaseHas('options', [
@@ -168,11 +189,12 @@ test('admin deep-clones an assessment with its full content tree', function () {
         'assessment_id' => $newId, 'category_id' => null, 'title_en' => 'AsmRec', 'type' => 'excellence',
     ]);
 
-    // exact doubling — nothing cloned twice, nothing missed
-    expect(Category::count())->toBe(4);        // 2 source + 2 copy
-    expect(Question::count())->toBe(4);
-    expect(Option::count())->toBe(10);         // 5 source + 5 copy
-    expect(Recommendation::count())->toBe(6);  // 3 source + 3 copy
+    // exact doubling of the OWNED rows — nothing cloned twice, nothing missed.
+    // The old bug cloned domain-scoped rows via BOTH the domain loop and the bare
+    // assessment relation, which is what these counts now pin down.
+    expect(Question::count())->toBe(4);         // 2 source + 2 copy
+    expect(Option::count())->toBe(10);          // 5 source + 5 copy
+    expect(Recommendation::count())->toBe(6);   // 3 source + 3 copy
 
     // (c) assigns are NOT copied
     expect($copy->assigns()->count())->toBe(0);
@@ -185,11 +207,11 @@ test('duplicating twice yields distinct unique slugs', function () {
         'title_ar' => 'أصل', 'title_en' => 'Base', 'pass_score' => 60, 'is_active' => true,
     ]);
 
-    $first = $this->postJson("/api/admin/assessments/{$source->id}/duplicate", [
+    $first = $this->postJson("/api/v1/admin/assessments/{$source->id}/duplicate", [
         'title_ar' => 'نسخة', 'title_en' => 'Twin',
     ])->assertCreated()->json('data');
 
-    $second = $this->postJson("/api/admin/assessments/{$source->id}/duplicate", [
+    $second = $this->postJson("/api/v1/admin/assessments/{$source->id}/duplicate", [
         'title_ar' => 'نسخة', 'title_en' => 'Twin',
     ])->assertCreated()->json('data');
 
@@ -205,6 +227,6 @@ test('duplicate requires both titles', function () {
         'title_ar' => 'أصل', 'title_en' => 'Base2', 'pass_score' => 60, 'is_active' => true,
     ]);
 
-    $this->postJson("/api/admin/assessments/{$source->id}/duplicate", ['title_ar' => 'فقط عربي'])
+    $this->postJson("/api/v1/admin/assessments/{$source->id}/duplicate", ['title_ar' => 'فقط عربي'])
         ->assertUnprocessable();
 });

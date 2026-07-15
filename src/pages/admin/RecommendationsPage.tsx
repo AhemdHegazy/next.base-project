@@ -105,10 +105,10 @@ export default function RecommendationsPage() {
     } catch (err) { console.error(err); }
   }, []);
 
-  const loadCategories = useCallback(async (asmtId: string) => {
-    if (!asmtId) { setAllCategories([]); return; }
+  // Domains are global — fetched once, not per assessment.
+  const loadCategories = useCallback(async () => {
     try {
-      const res = await adminApi.categories.list(Number(asmtId));
+      const res = await adminApi.categories.list();
       const p = res.data as unknown as Category[] | { data: Category[] };
       setAllCategories(Array.isArray(p) ? p : (p as { data: Category[] }).data ?? []);
     } catch (err) { console.error(err); }
@@ -134,7 +134,7 @@ export default function RecommendationsPage() {
 
   useEffect(() => { loadMeta(); }, [loadMeta]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { loadCategories(form.assessment_id); }, [form.assessment_id, loadCategories]);
+  useEffect(() => { loadCategories(); }, [loadCategories]);
 
   const buildPayload = () => {
     if (!form.title_ar.trim() || !form.title_en.trim()) {
@@ -193,7 +193,11 @@ export default function RecommendationsPage() {
 
   const toggleActive = async (r: Recommendation) => {
     try {
-      r.is_active ? await adminApi.recommendations.deactivate(r.id) : await adminApi.recommendations.activate(r.id);
+      if (r.is_active) {
+        await adminApi.recommendations.deactivate(r.id);
+      } else {
+        await adminApi.recommendations.activate(r.id);
+      }
       toast.success(r.is_active ? 'تم التعطيل' : 'تم التفعيل');
       await load();
     } catch (err) { console.error(err); }
@@ -257,21 +261,24 @@ export default function RecommendationsPage() {
         </div>
         <FieldError msg={fieldErrors.scope} />
       </div>
+      {/* A domain-scoped recommendation still needs its assessment: the domain is
+          shared, so the pair (اختبار + مجال) is what identifies it. The two selects
+          are independent now — picking an assessment no longer filters the domains. */}
       {(form.scope === 'assessment' || form.scope === 'category') && (
         <div className="space-y-2">
           <Label>الاختبار</Label>
-          <Select value={form.assessment_id} onValueChange={(v) => { setForm({ ...form, assessment_id: v, category_id: '' }); clearFieldError('assessment_id'); }}>
+          <Select value={form.assessment_id} onValueChange={(v) => { setForm({ ...form, assessment_id: v }); clearFieldError('assessment_id'); }}>
             <SelectTrigger><SelectValue placeholder="اختر الاختبار" /></SelectTrigger>
             <SelectContent>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
           </Select>
           <FieldError msg={fieldErrors.assessment_id} />
         </div>
       )}
-      {form.scope === 'category' && form.assessment_id && (
+      {form.scope === 'category' && (
         <div className="space-y-2">
-          <Label>الفئة</Label>
+          <Label>المجال</Label>
           <Select value={form.category_id} onValueChange={(v) => { setForm({ ...form, category_id: v }); clearFieldError('category_id'); }}>
-            <SelectTrigger><SelectValue placeholder="اختر الفئة" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder="اختر المجال" /></SelectTrigger>
             <SelectContent>{allCategories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>)}</SelectContent>
           </Select>
           <FieldError msg={fieldErrors.category_id} />

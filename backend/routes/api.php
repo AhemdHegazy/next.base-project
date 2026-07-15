@@ -14,8 +14,11 @@ use App\Http\Controllers\Api\Admin\LogController;
 use App\Http\Controllers\Api\Admin\PermissionController;
 use App\Http\Controllers\Api\Admin\ProfileController as AdminProfileController;
 use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Api\Admin\ReportLinkController;
 use App\Http\Controllers\Api\Admin\RoleController;
+use App\Http\Controllers\Api\Admin\AssessmentCategoryController;
 use App\Http\Controllers\Api\Admin\AssessmentController;
+use App\Http\Controllers\Api\Admin\CareerPathController;
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\QuestionController;
 use App\Http\Controllers\Api\Admin\OptionController;
@@ -39,6 +42,8 @@ use App\Http\Controllers\Api\Manager\ManagerUserController;
 use App\Http\Controllers\Api\Manager\JourneyController as ManagerJourneyController;
 use App\Http\Controllers\Api\Manager\ProfileController as ManagerProfileController;
 use App\Http\Controllers\Api\Manager\ReportController as ManagerReportController;
+use App\Http\Controllers\Api\Manager\ReportLinkController as ManagerReportLinkController;
+use App\Http\Controllers\Api\Manager\NotificationController as ManagerNotificationController;
 use App\Http\Controllers\Api\Admin\JourneyOverviewController;
 use App\Http\Controllers\Api\Admin\SkillPlanController as AdminSkillPlanController;
 use App\Http\Controllers\Api\Teacher\DashboardController as TeacherDashboardController;
@@ -109,6 +114,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::get('reports/by-area', [AdminReportController::class, 'byArea']);
     Route::get('reports/by-teacher', [AdminReportController::class, 'byTeacher']);
     Route::get('reports/export', [AdminReportController::class, 'export']);
+    Route::apiResource('report-links', ReportLinkController::class);
+    Route::post('report-links/{report_link}/notify', [ReportLinkController::class, 'notify']);
+    Route::post('report-links/{report_link}/notify-email', [ReportLinkController::class, 'notifyEmail']);
     Route::get('logs', [LogController::class, 'index']);
     Route::post('logs/bulk-delete', [LogController::class, 'bulkDestroy']);
     Route::apiResource('roles', RoleController::class);
@@ -123,19 +131,28 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::post('assessments/{assessment}/deactivate', [AssessmentController::class, 'deactivate']);
     Route::post('assessments/{assessment}/duplicate',  [AssessmentController::class, 'duplicate']);
 
-    Route::get('assessments/{assessment}/categories',                        [CategoryController::class, 'index']);
-    Route::post('assessments/{assessment}/categories',                       [CategoryController::class, 'store']);
-    Route::put('assessments/{assessment}/categories/{category}',             [CategoryController::class, 'update']);
-    Route::delete('assessments/{assessment}/categories/{category}',          [CategoryController::class, 'destroy']);
-    Route::post('assessments/{assessment}/categories/reorder',               [CategoryController::class, 'reorder']);
+    // ── Skill domains (global) ───────────────────────────────────────────────
+    // Static route first — the {category} wildcard below would swallow 'reorder'.
+    Route::post('categories/reorder',                                        [CategoryController::class, 'reorder']);
+    Route::get('categories',                                                 [CategoryController::class, 'index']);
+    Route::post('categories',                                                [CategoryController::class, 'store']);
+    Route::get('categories/{category}',                                      [CategoryController::class, 'show']);
+    Route::put('categories/{category}',                                      [CategoryController::class, 'update']);
+    Route::delete('categories/{category}',                                   [CategoryController::class, 'destroy']);
 
-    Route::get('categories/{category}',                                        [CategoryController::class, 'show']);
-    Route::get('categories/{category}/questions',                            [QuestionController::class, 'index']);
-    Route::post('categories/{category}/questions',                           [QuestionController::class, 'store']);
-    Route::get('categories/{category}/questions/{question}',                 [QuestionController::class, 'show']);
-    Route::put('categories/{category}/questions/{question}',                 [QuestionController::class, 'update']);
-    Route::delete('categories/{category}/questions/{question}',              [QuestionController::class, 'destroy']);
-    Route::post('categories/{category}/questions/{question}/duplicate',      [QuestionController::class, 'duplicate']);
+    // Which domains an assessment tests (the pivot).
+    Route::get('assessments/{assessment}/categories',                        [AssessmentCategoryController::class, 'index']);
+    Route::post('assessments/{assessment}/categories',                       [AssessmentCategoryController::class, 'attach']);
+    Route::delete('assessments/{assessment}/categories/{category}',          [AssessmentCategoryController::class, 'detach']);
+
+    // Questions belong to an assessment WITHIN a domain — both are load-bearing,
+    // since a domain is shared by every assessment that links it.
+    Route::get('assessments/{assessment}/categories/{category}/questions',                       [QuestionController::class, 'index']);
+    Route::post('assessments/{assessment}/categories/{category}/questions',                      [QuestionController::class, 'store']);
+    Route::get('assessments/{assessment}/categories/{category}/questions/{question}',            [QuestionController::class, 'show']);
+    Route::put('assessments/{assessment}/categories/{category}/questions/{question}',            [QuestionController::class, 'update']);
+    Route::delete('assessments/{assessment}/categories/{category}/questions/{question}',         [QuestionController::class, 'destroy']);
+    Route::post('assessments/{assessment}/categories/{category}/questions/{question}/duplicate', [QuestionController::class, 'duplicate']);
 
     Route::get('questions/{question}/options',                               [OptionController::class, 'index']);
     Route::post('questions/{question}/options',                              [OptionController::class, 'store']);
@@ -147,12 +164,17 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::put('assessments/{assessment}/options/{option}',                  [AssessmentOptionController::class, 'update']);
     Route::delete('assessments/{assessment}/options/{option}',               [AssessmentOptionController::class, 'destroy']);
 
-    Route::get('categories/{category}/options',                              [CategoryOptionController::class, 'index']);
-    Route::post('categories/{category}/options',                             [CategoryOptionController::class, 'store']);
-    Route::put('categories/{category}/options/{option}',                     [CategoryOptionController::class, 'update']);
-    Route::delete('categories/{category}/options/{option}',                  [CategoryOptionController::class, 'destroy']);
+    // Domain-level options are per assessment too (see CategoryOptionController).
+    Route::get('assessments/{assessment}/categories/{category}/options',                     [CategoryOptionController::class, 'index']);
+    Route::post('assessments/{assessment}/categories/{category}/options',                    [CategoryOptionController::class, 'store']);
+    Route::put('assessments/{assessment}/categories/{category}/options/{option}',            [CategoryOptionController::class, 'update']);
+    Route::delete('assessments/{assessment}/categories/{category}/options/{option}',         [CategoryOptionController::class, 'destroy']);
 
     Route::apiResource('skills', SkillController::class);
+
+    // Static route must precede the resource — the {career_path} wildcard would swallow 'categories'.
+    Route::get('career-paths/categories', [CareerPathController::class, 'categories']);
+    Route::apiResource('career-paths', CareerPathController::class);
 
     Route::apiResource('levels', LevelController::class)->except(['show']);
     Route::post('levels/reorder', [LevelController::class, 'reorder']);
@@ -196,7 +218,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::put('journeys/{journey}/phases/{phase}/activities/{activity}',     [JourneyPhaseActivityController::class, 'update']);
     Route::delete('journeys/{journey}/phases/{phase}/activities/{activity}',  [JourneyPhaseActivityController::class, 'destroy']);
 
-    Route::get('journey/overview', [JourneyOverviewController::class, 'overview']);
+    Route::get('journey/overview',           [JourneyOverviewController::class, 'overview']);
+    Route::get('journey/students',           [JourneyOverviewController::class, 'students']);
+    Route::get('journey/students/{student}', [JourneyOverviewController::class, 'studentDetail']);
 
     Route::get('skill-plans',                       [AdminSkillPlanController::class, 'index']);
     Route::get('skill-plans/{plan}',                [AdminSkillPlanController::class, 'show']);
@@ -231,6 +255,11 @@ Route::prefix('manager')->middleware(['auth:sanctum', 'active', 'role:manager'])
     Route::get('students', [ManagerUserController::class, 'students']);
     Route::get('reports/overview', [ManagerReportController::class, 'overview']);
     Route::get('reports/export', [ManagerReportController::class, 'export']);
+    Route::get('report-links', [ManagerReportLinkController::class, 'index']);
+    Route::get('notifications', [ManagerNotificationController::class, 'index']);
+    Route::get('notifications/unread-count', [ManagerNotificationController::class, 'unreadCount']);
+    Route::post('notifications/read-all', [ManagerNotificationController::class, 'markAllRead']);
+    Route::post('notifications/{id}/read', [ManagerNotificationController::class, 'markRead']);
     Route::get('profile', [ManagerProfileController::class, 'show']);
     Route::put('profile', [ManagerProfileController::class, 'update']);
 });

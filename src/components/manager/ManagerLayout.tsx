@@ -10,6 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Map,
+  FileText,
+  Bell,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -43,6 +45,8 @@ const navSections: { label: string; items: NavItem[] }[] = [
   { label: 'المتابعة والتقارير', items: [
     { icon: Map,       label: 'الرحلة',   path: '/manager/journey' },
     { icon: BarChart3, label: 'التقارير', path: '/manager/reports' },
+    { icon: FileText,  label: 'روابط التقارير', path: '/manager/report-links' },
+    { icon: Bell,      label: 'الإشعارات', path: '/manager/notifications' },
   ]},
 ];
 

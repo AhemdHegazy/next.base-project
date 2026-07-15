@@ -703,7 +703,7 @@ export default function AdminUsersPage({ role }: Props) {
         <Dialog open={!!editing} onOpenChange={(o) => { if (!o) { setEditing(null); setFieldErrors({}); } }}>
           <DialogContent>
             <DialogHeader><DialogTitle>تعديل {singular}</DialogTitle></DialogHeader>
-            <FormBody isEdit />
+            {FormBody({ isEdit: true })}
             <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
               {saving ? 'جارٍ الحفظ...' : 'حفظ'}
             </Button>

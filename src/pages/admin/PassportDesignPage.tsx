@@ -15,7 +15,7 @@ import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
   PassportDesignCategoryEntry,
-  PASSPORT_DEFAULT_COLORS,
+  PASSPORT_FALLBACK_COLOR,
 } from '@/types/passport';
 
 interface DesignForm {
@@ -29,8 +29,8 @@ interface DesignForm {
   badge_image_preview: string | null;
 }
 
-const emptyForm = (catId: number): DesignForm => ({
-  cover_color: PASSPORT_DEFAULT_COLORS[catId] ?? '#1F6B4C',
+const emptyForm = (fallbackColor?: string | null): DesignForm => ({
+  cover_color: fallbackColor ?? PASSPORT_FALLBACK_COLOR,
   default_future_path: '',
   default_role: 'مؤثر مهاري',
   subtitle_ar: '',
@@ -227,7 +227,7 @@ export default function PassportDesignPage() {
       const next: Record<number, DesignForm> = {};
       data.forEach(e => {
         next[e.category.id] = {
-          cover_color: e.design?.cover_color ?? PASSPORT_DEFAULT_COLORS[e.category.id] ?? '#1F6B4C',
+          cover_color: e.design?.cover_color ?? e.category.color ?? PASSPORT_FALLBACK_COLOR,
           default_future_path: e.design?.default_future_path ?? '',
           default_role: e.design?.default_role ?? 'مؤثر مهاري',
           subtitle_ar: e.design?.subtitle_ar ?? '',
@@ -271,7 +271,7 @@ export default function PassportDesignPage() {
   }, []);
 
   const setField = (catId: number, field: keyof DesignForm, value: string | File | null) => {
-    setForms(prev => ({ ...prev, [catId]: { ...(prev[catId] ?? emptyForm(catId)), [field]: value } }));
+    setForms(prev => ({ ...prev, [catId]: { ...(prev[catId] ?? emptyForm()), [field]: value } }));
   };
 
   const setImage = useCallback(async (
@@ -283,7 +283,7 @@ export default function PassportDesignPage() {
       setForms(prev => ({
         ...prev,
         [catId]: {
-          ...(prev[catId] ?? emptyForm(catId)),
+          ...(prev[catId] ?? emptyForm()),
           [`${which}_image`]: null,
           [`${which}_image_preview`]: prev[catId]?.[`${which}_image_preview`] && !prev[catId]?.[`${which}_image`]
             ? null
@@ -296,7 +296,7 @@ export default function PassportDesignPage() {
     setForms(prev => ({
       ...prev,
       [catId]: {
-        ...(prev[catId] ?? emptyForm(catId)),
+        ...(prev[catId] ?? emptyForm()),
         [`${which}_image`]: file,
         [`${which}_image_preview`]: previewUrl,
       },
@@ -314,7 +314,7 @@ export default function PassportDesignPage() {
       await adminApi.passportDesigns.deleteImage(jid, catId, which);
       setForms(prev => ({
         ...prev,
-        [catId]: { ...(prev[catId] ?? emptyForm(catId)), [`${which}_image_preview`]: null },
+        [catId]: { ...(prev[catId] ?? emptyForm()), [`${which}_image_preview`]: null },
       }));
       toast.success('تم حذف الصورة');
     } catch {
@@ -515,7 +515,7 @@ export default function PassportDesignPage() {
         </div>
 
         <Tabs value={currentTab} onValueChange={setActiveTab}>
-          <TabsList className="grid grid-cols-4 w-full">
+          <TabsList className="grid grid-cols-2 lg:grid-cols-4 w-full">
             {entries.map(e => (
               <TabsTrigger key={e.category.id} value={e.category.id.toString()}>
                 {e.category.name_ar}
@@ -525,7 +525,7 @@ export default function PassportDesignPage() {
 
           {entries.map(e => {
             const catId = e.category.id;
-            const form = forms[catId] ?? emptyForm(catId);
+            const form = forms[catId] ?? emptyForm();
             const errs = errors[catId] ?? {};
             const isActive = currentTab === catId.toString();
 
@@ -565,7 +565,7 @@ export default function PassportDesignPage() {
                         if (form.cover_image) {
                           setForms(prev => ({
                             ...prev,
-                            [catId]: { ...(prev[catId] ?? emptyForm(catId)), cover_image: null, cover_image_preview: null },
+                            [catId]: { ...(prev[catId] ?? emptyForm()), cover_image: null, cover_image_preview: null },
                           }));
                         } else {
                           removeServerImage(catId, 'cover');
@@ -590,7 +590,7 @@ export default function PassportDesignPage() {
                         if (form.badge_image) {
                           setForms(prev => ({
                             ...prev,
-                            [catId]: { ...(prev[catId] ?? emptyForm(catId)), badge_image: null, badge_image_preview: null },
+                            [catId]: { ...(prev[catId] ?? emptyForm()), badge_image: null, badge_image_preview: null },
                           }));
                         } else {
                           removeServerImage(catId, 'badge');

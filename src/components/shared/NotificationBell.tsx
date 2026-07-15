@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, Package } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import { managerApi } from '@/services/managerApiService';
 import {
   Popover,
   PopoverContent,
@@ -14,8 +15,18 @@ interface Notification {
   id: string;
   title: string;
   body: string;
+  link?: string | null;
   read: boolean;
   createdAt: Date;
+}
+
+interface ApiNotification {
+  id: string;
+  title: string;
+  body: string;
+  link: string | null;
+  read: boolean;
+  created_at: string | null;
 }
 
 function timeAgo(date: Date): string {
@@ -32,15 +43,66 @@ export function NotificationBell() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
+  // Only managers have a wired notification backend today; other roles keep the
+  // existing empty behaviour until their inbox is built.
+  const isWired = user?.role === 'manager';
+
   const notificationsPath = user?.role === 'student' ? '/notifications' : `/${user?.role ?? 'admin'}/notifications`;
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const markAllRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const load = useCallback(async () => {
+    if (!isWired) return;
+    try {
+      const res = await managerApi.notifications.list({ per_page: 10 });
+      const payload = res.data as unknown as { data: ApiNotification[] };
+      setNotifications((payload?.data ?? []).map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        link: n.link,
+        read: n.read,
+        createdAt: n.created_at ? new Date(n.created_at) : new Date(),
+      })));
+    } catch (err) {
+      console.error(err);
+    }
+  }, [isWired]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleOpenChange = (o: boolean) => {
+    setOpen(o);
+    if (o) load();
+  };
+
+  const markAllRead = async () => {
+    if (!isWired) {
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      return;
+    }
+    try {
+      await managerApi.notifications.markAllRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleClick = async (n: Notification) => {
+    if (n.link) window.open(n.link, '_blank', 'noopener,noreferrer');
+    if (n.read) return;
+    setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+    if (!isWired) return;
+    try {
+      await managerApi.notifications.markRead(n.id);
+    } catch (err) {
+      console.error(err);
+      setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: false } : x)));
+    }
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -101,9 +163,7 @@ export function NotificationBell() {
                     'flex gap-3 px-4 py-3 text-right hover:bg-muted/50 transition-colors cursor-pointer',
                     !n.read && 'bg-primary/5'
                   )}
-                  onClick={() => setNotifications((prev) =>
-                    prev.map((x) => (x.id === n.id ? { ...x, read: true } : x))
-                  )}
+                  onClick={() => handleClick(n)}
                 >
                   {!n.read && (
                     <span className="mt-1.5 w-2 h-2 rounded-full bg-primary shrink-0" />

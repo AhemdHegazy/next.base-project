@@ -44,12 +44,21 @@ class UserController extends Controller
         }
 
         if ($request->role === 'manager') {
+            // The subqueries read from `users` too, so the inner table needs an alias —
+            // otherwise `department_id` resolves to the subquery's own row and the
+            // correlation collapses into `x = x`, counting every user in the system.
             $query->select('users.*')
                 ->selectSub(
-                    User::select(\DB::raw('COUNT(*)'))->whereColumn('department_id', 'users.department_id')->where('role', 'teacher'),
+                    DB::table('users as dept_teachers')
+                        ->selectRaw('COUNT(*)')
+                        ->whereColumn('dept_teachers.department_id', 'users.department_id')
+                        ->where('dept_teachers.role', 'teacher'),
                     'teachers_count'
                 )->selectSub(
-                    User::select(\DB::raw('COUNT(*)'))->whereColumn('department_id', 'users.department_id')->where('role', 'student'),
+                    DB::table('users as dept_students')
+                        ->selectRaw('COUNT(*)')
+                        ->whereColumn('dept_students.department_id', 'users.department_id')
+                        ->where('dept_students.role', 'student'),
                     'students_count'
                 );
         }

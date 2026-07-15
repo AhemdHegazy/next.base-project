@@ -84,7 +84,7 @@ class GroupBoardController extends Controller
             return [];
         }
 
-        return Category::where('assessment_id', $preStep->config_json['assessment_id'])
+        return Category::forAssessment((int) $preStep->config_json['assessment_id'])
             ->orderBy('order')
             ->get(['id', 'name_ar', 'name_en'])
             ->toArray();

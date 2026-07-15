@@ -18,9 +18,10 @@ class SubmitAttempt
             );
         }
 
-        $attempt->load('assessment.categories');
-        $categoryIds = $attempt->assessment->categories()->pluck('id');
-        $totalQuestions = Question::whereIn('category_id', $categoryIds)
+        // Straight off the question now that it names its assessment. Going via
+        // the domains would count every assessment's questions, since domains
+        // are shared — and the student could then never answer "all" of them.
+        $totalQuestions = Question::where('assessment_id', $attempt->assessment_id)
             ->where('is_active', true)
             ->count();
         $answeredCount = $attempt->answers()->count();

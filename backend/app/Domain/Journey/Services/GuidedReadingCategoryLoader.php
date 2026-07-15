@@ -21,7 +21,7 @@ class GuidedReadingCategoryLoader
         $scoreMap      = collect($this->loadPreAssessmentCategoryScores($studentId, $preStep))
             ->keyBy(fn ($s) => $s['category']['id'] ?? 0);
 
-        return Category::where('assessment_id', $assessmentId)
+        return Category::forAssessment($assessmentId)
             ->orderBy('order')
             ->get()
             ->map(function ($cat) use ($configPrompts, $scoreMap) {
