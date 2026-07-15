@@ -107,7 +107,22 @@ function StepNode({
   );
 }
 
-/** A connected track of step nodes — the visual "path" between milestones. */
+/**
+ * A connected track of step nodes — the visual "path" between milestones.
+ *
+ * Each node past the first draws its own leading segment, rather than one line
+ * spanning the row: that way a lone step draws no track at all, and the track can
+ * never outrun the nodes it connects.
+ *
+ * Track geometry, in px — derived from StepNode's own classes, keep in sync:
+ *   NODE_W 96 = w-24 · GAP 4 = the row's gap-1 · CIRCLE 40 = the h-10 w-10 marker
+ *   EDGE = (96 - 40) / 2 = 28 → node edge to circle edge
+ * A segment runs from the previous circle's outer edge to this one's:
+ *   start = -(GAP + EDGE) = -32px (-start-8) · width = GAP + 2*EDGE = 60px
+ * Edge-to-edge rather than centre-to-centre (100px): the latter would cross the
+ * previous circle and, since later siblings paint over earlier ones, draw on top
+ * of it — which would then need z-index juggling.
+ */
 function StepTrack({
   steps,
   phase,
@@ -127,30 +142,57 @@ function StepTrack({
 }) {
   if (steps.length === 0) return null;
 
-  return (
-    <div className="relative">
-      {/* The connector sits behind the nodes and spans the row. */}
-      <div className="pointer-events-none absolute inset-x-4 top-7 h-0.5 bg-border" aria-hidden />
-      <div className="relative flex flex-wrap justify-start gap-1">
-        {steps.map((step, i) => {
-          // In structure mode there is no per-student progress: every node reads
-          // as its phase accent rather than as locked/done.
-          const state: StepVisualState = mode === 'structure'
-            ? 'available'
-            : stepVisualState(step, step.id === currentStepId);
+  const accent = accentFor(accentIndex);
 
-          return (
-            <StepNode
-              key={step.id}
-              step={step}
-              state={state}
-              accentIndex={accentIndex}
-              index={i}
-              onClick={onStepClick ? () => onStepClick(step, { phase, station }) : undefined}
+  // Resolved once so a node and the segment leaving it can never disagree.
+  // In structure mode there is no per-student progress: every node reads as its
+  // phase accent rather than as locked/done — which also leaves the track gray,
+  // since nothing is ever 'done'. That matches the vertical phase connector,
+  // which likewise only fills in progress mode.
+  const states: StepVisualState[] = steps.map((step) => (
+    mode === 'structure'
+      ? 'available'
+      : stepVisualState(step, step.id === currentStepId)
+  ));
+
+  return (
+    // nowrap: an absolutely-positioned segment cannot follow a node that wraps to a
+    // second row — it would strand a stub pointing back into empty space. A station
+    // holds at most 4 nodes (~396px), so only a narrow phone scrolls.
+    // py-2 is load-bearing: overflow-x:auto makes overflow-y compute to auto, which
+    // would otherwise clip the focus ring (ring-2 + ring-offset-1), the hover lift,
+    // and admin-row-in's transient translateY.
+    <div className="flex flex-nowrap items-stretch justify-start gap-1 overflow-x-auto py-2">
+      {steps.map((step, i) => (
+        // The segment hangs off this wrapper, not the button: the button carries a
+        // hover lift and dims to opacity-55 when locked, and the track must not
+        // ride either — the node should lift off a static line.
+        <div key={step.id} className="relative flex shrink-0">
+          {i > 0 && (
+            <span
+              aria-hidden
+              className={cn(
+                // top-7 = p-2 (8) + half the circle (20) = the circle's centre; the
+                // rule is 2px tall, so -translate-y-1/2 sits it ON 28, not 28–30.
+                // -start-8 is a logical inset, so it flips under dir="rtl" with no
+                // second code path.
+                'pointer-events-none absolute top-7 -start-8 h-0.5 w-[60px] -translate-y-1/2 rounded-full',
+                // Each completed step lights the edge leaving it, so the fill stops
+                // at the current node. Kept local rather than a prefix scan: on
+                // out-of-order data it still tells the truth about finished work.
+                states[i - 1] === 'done' ? accent.line : 'bg-border',
+              )}
             />
-          );
-        })}
-      </div>
+          )}
+          <StepNode
+            step={step}
+            state={states[i]}
+            accentIndex={accentIndex}
+            index={i}
+            onClick={onStepClick ? () => onStepClick(step, { phase, station }) : undefined}
+          />
+        </div>
+      ))}
     </div>
   );
 }
@@ -243,28 +285,37 @@ export function JourneyRoadmap({ phases, mode, onStepClick }: JourneyRoadmapProp
                 phase.is_external && 'border-dashed',
               )}
             >
-              {phase.stations.map((station) => (
-                <div key={station.id} className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className={cn('h-1.5 w-1.5 rounded-full', accent.dot)} aria-hidden />
-                    <h4 className="text-xs font-semibold text-foreground/80">{station.title_ar}</h4>
-                    {station.duration_hours != null && (
-                      <span className="text-[10px] text-muted-foreground">
-                        <span dir="ltr">{Number(station.duration_hours)}</span> ساعة
-                      </span>
-                    )}
+              {phase.stations.map((station, si) => {
+                // Students only ever see one non-external phase, so cycling the
+                // palette by phase would paint their whole journey a single colour.
+                // Cycle by station for them; the admin, who sees every phase, keeps
+                // the gold → green → teal → blue run across the phases themselves.
+                const stationAccentIndex = mode === 'progress' ? si : pi;
+                const stationAccent = accentFor(stationAccentIndex);
+
+                return (
+                  <div key={station.id} className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className={cn('h-1.5 w-1.5 rounded-full', stationAccent.dot)} aria-hidden />
+                      <h4 className="text-xs font-semibold text-foreground/80">{station.title_ar}</h4>
+                      {station.duration_hours != null && (
+                        <span className="text-[10px] text-muted-foreground">
+                          <span dir="ltr">{Number(station.duration_hours)}</span> ساعة
+                        </span>
+                      )}
+                    </div>
+                    <StepTrack
+                      steps={station.steps}
+                      phase={phase}
+                      station={station}
+                      accentIndex={stationAccentIndex}
+                      mode={mode}
+                      currentStepId={current?.stepId}
+                      onStepClick={onStepClick}
+                    />
                   </div>
-                  <StepTrack
-                    steps={station.steps}
-                    phase={phase}
-                    station={station}
-                    accentIndex={pi}
-                    mode={mode}
-                    currentStepId={current?.stepId}
-                    onStepClick={onStepClick}
-                  />
-                </div>
-              ))}
+                );
+              })}
 
               {activities.length > 0 && (
                 <div className="space-y-1.5">
