@@ -90,3 +90,29 @@ export const STATUS_COLOR: Record<string, string> = {
   submitted:   'bg-amber-100 text-amber-700',
   approved:    'bg-green-100 text-green-700',
 };
+
+/**
+ * The one step-type label map, shared by the admin editor and the student views.
+ *
+ * It lives here rather than in StepListPage so student-facing components can read
+ * it without pulling AdminLayout into their bundle. StepListPage re-exports it,
+ * so existing `from '@/pages/admin/StepListPage'` imports keep working.
+ */
+export const STEP_TYPE_LABELS: Record<string, string> = {
+  step:                   'خطوة',
+  attendance:             'حضور (لقاء/ورشة/مجلس السفراء)',
+  reflection_ambassador:  'تأمل — مجالس السفراء',
+  reflection_space:       'تأمل — مساحات التأمل',
+  guided_reading:         'قراءة موجهة',
+  skill_plan:      'خطة مهارية',
+  community_forum: 'مجتمع التطبيق',
+  knowledge_map:   'خريطة المعرفة',
+  compass:          'البوصلة المهارية',
+  assessment_pre:   'قياس مهاري قبلي',
+  assessment_post:  'قياس مهاري بعدي',
+  passport:         'جواز المعرفة',
+  badge:           'تفعيل التحفيز',
+  progress_report: 'مستوى التقدم',
+  nominations_view:'الاحتفاءات',
+  final_report:    'التقرير النهائي',
+};

@@ -348,6 +348,7 @@ export const adminApi = {
     list: async () => wrap(await laravelGet('/admin/journeys')),
     create: async (d: Record<string, unknown>) => wrap(await laravelPost('/admin/journeys', d)),
     get: async (id: number) => wrap(await laravelGet(`/admin/journeys/${id}`)),
+    map: async (id: number) => wrap(await laravelGet(`/admin/journeys/${id}/map`)),
     update: async (id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/journeys/${id}`, d)),
     remove: async (id: number) => wrap(await laravelDelete(`/admin/journeys/${id}`)),
     activate: async (id: number) => wrap(await laravelPost(`/admin/journeys/${id}/activate`)),

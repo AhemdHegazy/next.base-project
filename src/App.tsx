@@ -48,6 +48,7 @@ import AdminRecommendationsPage from "./pages/admin/RecommendationsPage";
 import AdminAssignsPage from "./pages/admin/AssignsPage";
 import AdminJourneysPage from "./pages/admin/JourneysPage";
 import AdminJourneyEditorPage from "./pages/admin/JourneyEditorPage";
+import AdminJourneyMapPage from "./pages/admin/JourneyMapPage";
 import AdminPassportDesignPage from "./pages/admin/PassportDesignPage";
 import AdminStepListPage from "./pages/admin/StepListPage";
 import AdminWorkshopsPage from "./pages/admin/WorkshopsPage";
@@ -183,6 +184,7 @@ const App = () => (
             <Route path="/admin/assigns" element={<AdminRouteGuard><AdminAssignsPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys" element={<AdminRouteGuard><AdminJourneysPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId" element={<AdminRouteGuard><AdminJourneyEditorPage /></AdminRouteGuard>} />
+            <Route path="/admin/journeys/:journeyId/map" element={<AdminRouteGuard><AdminJourneyMapPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId/passport-design" element={<AdminRouteGuard><AdminPassportDesignPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId/stations/:stationId/steps" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />
             <Route path="/admin/journeys/:journeyId/phases/:phaseId/activities" element={<AdminRouteGuard><AdminStepListPage /></AdminRouteGuard>} />

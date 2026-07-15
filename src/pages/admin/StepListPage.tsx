@@ -48,24 +48,13 @@ interface Step {
   submissions_count?: number;
 }
 
-export const STEP_TYPE_LABELS: Record<string, string> = {
-  step:                   'خطوة',
-  attendance:             'حضور (لقاء/ورشة/مجلس السفراء)',
-  reflection_ambassador:  'تأمل — مجالس السفراء',
-  reflection_space:       'تأمل — مساحات التأمل',
-  guided_reading:         'قراءة موجهة',
-  skill_plan:      'خطة مهارية',
-  community_forum: 'مجتمع التطبيق',
-  knowledge_map:   'خريطة المعرفة',
-  compass:          'البوصلة المهارية',
-  assessment_pre:   'قياس مهاري قبلي',
-  assessment_post:  'قياس مهاري بعدي',
-  passport:         'جواز المعرفة',
-  badge:           'تفعيل التحفيز',
-  progress_report: 'مستوى التقدم',
-  nominations_view:'الاحتفاءات',
-  final_report:    'التقرير النهائي',
-};
+// The map itself now lives in @/types/journey so the student views can read it
+// without pulling this admin page (and AdminLayout) into their bundle. Imported
+// as well as re-exported: `export { x } from` alone would leave no local binding
+// for the two uses below.
+import { STEP_TYPE_LABELS } from '@/types/journey';
+
+export { STEP_TYPE_LABELS };
 
 /** Hidden from the create/edit type dropdown — use attendance instead */
 const HIDDEN_STEP_TYPES = new Set(['reflection_ambassador']);

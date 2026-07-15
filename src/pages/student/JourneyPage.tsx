@@ -1,58 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, CheckCircle, Clock, ChevronDown, ChevronRight, AlertCircle, BarChart3, MessageSquare } from 'lucide-react';
+import { Lock, CheckCircle, Clock, ChevronDown, ChevronRight, AlertCircle, BarChart3, MessageSquare, Map, Route, ListTree } from 'lucide-react';
 import { StudentLayout } from '@/components/student/StudentLayout';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { JourneyAssessmentResultsDialog } from '@/components/journey/JourneyAssessmentResultsDialog';
+import { JourneyWorldMap } from '@/components/journey/JourneyWorldMap';
+import { JourneyRoadmap } from '@/components/journey/JourneyRoadmap';
+import { StepDetailSheet } from '@/components/journey/StepDetailSheet';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import type { JourneyData, JourneyPhase, JourneyStation, JourneyStep } from '@/types/journey';
 import { STATUS_LABEL, STATUS_COLOR } from '@/types/journey';
+import {
+  findCurrentStep,
+  isPhaseComplete,
+  isStationComplete,
+  type CurrentStepRef,
+} from '@/lib/journey-progress';
 
 const ASSESSMENT_TYPES = new Set(['assessment', 'assessment_pre', 'assessment_post']);
 
-type CurrentStepRef = {
-  stepId: number;
-  phaseId: number;
-  stationId?: number;
-};
-
-function isActivityFinished(step: JourneyStep): boolean {
-  return step.submission?.status === 'approved';
-}
-
-function isStationComplete(station: JourneyStation): boolean {
-  if (station.steps.length === 0) return false;
-  return station.steps.every(isActivityFinished);
-}
-
-function isPhaseComplete(phase: JourneyPhase): boolean {
-  const activities = phase.activities ?? [];
-  const stationSteps = phase.stations.flatMap((s) => s.steps);
-  const allSteps = [...stationSteps, ...activities];
-  if (allSteps.length === 0) return false;
-  return allSteps.every(isActivityFinished);
-}
-
-function findCurrentStep(phases: JourneyPhase[]): CurrentStepRef | null {
-  for (const phase of phases.filter((p) => !p.is_external)) {
-    for (const station of phase.stations) {
-      for (const step of station.steps) {
-        if (!step.is_locked && step.submission?.status !== 'approved') {
-          return { stepId: step.id, phaseId: phase.id, stationId: station.id };
-        }
-      }
-    }
-    for (const step of phase.activities ?? []) {
-      if (!step.is_locked && step.submission?.status !== 'approved') {
-        return { stepId: step.id, phaseId: phase.id };
-      }
-    }
-  }
-  return null;
-}
+// The progress helpers live in @/lib/journey-progress so this list and the
+// map/roadmap views cannot drift on what is "done" or which step is "current".
 
 function StepStatusIcon({ status, isLocked, isCurrent }: { status?: string; isLocked: boolean; isCurrent?: boolean }) {
   if (isLocked) return <Lock className="h-4 w-4 text-muted-foreground" />;
@@ -371,10 +343,22 @@ function PhaseCard({
   );
 }
 
+type JourneyView = 'map' | 'roadmap' | 'list';
+
+const VIEW_KEY = 'student_journey_view';
+
 export default function StudentJourneyPage() {
   const [data, setData] = useState<JourneyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [resultsDialog, setResultsDialog] = useState<{ attemptId: number; title: string } | null>(null);
+  // The map is the journey's front door; the list stays one tap away.
+  const [view, setView] = useState<JourneyView>(() => (localStorage.getItem(VIEW_KEY) as JourneyView) ?? 'map');
+  const [sheet, setSheet] = useState<{ step: JourneyStep; stationId?: number } | null>(null);
+
+  const changeView = (v: JourneyView) => {
+    setView(v);
+    localStorage.setItem(VIEW_KEY, v);
+  };
 
   const handleViewResults = (step: JourneyStep) => {
     if (!step.completed_attempt_id) return;
@@ -394,8 +378,10 @@ export default function StudentJourneyPage() {
   const phases = data?.phases.filter((p) => !p.is_external) ?? [];
   const currentStep = useMemo(() => (data ? findCurrentStep(data.phases) : null), [data]);
 
+  // Only the list renders `journey-step-*` anchors, so scrolling to the current
+  // step is meaningless (and jumps the page) in the map/roadmap views.
   useEffect(() => {
-    if (!currentStep || loading) return;
+    if (!currentStep || loading || view !== 'list') return;
     const timer = window.setTimeout(() => {
       document.getElementById(`journey-step-${currentStep.stepId}`)?.scrollIntoView({
         behavior: 'smooth',
@@ -403,14 +389,15 @@ export default function StudentJourneyPage() {
       });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [currentStep?.stepId, loading]);
+  }, [currentStep?.stepId, loading, view]);
 
   const progress = data?.progress;
 
   return (
     <TooltipProvider delayDuration={200}>
       <StudentLayout title="رحلتي">
-        <div className="space-y-6 max-w-2xl mx-auto" dir="rtl">
+        {/* The map needs room to breathe; the list reads better narrow. */}
+        <div className={cn('space-y-6 mx-auto', view === 'list' ? 'max-w-2xl' : 'max-w-5xl')} dir="rtl">
         {data?.journey && (
           <div className="rounded-xl border bg-card p-5">
             <h1 className="text-2xl font-bold">{data.journey.title_ar}</h1>
@@ -435,8 +422,21 @@ export default function StudentJourneyPage() {
           </div>
         )}
 
+        {/* The title artwork covers the load — the journey opens on its own world. */}
         {loading && (
-          <div className="text-center py-20 text-muted-foreground">جارٍ تحميل رحلتك…</div>
+          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border">
+            <img
+              src="/journey/map/worldmap-title.png"
+              alt=""
+              aria-hidden
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 grid place-items-center bg-slate-900/45 backdrop-blur-[1px]">
+              <p className="rounded-full bg-slate-900/70 px-4 py-1.5 text-sm font-medium text-white">
+                جارٍ تحميل رحلتك…
+              </p>
+            </div>
+          </div>
         )}
 
         {!loading && !data?.journey && (
@@ -446,10 +446,52 @@ export default function StudentJourneyPage() {
           </div>
         )}
 
-        {!loading && phases.map((phase) => (
-          <PhaseCard key={phase.id} phase={phase} currentStep={currentStep} onViewResults={handleViewResults} />
-        ))}
+        {!loading && data?.journey && (
+          <>
+            <Tabs value={view} onValueChange={(v) => changeView(v as JourneyView)}>
+              <TabsList>
+                <TabsTrigger value="map" className="gap-1.5">
+                  <Map className="h-4 w-4" /> الخريطة
+                </TabsTrigger>
+                <TabsTrigger value="roadmap" className="gap-1.5">
+                  <Route className="h-4 w-4" /> المسار
+                </TabsTrigger>
+                <TabsTrigger value="list" className="gap-1.5">
+                  <ListTree className="h-4 w-4" /> قائمة
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            {view === 'map' && (
+              <JourneyWorldMap
+                phases={data.phases}
+                // Tapping a place on the map drops the student into that phase's steps.
+                onPhaseClick={() => changeView('roadmap')}
+              />
+            )}
+
+            {view === 'roadmap' && (
+              <JourneyRoadmap
+                phases={data.phases}
+                mode="progress"
+                onStepClick={(step, ctx) => setSheet({ step, stationId: ctx.station?.id })}
+              />
+            )}
+
+            {view === 'list' && phases.map((phase) => (
+              <PhaseCard key={phase.id} phase={phase} currentStep={currentStep} onViewResults={handleViewResults} />
+            ))}
+          </>
+        )}
         </div>
+
+        <StepDetailSheet
+          step={sheet?.step ?? null}
+          stationId={sheet?.stationId}
+          mode="student"
+          open={!!sheet}
+          onOpenChange={(o) => !o && setSheet(null)}
+        />
 
         <JourneyAssessmentResultsDialog
           open={!!resultsDialog}
