@@ -187,6 +187,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::get('journeys',                                       [AdminJourneyController::class, 'index']);
     Route::post('journeys',                                      [AdminJourneyController::class, 'store']);
     Route::get('journeys/{journey}',                             [AdminJourneyController::class, 'show']);
+    Route::get('journeys/{journey}/map',                         [AdminJourneyController::class, 'map']);
     Route::put('journeys/{journey}',                             [AdminJourneyController::class, 'update']);
     Route::delete('journeys/{journey}',                          [AdminJourneyController::class, 'destroy']);
     Route::post('journeys/{journey}/activate',                   [AdminJourneyController::class, 'activate']);
