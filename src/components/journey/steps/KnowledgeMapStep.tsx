@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
+import { CelebrationBurst } from '@/components/journey/CelebrationBurst';
 import {
   KnowledgeMapContentView,
   APPLIED_CONTEXTS,
@@ -106,6 +107,7 @@ export default function KnowledgeMapStep({
   const [form, setForm] = useState<FormState>(() => parseForm(submission));
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
 
   useEffect(() => {
     setForm(parseForm(submission));
@@ -183,6 +185,7 @@ export default function KnowledgeMapStep({
     setSubmitting(true);
     try {
       await studentApi.steps.submit(step.id, buildPayload());
+      setCelebrate(true);
       toast.success('تم إرسال خريطة المعرفة للمراجعة');
       onRefresh();
     } catch {
@@ -192,9 +195,12 @@ export default function KnowledgeMapStep({
     }
   };
 
+  // The burst lives here because onRefresh() flips us into this branch the moment
+  // the submit lands — rendering it only in the edit branch would unmount it first.
   if (locked) {
     return (
       <div className="space-y-4">
+        <CelebrationBurst show={celebrate} onDone={() => setCelebrate(false)} />
         <KnowledgeMapContentView content={submission?.content_json as KnowledgeMapContent} />
 
         {status === 'submitted' && (
