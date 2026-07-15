@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Plus, MoreVertical, Pencil, Trash2, Power, Download, Eye, Upload, FileDown, UserPlus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus, MoreVertical, Pencil, Trash2, Power, Download, Eye, Upload, FileDown, UserPlus, Mail } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError } from '@/components/ui/field-error';
 import { handleFormError } from '@/lib/handle-form-error';
 import { cn } from '@/lib/utils';
@@ -148,6 +149,8 @@ export default function AdminUsersPage({ role }: Props) {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(15);
   const [view, setView] = useState<'table' | 'grid'>('table');
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
@@ -173,6 +176,9 @@ export default function AdminUsersPage({ role }: Props) {
 
   const load = useCallback(async () => {
     setLoading(true);
+    // Rows are about to change (page / search / filter / role / perPage) —
+    // a selection of ids that are no longer on screen would be invisible.
+    setSelected(new Set());
     try {
       const params: Record<string, unknown> = { role, page, search, per_page: perPage };
       if (filterAreaId) params.area_id = filterAreaId;
@@ -379,6 +385,50 @@ export default function AdminUsersPage({ role }: Props) {
     }
   };
 
+  const toggleSelect = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+
+  const selectableItems = items.filter((u) => !!u.email);
+  const allSelected = selectableItems.length > 0 && selectableItems.every((u) => selected.has(u.id));
+  const someSelected = selected.size > 0 && !allSelected;
+  const toggleSelectAll = () =>
+    setSelected((prev) => (prev.size === selectableItems.length ? new Set() : new Set(selectableItems.map((u) => u.id))));
+
+  const headerState = useMemo<boolean | 'indeterminate'>(
+    () => (allSelected ? true : someSelected ? 'indeterminate' : false),
+    [allSelected, someSelected],
+  );
+
+  const sendWelcome = async (u: User) => {
+    try {
+      const res = await adminApi.users.sendEmail(u.id);
+      const { sent } = res.data as unknown as { sent: boolean };
+      if (sent) toast.success('تم إرسال البريد');
+      else toast.error('تعذر إرسال البريد');
+    } catch (err) {
+      console.error(err);
+      handleFormError(err, () => {}, 'تعذر إرسال البريد');
+    }
+  };
+
+  const sendBulk = async () => {
+    if (selected.size === 0) return;
+    setSendingEmail(true);
+    try {
+      const res = await adminApi.users.sendEmailsBulk(Array.from(selected));
+      const { sent } = res.data as unknown as { sent: number };
+      toast.success(`تم إرسال ${sent} بريد`);
+      setSelected(new Set());
+    } catch (err) {
+      console.error(err);
+      handleFormError(err, () => {}, 'تعذر إرسال البريد');
+    } finally { setSendingEmail(false); }
+  };
+
   const ActionMenu = ({ u }: { u: User }) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -395,6 +445,9 @@ export default function AdminUsersPage({ role }: Props) {
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => openEdit(u)}>
           <Pencil className="ml-2 h-4 w-4" /> تعديل
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={!u.email} onClick={() => sendWelcome(u)}>
+          <Mail className="ml-2 h-4 w-4" /> إرسال بريد ترحيبي
         </DropdownMenuItem>
         {role === 'teacher' && (
           <DropdownMenuItem onClick={() => autoAssign(u)}>
@@ -554,6 +607,12 @@ export default function AdminUsersPage({ role }: Props) {
             </Select>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {view === 'table' && selected.size > 0 && (
+              <Button variant="outline" onClick={sendBulk} disabled={sendingEmail}>
+                <Mail className="ml-2 h-4 w-4" />
+                {sendingEmail ? 'جارٍ الإرسال...' : `إرسال بريد للمحددين (${selected.size})`}
+              </Button>
+            )}
             <Button variant="outline" onClick={handleExport}>
               <Download className="ml-2 h-4 w-4" /> تصدير Excel
             </Button>
@@ -609,6 +668,14 @@ export default function AdminUsersPage({ role }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
+                  {/* Always visible — deliberately outside the USERS_COLS/ColumnToggle system */}
+                  <TableHead className="w-10 pr-4">
+                    <Checkbox
+                      checked={headerState}
+                      onCheckedChange={toggleSelectAll}
+                      aria-label="تحديد الكل"
+                    />
+                  </TableHead>
                   <TableHead className="text-right">الاسم</TableHead>
                   {role === 'manager' && <TableHead className={cn(!isVisible('area') ? 'hidden' : 'hidden sm:table-cell text-right')}>المنطقة</TableHead>}
                   {role === 'manager' && <TableHead className={cn(!isVisible('teachers') ? 'hidden' : 'hidden sm:table-cell text-right')}>الميسرون</TableHead>}
@@ -624,16 +691,24 @@ export default function AdminUsersPage({ role }: Props) {
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <AdminShimmer cols={role === 'student' ? 5 : role === 'manager' ? 6 : 6} rows={4} />
+                  <AdminShimmer cols={role === 'student' ? 6 : 7} rows={4} />
                 ) : items.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={role === 'student' ? 5 : role === 'manager' ? 6 : 6} className="text-center text-muted-foreground py-8">
+                    <TableCell colSpan={role === 'student' ? 6 : 7} className="text-center text-muted-foreground py-8">
                       لا يوجد {label}
                     </TableCell>
                   </TableRow>
                 ) : (
                   items.map((u, idx) => (
                     <TableRow key={u.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
+                      <TableCell className="pr-4">
+                        <Checkbox
+                          checked={selected.has(u.id)}
+                          disabled={!u.email}
+                          onCheckedChange={() => toggleSelect(u.id)}
+                          aria-label={`تحديد ${u.name}`}
+                        />
+                      </TableCell>
                       <TableCell className="text-right">
                         <div dir="rtl" className="flex items-center gap-2">
                           <Avatar className="h-7 w-7">

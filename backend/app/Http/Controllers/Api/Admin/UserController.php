@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Domain\Users\Actions\CreateUser;
 use App\Domain\Users\Actions\DeleteUser;
 use App\Domain\Users\Actions\NotifyAssignment;
+use App\Domain\Users\Actions\SendWelcomeEmail;
 use App\Domain\Users\Actions\SetUserActive;
 use App\Domain\Users\Actions\UpdateUser;
 use App\Http\Controllers\Controller;
@@ -17,6 +18,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -72,11 +74,58 @@ class UserController extends Controller
         return $this->paginatedResponse($query->paginate($perPage), UserResource::class);
     }
 
-    public function store(StoreUserRequest $request, CreateUser $action): JsonResponse
+    public function store(StoreUserRequest $request, CreateUser $action, SendWelcomeEmail $welcome): JsonResponse
     {
-        $user = $action->execute($request->validated());
+        $data = $request->validated();
+
+        // StoreUserRequest marks `password` required, so the fallback is future-proofing
+        // for the day the field becomes optional — it keeps the account usable either way.
+        $plain = $data['password'] ?? Str::password(10);
+        $data['password'] = $plain;   // CreateUser hashes it
+
+        $user = $action->execute($data);
         $user->load(['area', 'department', 'school']);
+
+        // Best-effort: SendWelcomeEmail swallows failures, so a mail outage
+        // can never undo a successful creation.
+        $welcome->execute($user, $plain);
+
         return response()->json(['success' => true, 'data' => new UserResource($user)], 201);
+    }
+
+    public function sendEmail(User $user, SendWelcomeEmail $welcome): JsonResponse
+    {
+        $ok = $welcome->execute($user);   // no password on resend — we never store plaintext
+
+        // `success` stays true even when the send failed: the frontend client throws on
+        // success:false, which would make the "تعذر" branch unreachable and surface a
+        // generic English error instead. The outcome rides inside `data` instead.
+        return response()->json([
+            'success' => true,
+            'data'    => ['sent' => $ok],
+            'message' => $ok ? 'تم إرسال البريد' : 'تعذر إرسال البريد',
+        ]);
+    }
+
+    public function sendEmailsBulk(Request $request, SendWelcomeEmail $welcome): JsonResponse
+    {
+        $ids = $request->validate([
+            'user_ids'   => 'required|array|min:1',
+            'user_ids.*' => 'integer|exists:users,id',
+        ])['user_ids'];
+
+        $sent = 0;
+        User::whereIn('id', $ids)->chunkById(100, function ($users) use ($welcome, &$sent) {
+            foreach ($users as $u) {
+                if ($welcome->execute($u)) $sent++;
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'data'    => ['sent' => $sent],
+            'message' => "تم إرسال $sent بريد",
+        ]);
     }
 
     public function show(User $user): JsonResponse

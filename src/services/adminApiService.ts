@@ -111,6 +111,12 @@ export const adminApi = {
       wrap(await laravelPost(`/admin/users/${id}/deactivate`)),
     autoAssignStudents: async (id: number) =>
       wrap(await laravelPost(`/admin/users/${id}/auto-assign-students`)),
+    sendEmail: async (id: number) =>
+      wrap(await laravelPost<{ sent: boolean }>(`/admin/users/${id}/send-email`)),
+    // Bulk mail sends inline (one SMTP round-trip per user), so the 10s default
+    // timeout would abort the client while the server is still sending.
+    sendEmailsBulk: async (userIds: number[]) =>
+      wrap(await laravelPost<{ sent: number }>('/admin/users/send-emails-bulk', { user_ids: userIds }, { timeout: 60000 })),
   },
   // Assignments
   assignments: {
