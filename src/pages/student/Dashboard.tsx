@@ -32,7 +32,10 @@ const toSummary = (p: PassportEndpointPayload | null): PassportSummary | null =>
         badge_url: p.badge_url ?? null,
         pdf_url: p.pdf_url ?? null,
         passport_uuid: p.uuid ?? null,
-        passport_url: p.public_url ?? null,
+        // Not p.public_url: that is built with Laravel's url() helper, so it points at
+        // the API origin, while /passport/:uuid is an SPA-only route. Everywhere else
+        // passport_url comes from PassportSummaryResource and resolves to the SPA.
+        passport_url: p.uuid ? `/passport/${p.uuid}` : null,
       }
     : null;
 
