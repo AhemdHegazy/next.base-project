@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Domain\Users\Actions\AssignStudentToTeacher;
+use App\Domain\Users\Actions\NotifyAssignment;
 use App\Domain\Users\Actions\UnassignStudent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AssignStudentRequest;
@@ -28,12 +29,13 @@ class AssignmentController extends Controller
         return $this->paginatedResponse($teachers, UserResource::class);
     }
 
-    public function assign(AssignStudentRequest $request, AssignStudentToTeacher $action): JsonResponse
+    public function assign(AssignStudentRequest $request, AssignStudentToTeacher $action, NotifyAssignment $notify): JsonResponse
     {
         $teacher = User::findOrFail($request->teacher_id);
         $student = User::findOrFail($request->student_id);
 
         $action->execute($teacher, $student, $request->user());
+        $notify->forSingle($teacher, $student); // after the pivot is committed
 
         return response()->json(['success' => true, 'data' => null, 'message' => 'Student assigned'], 201);
     }

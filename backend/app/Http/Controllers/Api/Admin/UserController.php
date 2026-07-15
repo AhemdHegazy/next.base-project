@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Domain\Users\Actions\CreateUser;
 use App\Domain\Users\Actions\DeleteUser;
+use App\Domain\Users\Actions\NotifyAssignment;
 use App\Domain\Users\Actions\SetUserActive;
 use App\Domain\Users\Actions\UpdateUser;
 use App\Http\Controllers\Controller;
@@ -103,7 +104,7 @@ class UserController extends Controller
         return response()->json(['success' => true, 'data' => null, 'message' => 'User deactivated']);
     }
 
-    public function autoAssignStudents(User $user): JsonResponse
+    public function autoAssignStudents(User $user, NotifyAssignment $notify): JsonResponse
     {
         abort_if($user->role !== 'teacher', 422, 'المستخدم ليس ميسراً');
 
@@ -143,6 +144,8 @@ class UserController extends Controller
         )->all();
 
         $user->assignedStudents()->attach($pivotRows);
+
+        $notify->forBulk($user, User::whereIn('id', $studentIds)->get(['id', 'name', 'email']));
 
         return $this->successResponse(['assigned' => $studentIds->count(), 'total' => $current + $studentIds->count()]);
     }
