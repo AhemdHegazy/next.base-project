@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, Package } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { ManagerLayout } from '@/components/manager/ManagerLayout';
 import { managerApi } from '@/services/managerApiService';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { followNotificationLink } from '@/lib/notification-link';
 import { toast } from 'sonner';
 
 interface ApiNotification {
@@ -33,6 +35,7 @@ function timeAgo(date: Date): string {
 }
 
 export default function ManagerNotificationsPage() {
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -70,7 +73,7 @@ export default function ManagerNotificationsPage() {
   };
 
   const handleClick = async (n: Notification) => {
-    if (n.link) window.open(n.link, '_blank', 'noopener,noreferrer');
+    if (n.link) followNotificationLink(n.link, navigate);
     if (n.read) return;
     setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
     try {

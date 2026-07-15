@@ -7,6 +7,7 @@ import { studentApi } from '@/services/studentApiService';
 import { teacherApi } from '@/services/teacherApiService';
 import { managerApi } from '@/services/managerApiService';
 import { adminApi } from '@/services/adminApiService';
+import { followNotificationLink } from '@/lib/notification-link';
 import {
   Popover,
   PopoverContent,
@@ -117,7 +118,10 @@ export function NotificationBell() {
   };
 
   const handleClick = async (n: Notification) => {
-    if (n.link) window.open(n.link, '_blank', 'noopener,noreferrer');
+    if (n.link) {
+      setOpen(false);
+      followNotificationLink(n.link, navigate);
+    }
     if (n.read) return;
     setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
     if (!api) return;
