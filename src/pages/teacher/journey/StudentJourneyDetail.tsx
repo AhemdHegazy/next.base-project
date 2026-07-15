@@ -13,6 +13,10 @@ import {
 import { MarkdownContent } from '@/components/journey/MarkdownContent';
 import { GuidedReadingContentPreview } from '@/components/journey/steps/GuidedReadingStep';
 import {
+  CommunityForumContentView,
+  type CommunityForumContent,
+} from '@/components/journey/steps/CommunityForumContentView';
+import {
   SkillPlanAssessmentSummary,
   SkillPlanSectionGroups,
   SkillPlanWorksTable,
@@ -185,6 +189,9 @@ function ContentPreview({
   }
   if (type === 'guided_reading') {
     return <GuidedReadingContentPreview content={content} categories={readingCategories} />;
+  }
+  if (type === 'community_forum') {
+    return <CommunityForumContentView content={content as CommunityForumContent} />;
   }
   if (type === 'compass') {
     const skills = content.skills as { skill_name_ar: string; current_level_label: string; action_plan: string }[] ?? [];
