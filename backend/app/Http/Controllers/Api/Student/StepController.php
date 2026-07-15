@@ -509,7 +509,7 @@ class StepController extends Controller
         if (!$attempt) return [];
 
         return AttemptSkillScore::where('attempt_id', $attempt->id)
-            ->with('skill:id,name_ar,name_en,category_id')
+            ->with('skill:id,name_ar,name_en')
             ->orderByDesc('score_percentage')
             ->take($count)
             ->get()

@@ -2,6 +2,8 @@
 
 use App\Jobs\CheckPassportEligibility;
 use App\Models\Activity;
+use App\Models\AssessmentAttempt;
+use App\Models\AttemptSkillScore;
 use App\Models\CareerPath;
 use App\Models\Category;
 use App\Models\Journey;
@@ -120,6 +122,51 @@ test('the compass payload carries skills and career paths', function () {
         ->assertOk()
         ->assertJsonPath('data.skills.0.name_ar', 'الإبداع والابتكار')
         ->assertJsonCount(2, 'data.career_paths');
+});
+
+/**
+ * A pre-assessment step plus a completed attempt is the only path that reaches
+ * loadTopSkills() — without one it returns [] early and never selects from
+ * `skills`, which is how a select of the non-existent `skills.category_id`
+ * column reached production and 500'd the compass step for any student who had
+ * actually finished the pre-assessment.
+ */
+test('the compass payload carries the top skills of a completed pre-assessment', function () {
+    Activity::create([
+        'journey_id'  => $this->journey->id,
+        'phase_id'    => $this->compassStep->phase_id,
+        'station_id'  => $this->compassStep->station_id,
+        'title_ar'    => 'القياس القبلي', 'title_en' => 'Pre-assessment',
+        'type'        => 'assessment_pre',
+        'is_active'   => true, 'order' => 0,
+        'config_json' => ['assessment_id' => 1],
+    ]);
+
+    $attempt = AssessmentAttempt::create([
+        'student_id'    => $this->student->id,
+        'assessment_id' => 1,
+        'started_at'    => now(),
+        'completed_at'  => now(),
+        'status'        => 'completed',
+    ]);
+
+    AttemptSkillScore::create([
+        'attempt_id' => $attempt->id, 'skill_id' => $this->skillA->id,
+        'total_points' => 10, 'earned_points' => 8, 'score_percentage' => 80,
+    ]);
+    AttemptSkillScore::create([
+        'attempt_id' => $attempt->id, 'skill_id' => $this->skillB->id,
+        'total_points' => 10, 'earned_points' => 4, 'score_percentage' => 40,
+    ]);
+
+    $this->actingAs($this->student, 'sanctum');
+
+    $this->getJson("/api/v1/student/journey/steps/{$this->compassStep->id}")
+        ->assertOk()
+        ->assertJsonCount(2, 'data.top_skills')
+        ->assertJsonPath('data.top_skills.0.skill_name_ar', 'الإبداع والابتكار')
+        ->assertJsonPath('data.top_skills.0.current_level_label', 'مؤثر')
+        ->assertJsonPath('data.top_skills.1.current_level_label', 'مبتدئ');
 });
 
 // ─── Student: submit ──────────────────────────────────────────────────────────
