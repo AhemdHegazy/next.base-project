@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Activity;
+use App\Models\Category;
 use App\Models\Journey;
 use App\Models\PassportRecord;
 use App\Models\StepSubmission;
@@ -48,6 +49,31 @@ class CheckPassportEligibility implements ShouldQueue
 
         $totalEarned = (int) $submissions->sum('grade_awarded');
 
+        // ── Completion gate ──────────────────────────────────────────────────────
+        // The passport is only issued once the student has finished the journey's
+        // last activity. Steps unlock sequentially, so "every actionable step in a
+        // non-external phase is approved" is equivalent to reaching the last one.
+        // Auto/view steps are excluded (the passport step itself is one of them —
+        // requiring it would deadlock this job against its own output), and
+        // external phases are skipped because they happened before the platform.
+        $autoTypes = ['passport', 'badge', 'progress_report', 'nominations_view', 'final_report'];
+        $actionableStepIds = Activity::where('journey_id', $journey->id)
+            ->where('is_active', true)
+            ->whereNotIn('type', $autoTypes)
+            ->whereDoesntHave('phase', fn ($q) => $q->where('is_external', true))
+            ->pluck('id');
+
+        if ($actionableStepIds->isNotEmpty()) {
+            $approvedActionable = StepSubmission::where('student_id', $this->studentId)
+                ->whereIn('step_id', $actionableStepIds)
+                ->where('status', 'approved')
+                ->count();
+
+            if ($approvedActionable < $actionableStepIds->count()) {
+                return; // journey not finished yet → no passport
+            }
+        }
+
         // Absolute-point threshold: no percentage-based eligibility check.
         if ($totalEarned < $passportThreshold) return;
 
@@ -56,7 +82,24 @@ class CheckPassportEligibility implements ShouldQueue
         $student = User::with(['school.area', 'area'])->find($this->studentId);
         if (!$student) return;
 
-        $topCategory = app(TopCategoryResolver::class)->resolve($this->studentId)['top_category'];
+        // ── Passport domain ──────────────────────────────────────────────────────
+        // The student earns the passport on the domain they chose in the compass
+        // (Part B), not on the one the assessment measured as strongest. The
+        // measured top category is only a fallback for journeys with no compass
+        // step, or a compass the student never submitted.
+        $compassStep = Activity::where('journey_id', $journey->id)->where('type', 'compass')->first();
+        $chosenCategoryId = null;
+
+        if ($compassStep) {
+            $compassSub = StepSubmission::where('step_id', $compassStep->id)
+                ->where('student_id', $this->studentId)
+                ->first();
+            $chosenCategoryId = data_get($compassSub?->content_json, 'chosen_category_id');
+        }
+
+        $topCategory = $chosenCategoryId
+            ? Category::find((int) $chosenCategoryId)
+            : app(TopCategoryResolver::class)->resolve($this->studentId)['top_category'];
 
         $fieldsJson = [
             'student_name' => $student->name,

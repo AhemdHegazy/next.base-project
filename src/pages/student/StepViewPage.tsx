@@ -90,6 +90,9 @@ export interface StepViewPayload {
   assessment_summary?: import('@/types/plan').AssessmentSummary | null;
   plan_options?: import('@/types/plan').PlanOptions | null;
   compass?: CompassData | null;
+  /** compass Part A/B: the skill chips and the career-path path/role options. */
+  skills?: import('@/components/journey/steps/CompassStep').SkillOption[];
+  career_paths?: import('@/components/journey/steps/CompassStep').CareerPathOption[];
 }
 
 function TeacherNote({ note }: { note?: string | null }) {
@@ -122,7 +125,10 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
     case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
     case 'community_forum':   return <CommunityForumStep {...props} />;
     case 'knowledge_map':     return <KnowledgeMapStep {...props} />;
-    case 'compass':           return <CompassStep {...props} topSkills={payload.top_skills ?? []} compass={payload.compass ?? null} />;
+    case 'compass':
+      return <CompassStep {...props}
+        topSkills={payload.top_skills ?? []} compass={payload.compass ?? null}
+        skills={payload.skills ?? []} careerPaths={payload.career_paths ?? []} />;
     case 'assessment':
     case 'assessment_pre':
     case 'assessment_post':

@@ -12,9 +12,11 @@ use App\Models\Activity;
 use App\Models\AssessmentAttempt;
 use App\Models\AttemptCategoryScore;
 use App\Models\AttemptSkillScore;
+use App\Models\CareerPath;
 use App\Models\Category;
 use App\Models\Plan;
 use App\Models\Question;
+use App\Models\Skill;
 use App\Models\StepSubmission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,6 +52,11 @@ class StepController extends Controller
                 'categories'      => $resolved['categories'],
                 'top_category_id' => $resolved['top_category_id'],
             ];
+            // Part A picks from the skill list; Part B's path/role dropdowns are
+            // career_paths filtered client-side by the chosen domain.
+            $extra['skills'] = Skill::orderBy('name_ar')->get(['id', 'name_ar']);
+            $extra['career_paths'] = CareerPath::orderBy('category_id')->orderBy('order')
+                ->get(['id', 'name', 'type', 'category_id']);
         }
 
         // For assessment steps: load linked assessment + any in-progress attempt
@@ -192,21 +199,55 @@ class StepController extends Controller
     private function validateCompassDraft(Request $request): array
     {
         $request->validate([
-            'skills'                        => 'nullable|array',
-            'skills.*.skill_id'             => 'required_with:skills|integer',
-            'skills.*.skill_name_ar'        => 'required_with:skills|string',
-            'skills.*.current_level_label'  => 'nullable|string',
-            'skills.*.action_plan'          => 'nullable|string|max:50000',
-            'chosen_category_id'            => 'nullable|integer|exists:categories,id',
-            'top_category_id'               => 'nullable|integer|exists:categories,id',
+            'top_performing_categories'   => 'nullable|array',
+            'top_performing_categories.*' => 'integer|exists:categories,id',
+            'skills_drawn_to'             => 'nullable|array',
+            'skills_drawn_to.*'           => 'integer|exists:skills,id',
+            'skills_actually_applied'     => 'nullable|array',
+            'skills_actually_applied.*'   => 'integer|exists:skills,id',
+            'skills_with_impact'          => 'nullable|array',
+            'skills_with_impact.*'        => 'integer|exists:skills,id',
+            'chosen_category_id'          => 'nullable|integer|exists:categories,id',
+            'chosen_path_id'              => 'nullable|integer|exists:career_paths,id',
+            'chosen_role_id'              => 'nullable|integer|exists:career_paths,id',
         ]);
 
-        $chosen = $request->input('chosen_category_id') ?? $request->input('top_category_id');
+        return $this->normalizeCompass($request);
+    }
+
+    /**
+     * Resolves every label from the DB rather than trusting the client's, so a
+     * renamed domain/skill/path can't leave a stale label in a stored sheet.
+     *
+     * `top_category_id` is written = `chosen_category_id` for backward compatibility
+     * with readers of the old schema.
+     */
+    private function normalizeCompass(Request $request): array
+    {
+        $catNames = Category::pluck('name_ar', 'id');
+        $skillNames = Skill::pluck('name_ar', 'id');
+        $pathNames = CareerPath::pluck('name', 'id');
+
+        $mapCats = fn ($ids) => collect($ids ?? [])
+            ->map(fn ($i) => ['id' => (int) $i, 'name' => $catNames[(int) $i] ?? null])->values()->all();
+        $mapSkills = fn ($ids) => collect($ids ?? [])
+            ->map(fn ($i) => ['id' => (int) $i, 'name' => $skillNames[(int) $i] ?? null])->values()->all();
+
+        $catId = $request->input('chosen_category_id') ? (int) $request->input('chosen_category_id') : null;
+        $pathId = $request->input('chosen_path_id') ? (int) $request->input('chosen_path_id') : null;
+        $roleId = $request->input('chosen_role_id') ? (int) $request->input('chosen_role_id') : null;
 
         return [
-            'skills'              => $request->input('skills', []),
-            'chosen_category_id'  => $chosen ? (int) $chosen : null,
-            'top_category_id'     => $chosen ? (int) $chosen : null,
+            '_type'                     => 'compass',
+            'top_performing_categories' => $mapCats($request->input('top_performing_categories')),
+            'skills_drawn_to'           => $mapSkills($request->input('skills_drawn_to')),
+            'skills_actually_applied'   => $mapSkills($request->input('skills_actually_applied')),
+            'skills_with_impact'        => $mapSkills($request->input('skills_with_impact')),
+            'chosen_category_id'        => $catId,
+            'chosen_category_name'      => $catId ? ($catNames[$catId] ?? null) : null,
+            'chosen_path'               => $pathId ? ['id' => $pathId, 'name' => $pathNames[$pathId] ?? null] : null,
+            'chosen_role'               => $roleId ? ['id' => $roleId, 'name' => $pathNames[$roleId] ?? null] : null,
+            'top_category_id'           => $catId,
         ];
     }
 
@@ -257,19 +298,20 @@ class StepController extends Controller
     private function validateCompass(Request $request): array
     {
         $request->validate([
-            'skills'                        => 'required|array|min:1',
-            'skills.*.skill_id'             => 'required|integer',
-            'skills.*.skill_name_ar'        => 'required|string',
-            'skills.*.current_level_label'  => 'nullable|string',
-            'skills.*.action_plan'          => 'required|string|min:5',
-            'chosen_category_id'            => 'required|integer|exists:categories,id',
+            'top_performing_categories'   => 'required|array|min:1',
+            'top_performing_categories.*' => 'integer|exists:categories,id',
+            'skills_drawn_to'             => 'required|array|min:1',
+            'skills_drawn_to.*'           => 'integer|exists:skills,id',
+            'skills_actually_applied'     => 'required|array|min:1',
+            'skills_actually_applied.*'   => 'integer|exists:skills,id',
+            'skills_with_impact'          => 'required|array|min:1',
+            'skills_with_impact.*'        => 'integer|exists:skills,id',
+            'chosen_category_id'          => 'required|integer|exists:categories,id',
+            'chosen_path_id'              => 'nullable|integer|exists:career_paths,id',
+            'chosen_role_id'              => 'nullable|integer|exists:career_paths,id',
         ]);
-        $chosen = (int) $request->input('chosen_category_id');
-        return [
-            'skills'             => $request->skills,
-            'chosen_category_id' => $chosen,
-            'top_category_id'    => $chosen,
-        ];
+
+        return $this->normalizeCompass($request);
     }
 
     private function validateSkillPlanSubmit(Request $request, Activity $step): array

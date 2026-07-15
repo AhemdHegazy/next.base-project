@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { MarkdownContent } from '@/components/journey/MarkdownContent';
 import { GuidedReadingContentPreview } from '@/components/journey/steps/GuidedReadingStep';
+import { CompassContentView, type CompassContent } from '@/components/journey/steps/CompassContentView';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -87,17 +88,7 @@ function ContentPreview({
     return <GuidedReadingContentPreview content={content} categories={readingCategories} />;
   }
   if (type === 'compass') {
-    const skills = content.skills as { skill_name_ar: string; current_level_label: string; action_plan: string }[] ?? [];
-    return (
-      <div className="space-y-3">
-        {skills.map((s, i) => (
-          <div key={i} className="rounded-lg border p-3">
-            <p className="font-medium text-sm">{s.skill_name_ar} <span className="text-xs text-muted-foreground">({s.current_level_label})</span></p>
-            <p className="text-sm mt-1 text-muted-foreground">{s.action_plan}</p>
-          </div>
-        ))}
-      </div>
-    );
+    return <CompassContentView content={content as CompassContent} />;
   }
   return <pre className="text-xs bg-muted rounded p-3 overflow-auto">{JSON.stringify(content, null, 2)}</pre>;
 }

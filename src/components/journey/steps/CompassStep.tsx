@@ -1,28 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Compass, TrendingUp, Sparkles, Check } from 'lucide-react';
+import { CheckCircle2, Compass, Route, UserCheck } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import type { StepData } from '@/pages/student/StepViewPage';
-import type { CompassData } from '@/pages/student/StepViewPage';
+import { Label } from '@/components/ui/label';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
+import type { CompassData, StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
+import { CompassContentView, type CompassContent } from './CompassContentView';
+import { SkillCompassRose, domainFor } from './SkillCompassRose';
 
-interface TopSkill {
-  skill_id: number;
-  skill_name_ar: string;
-  skill_name_en?: string;
-  score_percentage: number;
-  current_level_label: string;
-}
-
-interface CompassSkillRow {
-  skill_id: number;
-  skill_name_ar: string;
-  current_level_label: string;
-  action_plan: string;
+export interface SkillOption { id: number; name_ar: string }
+export interface CareerPathOption {
+  id: number;
+  name: string;
+  type: 'path' | 'role' | string;
+  category_id: number;
 }
 
 interface Props {
@@ -30,203 +26,419 @@ interface Props {
   submission: StepSubmissionSummary | null;
   readOnly: boolean;
   onRefresh: () => void;
-  topSkills: unknown[];
+  topSkills?: unknown[];
   compass?: CompassData | null;
+  skills?: SkillOption[];
+  careerPaths?: CareerPathOption[];
 }
 
-export default function CompassStep({ step, submission, readOnly, onRefresh, topSkills, compass }: Props) {
-  const skills = topSkills as TopSkill[];
+const NO_VALUE = 'none';
 
-  const initialSkills: CompassSkillRow[] = submission?.content_json?.skills
-    ? (submission.content_json.skills as CompassSkillRow[])
-    : skills.map(s => ({
-        skill_id: s.skill_id,
-        skill_name_ar: s.skill_name_ar,
-        current_level_label: s.current_level_label,
-        action_plan: '',
-      }));
+interface FormState {
+  top_performing_categories: number[];
+  skills_drawn_to: number[];
+  skills_actually_applied: number[];
+  skills_with_impact: number[];
+  chosen_category_id: number | null;
+  chosen_path_id: string;
+  chosen_role_id: string;
+}
 
-  const [rows, setRows] = useState<CompassSkillRow[]>(initialSkills);
-  const [saving, setSaving] = useState(false);
-  const [chosenCategory, setChosenCategory] = useState<number | null>(
-    () => {
-      const cj = submission?.content_json;
-      return (cj?.chosen_category_id as number | undefined)
-        ?? (cj?.top_category_id as number | undefined)
-        ?? compass?.top_category_id
-        ?? null;
-    }
+const emptyForm = (): FormState => ({
+  top_performing_categories: [],
+  skills_drawn_to: [],
+  skills_actually_applied: [],
+  skills_with_impact: [],
+  chosen_category_id: null,
+  chosen_path_id: '',
+  chosen_role_id: '',
+});
+
+const ids = (items?: { id: number }[]) => (items ?? []).map((i) => i.id);
+
+function parseForm(submission: StepSubmissionSummary | null, compass?: CompassData | null): FormState {
+  const c = submission?.content_json as CompassContent | undefined;
+
+  if (!c) {
+    // Nothing saved yet: pre-highlight the measured strongest domain, as the sheet asks.
+    return {
+      ...emptyForm(),
+      top_performing_categories: compass?.top_category_id ? [compass.top_category_id] : [],
+    };
+  }
+
+  return {
+    top_performing_categories: ids(c.top_performing_categories),
+    skills_drawn_to: ids(c.skills_drawn_to),
+    skills_actually_applied: ids(c.skills_actually_applied),
+    skills_with_impact: ids(c.skills_with_impact),
+    chosen_category_id: c.chosen_category_id ?? null,
+    chosen_path_id: c.chosen_path?.id ? String(c.chosen_path.id) : '',
+    chosen_role_id: c.chosen_role?.id ? String(c.chosen_role.id) : '',
+  };
+}
+
+/** A chip that toggles membership of one id in a multi-select field. */
+function Chip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A7A4A]',
+        active
+          ? 'border-[#8A7A4A] bg-[#8A7A4A] text-white'
+          : 'border-[#3E3A2F]/25 bg-white text-[#3E3A2F] hover:border-[#8A7A4A]',
+      )}
+    >
+      {children}
+    </button>
   );
+}
+
+function BubbleCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-2 rounded-2xl bg-white p-4 shadow-md">
+      <h4 className="text-sm font-bold text-[#3E3A2F]">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * The «البوصلة المهارية» worksheet: Part A maps how the student sees their own
+ * skills; Part B commits to one domain, path and role — and that chosen domain is
+ * the one the passport is issued on.
+ */
+export default function CompassStep({
+  step,
+  submission,
+  readOnly,
+  onRefresh,
+  compass = null,
+  skills = [],
+  careerPaths = [],
+}: Props) {
+  const [form, setForm] = useState<FormState>(() => parseForm(submission, compass));
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (chosenCategory == null && compass?.top_category_id) {
-      setChosenCategory(compass.top_category_id);
-    }
-  }, [compass?.top_category_id, chosenCategory]);
+    setForm(parseForm(submission, compass));
+  }, [submission?.updated_at, compass?.top_category_id]);
 
-  const updatePlan = (idx: number, plan: string) =>
-    setRows(prev => prev.map((r, i) => i === idx ? { ...r, action_plan: plan } : r));
+  const status = submission?.status;
+  const isSubmitted = status === 'submitted' || status === 'approved';
+  const locked = readOnly || isSubmitted;
 
-  const submit = async () => {
-    if (rows.some(r => r.action_plan.trim().length < 5)) {
-      toast.error('يجب كتابة خطة تطوير لكل مهارة');
-      return;
-    }
-    if (chosenCategory == null) {
-      toast.error('يجب تأكيد اتجالك المهاري قبل الإرسال');
-      return;
-    }
-    setSaving(true);
+  const categories = compass?.categories ?? [];
+  const chosenCategory = categories.find((c) => c.category_id === form.chosen_category_id);
+
+  // The needle follows Part B once a domain is chosen, else the measured strongest.
+  const needleName = chosenCategory?.name_ar
+    ?? categories.find((c) => c.category_id === compass?.top_category_id)?.name_ar;
+
+  const pathOptions = useMemo(
+    () => careerPaths.filter((c) => c.category_id === form.chosen_category_id && c.type === 'path'),
+    [careerPaths, form.chosen_category_id],
+  );
+  const roleOptions = useMemo(
+    () => careerPaths.filter((c) => c.category_id === form.chosen_category_id && c.type === 'role'),
+    [careerPaths, form.chosen_category_id],
+  );
+
+  const toggleId = (key: keyof Pick<FormState, 'top_performing_categories' | 'skills_drawn_to' | 'skills_actually_applied' | 'skills_with_impact'>, id: number) =>
+    setForm((prev) => ({
+      ...prev,
+      [key]: prev[key].includes(id) ? prev[key].filter((i) => i !== id) : [...prev[key], id],
+    }));
+
+  const chooseCategory = (id: number) =>
+    setForm((prev) => ({
+      ...prev,
+      chosen_category_id: id,
+      // The path/role lists are domain-scoped, so a stale selection from another
+      // domain must not survive the switch.
+      ...(prev.chosen_category_id === id ? {} : { chosen_path_id: '', chosen_role_id: '' }),
+    }));
+
+  const buildPayload = () => ({
+    top_performing_categories: form.top_performing_categories,
+    skills_drawn_to: form.skills_drawn_to,
+    skills_actually_applied: form.skills_actually_applied,
+    skills_with_impact: form.skills_with_impact,
+    chosen_category_id: form.chosen_category_id,
+    chosen_path_id: form.chosen_path_id ? Number(form.chosen_path_id) : null,
+    chosen_role_id: form.chosen_role_id ? Number(form.chosen_role_id) : null,
+  });
+
+  const saveDraft = async () => {
+    setSavingDraft(true);
     try {
-      await studentApi.steps.submit(step.id, {
-        skills: rows,
-        chosen_category_id: chosenCategory,
-      });
-      toast.success('تم إرسال البوصلة المهارية');
+      await studentApi.steps.save(step.id, buildPayload());
+      toast.success('تم حفظ المسودة');
       onRefresh();
-    } catch (err) {
-      toast.error('فشل الإرسال');
+    } catch {
+      toast.error('فشل حفظ المسودة');
     } finally {
-      setSaving(false);
+      setSavingDraft(false);
     }
   };
 
-  if (!compass && skills.length === 0 && !submission?.content_json) {
+  const submit = async () => {
+    const p = buildPayload();
+
+    if (!p.top_performing_categories.length) { toast.error('اختر أعلى المجالات أداءً'); return; }
+    if (!p.skills_drawn_to.length) { toast.error('اختر المهارات التي تميل لها'); return; }
+    if (!p.skills_actually_applied.length) { toast.error('اختر المهارات التي تطبقها فعليًا'); return; }
+    if (!p.skills_with_impact.length) { toast.error('اختر المهارات التي يظهر فيها تأثير'); return; }
+    if (!p.chosen_category_id) { toast.error('اختر مجالك المستقبلي'); return; }
+
+    setSubmitting(true);
+    try {
+      await studentApi.steps.submit(step.id, p);
+      toast.success('تم إرسال البوصلة للمراجعة');
+      onRefresh();
+    } catch {
+      toast.error('فشل الإرسال');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (locked) {
     return (
-      <div className="text-center py-8 text-muted-foreground">
-        يجب إكمال القياس القبلي أولاً لتظهر مهاراتك هنا.
+      <div className="space-y-4">
+        <CompassContentView content={submission?.content_json as CompassContent} />
+
+        {status === 'submitted' && (
+          <p className="text-center text-sm text-amber-600">تم الإرسال — في انتظار اعتماد الميسر</p>
+        )}
+
+        {status === 'approved' && (
+          <div className="space-y-2 rounded-xl border border-green-200 bg-green-50/60 p-4 dark:bg-green-950/20">
+            <p className="flex items-center gap-2 text-sm font-semibold text-green-700 dark:text-green-400">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              تم اعتماد الخطوة
+            </p>
+            {submission?.grade_awarded != null && (
+              <p className="text-sm">
+                درجتك: <span className="font-bold" dir="ltr">{submission.grade_awarded}</span>
+              </p>
+            )}
+            {submission?.teacher_note_ar?.trim() && (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">ملاحظة الميسر</p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">{submission.teacher_note_ar}</p>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
 
-  const categories = compass?.categories ?? [];
-  const topId = compass?.top_category_id ?? null;
+  const ChosenIcon = domainFor(chosenCategory?.name_ar)?.icon ?? Compass;
 
   return (
-    <div className="space-y-6">
-      {/* Compass: four domains */}
-      {categories.length > 0 && (
-        <div className="rounded-xl border bg-card p-5 space-y-4">
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-              <Compass className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <h3 className="font-bold">البوصلة المهارية</h3>
-              <p className="text-xs text-muted-foreground mt-1">
-                البوصلة أداة لتحديد اتجاهك المهاري بناءً على نتائج القياس.
-              </p>
-            </div>
-          </div>
+    <div className="space-y-5" dir="rtl">
+      {/* Intro — the definition slide, made live. */}
+      <section className="overflow-hidden rounded-2xl bg-[#EAD1BD] p-4">
+        <div className="mb-2 flex justify-end">
+          <span className="rounded-md bg-[#8A7A4A] px-2.5 py-0.5 text-[11px] font-bold text-white">اصنع قرارك</span>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {categories.map(cat => {
-              const pct = Math.round(cat.score_percentage);
-              const isTop = cat.category_id === topId;
-              const isChosen = cat.category_id === chosenCategory;
+        <div className="grid items-center gap-4 sm:grid-cols-2">
+          <SkillCompassRose targetName={needleName} />
+
+          <div className="space-y-2">
+            <h3 className="text-lg font-bold text-[#3E3A2F]">البوصلة المهارية</h3>
+            <p className="text-sm leading-relaxed text-[#3E3A2F]/80">
+              أداة لتحديد اتجاهك المهاري: تمكّنك من فهم تصوراتك المهارية وقراءة نضجك القيمي والسلوكي،
+              وتوجيه ممارستك للمهارات اليومية وسوق العمل بوعي واستقلالية.
+            </p>
+            <p className="rounded-lg bg-white/60 p-2.5 text-sm font-medium text-[#3E3A2F]">
+              هل يمكنك توقع مسارك المهني ودورك المستقبلي بناءً على تميزك المهاري؟
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Part A — «التوجه المهاري للطالب» */}
+      <section className="space-y-3 rounded-2xl bg-[#EAD1BD] p-4">
+        <div className="flex justify-end">
+          <span className="rounded-md bg-[#A8A45E] px-2.5 py-0.5 text-[11px] font-bold text-white">
+            التوجه المهاري للطالب
+          </span>
+        </div>
+
+        <BubbleCard title="أعلى المجالات أداءً وفق نتائج القياس المهاري">
+          <div className="flex flex-wrap gap-2">
+            {categories.length === 0 && (
+              <p className="text-xs text-muted-foreground">أكمل القياس المهاري القبلي لعرض نتائج المجالات.</p>
+            )}
+            {categories.map((c) => {
+              const active = form.top_performing_categories.includes(c.category_id);
+              const isMeasuredTop = c.category_id === compass?.top_category_id;
+
+              return (
+                <Chip key={c.category_id} active={active} onClick={() => toggleId('top_performing_categories', c.category_id)}>
+                  {c.name_ar}
+                  <span className="mr-1 opacity-70" dir="ltr">{Math.round(c.score_percentage)}%</span>
+                  {isMeasuredTop && <span className="mr-1" title="الأعلى وفق القياس">★</span>}
+                </Chip>
+              );
+            })}
+          </div>
+        </BubbleCard>
+
+        {([
+          ['skills_drawn_to', 'المهارات التي تميل لها'],
+          ['skills_actually_applied', 'المهارات التي تطبقها فعليًا'],
+          ['skills_with_impact', 'المهارات التي يظهر فيها تأثير'],
+        ] as const).map(([key, label]) => (
+          <BubbleCard key={key} title={label}>
+            <div className="flex flex-wrap gap-2">
+              {skills.length === 0 && <p className="text-xs text-muted-foreground">لا توجد مهارات متاحة.</p>}
+              {skills.map((s) => (
+                <Chip key={s.id} active={form[key].includes(s.id)} onClick={() => toggleId(key, s.id)}>
+                  {s.name_ar}
+                </Chip>
+              ))}
+            </div>
+          </BubbleCard>
+        ))}
+      </section>
+
+      {/* Part B — «المسار المستقبلي» */}
+      <section className="space-y-3 rounded-2xl bg-[#EAD1BD] p-4">
+        <div className="flex justify-end">
+          <span className="rounded-md bg-[#A8A45E] px-2.5 py-0.5 text-[11px] font-bold text-white">
+            المسار المستقبلي
+          </span>
+        </div>
+
+        <p className="text-xs text-[#3E3A2F]/80">
+          اختر مجالاً واحداً — هذا هو المجال الذي ستحصل فيه على جواز المعرفة المهاري.
+        </p>
+
+        {form.chosen_category_id == null ? (
+          // Nothing chosen yet: all four domains as equal cards.
+          <div className="grid gap-2 sm:grid-cols-2">
+            {categories.map((c) => {
+              const Icon = domainFor(c.name_ar)?.icon ?? Compass;
+
               return (
                 <button
+                  key={c.category_id}
                   type="button"
-                  key={cat.category_id}
-                  disabled={readOnly}
-                  onClick={() => setChosenCategory(cat.category_id)}
+                  onClick={() => chooseCategory(c.category_id)}
                   className={cn(
-                    'relative rounded-lg border p-3 text-right transition-all',
-                    'hover:border-primary/50 hover:bg-accent/30',
-                    isChosen && 'border-primary bg-primary/5 ring-2 ring-primary/30',
-                    readOnly && 'cursor-not-allowed opacity-60',
+                    'flex items-center gap-2 rounded-xl bg-[#EDEBD8] p-3 text-right shadow-sm transition-all',
+                    'hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86A15A]',
                   )}
                 >
-                  {isTop && (
-                    <Badge className="absolute -top-2 right-3 bg-amber-500 hover:bg-amber-500 text-xs">
-                      <Sparkles className="h-3 w-3 ml-1" />
-                      الأقوى
-                    </Badge>
-                  )}
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-sm">{cat.name_ar}</p>
-                    {isChosen && <Check className="h-4 w-4 text-primary shrink-0" />}
-                  </div>
-                  <div className="mt-2 space-y-1">
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>النسبة</span>
-                      <span className="font-semibold text-foreground">{pct}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className={cn(
-                          'h-full rounded-full transition-all',
-                          isTop ? 'bg-amber-500' : 'bg-primary/60',
-                        )}
-                        style={{ width: `${Math.min(pct, 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                  {cat.level && (
-                    <p className="text-xs text-muted-foreground mt-2">
-                      المستوى: {cat.level.name_ar}
-                    </p>
-                  )}
+                  <Icon className="h-5 w-5 shrink-0 text-[#86A15A]" />
+                  <span className="flex-1 text-sm font-bold text-[#3E3A2F]">{c.name_ar}</span>
+                  <span className="text-xs text-[#3E3A2F]/60" dir="ltr">{Math.round(c.score_percentage)}%</span>
                 </button>
               );
             })}
           </div>
-
-          {chosenCategory && (
-            <div className="rounded-lg bg-primary/5 border border-primary/20 p-3 flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-primary shrink-0" />
-              <p className="text-sm">
-                اتجاهك المهاري:&nbsp;
-                <strong>
-                  {categories.find(c => c.category_id === chosenCategory)?.name_ar ?? '—'}
-                </strong>
-              </p>
+        ) : (
+          // One chosen: it maximizes, the rest minimize into a side rail.
+          <div className="flex gap-2">
+            <div className="flex w-24 shrink-0 flex-col gap-1.5">
+              {categories.filter((c) => c.category_id !== form.chosen_category_id).map((c) => (
+                <button
+                  key={c.category_id}
+                  type="button"
+                  onClick={() => chooseCategory(c.category_id)}
+                  className="rounded-lg bg-[#EDEBD8]/70 px-2 py-1.5 text-[10px] font-medium text-[#3E3A2F]/70 transition-colors hover:bg-[#EDEBD8] hover:text-[#3E3A2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86A15A]"
+                >
+                  {c.name_ar}
+                </button>
+              ))}
             </div>
-          )}
-        </div>
-      )}
 
-      {/* Top skills with action plans */}
-      {rows.length > 0 && (
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            فيما يلي مهاراتك الأعلى من القياس — حدد خطة تطوير لكل مهارة.
-          </p>
+            <div className="flex-1 space-y-3 rounded-xl bg-[#EDEBD8] p-4 shadow-md">
+              <h4 className="flex items-center gap-2 rounded-md bg-[#86A15A] px-2.5 py-1 text-sm font-bold text-white">
+                <ChosenIcon className="h-4 w-4 shrink-0" />
+                {chosenCategory?.name_ar}
+              </h4>
 
-          {rows.map((row, idx) => {
-            const skillData = skills.find(s => s.skill_id === row.skill_id);
-            return (
-              <div key={row.skill_id} className="rounded-xl border bg-card p-4 space-y-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold">{row.skill_name_ar}</span>
-                  <Badge variant="outline" className="text-xs">{row.current_level_label}</Badge>
-                  {skillData && (
-                    <span className="text-xs text-muted-foreground mr-auto">
-                      {skillData.score_percentage}%
-                    </span>
-                  )}
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-muted-foreground font-medium">خطة التطوير</label>
-                  <Textarea
-                    rows={4}
-                    placeholder="كيف ستطور هذه المهارة خلال الرحلة؟"
-                    value={row.action_plan}
-                    onChange={e => updatePlan(idx, e.target.value)}
-                    disabled={readOnly}
-                    className="resize-none"
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-1.5 text-xs font-bold text-[#3E3A2F]">
+                  <Route className="h-3.5 w-3.5 shrink-0" /> المسار
+                </Label>
+                <Select
+                  value={form.chosen_path_id || NO_VALUE}
+                  onValueChange={(v) => setForm((p) => ({ ...p, chosen_path_id: v === NO_VALUE ? '' : v }))}
+                >
+                  <SelectTrigger className="border-[#3E3A2F]/20 bg-white text-[#3E3A2F]">
+                    <SelectValue placeholder="اختر المسار" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_VALUE}>بدون</SelectItem>
+                    {pathOptions.map((o) => (
+                      <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {pathOptions.length === 0 && (
+                  <p className="text-[10px] text-[#3E3A2F]/50">لا توجد مسارات مضافة لهذا المجال بعد.</p>
+                )}
               </div>
-            );
-          })}
-        </div>
-      )}
 
-      {!readOnly && (
-        <Button onClick={submit} disabled={saving} className="w-full">
-          {saving ? 'جارٍ الإرسال…' : 'تأكيد الاتجاه المهاري'}
+              <div className="space-y-1.5">
+                <Label className="flex items-center gap-1.5 text-xs font-bold text-[#3E3A2F]">
+                  <UserCheck className="h-3.5 w-3.5 shrink-0" /> الدور
+                </Label>
+                <Select
+                  value={form.chosen_role_id || NO_VALUE}
+                  onValueChange={(v) => setForm((p) => ({ ...p, chosen_role_id: v === NO_VALUE ? '' : v }))}
+                >
+                  <SelectTrigger className="border-[#3E3A2F]/20 bg-white text-[#3E3A2F]">
+                    <SelectValue placeholder="اختر الدور" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_VALUE}>بدون</SelectItem>
+                    {roleOptions.map((o) => (
+                      <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {roleOptions.length === 0 && (
+                  <p className="text-[10px] text-[#3E3A2F]/50">لا توجد أدوار مضافة لهذا المجال بعد.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row">
+        <Button type="button" variant="outline" onClick={saveDraft} disabled={savingDraft || submitting} className="flex-1">
+          {savingDraft ? 'جارٍ الحفظ…' : 'حفظ كمسودة'}
         </Button>
+        <Button type="button" onClick={submit} disabled={savingDraft || submitting} className="flex-1">
+          {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
+        </Button>
+      </div>
+
+      {status === 'in_progress' && (
+        <p className="text-center text-xs text-muted-foreground">المسودة محفوظة — لم تُرسل بعد للميسر</p>
       )}
     </div>
   );
