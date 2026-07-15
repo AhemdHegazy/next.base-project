@@ -109,7 +109,7 @@ class StepController extends Controller
 
         // Block submitting approved or attendance steps
         if (in_array($step->type, ['attendance', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
-            return $this->errorResponse('لا يمكن التقديم لهذا النوع من الخطوات', null, null, 422);
+            return $this->errorResponse('لا يمكن التقديم لهذا النوع من الأنشطة', null, null, 422);
         }
 
         $contentJson = $this->validateContent($request, $step);
@@ -120,7 +120,7 @@ class StepController extends Controller
         );
 
         if ($submission->status === 'approved') {
-            return $this->errorResponse('تم اعتماد هذه الخطوة بالفعل', null, null, 422);
+            return $this->errorResponse('تم اعتماد هذا النشاط بالفعل', null, null, 422);
         }
 
         $submission->update([
@@ -137,7 +137,7 @@ class StepController extends Controller
         $step = Activity::findOrFail($stepId);
 
         if (in_array($step->type, ['attendance', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
-            return $this->errorResponse('لا يمكن الحفظ لهذا النوع من الخطوات', null, null, 422);
+            return $this->errorResponse('لا يمكن الحفظ لهذا النوع من الأنشطة', null, null, 422);
         }
 
         $submission = StepSubmission::firstOrCreate(
@@ -146,11 +146,11 @@ class StepController extends Controller
         );
 
         if ($submission->status === 'approved') {
-            return $this->errorResponse('تم اعتماد هذه الخطوة بالفعل', null, null, 422);
+            return $this->errorResponse('تم اعتماد هذا النشاط بالفعل', null, null, 422);
         }
 
         if ($submission->status === 'submitted') {
-            return $this->errorResponse('تم إرسال هذه الخطوة للمراجعة — لا يمكن تعديل المسودة', null, null, 422);
+            return $this->errorResponse('تم إرسال هذا النشاط للمراجعة — لا يمكن تعديل المسودة', null, null, 422);
         }
 
         $contentJson = $this->validateDraftContent($request, $step);

@@ -93,7 +93,7 @@ export default function AssessmentStep({ step, submission, assessmentId, current
 
       {isApproved ? (
         <div className="space-y-1">
-          <div className="text-green-600 font-medium">✓ اكتمل القياس وتم اعتماد الخطوة</div>
+          <div className="text-green-600 font-medium">✓ اكتمل القياس وتم اعتماد النشاط</div>
           {submission?.grade_awarded != null && (
             <p className="text-sm text-muted-foreground">{submission.grade_awarded} نقطة</p>
           )}

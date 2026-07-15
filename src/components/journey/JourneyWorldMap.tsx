@@ -244,7 +244,7 @@ export function JourneyWorldMap({ phases, onStationClick }: JourneyWorldMapProps
                   onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(station.id)}
                   onBlur={() => setHovered(null)}
-                  aria-label={`${station.title_ar} — ${approved} من ${total} خطوة معتمدة`}
+                  aria-label={`${station.title_ar} — ${approved} من ${total} نشاط معتمد`}
                   className={cn(
                     'group relative flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-lg',
                     'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/80',
@@ -335,7 +335,7 @@ export function JourneyWorldMap({ phases, onStationClick }: JourneyWorldMapProps
                       ? 'مكتملة'
                       : state === 'locked'
                         ? 'مقفلة — أكمل ما قبلها'
-                        : <><span dir="ltr">{approved} / {total}</span> خطوة معتمدة</>}
+                        : <><span dir="ltr">{approved} / {total}</span> نشاط معتمد</>}
                   </p>
                 </div>
               )}

@@ -147,7 +147,7 @@ class SkillPlanController extends Controller
         if ($step->type !== 'skill_plan') {
             abort(response()->json([
                 'success' => false,
-                'error'   => ['message' => 'هذه الخطوة ليست من نوع الخطة المهارية'],
+                'error'   => ['message' => 'هذا النشاط ليس من نوع الخطة المهارية'],
             ], 422));
         }
 

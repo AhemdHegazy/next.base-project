@@ -90,7 +90,7 @@ export default function ProgressReportStep({ step: _step, submission: _sub }: Pr
 
       {/* Per-step breakdown */}
       <div className="space-y-2">
-        <h3 className="font-semibold text-sm">تفصيل الخطوات</h3>
+        <h3 className="font-semibold text-sm">تفصيل الأنشطة</h3>
         {steps.map(s => (
           <div key={s.id} className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3">
             {STATUS_ICON[s.status as keyof typeof STATUS_ICON] ?? STATUS_ICON.not_started}

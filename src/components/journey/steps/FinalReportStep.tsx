@@ -85,11 +85,11 @@ export default function FinalReportStep({ step: _step, submission: _sub }: Props
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl border bg-card p-4 text-center">
           <p className="text-2xl font-bold text-primary">{report.approved_steps}</p>
-          <p className="text-xs text-muted-foreground mt-1">خطوة معتمدة</p>
+          <p className="text-xs text-muted-foreground mt-1">نشاط معتمد</p>
         </div>
         <div className="rounded-xl border bg-card p-4 text-center">
           <p className="text-2xl font-bold text-amber-600">{report.total_steps}</p>
-          <p className="text-xs text-muted-foreground mt-1">إجمالي الخطوات</p>
+          <p className="text-xs text-muted-foreground mt-1">إجمالي الأنشطة</p>
         </div>
       </div>
 
@@ -130,7 +130,7 @@ export default function FinalReportStep({ step: _step, submission: _sub }: Props
       ) : (
         <div className="rounded-xl border bg-muted/30 p-4 flex items-center gap-3 text-sm text-muted-foreground">
           <CheckCircle className="h-5 w-5 shrink-0" />
-          <p>سيصدر جواز المعرفة تلقائياً عند اكتمال جميع الخطوات</p>
+          <p>سيصدر جواز المعرفة تلقائياً عند اكتمال جميع الأنشطة</p>
         </div>
       )}
     </div>

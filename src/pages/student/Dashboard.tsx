@@ -29,7 +29,7 @@ export default function StudentDashboard() {
                 <Map className="h-6 w-6 text-primary" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">خطوات الرحلة</p>
+                <p className="text-sm text-muted-foreground">أنشطة الرحلة</p>
                 <p className="text-2xl font-bold">—</p>
               </div>
             </div>

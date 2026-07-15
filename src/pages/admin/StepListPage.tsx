@@ -231,9 +231,11 @@ export default function StepListPage() {
   const jid = Number(journeyId);
 
   // Two modes: station steps (default) or activities attached directly to a phase.
+  // Both are called أنشطة — the mode only decides which endpoint they come from and
+  // which parent they hang off, not what they're named.
   const isPhaseMode = !!phaseId;
-  const noun = isPhaseMode ? 'النشاط' : 'الخطوة';
-  const nounIndef = isPhaseMode ? 'نشاط' : 'خطوة';
+  const noun = 'النشاط';
+  const nounIndef = 'نشاط';
 
   const api = {
     list: () => isPhaseMode ? adminApi.journeyActivities.list(jid, pid) : adminApi.journeySteps.list(sid),
@@ -254,7 +256,7 @@ export default function StepListPage() {
   const [deleteTarget, setDeleteTarget] = useState<Step | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
 
-  // A plain "خطوة" has no approval indicator and no criteria.
+  // A plain "نشاط" has no approval indicator and no criteria.
   const isPlainStep = form.type === 'step';
 
   const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
@@ -266,7 +268,7 @@ export default function StepListPage() {
       const s = (res.data as { data: Step[] }).data ?? res.data as Step[];
       setSteps(s.sort((a, b) => a.order - b.order));
     } catch {
-      toast.error(`فشل تحميل ${isPhaseMode ? 'الأنشطة' : 'الخطوات'}`);
+      toast.error('فشل تحميل الأنشطة');
     } finally {
       setLoading(false);
     }
@@ -408,7 +410,7 @@ export default function StepListPage() {
             محرر الرحلة
           </Button>
           <span className="text-muted-foreground">/</span>
-          <h1 className="text-xl font-bold">{isPhaseMode ? 'أنشطة المرحلة' : 'خطوات المحطة'}</h1>
+          <h1 className="text-xl font-bold">{isPhaseMode ? 'أنشطة المرحلة' : 'أنشطة المحطة'}</h1>
         </div>
 
         {isPhaseMode && (
@@ -429,7 +431,7 @@ export default function StepListPage() {
           <div className="text-center py-12 text-muted-foreground">جارٍ التحميل…</div>
         ) : steps.length === 0 ? (
           <div className="text-center py-16 text-muted-foreground rounded-lg border border-dashed">
-            {`لا توجد ${isPhaseMode ? 'أنشطة' : 'خطوات'} — أضف ${nounIndef} للبدء`}
+            {`لا توجد أنشطة — أضف ${nounIndef} للبدء`}
           </div>
         ) : (
           <div className="space-y-2">
@@ -506,7 +508,7 @@ export default function StepListPage() {
               <FieldError msg={fieldErrors.title_en} />
             </div>
             <div className="space-y-1">
-              <Label>نوع الخطوة *</Label>
+              <Label>نوع النشاط *</Label>
               <Select value={form.type} onValueChange={v => setForm({ ...form, type: v })}>
                 <SelectTrigger className={cn(fieldErrors.type && 'border-destructive')}>
                   <SelectValue />

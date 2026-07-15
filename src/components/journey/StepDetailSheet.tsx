@@ -86,7 +86,7 @@ export function StepDetailSheet({ step, stationId, mode, open, onOpenChange }: S
       } catch (err) {
         console.error(err);
         // Not fatal: the summary the map already holds still renders below.
-        if (!cancelled) toast.error('فشل تحميل الخطوة');
+        if (!cancelled) toast.error('فشل تحميل النشاط');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -131,13 +131,13 @@ export function StepDetailSheet({ step, stationId, mode, open, onOpenChange }: S
               {shown.is_locked ? (
                 <div className="flex items-center gap-2 rounded-xl border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground">
                   <Lock className="h-4 w-4 shrink-0" />
-                  هذه الخطوة مقفلة — أكمل الخطوات السابقة لفتحها.
+                  هذا النشاط مقفل — أكمل الأنشطة السابقة لفتحه.
                 </div>
               ) : (
                 <>
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-sm font-semibold">حالة الخطوة</h4>
+                      <h4 className="text-sm font-semibold">حالة النشاط</h4>
                       {status && (
                         <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', STATUS_COLOR[status])}>
                           {STATUS_LABEL[status]}
@@ -169,7 +169,7 @@ export function StepDetailSheet({ step, stationId, mode, open, onOpenChange }: S
                       ? <div className="h-20 animate-pulse rounded-xl bg-muted" />
                       : content && Object.keys(content).length > 0
                         ? <WrittenAnswer content={content} />
-                        : <p className="text-sm text-muted-foreground">لم تكتب شيئاً في هذه الخطوة بعد.</p>}
+                        : <p className="text-sm text-muted-foreground">لم تكتب شيئاً في هذا النشاط بعد.</p>}
                   </div>
 
                   {canContinue && (
@@ -180,7 +180,7 @@ export function StepDetailSheet({ step, stationId, mode, open, onOpenChange }: S
                         navigate(stepPath(shown.id, stationId));
                       }}
                     >
-                      متابعة الخطوة
+                      متابعة النشاط
                       <ArrowLeft className="mr-2 h-4 w-4" />
                     </Button>
                   )}

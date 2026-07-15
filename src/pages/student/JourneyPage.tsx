@@ -59,7 +59,7 @@ function CurrentStepMark({ className }: { className?: string }) {
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-70" />
         <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
       </span>
-      الخطوة الحالية
+      النشاط الحالي
     </span>
   );
 }
@@ -303,7 +303,7 @@ function PhaseCard({
             <div className="text-xs text-muted-foreground">{phase.duration_hours} ساعة إجمالية</div>
           )}
         </div>
-        <div className="text-sm font-medium shrink-0">{approvedSteps} / {totalSteps} خطوة</div>
+        <div className="text-sm font-medium shrink-0">{approvedSteps} / {totalSteps} نشاط</div>
       </button>
 
       {expanded && (
@@ -461,7 +461,7 @@ export default function StudentJourneyPage() {
                   badgeThreshold={data.journey.badge_threshold}
                 />
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{progress.approved_count} خطوة معتمدة من {progress.total_steps}</span>
+                  <span>{progress.approved_count} نشاط معتمد من {progress.total_steps}</span>
                   <span className="font-medium">{progress.score_percentage}%</span>
                 </div>
               </div>

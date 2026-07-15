@@ -321,7 +321,7 @@ export default function JourneysPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>حذف الرحلة</AlertDialogTitle>
             <AlertDialogDescription>
-              هل أنت متأكد من حذف "{deleteTarget?.title_ar}"؟ سيتم حذف جميع المراحل والمحطات والخطوات المرتبطة بها.
+              هل أنت متأكد من حذف "{deleteTarget?.title_ar}"؟ سيتم حذف جميع المراحل والمحطات والأنشطة المرتبطة بها.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-row-reverse">

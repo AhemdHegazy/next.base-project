@@ -109,7 +109,7 @@ export const STATUS_COLOR: Record<string, string> = {
  * so existing `from '@/pages/admin/StepListPage'` imports keep working.
  */
 export const STEP_TYPE_LABELS: Record<string, string> = {
-  step:                   'خطوة',
+  step:                   'نشاط',
   attendance:             'حضور (لقاء/ورشة/مجلس السفراء)',
   reflection_ambassador:  'تأمل — مجالس السفراء',
   reflection_space:       'تأمل — مساحات التأمل',

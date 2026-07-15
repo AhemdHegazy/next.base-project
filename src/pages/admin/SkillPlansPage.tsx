@@ -216,7 +216,7 @@ export default function SkillPlansPage() {
         { key: 'student_name', header: 'اسم الطالب' },
         { key: 'student_email', header: 'البريد الإلكتروني' },
         { key: 'journey', header: 'الرحلة' },
-        { key: 'step_title', header: 'عنوان الخطوة' },
+        { key: 'step_title', header: 'عنوان النشاط' },
         { key: 'seeding_assessment_score', header: 'نسبة التقييم (%)' },
         { key: 'seeding_passed', header: 'النتيجة' },
         { key: 'status', header: 'حالة الخطة' },
@@ -434,7 +434,7 @@ export default function SkillPlansPage() {
                     <p className="font-medium">{detail.journey?.title_ar ?? '—'}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">الخطوة</p>
+                    <p className="text-xs text-muted-foreground">النشاط</p>
                     <p className="font-medium">{detail.step?.title_ar ?? '—'}</p>
                   </div>
                   <div>

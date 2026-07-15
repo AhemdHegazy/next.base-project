@@ -406,7 +406,7 @@ export function JourneyRoadmap({ phases, mode, onStepClick }: JourneyRoadmapProp
                     <PhaseStat value={Number(phase.duration_hours)} label="ساعة" />
                   )}
                   {mode === 'progress' && (
-                    <PhaseStat value={`${progress.approved}/${progress.total}`} label="خطوة" />
+                    <PhaseStat value={`${progress.approved}/${progress.total}`} label="نشاط" />
                   )}
                 </div>
               </div>

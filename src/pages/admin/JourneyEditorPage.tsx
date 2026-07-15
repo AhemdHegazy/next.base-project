@@ -338,7 +338,7 @@ export default function JourneyEditorPage() {
                         <div className="flex items-center gap-1 shrink-0">
                           <Button size="sm" variant="ghost" onClick={() => navigate(`/admin/journeys/${id}/stations/${station.id}/steps`)}>
                             <List className="h-3 w-3 ml-1" />
-                            الخطوات
+                            الأنشطة
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => openEditStation(station, phase.id)}>
                             <Pencil className="h-3 w-3" />

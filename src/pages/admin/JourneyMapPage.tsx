@@ -54,7 +54,7 @@ export default function AdminJourneyMapPage() {
               <ArrowRight className="ml-1 h-4 w-4" /> رجوع للمحرر
             </Link>
           </Button>
-          <p className="text-sm text-muted-foreground">معاينة للقراءة فقط — اضغط أي خطوة لعرض تفاصيلها.</p>
+          <p className="text-sm text-muted-foreground">معاينة للقراءة فقط — اضغط أي نشاط لعرض تفاصيله.</p>
         </div>
 
         {loading ? (

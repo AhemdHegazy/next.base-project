@@ -132,7 +132,7 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
     case 'progress_report':   return <ProgressReportStep {...props} />;
     case 'nominations_view':  return <NominationsStep {...props} />;
     case 'final_report':      return <FinalReportStep {...props} />;
-    default:                  return <div className="text-muted-foreground text-center py-8">نوع خطوة غير معروف: {step.type}</div>;
+    default:                  return <div className="text-muted-foreground text-center py-8">نوع نشاط غير معروف: {step.type}</div>;
   }
 }
 
@@ -150,7 +150,7 @@ export default function StepViewPage() {
         const d = r.data as StepViewPayload | { data: StepViewPayload };
         setPayload('step' in (d as StepViewPayload) ? (d as StepViewPayload) : (d as { data: StepViewPayload }).data);
       })
-      .catch(() => toast.error('فشل تحميل الخطوة'))
+      .catch(() => toast.error('فشل تحميل النشاط'))
       .finally(() => setLoading(false));
   };
 
@@ -160,7 +160,7 @@ export default function StepViewPage() {
   const status = submission?.status;
 
   return (
-    <StudentLayout title={payload?.step.title_ar ?? 'الخطوة'}>
+    <StudentLayout title={payload?.step.title_ar ?? 'النشاط'}>
       <div className="max-w-2xl mx-auto space-y-5" dir="rtl">
         {/* Back nav */}
         <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>

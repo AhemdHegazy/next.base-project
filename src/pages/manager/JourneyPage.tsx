@@ -108,7 +108,7 @@ export default function ManagerJourneyPage() {
             <div className="grid grid-cols-3 gap-4">
               {[
                 { label: 'إجمالي الطلاب',    value: overview.summary.total_students, color: 'text-foreground' },
-                { label: 'خطوات معتمدة',     value: overview.summary.total_approved, color: 'text-green-600' },
+                { label: 'أنشطة معتمدة',     value: overview.summary.total_approved, color: 'text-green-600' },
                 { label: 'قيد المراجعة',      value: overview.summary.total_pending,  color: 'text-amber-600' },
               ].map(card => (
                 <div key={card.label} className="rounded-xl border bg-card p-4 text-center">

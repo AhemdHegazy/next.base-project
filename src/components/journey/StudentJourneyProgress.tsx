@@ -74,7 +74,7 @@ const TYPE_LABEL: Record<string, string> = {
   skill_plan: 'خطة مهارية', community_forum: 'مجتمع التطبيق', knowledge_map: 'خريطة المعرفة',
   compass: 'البوصلة', assessment: 'قياس', assessment_pre: 'قياس قبلي', assessment_post: 'قياس بعدي',
   passport: 'جواز', badge: 'شارة', progress_report: 'تقرير التقدم',
-  nominations_view: 'الاحتفاءات', final_report: 'التقرير النهائي', step: 'خطوة',
+  nominations_view: 'الاحتفاءات', final_report: 'التقرير النهائي', step: 'نشاط',
 };
 
 function StepCard({ step }: { step: JourneyStepRow }) {
@@ -236,7 +236,7 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
                         {stationExpanded && (
                           <div className="border-t px-3 pb-3 pt-2 space-y-2">
                             {station.steps.length === 0 ? (
-                              <p className="text-sm text-muted-foreground text-center py-2">لا توجد خطوات</p>
+                              <p className="text-sm text-muted-foreground text-center py-2">لا توجد أنشطة</p>
                             ) : (
                               station.steps.map(step => <StepCard key={step.id} step={step} />)
                             )}

@@ -208,7 +208,7 @@ export default function PassportStep({ step, submission }: Props) {
         ) : (
           <div className="inline-flex items-center gap-1.5 text-muted-foreground text-sm bg-muted px-3 py-1.5 rounded-full">
             <Clock className="h-4 w-4" />
-            سيتم الإصدار تلقائياً عند اكتمال الخطوات
+            سيتم الإصدار تلقائياً عند اكتمال الأنشطة
           </div>
         )}
       </div>

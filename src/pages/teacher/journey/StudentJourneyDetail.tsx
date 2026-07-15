@@ -99,7 +99,7 @@ const TYPE_LABEL: Record<string, string> = {
   skill_plan: 'خطة مهارية', community_forum: 'مجتمع التطبيق', knowledge_map: 'خريطة المعرفة',
   compass: 'البوصلة', assessment: 'قياس', assessment_pre: 'قياس قبلي', assessment_post: 'قياس بعدي',
   passport: 'جواز', badge: 'شارة', progress_report: 'تقرير التقدم',
-  nominations_view: 'الاحتفاءات', final_report: 'التقرير النهائي', step: 'خطوة',
+  nominations_view: 'الاحتفاءات', final_report: 'التقرير النهائي', step: 'نشاط',
 };
 
 const SUBMISSION_TYPES = new Set([
@@ -309,7 +309,7 @@ function StepActionCard({
                 />
               </div>
               <Button className="w-full" disabled={saving} onClick={onSaveAttendance}>
-                {saving ? 'جارٍ الحفظ…' : 'اعتماد وإنهاء الخطوة'}
+                {saving ? 'جارٍ الحفظ…' : 'اعتماد وإنهاء النشاط'}
               </Button>
             </>
           )}
@@ -352,11 +352,11 @@ function StepActionCard({
                     />
                   </div>
                   <Button className="w-full" disabled={saving} onClick={onApprove}>
-                    {saving ? 'جارٍ الاعتماد…' : 'اعتماد وإنهاء الخطوة'}
+                    {saving ? 'جارٍ الاعتماد…' : 'اعتماد وإنهاء النشاط'}
                   </Button>
                 </>
               ) : (
-                <p className="text-sm text-muted-foreground">في انتظار تقديم الطالب لهذه الخطوة.</p>
+                <p className="text-sm text-muted-foreground">في انتظار تقديم الطالب لهذا النشاط.</p>
               )}
             </>
           )}
@@ -365,7 +365,7 @@ function StepActionCard({
             <>
               <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">
                 {canApproveAssessment
-                  ? 'أكمل الطالب القياس المهاري — راجع النتيجة ثم اعتمد الخطوة.'
+                  ? 'أكمل الطالب القياس المهاري — راجع النتيجة ثم اعتمد النشاط.'
                   : 'في انتظار إكمال الطالب للقياس المهاري.'}
               </div>
               {canApproveAssessment && (
@@ -392,7 +392,7 @@ function StepActionCard({
                     />
                   </div>
                   <Button className="w-full" disabled={saving} onClick={onApprove}>
-                    {saving ? 'جارٍ الاعتماد…' : 'اعتماد وإنهاء الخطوة'}
+                    {saving ? 'جارٍ الاعتماد…' : 'اعتماد وإنهاء النشاط'}
                   </Button>
                 </>
               )}
@@ -400,7 +400,7 @@ function StepActionCard({
           )}
 
           {actionable && !isAttendance && !SUBMISSION_TYPES.has(step.type) && !ASSESSMENT_TYPES.has(step.type) && !isApproved && (
-            <p className="text-sm text-muted-foreground">لا يتوفر إجراء مباشر لهذا النوع من الخطوات.</p>
+            <p className="text-sm text-muted-foreground">لا يتوفر إجراء مباشر لهذا النوع من الأنشطة.</p>
           )}
         </div>
       )}
@@ -501,7 +501,7 @@ export default function StudentJourneyDetail() {
         present: draft.present,
         note_ar: draft.note.trim() || undefined,
       }]);
-      toast.success(draft.present ? 'تم تسجيل الحضور واعتماد الخطوة' : 'تم تسجيل الغياب');
+      toast.success(draft.present ? 'تم تسجيل الحضور واعتماد النشاط' : 'تم تسجيل الغياب');
       await load();
       setExpandedStepId(null);
     } catch (err) {
@@ -521,7 +521,7 @@ export default function StudentJourneyDetail() {
         step.is_primary ? 'upper' : draft.tier,
         draft.note.trim() || undefined,
       );
-      toast.success('تم اعتماد الخطوة بنجاح');
+      toast.success('تم اعتماد النشاط بنجاح');
       await load();
       setExpandedStepId(null);
     } catch (err) {
@@ -639,7 +639,7 @@ export default function StudentJourneyDetail() {
                               {stationExpanded && (
                                 <div className="border-t px-3 pb-3 pt-2 space-y-2">
                                   {station.steps.length === 0 ? (
-                                    <p className="text-sm text-muted-foreground text-center py-2">لا توجد خطوات</p>
+                                    <p className="text-sm text-muted-foreground text-center py-2">لا توجد أنشطة</p>
                                   ) : (
                                     station.steps.map(step => (
                                       <StepActionCard key={step.id} {...stepCardProps(step)} />
