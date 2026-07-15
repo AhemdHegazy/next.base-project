@@ -18,8 +18,12 @@ use App\Models\Plan;
 use App\Models\Question;
 use App\Models\Skill;
 use App\Models\StepSubmission;
+use App\Models\TeacherStudent;
+use App\Models\User;
+use App\Notifications\GenericNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
 class StepController extends Controller
@@ -160,7 +164,38 @@ class StepController extends Controller
             'status'       => 'submitted',
         ]);
 
+        // Notify the assigned teacher on a genuine transition to `submitted` — a
+        // re-submit of an already-submitted step is not a change and stays quiet.
+        if ($submission->wasChanged('status') && $submission->status === 'submitted') {
+            $this->notifyTeacherOfSubmission($student, $step);
+        }
+
         return $this->successResponse($this->submissionData($submission->fresh()));
+    }
+
+    /**
+     * Tell the student's facilitator a step is waiting in their approval queue.
+     * Best-effort: a notification failure must never fail the submit itself.
+     */
+    private function notifyTeacherOfSubmission(User $student, Activity $step): void
+    {
+        try {
+            // `teacher_student.student_id` is unique, so a student has at most one
+            // facilitator; students with none are simply skipped.
+            $teacherId = TeacherStudent::where('student_id', $student->id)->value('teacher_id');
+            if (! $teacherId) {
+                return;
+            }
+
+            User::find($teacherId)?->notify(new GenericNotification(
+                type: 'activity',
+                title: 'نشاط بانتظار الاعتماد',
+                description: $student->name.' — '.$step->title_ar,
+                link: '/teacher/journey/queue',
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Submit notification failed', ['step' => $step->id, 'e' => $e->getMessage()]);
+        }
     }
 
     public function save(Request $request, int $stepId): JsonResponse

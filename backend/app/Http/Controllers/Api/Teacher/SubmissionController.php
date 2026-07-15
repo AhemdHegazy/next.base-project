@@ -9,8 +9,11 @@ use App\Http\Traits\ApiResponse;
 use App\Jobs\CheckPassportEligibility;
 use App\Models\Plan;
 use App\Models\StepSubmission;
+use App\Models\User;
+use App\Notifications\GenericNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class SubmissionController extends Controller
 {
@@ -98,13 +101,20 @@ class SubmissionController extends Controller
 
         CheckPassportEligibility::dispatch($sub->student_id);
 
+        $this->notifyStudent($sub, new GenericNotification(
+            type: 'activity',
+            title: 'تم اعتماد نشاطك',
+            description: 'تم اعتماد: '.$sub->step->title_ar.' — يمكنك متابعة رحلتك.',
+            link: '/journey/steps/'.$sub->step_id,
+        ), 'Approval notification failed');
+
         return $this->successResponse(['id' => $sub->id, 'status' => 'approved', 'grade_awarded' => $grade]);
     }
 
     public function revise(Request $request, int $submissionId): JsonResponse
     {
         $teacher = auth()->user();
-        $sub = StepSubmission::findOrFail($submissionId);
+        $sub = StepSubmission::with('step')->findOrFail($submissionId);
         abort_unless($teacher->students()->where('users.id', $sub->student_id)->exists(), 403);
 
         $request->validate(['note_ar' => 'required|string|max:2000']);
@@ -114,6 +124,26 @@ class SubmissionController extends Controller
             'teacher_note_ar' => $request->note_ar,
         ]);
 
+        $this->notifyStudent($sub, new GenericNotification(
+            type: 'activity',
+            title: 'نشاطك يحتاج إلى تعديل',
+            description: $sub->step->title_ar.' — راجع ملاحظات الميسر.',
+            link: '/journey/steps/'.$sub->step_id,
+        ), 'Revise notification failed');
+
         return $this->successResponse(['id' => $sub->id, 'status' => 'in_progress']);
+    }
+
+    /**
+     * Tell the student their submission was acted on. Best-effort: a notification
+     * failure must never fail the approve/revise request the teacher just made.
+     */
+    private function notifyStudent(StepSubmission $sub, GenericNotification $notification, string $logMessage): void
+    {
+        try {
+            User::find($sub->student_id)?->notify($notification);
+        } catch (\Throwable $e) {
+            Log::warning($logMessage, ['sub' => $sub->id, 'e' => $e->getMessage()]);
+        }
     }
 }
