@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Admin\RoleController;
 use App\Http\Controllers\Api\Admin\AssessmentCategoryController;
 use App\Http\Controllers\Api\Admin\AssessmentController;
 use App\Http\Controllers\Api\Admin\CareerPathController;
+use App\Http\Controllers\Api\Admin\RelatedValueSkillController;
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\QuestionController;
 use App\Http\Controllers\Api\Admin\OptionController;
@@ -175,6 +176,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     // Static route must precede the resource — the {career_path} wildcard would swallow 'categories'.
     Route::get('career-paths/categories', [CareerPathController::class, 'categories']);
     Route::apiResource('career-paths', CareerPathController::class);
+
+    // Related values (القيم المرتبطة) — surfaced inside the career-paths screens.
+    Route::apiResource('related-value-skills', RelatedValueSkillController::class);
 
     Route::apiResource('levels', LevelController::class)->except(['show']);
     Route::post('levels/reorder', [LevelController::class, 'reorder']);

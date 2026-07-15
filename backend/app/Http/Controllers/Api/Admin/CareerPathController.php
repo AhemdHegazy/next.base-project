@@ -78,13 +78,14 @@ class CareerPathController extends Controller
         return response()->json(['success' => true, 'data' => null]);
     }
 
-    /** The global skill domains, with how many paths and roles each holds. */
+    /** The global skill domains, with how many paths, roles, and related values each holds. */
     public function categories(): JsonResponse
     {
         $categories = Category::query()
             ->withCount([
                 'careerPaths as paths_count' => fn ($q) => $q->where('type', 'path'),
                 'careerPaths as roles_count' => fn ($q) => $q->where('type', 'role'),
+                'relatedValueSkills as related_values_count',
             ])
             ->orderBy('order')
             ->get(['id', 'name_ar', 'name_en', 'color']);

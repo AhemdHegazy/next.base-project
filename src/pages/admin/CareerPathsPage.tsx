@@ -13,6 +13,7 @@ interface DomainRow {
   color?: string | null;
   paths_count: number;
   roles_count: number;
+  related_values_count: number;
 }
 
 /**
@@ -80,12 +81,15 @@ export default function CareerPathsPage() {
 
                   <span className="flex items-center justify-between mt-auto pt-2 border-t">
                     <ChevronLeft className="h-4 w-4 text-muted-foreground" />
-                    <span className="flex items-center gap-1.5">
+                    <span className="flex items-center gap-1.5 flex-wrap">
                       <Badge variant="outline" className="text-xs">
                         <span dir="ltr">{item.paths_count ?? 0}</span>&nbsp;مسار
                       </Badge>
                       <Badge variant="outline" className="text-xs">
                         <span dir="ltr">{item.roles_count ?? 0}</span>&nbsp;دور
+                      </Badge>
+                      <Badge variant="outline" className="text-xs">
+                        <span dir="ltr">{item.related_values_count ?? 0}</span>&nbsp;قيمة مرتبطة
                       </Badge>
                     </span>
                   </span>
