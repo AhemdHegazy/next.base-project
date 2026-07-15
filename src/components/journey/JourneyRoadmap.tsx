@@ -75,7 +75,8 @@ function StepNode({
       onClick={onClick}
       style={{ animationDelay: `${index * 40}ms` }}
       className={cn(
-        'group relative flex w-24 shrink-0 flex-col items-center gap-1.5 rounded-lg p-2 text-center',
+        // w-32 is load-bearing: StepTrack's connector offsets are derived from it.
+        'group relative flex w-32 shrink-0 flex-col items-center gap-1.5 rounded-lg p-2 text-center',
         'admin-row-in transition-transform duration-200',
         'hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 motion-reduce:transition-none',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1',
@@ -115,10 +116,12 @@ function StepNode({
  * never outrun the nodes it connects.
  *
  * Track geometry, in px — derived from StepNode's own classes, keep in sync:
- *   NODE_W 96 = w-24 · GAP 4 = the row's gap-1 · CIRCLE 40 = the h-10 w-10 marker
- *   EDGE = (96 - 40) / 2 = 28 → node edge to circle edge
+ *   NODE_W 128 = w-32 · GAP 4 = the row's gap-1 · CIRCLE 40 = the h-10 w-10 marker
+ *   EDGE = (128 - 40) / 2 = 44 → node edge to circle edge
  * A segment runs from the previous circle's outer edge to this one's:
- *   start = -(GAP + EDGE) = -32px (-start-8) · width = GAP + 2*EDGE = 60px
+ *   start = -(GAP + EDGE) = -48px (-start-12) · width = GAP + 2*EDGE = 92px
+ * Change StepNode's w-32 and these must be re-derived together, or the track will
+ * detach from the circles.
  * Edge-to-edge rather than centre-to-centre (100px): the latter would cross the
  * previous circle and, since later siblings paint over earlier ones, draw on top
  * of it — which would then need z-index juggling.
@@ -176,7 +179,7 @@ function StepTrack({
                 // rule is 2px tall, so -translate-y-1/2 sits it ON 28, not 28–30.
                 // -start-8 is a logical inset, so it flips under dir="rtl" with no
                 // second code path.
-                'pointer-events-none absolute top-7 -start-8 h-0.5 w-[60px] -translate-y-1/2 rounded-full',
+                'pointer-events-none absolute top-7 -start-12 h-0.5 w-[92px] -translate-y-1/2 rounded-full',
                 // Each completed step lights the edge leaving it, so the fill stops
                 // at the current node. Kept local rather than a prefix scan: on
                 // out-of-order data it still tells the truth about finished work.

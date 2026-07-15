@@ -398,8 +398,16 @@ export default function StudentJourneyPage() {
   return (
     <TooltipProvider delayDuration={200}>
       <StudentLayout title="رحلتي">
-        {/* The map needs room to breathe; the list reads better narrow. */}
-        <div className={cn('space-y-6 mx-auto', view === 'list' ? 'max-w-2xl' : 'max-w-5xl')} dir="rtl">
+        {/* Only the map wants the full width — its artwork is the hero. The roadmap
+            is a ~520px track and the list is a column; both read better narrow than
+            stranded in a wide, mostly-empty card. */}
+        <div
+          className={cn(
+            'space-y-6 mx-auto',
+            view === 'map' ? 'max-w-5xl' : view === 'roadmap' ? 'max-w-3xl' : 'max-w-2xl',
+          )}
+          dir="rtl"
+        >
         {data?.journey && (
           <div className="rounded-xl border bg-card p-5">
             <h1 className="text-2xl font-bold">{data.journey.title_ar}</h1>
