@@ -23,6 +23,17 @@ class UserResource extends JsonResource
             'area'          => $this->whenLoaded('area', fn () => new AreaResource($this->area)),
             'department'    => $this->whenLoaded('department', fn () => new DepartmentResource($this->department)),
             'school'        => $this->whenLoaded('school', fn () => new SchoolResource($this->school)),
+            'passport'      => $this->whenLoaded('passportRecord', fn () => $this->passportRecord
+                ? new PassportSummaryResource($this->passportRecord)
+                : null),
+            // Only the manager students list loads this; `whenLoaded` keeps it off every
+            // other payload. Emitted flat so the key survives a snake_case-free resource.
+            'teacher_assignment' => $this->whenLoaded('teacherAssignment', fn () => $this->teacherAssignment?->teacher
+                ? ['teacher' => [
+                    'id'   => $this->teacherAssignment->teacher->id,
+                    'name' => $this->teacherAssignment->teacher->name,
+                ]]
+                : null),
             'created_at'    => $this->created_at?->toISOString(),
             'students_count' => $this->students_count ?? null,
             'teachers_count' => $this->teachers_count ?? null,

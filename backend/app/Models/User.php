@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -71,6 +72,15 @@ class User extends Authenticatable
     public function teacherAssignment()
     {
         return $this->hasOne(TeacherStudent::class, 'student_id');
+    }
+
+    /**
+     * The student's issued passport, if any. `passport_records.student_id` carries a
+     * UNIQUE constraint, so a plain hasOne is exact — no `latestOfMany()` subquery needed.
+     */
+    public function passportRecord(): HasOne
+    {
+        return $this->hasOne(PassportRecord::class, 'student_id');
     }
 
     public function grades(): HasMany

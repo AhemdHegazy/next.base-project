@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
 
 interface Activity {
   id: number;
@@ -33,6 +34,7 @@ interface StudentDetail {
   area?: { name_ar?: string };
   department?: { name_ar?: string };
   grades?: Grade[];
+  passport?: PassportSummary | null;
 }
 
 function scoreColor(score: number) {
@@ -112,6 +114,11 @@ export default function TeacherStudentDetailPage() {
                     <p className="text-sm text-muted-foreground mt-0.5">{student.email}</p>
                     {student.phone && (
                       <p className="text-sm text-muted-foreground" dir="ltr">{student.phone}</p>
+                    )}
+                    {student.passport?.has_passport && (
+                      <div className="mt-2">
+                        <PassportBadge passport={student.passport} size="lg" />
+                      </div>
                     )}
                   </div>
                   <Button

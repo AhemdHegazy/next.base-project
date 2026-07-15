@@ -38,6 +38,7 @@ import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
 
 type UserRole = 'manager' | 'teacher' | 'student';
 
@@ -57,6 +58,7 @@ interface User {
   students_count?: number;
   teachers_count?: number;
   created_at?: string;
+  passport?: PassportSummary | null;
 }
 
 const fmtDate = (d?: string) => {
@@ -82,7 +84,7 @@ const emptyForm: FormState = {
 
 interface Props { role: UserRole }
 
-type UsersCol = 'name' | 'area' | 'department' | 'school' | 'teachers' | 'students' | 'status' | 'created_at' | 'actions';
+type UsersCol = 'name' | 'area' | 'department' | 'school' | 'teachers' | 'students' | 'passport' | 'status' | 'created_at' | 'actions';
 const USERS_COLS: Record<UserRole, ColumnConfig<UsersCol>[]> = {
   manager: [
     { key: 'name',       label: 'الاسم',         fixed: true,  defaultVisible: true },
@@ -105,6 +107,7 @@ const USERS_COLS: Record<UserRole, ColumnConfig<UsersCol>[]> = {
   student: [
     { key: 'name',       label: 'الاسم',         fixed: true,  defaultVisible: true },
     { key: 'school',     label: 'المدرسة',       fixed: false, defaultVisible: true },
+    { key: 'passport',   label: 'الإنجازات',     fixed: false, defaultVisible: true },
     { key: 'status',     label: 'الحالة',        fixed: false, defaultVisible: true },
     { key: 'created_at', label: 'تاريخ الإنشاء', fixed: false, defaultVisible: false },
     { key: 'actions',    label: 'الإجراءات',     fixed: true,  defaultVisible: true },
@@ -613,6 +616,7 @@ export default function AdminUsersPage({ role }: Props) {
                   {role === 'teacher' && <TableHead className={cn(!isVisible('department') ? 'hidden' : 'hidden sm:table-cell text-right')}>الإدارة التعليمية</TableHead>}
                   {(role === 'teacher' || role === 'student') && <TableHead className={cn(!isVisible('school') ? 'hidden' : 'hidden sm:table-cell text-right')}>المدرسة</TableHead>}
                   {role === 'teacher' && <TableHead className={cn(!isVisible('students') ? 'hidden' : 'hidden sm:table-cell text-right')}>الطلاب</TableHead>}
+                  {role === 'student' && <TableHead className={cn('text-right', !isVisible('passport') && 'hidden')}>الإنجازات</TableHead>}
                   <TableHead className={cn('text-right', !isVisible('status') && 'hidden')}>الحالة</TableHead>
                   <TableHead className={cn('text-right', !isVisible('created_at') && 'hidden')}>تاريخ الإنشاء</TableHead>
                   <TableHead className="text-right">الإجراءات</TableHead>
@@ -620,10 +624,10 @@ export default function AdminUsersPage({ role }: Props) {
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <AdminShimmer cols={role === 'student' ? 4 : role === 'manager' ? 6 : 6} rows={4} />
+                  <AdminShimmer cols={role === 'student' ? 5 : role === 'manager' ? 6 : 6} rows={4} />
                 ) : items.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={role === 'student' ? 4 : role === 'manager' ? 6 : 6} className="text-center text-muted-foreground py-8">
+                    <TableCell colSpan={role === 'student' ? 5 : role === 'manager' ? 6 : 6} className="text-center text-muted-foreground py-8">
                       لا يوجد {label}
                     </TableCell>
                   </TableRow>
@@ -671,6 +675,11 @@ export default function AdminUsersPage({ role }: Props) {
                           <Badge variant={Number(u.students_count) > 0 ? 'default' : 'secondary'}>
                             <span dir="ltr">{u.students_count ?? 0}</span>
                           </Badge>
+                        </TableCell>
+                      )}
+                      {role === 'student' && (
+                        <TableCell className={cn('text-right', !isVisible('passport') && 'hidden')}>
+                          <PassportBadge passport={u.passport} size="sm" />
                         </TableCell>
                       )}
                       <TableCell className={cn('text-right', !isVisible('status') && 'hidden')}>
@@ -747,6 +756,12 @@ export default function AdminUsersPage({ role }: Props) {
                     </div>
                   ))}
                 </div>
+                {viewItem?.passport?.has_passport && (
+                  <div className="mt-3 pt-3 border-t">
+                    <p className="text-muted-foreground text-sm mb-2">الإنجازات</p>
+                    <PassportBadge passport={viewItem.passport} size="lg" />
+                  </div>
+                )}
               </TabsContent>
               <TabsContent value="assignment">
                 <div className="divide-y text-sm mt-2">

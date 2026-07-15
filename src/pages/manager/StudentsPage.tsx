@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { GraduationCap, Eye } from 'lucide-react';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
 
 interface Department { id: number; name_ar?: string; name_en?: string }
 interface School     { id: number; name_ar?: string; name_en?: string; department_id?: number }
@@ -29,9 +30,16 @@ interface Student {
   email: string;
   is_active: boolean;
   school?: { name_ar?: string; name_en?: string };
+  // The API emits this snake_cased via UserResource; the camelCase variant is kept
+  // for any caller still returning a raw model.
+  teacher_assignment?: { teacher?: { name: string } } | null;
   teacherAssignment?: { teacher?: { name: string } };
   teacher?: { name: string };
+  passport?: PassportSummary | null;
 }
+
+const teacherName = (s?: Student | null) =>
+  s?.teacher_assignment?.teacher?.name ?? s?.teacherAssignment?.teacher?.name ?? s?.teacher?.name;
 
 export default function ManagerStudentsPage() {
   const [searchParams]    = useSearchParams();
@@ -188,6 +196,7 @@ export default function ManagerStudentsPage() {
                 <TableHead className="text-right">المدرسة</TableHead>
                 <TableHead className="text-right">الميسر</TableHead>
                 <TableHead className="text-right">الحالة</TableHead>
+                <TableHead className="text-right">الإنجازات</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -195,12 +204,12 @@ export default function ManagerStudentsPage() {
               {loading ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell>
+                    <TableCell colSpan={7}><Skeleton className="h-6 w-full" /></TableCell>
                   </TableRow>
                 ))
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-muted-foreground py-8">لا يوجد طلاب</TableCell>
+                  <TableCell colSpan={7} className="text-center text-muted-foreground py-8">لا يوجد طلاب</TableCell>
                 </TableRow>
               ) : (
                 items.map((s) => (
@@ -209,12 +218,15 @@ export default function ManagerStudentsPage() {
                     <TableCell className="text-right">{s.email}</TableCell>
                     <TableCell className="text-right">{s.school?.name_ar ?? s.school?.name_en ?? '—'}</TableCell>
                     <TableCell className="text-right">
-                      {s.teacherAssignment?.teacher?.name ?? s.teacher?.name ?? '—'}
+                      {teacherName(s) ?? '—'}
                     </TableCell>
                     <TableCell className="text-right">
                       <Badge variant={s.is_active ? 'default' : 'secondary'}>
                         {s.is_active ? 'نشط' : 'غير نشط'}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <PassportBadge passport={s.passport} size="sm" />
                     </TableCell>
                     <TableCell>
                       <Button size="icon" variant="ghost" onClick={() => setViewItem(s)}>
@@ -251,12 +263,18 @@ export default function ManagerStudentsPage() {
                     </div>
                   ))}
                 </div>
+                {viewItem?.passport?.has_passport && (
+                  <div className="mt-3 pt-3 border-t">
+                    <p className="text-muted-foreground text-sm mb-2">الإنجازات</p>
+                    <PassportBadge passport={viewItem.passport} size="lg" />
+                  </div>
+                )}
               </TabsContent>
               <TabsContent value="assignment">
                 <div className="divide-y text-sm mt-2">
                   {[
                     ['المدرسة', viewItem?.school?.name_ar ?? viewItem?.school?.name_en],
-                    ['الميسر', viewItem?.teacherAssignment?.teacher?.name ?? viewItem?.teacher?.name],
+                    ['الميسر', teacherName(viewItem)],
                   ].map(([label, value]) => (
                     <div key={String(label)} dir="rtl" className="flex justify-between items-center py-2">
                       <span className="text-muted-foreground">{label}</span>

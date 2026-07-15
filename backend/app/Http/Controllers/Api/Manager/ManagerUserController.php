@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Manager;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\UserResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -51,7 +52,7 @@ class ManagerUserController extends Controller
 
         $query = User::where('role', 'student')
             ->whereHas('school', fn ($q) => $q->where('department_id', $deptId))
-            ->with(['school', 'teacherAssignment.teacher:id,name,email']);
+            ->with(['school', 'teacherAssignment.teacher:id,name,email', 'passportRecord']);
 
         if ($request->filled('search')) {
             $query->where(fn ($q) => $q->where('name', 'like', "%{$request->search}%")
@@ -65,10 +66,10 @@ class ManagerUserController extends Controller
         }
 
         if ($request->boolean('no_pagination')) {
-            return $this->successResponse($query->get());
+            return $this->successResponse(UserResource::collection($query->get()));
         }
 
-        return $this->successResponse($query->paginate(min($request->integer('per_page', 15), 100)));
+        return $this->paginatedResponse($query->paginate(min($request->integer('per_page', 15), 100)), UserResource::class);
     }
 
     public function teacherStudents(Request $request, User $teacher): JsonResponse

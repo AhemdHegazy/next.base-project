@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Teacher;
 
 use App\Domain\Journey\Services\StudentJourneyProgress;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\PassportSummaryResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
 use App\Models\Journey;
@@ -99,9 +100,16 @@ class JourneyController extends Controller
         $teacher = auth()->user();
         abort_unless($teacher->students()->where('users.id', $studentId)->exists(), 403);
 
-        return $this->successResponse(
-            app(StudentJourneyProgress::class)->build(User::findOrFail($studentId)),
-        );
+        $student  = User::with('passportRecord')->findOrFail($studentId);
+        $progress = app(StudentJourneyProgress::class)->build($student);
+
+        // Mirrors the admin twin (Api/Admin/JourneyOverviewController@studentDetail),
+        // which already ships a `passport` key — the teacher side was never done.
+        return $this->successResponse(array_merge($progress, [
+            'passport' => $student->passportRecord
+                ? new PassportSummaryResource($student->passportRecord)
+                : null,
+        ]));
     }
 
     private function submissionRow(StepSubmission $s): array

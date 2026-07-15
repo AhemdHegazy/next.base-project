@@ -32,6 +32,7 @@ import type {
   PlanOptions,
 } from '@/types/plan';
 import { cn } from '@/lib/utils';
+import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
 
 interface StepRow {
   id: number;
@@ -78,6 +79,7 @@ interface DetailData {
   phases: PhaseRow[];
   earned: number;
   total_points: number;
+  passport?: PassportSummary | null;
 }
 
 interface StepDraft {
@@ -574,6 +576,11 @@ export default function StudentJourneyDetail() {
                 <p className="text-sm text-muted-foreground mt-1">
                   {data.earned} / {data.total_points} نقطة
                 </p>
+                {data.passport?.has_passport && (
+                  <div className="mt-2">
+                    <PassportBadge passport={data.passport} size="lg" />
+                  </div>
+                )}
               </div>
               <div className="space-y-1">
                 <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">

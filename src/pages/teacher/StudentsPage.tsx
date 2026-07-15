@@ -13,6 +13,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
+import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
 
 interface Student {
   id: number;
@@ -20,6 +21,7 @@ interface Student {
   email: string;
   school?: { name_ar?: string; name_en?: string };
   completion_percent?: number;
+  passport?: PassportSummary | null;
 }
 
 export default function TeacherStudentsPage() {
@@ -62,16 +64,17 @@ export default function TeacherStudentsPage() {
                 <TableHead>البريد الإلكتروني</TableHead>
                 <TableHead>المدرسة</TableHead>
                 <TableHead>التقدم</TableHead>
+                <TableHead>الإنجازات</TableHead>
                 <TableHead className="text-right">الإجراءات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 Array.from({ length: 4 }).map((_, i) => (
-                  <TableRow key={i}><TableCell colSpan={5}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
+                  <TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                 ))
               ) : items.length === 0 ? (
-                <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">لا يوجد طلاب</TableCell></TableRow>
+                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8">لا يوجد طلاب</TableCell></TableRow>
               ) : (
                 items.map((s) => (
                   <TableRow key={s.id}>
@@ -96,6 +99,7 @@ export default function TeacherStudentsPage() {
                         <span className="text-xs text-muted-foreground">{s.completion_percent ?? 0}%</span>
                       </div>
                     </TableCell>
+                    <TableCell><PassportBadge passport={s.passport} size="sm" /></TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end">
                         <Button size="icon" variant="ghost" onClick={() => setViewItem(s)}>
@@ -132,6 +136,12 @@ export default function TeacherStudentsPage() {
                 </div>
               ))}
             </div>
+            {viewItem?.passport?.has_passport && (
+              <div className="mt-3 pt-3 border-t">
+                <p className="text-muted-foreground text-sm mb-2">الإنجازات</p>
+                <PassportBadge passport={viewItem.passport} size="lg" />
+              </div>
+            )}
           </DialogContent>
         </Dialog>
       </div>

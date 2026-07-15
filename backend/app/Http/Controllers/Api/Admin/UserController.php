@@ -29,6 +29,11 @@ class UserController extends Controller
         $query = User::with(['area', 'department', 'school']);
 
         if ($request->role) $query->where('role', $request->role);
+
+        // Only students can hold a passport — eager-load it for that list alone
+        // (one extra query, no N+1) and let the other role lists skip it entirely.
+        if ($request->role === 'student') $query->with('passportRecord');
+
         if ($request->area_id) $query->where('area_id', $request->area_id);
         if ($request->department_id) $query->where('department_id', $request->department_id);
         if ($request->school_id) $query->where('school_id', $request->school_id);
@@ -76,7 +81,7 @@ class UserController extends Controller
 
     public function show(User $user): JsonResponse
     {
-        $user->load(['area', 'department', 'school']);
+        $user->load(['area', 'department', 'school', 'passportRecord']);
         return response()->json(['success' => true, 'data' => new UserResource($user)]);
     }
 
