@@ -10,7 +10,12 @@ use App\Models\StepSubmission;
 use App\Models\User;
 use App\Domain\Passport\Services\PassportPdfService;
 use App\Domain\Passport\Services\TopCategoryResolver;
+use App\Mail\BadgeIssuedMail;
+use App\Mail\PassportIssuedMail;
+use App\Notifications\GenericNotification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -72,6 +77,12 @@ class CheckPassportEligibility implements ShouldQueue
             if ($approvedActionable < $actionableStepIds->count()) {
                 return; // journey not finished yet → no passport
             }
+
+            // The journey is genuinely finished — tell the teacher, even if the
+            // student falls short of the passport threshold below. Guarded by
+            // isNotEmpty() so a journey with no actionable steps never reports
+            // a "completion" nobody achieved.
+            $this->notifyTeacherJourneyComplete($this->studentId);
         }
 
         // Absolute-point threshold: no percentage-based eligibility check.
@@ -182,6 +193,89 @@ class CheckPassportEligibility implements ShouldQueue
                 'student_id' => $this->studentId,
                 'error'      => $e->getMessage(),
             ]);
+        }
+
+        $this->notifyStudentArtifacts($record, $hasBadge);
+    }
+
+    /**
+     * Tell the student's teacher the journey is finished. Fires once: guarded by
+     * an existence check on the notifications table, since no natural column
+     * exists for this event.
+     */
+    private function notifyTeacherJourneyComplete(int $studentId): void
+    {
+        try {
+            $student   = User::find($studentId);
+            $teacherId = DB::table('teacher_student')->where('student_id', $studentId)->value('teacher_id');
+            if (! $student || ! $teacherId) return;
+
+            $already = DB::table('notifications')
+                ->where('notifiable_id', $teacherId)
+                ->where('notifiable_type', User::class)
+                ->where('data->type', 'journey_complete')
+                ->where('data->student_id', $studentId)
+                ->exists();
+            if ($already) return;
+
+            User::find($teacherId)?->notify(new GenericNotification(
+                type: 'journey_complete',
+                title: 'إكمال الرحلة',
+                description: 'أكمل الطالب '.$student->name.' الرحلة كاملة.',
+                link: '/teacher/journey/students/'.$studentId,
+                extra: ['student_id' => $studentId],
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Journey-complete notification failed', ['student' => $studentId, 'e' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Passport + badge alerts for the student. Each fires once, guarded by the
+     * *_notified_at columns on the record. Best-effort: a mail/notify failure
+     * must never fail the job — the record and PDF are the source of truth.
+     */
+    private function notifyStudentArtifacts(PassportRecord $record, bool $hasBadge): void
+    {
+        $student = $record->student ?: User::find($record->student_id);
+        if (! $student) return;
+
+        // Passport — once.
+        if ($record->passport_notified_at === null) {
+            try {
+                $student->notify(new GenericNotification(
+                    type: 'passport',
+                    title: 'تم إصدار جواز المعرفة المهاري',
+                    description: 'مبروك! أصبح جوازك المهاري جاهزاً.',
+                    link: '/dashboard',
+                    extra: ['passport_uuid' => $record->uuid],
+                ));
+                if (! empty($student->email)) {
+                    Mail::to($student->email)->send(new PassportIssuedMail($record));
+                }
+                $record->forceFill(['passport_notified_at' => now()])->save();
+            } catch (\Throwable $e) {
+                Log::warning('Passport notification failed', ['student' => $student->id, 'e' => $e->getMessage()]);
+            }
+        }
+
+        // Badge — once, only when earned.
+        if ($hasBadge && $record->badge_notified_at === null) {
+            try {
+                $student->notify(new GenericNotification(
+                    type: 'badge',
+                    title: 'تم حصولك على بادج المؤثر المهاري',
+                    description: 'أعلى وسام في الرحلة — بادج المؤثر المهاري 🏅',
+                    link: '/dashboard',
+                    extra: ['passport_uuid' => $record->uuid],
+                ));
+                if (! empty($student->email)) {
+                    Mail::to($student->email)->send(new BadgeIssuedMail($record));
+                }
+                $record->forceFill(['badge_notified_at' => now()])->save();
+            } catch (\Throwable $e) {
+                Log::warning('Badge notification failed', ['student' => $student->id, 'e' => $e->getMessage()]);
+            }
         }
     }
 }

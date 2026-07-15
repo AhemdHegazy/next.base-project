@@ -16,16 +16,19 @@ class PassportRecord extends Model
         'score_percentage', 'uuid', 'issued_at',
         'pdf_path', 'badge_path', 'fields_json', 'is_ready',
         'total_score', 'has_badge',
+        'passport_notified_at', 'badge_notified_at',
     ];
 
     protected function casts(): array
     {
         return [
-            'fields_json'      => 'array',
-            'issued_at'        => 'datetime',
-            'score_percentage' => 'decimal:2',
-            'total_score'      => 'integer',
-            'has_badge'        => 'boolean',
+            'fields_json'          => 'array',
+            'issued_at'            => 'datetime',
+            'score_percentage'     => 'decimal:2',
+            'total_score'          => 'integer',
+            'has_badge'            => 'boolean',
+            'passport_notified_at' => 'datetime',
+            'badge_notified_at'    => 'datetime',
         ];
     }
 
