@@ -64,6 +64,11 @@ class Category extends Model
         return $this->hasMany(CareerPath::class);
     }
 
+    public function relatedValueSkills(): HasMany
+    {
+        return $this->hasMany(RelatedValueSkill::class);
+    }
+
     /** The domains a given assessment tests. */
     public function scopeForAssessment(Builder $query, int $assessmentId): Builder
     {

@@ -35,8 +35,11 @@ import { toast } from 'sonner';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
+import { RelatedValueSkillsPanel } from '@/components/admin/RelatedValueSkillsPanel';
 
 type CareerPathType = 'path' | 'role';
+/** The tab strip carries a third, non-career-path panel; `type` stays a valid CareerPathType. */
+type DetailTab = CareerPathType | 'related';
 
 interface CareerPath {
   id: number;
@@ -77,6 +80,7 @@ export default function CareerPathDetailPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [type, setType] = useState<CareerPathType>('path');
+  const [tab, setTab] = useState<DetailTab>('path');
   const [view, setView] = useState<'table' | 'grid'>(() => (localStorage.getItem('admin_career_paths_view') as 'table' | 'grid') ?? 'table');
   const [exporting, setExporting] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -356,32 +360,54 @@ export default function CareerPathDetailPage() {
             <Button variant="ghost" size="sm" asChild>
               <Link to="/admin/career-paths"><ArrowRight className="h-4 w-4 ml-1" /> رجوع</Link>
             </Button>
-            <Tabs value={type} onValueChange={(v) => changeType(v as CareerPathType)}>
+            <Tabs
+              value={tab}
+              onValueChange={(v) => {
+                const t = v as DetailTab;
+                setTab(t);
+                // Keep `type` in sync only for the career-path tabs — 'related' is not a
+                // CareerPathType and must never reach the career-paths query.
+                if (t === 'path' || t === 'role') changeType(t);
+              }}
+            >
               <TabsList>
                 <TabsTrigger value="path">المسارات</TabsTrigger>
                 <TabsTrigger value="role">الأدوار</TabsTrigger>
+                <TabsTrigger value="related">القيم المرتبطة</TabsTrigger>
               </TabsList>
             </Tabs>
-            <Input
-              placeholder="بحث..."
-              value={search}
-              onChange={(e) => changeSearch(e.target.value)}
-              className="max-w-xs"
-            />
+            {tab !== 'related' && (
+              <Input
+                placeholder="بحث..."
+                value={search}
+                onChange={(e) => changeSearch(e.target.value)}
+                className="max-w-xs"
+              />
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <ViewToggle view={view} onChange={handleViewChange} />
-            {/* Gated on the reported total, not the current page: the export re-fetches
-                from page 1, so an empty page (or an out-of-range one) must not block it. */}
-            <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting || (meta?.total ?? 0) === 0}>
-              <FileDown className="h-4 w-4 ml-2" /> {exporting ? 'جارٍ التصدير...' : 'تصدير Excel'}
-            </Button>
-            <Button onClick={openCreate} disabled={!categoryId}>
-              <Plus className="h-4 w-4 ml-2" /> إضافة {TYPE_LABELS[type]}
-            </Button>
-          </div>
+          {tab !== 'related' && (
+            <div className="flex items-center gap-2">
+              <ViewToggle view={view} onChange={handleViewChange} />
+              {/* Gated on the reported total, not the current page: the export re-fetches
+                  from page 1, so an empty page (or an out-of-range one) must not block it. */}
+              <Button variant="outline" size="sm" onClick={handleExport} disabled={exporting || (meta?.total ?? 0) === 0}>
+                <FileDown className="h-4 w-4 ml-2" /> {exporting ? 'جارٍ التصدير...' : 'تصدير Excel'}
+              </Button>
+              <Button onClick={openCreate} disabled={!categoryId}>
+                <Plus className="h-4 w-4 ml-2" /> إضافة {TYPE_LABELS[type]}
+              </Button>
+            </div>
+          )}
         </div>
 
+        {tab === 'related' ? (
+          <RelatedValueSkillsPanel
+            categoryId={categoryId}
+            categories={categories}
+            activeCategoryName={activeCategoryName}
+          />
+        ) : (
+          <>
         {activeCategoryName && (
           <p className="text-sm text-muted-foreground">
             {typeHeading} — {activeCategoryName}
@@ -511,6 +537,8 @@ export default function CareerPathDetailPage() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+          </>
+        )}
       </div>
     </AdminLayout>
   );

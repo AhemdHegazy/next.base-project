@@ -271,6 +271,17 @@ export const adminApi = {
     remove: async (id: number) =>
       wrap(await laravelDelete(`/admin/career-paths/${id}`)),
   },
+  // Related Values (per skill domain) — shown inside the Career Paths screens
+  relatedValueSkills: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/related-value-skills', toQueryParams(p))), // { category_id, skill_id, search, page, per_page }
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/related-value-skills', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/related-value-skills/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/related-value-skills/${id}`)),
+  },
   // Levels
   levels: {
     list: async () =>
