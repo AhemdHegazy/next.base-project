@@ -18,6 +18,10 @@ import {
   type CommunityForumContent,
 } from '@/components/journey/steps/CommunityForumContentView';
 import {
+  KnowledgeMapContentView,
+  type KnowledgeMapContent,
+} from '@/components/journey/steps/KnowledgeMapContentView';
+import {
   SkillPlanAssessmentSummary,
   SkillPlanSectionGroups,
   SkillPlanWorksTable,
@@ -109,7 +113,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 const SUBMISSION_TYPES = new Set([
   'reflection', 'reflection_ambassador', 'reflection_space',
-  'guided_reading', 'skill_plan', 'compass', 'community_forum',
+  'guided_reading', 'skill_plan', 'compass', 'community_forum', 'knowledge_map',
 ]);
 
 const ASSESSMENT_TYPES = new Set(['assessment', 'assessment_pre', 'assessment_post']);
@@ -193,6 +197,9 @@ function ContentPreview({
   }
   if (type === 'community_forum') {
     return <CommunityForumContentView content={content as CommunityForumContent} />;
+  }
+  if (type === 'knowledge_map') {
+    return <KnowledgeMapContentView content={content as KnowledgeMapContent} />;
   }
   if (type === 'compass') {
     return <CompassContentView content={content as CompassContent} />;

@@ -15,6 +15,10 @@ import {
   type CommunityForumContent,
 } from '@/components/journey/steps/CommunityForumContentView';
 import {
+  KnowledgeMapContentView,
+  type KnowledgeMapContent,
+} from '@/components/journey/steps/KnowledgeMapContentView';
+import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import {
@@ -93,6 +97,9 @@ function ContentPreview({
   }
   if (type === 'community_forum') {
     return <CommunityForumContentView content={content as CommunityForumContent} />;
+  }
+  if (type === 'knowledge_map') {
+    return <KnowledgeMapContentView content={content as KnowledgeMapContent} />;
   }
   if (type === 'compass') {
     return <CompassContentView content={content as CompassContent} />;

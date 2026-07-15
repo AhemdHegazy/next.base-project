@@ -92,9 +92,11 @@ export interface StepViewPayload {
   assessment_summary?: import('@/types/plan').AssessmentSummary | null;
   plan_options?: import('@/types/plan').PlanOptions | null;
   compass?: CompassData | null;
-  /** compass Part A/B: the skill chips and the career-path path/role options. */
+  /** compass Part A/B and knowledge_map both read `skills` — one shape, mutually exclusive steps. */
   skills?: import('@/components/journey/steps/CompassStep').SkillOption[];
   career_paths?: import('@/components/journey/steps/CompassStep').CareerPathOption[];
+  /** knowledge_map: القيم المرتبطة, the career paths grouped by domain. */
+  related_values?: import('@/components/journey/steps/KnowledgeMapStep').RelatedValueOption[];
 }
 
 function TeacherNote({ note }: { note?: string | null }) {
@@ -126,7 +128,8 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
       return <GuidedReadingStep {...props} readingCategories={payload.reading_categories ?? []} />;
     case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
     case 'community_forum':   return <CommunityForumStep {...props} categories={payload.categories ?? []} />;
-    case 'knowledge_map':     return <KnowledgeMapStep {...props} />;
+    case 'knowledge_map':
+      return <KnowledgeMapStep {...props} skills={payload.skills ?? []} relatedValues={payload.related_values ?? []} />;
     case 'compass':
       return <CompassStep {...props}
         topSkills={payload.top_skills ?? []} compass={payload.compass ?? null}
