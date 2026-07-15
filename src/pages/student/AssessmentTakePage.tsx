@@ -129,6 +129,36 @@ export default function AssessmentTakePage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [catIndex]);
 
+  // Answering the final question scrolls back to the top and offers submission.
+  // null = answers not hydrated yet; an attempt resumed already-complete is treated
+  // as prompted, so the dialog only ever fires on the student's own last answer,
+  // and never re-fires after they dismiss it.
+  const autoPromptedRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (loading || !assessmentData) return;
+
+    const cats = assessmentData.assessment.categories;
+    const total = cats.reduce((s, c) => s + c.questions.length, 0);
+    const answered = cats.reduce(
+      (s, c) => s + c.questions.filter((q) => answers[q.id] > 0).length,
+      0,
+    );
+    const complete = total > 0 && answered >= total;
+
+    if (autoPromptedRef.current === null) {
+      autoPromptedRef.current = complete;
+      return;
+    }
+
+    // Answers are set optimistically, so wait for the last one to finish saving —
+    // otherwise the student could submit before it reaches the server.
+    if (complete && !autoPromptedRef.current && savingQuestion === null) {
+      autoPromptedRef.current = true;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setSubmitDialog(true);
+    }
+  }, [answers, assessmentData, loading, savingQuestion]);
+
   // ─── Timer ───────────────────────────────────────────────────────────────
   useEffect(() => {
     if (timeRemaining === null) return;
