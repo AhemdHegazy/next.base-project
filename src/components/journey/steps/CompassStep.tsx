@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/select';
 import type { CompassData, StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
+import { CelebrationBurst } from '@/components/journey/CelebrationBurst';
 import { CompassContentView, type CompassContent } from './CompassContentView';
 import { SkillCompassRose, domainFor } from './SkillCompassRose';
 
@@ -132,6 +133,7 @@ export default function CompassStep({
   const [form, setForm] = useState<FormState>(() => parseForm(submission, compass));
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
 
   useEffect(() => {
     setForm(parseForm(submission, compass));
@@ -207,6 +209,7 @@ export default function CompassStep({
     setSubmitting(true);
     try {
       await studentApi.steps.submit(step.id, p);
+      setCelebrate(true);
       toast.success('تم إرسال البوصلة للمراجعة');
       onRefresh();
     } catch {
@@ -216,9 +219,12 @@ export default function CompassStep({
     }
   };
 
+  // The burst lives here because onRefresh() flips us into this branch the moment
+  // the submit lands — rendering it only in the edit branch would unmount it first.
   if (locked) {
     return (
       <div className="space-y-4">
+        <CelebrationBurst show={celebrate} onDone={() => setCelebrate(false)} />
         <CompassContentView content={submission?.content_json as CompassContent} />
 
         {status === 'submitted' && (
