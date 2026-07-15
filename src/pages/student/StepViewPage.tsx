@@ -86,6 +86,8 @@ export interface StepViewPayload {
   pre_category_scores?: CategoryScoreItem[];
   pre_skill_scores?: SkillScoreItem[];
   reading_categories?: ReadingCategoryItem[];
+  /** The four skill domains — community_forum's worksheet grid. */
+  categories?: { id: number; name_ar: string; name_en?: string }[];
   plan?: import('@/types/plan').Plan | null;
   assessment_summary?: import('@/types/plan').AssessmentSummary | null;
   plan_options?: import('@/types/plan').PlanOptions | null;
@@ -120,7 +122,7 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
     case 'guided_reading':
       return <GuidedReadingStep {...props} readingCategories={payload.reading_categories ?? []} />;
     case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
-    case 'community_forum':   return <CommunityForumStep {...props} />;
+    case 'community_forum':   return <CommunityForumStep {...props} categories={payload.categories ?? []} />;
     case 'knowledge_map':     return <KnowledgeMapStep {...props} />;
     case 'compass':           return <CompassStep {...props} topSkills={payload.top_skills ?? []} compass={payload.compass ?? null} />;
     case 'assessment':
