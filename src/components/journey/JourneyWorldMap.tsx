@@ -27,10 +27,14 @@ interface Hotspot {
 }
 
 const HOTSPOTS: Hotspot[] = [
-  { match: ['اكتشاف', 'حافزية'], x: 15, y: 11, labelSide: 'right' },
-  { match: ['فهم', 'اكتساب'], x: 71, y: 22, labelSide: 'left' },
-  { match: ['انعكاس', 'تاثير'], x: 24, y: 80, labelSide: 'right' },
-  { match: ['قمرة', 'معرفة'], x: 62, y: 70, labelSide: 'left' },
+  // Between the chest and the binoculars, in the clear green they frame.
+  { match: ['اكتشاف', 'حافزية'], x: 16, y: 12, labelSide: 'right' },
+  // Below the teacher's board and clear of the reader, where the trail's arrow lands.
+  { match: ['فهم', 'اكتساب'], x: 68, y: 17, labelSide: 'left' },
+  // Off the compass's right rim — it used to sit on the dial and hide it.
+  { match: ['انعكاس', 'تاثير'], x: 29, y: 78, labelSide: 'right' },
+  // Moored beside the lighthouse rather than on it, so the tower stays visible.
+  { match: ['قمرة', 'معرفة'], x: 57, y: 66, labelSide: 'left' },
 ];
 
 /** The ship's course, following the dotted trail drawn on the artwork. */
@@ -220,34 +224,73 @@ export function JourneyWorldMap({ phases, onStationClick }: JourneyWorldMapProps
               className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
             >
-              <button
-                type="button"
-                disabled={!clickable}
-                onClick={() => clickable && onStationClick(station)}
-                onMouseEnter={() => setHovered(station.id)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(station.id)}
-                onBlur={() => setHovered(null)}
-                aria-label={`${station.title_ar} — ${approved} من ${total} خطوة معتمدة`}
-                className={cn(
-                  'group relative flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-lg',
-                  'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/80',
-                  isCurrent
-                    ? 'border-white bg-primary text-primary-foreground transition-transform duration-200 hover:scale-110 motion-reduce:transform-none'
-                    : 'cursor-default border-white/70 bg-slate-400 text-white/90',
-                )}
+              {/* The current station breathes, glows and pulses. The three are split
+                  across two elements on purpose: the zoom lives on this wrapper, since
+                  a transform animation on the pin would cancel its hover:scale-110,
+                  while the glow rides the pin's own box-shadow — as a filter out here
+                  it would smear around the expanding rings. */}
+              <div
+                style={{
+                  animation: isCurrent && !reduced
+                    ? 'journey-station-breathe 2.4s ease-in-out infinite'
+                    : undefined,
+                }}
               >
-                {/* The pulse marks the station the student is on — the map's one loud element. */}
-                {isCurrent && !reduced && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" aria-hidden />
-                )}
+                <button
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() => clickable && onStationClick(station)}
+                  onMouseEnter={() => setHovered(station.id)}
+                  onMouseLeave={() => setHovered(null)}
+                  onFocus={() => setHovered(station.id)}
+                  onBlur={() => setHovered(null)}
+                  aria-label={`${station.title_ar} — ${approved} من ${total} خطوة معتمدة`}
+                  className={cn(
+                    'group relative flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-lg',
+                    'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/80',
+                    isCurrent
+                      ? 'border-white bg-primary text-primary-foreground transition-transform duration-200 hover:scale-110 motion-reduce:transform-none'
+                      : 'cursor-default border-white/70 bg-slate-400 text-white/90',
+                  )}
+                  style={{
+                    animation: isCurrent && !reduced
+                      ? 'journey-station-glow 2.4s ease-in-out infinite'
+                      : undefined,
+                  }}
+                >
+                  {/* The pulse marks the station the student is on — the map's one loud
+                      element. Two rings half a cycle apart, each with a white flash on
+                      the beat it launches. */}
+                  {isCurrent && !reduced && (
+                    <>
+                      <span
+                        className="absolute inline-flex h-full w-full rounded-full bg-primary"
+                        style={{ animation: 'journey-station-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite' }}
+                        aria-hidden
+                      />
+                      <span
+                        className="absolute inline-flex h-full w-full rounded-full bg-primary"
+                        style={{
+                          animation: 'journey-station-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite',
+                          animationDelay: '1.2s',
+                        }}
+                        aria-hidden
+                      />
+                      <span
+                        className="absolute inset-0 rounded-full bg-white"
+                        style={{ animation: 'journey-station-flash 2.4s ease-in-out infinite' }}
+                        aria-hidden
+                      />
+                    </>
+                  )}
 
-                <span className="relative">
-                  {state === 'done' && <Check className="h-5 w-5" strokeWidth={3} />}
-                  {state === 'current' && <Flag className="h-5 w-5" />}
-                  {state === 'locked' && <Lock className="h-4 w-4" />}
-                </span>
-              </button>
+                  <span className="relative">
+                    {state === 'done' && <Check className="h-5 w-5" strokeWidth={3} />}
+                    {state === 'current' && <Flag className="h-5 w-5" />}
+                    {state === 'locked' && <Lock className="h-4 w-4" />}
+                  </span>
+                </button>
+              </div>
 
               {/* Nameplate, styled after the artwork's own yellow station labels. It
                   shares the pin's click target when the station is open; when it
@@ -260,11 +303,12 @@ export function JourneyWorldMap({ phases, onStationClick }: JourneyWorldMapProps
                 onMouseLeave={() => setHovered(null)}
                 tabIndex={-1}
                 className={cn(
-                  'absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold shadow-md backdrop-blur-sm sm:text-xs',
+                  'absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-md px-2.5 py-1 font-bold shadow-md backdrop-blur-sm',
+                  'text-xs sm:text-sm lg:text-base',
                   spot.labelSide === 'right' ? 'left-[calc(100%+8px)]' : 'right-[calc(100%+8px)]',
                   isCurrent
-                    ? 'bg-slate-900/85 text-amber-300'
-                    : 'cursor-default bg-slate-700/60 text-white/60',
+                    ? 'bg-slate-900/85 text-amber-300 ring-1 ring-amber-300/40'
+                    : 'cursor-default bg-slate-700/60 text-white/70',
                 )}
               >
                 {station.title_ar}
@@ -306,6 +350,27 @@ export function JourneyWorldMap({ phases, onStationClick }: JourneyWorldMapProps
         @keyframes journey-ship-bob {
           0%, 100% { transform: translate(-50%, -50%) rotate(-3deg); }
           50%      { transform: translate(-50%, -62%) rotate(3deg); }
+        }
+        @keyframes journey-station-breathe {
+          0%, 100% { transform: scale(1); }
+          50%      { transform: scale(1.16); }
+        }
+        /* Replaces the pin's shadow-lg for the length of the cycle, so the base
+           drop shadow is restated here rather than lost. */
+        @keyframes journey-station-glow {
+          0%, 100% { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 0 0 0 rgba(255, 255, 255, 0); }
+          50%      { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 0 14px 4px rgba(255, 255, 255, 0.75); }
+        }
+        @keyframes journey-station-ping {
+          0%        { transform: scale(1);   opacity: 0.65; }
+          70%, 100% { transform: scale(2.4); opacity: 0; }
+        }
+        /* Flashes on the beat each ring launches — 0s and 1.2s of the 2.4s cycle. */
+        @keyframes journey-station-flash {
+          0%             { opacity: 0.8; }
+          16%            { opacity: 0; }
+          50%            { opacity: 0.8; }
+          66%, 100%      { opacity: 0; }
         }
       `}</style>
     </div>

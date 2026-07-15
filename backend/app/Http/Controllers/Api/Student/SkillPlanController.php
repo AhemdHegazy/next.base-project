@@ -190,8 +190,11 @@ class SkillPlanController extends Controller
             return;
         }
 
-        $exists = Category::where('id', $categoryId)
-            ->where('assessment_id', $assessmentId)
+        // Domains are global now — an assessment links to them through the
+        // assessment_category pivot, so go through the same scope SkillPlanLoader
+        // uses to offer these categories in the first place.
+        $exists = Category::whereKey($categoryId)
+            ->forAssessment($assessmentId)
             ->exists();
 
         if (! $exists) {

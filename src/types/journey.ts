@@ -59,8 +59,18 @@ export interface JourneyProgress {
   total_steps: number;
 }
 
+export interface JourneySummary {
+  id: number;
+  title_ar: string;
+  title_en: string;
+  /** Absolute points earning جواز المعرفة. null = the admin disabled issuance. */
+  passport_threshold?: number | null;
+  /** Absolute points earning بادج المؤثر. null = the admin disabled issuance. */
+  badge_threshold?: number | null;
+}
+
 export interface JourneyData {
-  journey: { id: number; title_ar: string; title_en: string } | null;
+  journey: JourneySummary | null;
   phases: JourneyPhase[];
   progress: JourneyProgress;
 }

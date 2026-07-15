@@ -545,22 +545,6 @@ body {
     box-shadow: 0 0 12px hsl(var(--verified) / 0.3);
   }
 
-  /* Confetti animation */
-  @keyframes confetti-fall {
-    0% {
-      transform: translateY(0) rotate(0deg);
-      opacity: 1;
-    }
-    100% {
-      transform: translateY(100vh) rotate(720deg);
-      opacity: 0;
-    }
-  }
-
-  .animate-confetti {
-    animation: confetti-fall 3s ease-out forwards;
-    font-size: 1.5rem;
-  }
 }
 
 /* ── Per-role dashboard theme overrides ─────────────────────── */
@@ -645,6 +629,38 @@ body {
   animation: admin-card-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* ── Journey roadmap ─────────────────────────────────────────────────────── */
+
+/* The current step's marker.
+   box-shadow rather than a transform-scaled halo (animate-ping): a scaled halo
+   needs layout headroom, and StepTrack scrolls on x — which makes overflow-y
+   compute to auto and would clip it. A 6px spread stays inside the track's py-3. */
+@keyframes journey-node-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0.5); }
+  50%      { box-shadow: 0 0 0 6px hsl(var(--primary) / 0); }
+}
+.journey-node-pulse {
+  animation: journey-node-pulse 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* A completed rail draws itself toward the node it leads to, so progress reads
+   as distance travelled rather than a line that was always there.
+   transform-origin is physically `right` because JourneyRoadmap pins dir="rtl":
+   the journey runs right → left, so the fill must grow from the earlier node. */
+@keyframes journey-rail-fill {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+.journey-rail-fill {
+  transform-origin: right;
+  animation: journey-rail-fill 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-node-pulse { animation: none; }
+  .journey-rail-fill  { animation: none; transform: none; }
+}
+
 /* Table row hover accent */
 [data-role="admin"] .admin-table-row {
   transition: background-color 0.12s ease, box-shadow 0.12s ease;
@@ -706,6 +722,21 @@ body {
   animation: journey-step-focus 2.8s ease-in-out infinite;
 }
 
+/* Marks the threshold the student is working toward on the journey points bar.
+   Bobs toward the bar it points at. */
+@keyframes journey-marker-bob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+.journey-marker-bob {
+  animation: journey-marker-bob 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .journey-step-current {
     animation: none;
@@ -714,6 +745,18 @@ body {
 
   .reflection-best-category {
     animation: none;
+    box-shadow: 0 0 0 3px hsl(var(--primary) / 0.22);
+  }
+
+  /* Substitute a static halo rather than just dropping the animation — the marker
+     still has to read as "this is your target". On the icon, not the whole marker,
+     so it rings the glyph instead of boxing in the tick above it. */
+  .journey-marker-bob {
+    animation: none;
+  }
+
+  .journey-marker-bob > svg {
+    border-radius: 9999px;
     box-shadow: 0 0 0 3px hsl(var(--primary) / 0.22);
   }
 }

@@ -4,7 +4,7 @@ import {
   Youtube, Mic, FileText, Image as ImageIcon, BookOpen,
   ExternalLink, Link as LinkIcon, Library,
 } from 'lucide-react';
-import { AdminLayout } from '@/components/admin/AdminLayout';
+import { StudentLayout } from '@/components/student/StudentLayout';
 import { studentApi } from '@/services/studentApiService';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -163,7 +163,7 @@ export default function StudentWorkshopsPage() {
   const types = Array.from(new Set(items.map(i => i.type)));
 
   return (
-    <AdminLayout>
+    <StudentLayout>
       <div className="space-y-6" dir="rtl">
         <div>
           <h1 className="text-2xl font-bold">الورش والمرفقات المساندة</h1>
@@ -206,6 +206,6 @@ export default function StudentWorkshopsPage() {
           </div>
         )}
       </div>
-    </AdminLayout>
+    </StudentLayout>
   );
 }

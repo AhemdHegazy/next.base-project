@@ -113,7 +113,15 @@ class JourneyController extends Controller
             ->sum('grade_awarded');
 
         return $this->successResponse([
-            'journey' => ['id' => $journey->id, 'title_ar' => $journey->title_ar, 'title_en' => $journey->title_en],
+            // The thresholds drive the student's progress-bar markers. Null means the
+            // admin disabled issuance, and the UI draws no marker for it.
+            'journey' => [
+                'id'                 => $journey->id,
+                'title_ar'           => $journey->title_ar,
+                'title_en'           => $journey->title_en,
+                'passport_threshold' => $journey->passport_threshold,
+                'badge_threshold'    => $journey->badge_threshold,
+            ],
             'phases'  => $phases,
             'progress' => [
                 'earned_points'    => (int) $earnedPoints,

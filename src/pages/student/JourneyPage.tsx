@@ -8,6 +8,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { JourneyAssessmentResultsDialog } from '@/components/journey/JourneyAssessmentResultsDialog';
 import { JourneyWorldMap } from '@/components/journey/JourneyWorldMap';
 import { JourneyRoadmap } from '@/components/journey/JourneyRoadmap';
+import { JourneyPointsBar } from '@/components/journey/JourneyPointsBar';
+import { ThresholdCelebrationDialog } from '@/components/journey/ThresholdCelebrationDialog';
 import { StepDetailSheet } from '@/components/journey/StepDetailSheet';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
@@ -21,6 +23,8 @@ import {
   stepPath as buildStepPath,
   type CurrentStepRef,
 } from '@/lib/journey-progress';
+import { motivationalMessage } from '@/lib/journey-thresholds';
+import { useThresholdCelebration } from '@/hooks/use-threshold-celebration';
 
 const ASSESSMENT_TYPES = new Set(['assessment', 'assessment_pre', 'assessment_post']);
 
@@ -395,9 +399,33 @@ export default function StudentJourneyPage() {
 
   const progress = data?.progress;
 
+  const message = progress && data?.journey
+    ? motivationalMessage(
+        progress.earned_points,
+        progress.total_points,
+        data.journey.passport_threshold,
+        data.journey.badge_threshold,
+      )
+    : null;
+
+  // Approval happens facilitator-side, so a crossing only ever surfaces as a jump in
+  // the payload this page refetches on mount.
+  const { celebration, dismiss } = useThresholdCelebration(
+    data?.journey?.id,
+    progress?.earned_points,
+    data?.journey?.passport_threshold,
+    data?.journey?.badge_threshold,
+  );
+
   return (
     <TooltipProvider delayDuration={200}>
       <StudentLayout title="رحلتي">
+        <ThresholdCelebrationDialog
+          tier={celebration?.tier ?? null}
+          threshold={celebration?.threshold}
+          open={!!celebration}
+          onOpenChange={(o) => { if (!o) dismiss(); }}
+        />
         {/* Only the map wants the full width — its artwork is the hero. The roadmap
             is a ~520px track and the list is a column; both read better narrow than
             stranded in a wide, mostly-empty card. */}
@@ -410,19 +438,28 @@ export default function StudentJourneyPage() {
         >
         {data?.journey && (
           <div className="rounded-xl border bg-card p-5">
-            <h1 className="text-2xl font-bold">{data.journey.title_ar}</h1>
+            {/* justify-between puts the title at the start and the nudge at the end —
+                under RTL that's the title right, the message left. */}
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h1 className="text-2xl font-bold">{data.journey.title_ar}</h1>
+              {message && (
+                <p className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                  {message}
+                </p>
+              )}
+            </div>
             {progress && (
               <div className="mt-4 space-y-2">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">التقدم الإجمالي</span>
                   <span className="font-semibold">{progress.earned_points} / {progress.total_points} نقطة</span>
                 </div>
-                <div className="h-2.5 rounded-full bg-muted overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${Math.min(progress.score_percentage, 100)}%` }}
-                  />
-                </div>
+                <JourneyPointsBar
+                  earned={progress.earned_points}
+                  total={progress.total_points}
+                  passportThreshold={data.journey.passport_threshold}
+                  badgeThreshold={data.journey.badge_threshold}
+                />
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
                   <span>{progress.approved_count} خطوة معتمدة من {progress.total_steps}</span>
                   <span className="font-medium">{progress.score_percentage}%</span>
