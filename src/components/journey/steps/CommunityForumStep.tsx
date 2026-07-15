@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
+import { CelebrationBurst } from '@/components/journey/CelebrationBurst';
 import {
   CommunityForumContentView,
   COMMUNITY_FORUM_FIELDS,
@@ -80,6 +81,7 @@ export default function CommunityForumStep({
   );
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [celebrate, setCelebrate] = useState(false);
 
   useEffect(() => {
     setExpectations((submission?.content_json?.community_expectations as string) ?? '');
@@ -144,6 +146,7 @@ export default function CommunityForumStep({
     setSubmitting(true);
     try {
       await studentApi.steps.submit(step.id, payload);
+      setCelebrate(true);
       toast.success('تم إرسال الورقة للمراجعة');
       onRefresh();
     } catch {
@@ -154,9 +157,12 @@ export default function CommunityForumStep({
   };
 
   // Submitted or approved: show exactly what the facilitator reads.
+  // The burst lives here because onRefresh() flips us into this branch the moment
+  // the submit lands — rendering it only in the edit branch would unmount it first.
   if (locked) {
     return (
       <div className="space-y-4">
+        <CelebrationBurst show={celebrate} onDone={() => setCelebrate(false)} />
         <CommunityForumContentView content={submission?.content_json as CommunityForumContent} />
 
         {status === 'submitted' && (
