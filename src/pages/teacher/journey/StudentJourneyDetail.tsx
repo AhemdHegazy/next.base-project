@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select';
 import { MarkdownContent } from '@/components/journey/MarkdownContent';
 import { GuidedReadingContentPreview } from '@/components/journey/steps/GuidedReadingStep';
+import { CompassContentView, type CompassContent } from '@/components/journey/steps/CompassContentView';
 import {
   CommunityForumContentView,
   type CommunityForumContent,
@@ -194,17 +195,7 @@ function ContentPreview({
     return <CommunityForumContentView content={content as CommunityForumContent} />;
   }
   if (type === 'compass') {
-    const skills = content.skills as { skill_name_ar: string; current_level_label: string; action_plan: string }[] ?? [];
-    return (
-      <div className="space-y-2">
-        {skills.map((s, i) => (
-          <div key={i} className="rounded-lg border p-2.5">
-            <p className="font-medium text-sm">{s.skill_name_ar}</p>
-            <p className="text-sm text-muted-foreground mt-0.5">{s.action_plan}</p>
-          </div>
-        ))}
-      </div>
-    );
+    return <CompassContentView content={content as CompassContent} />;
   }
   return null;
 }
