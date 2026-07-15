@@ -104,7 +104,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 const SUBMISSION_TYPES = new Set([
   'reflection', 'reflection_ambassador', 'reflection_space',
-  'guided_reading', 'skill_plan', 'compass',
+  'guided_reading', 'skill_plan', 'compass', 'community_forum',
 ]);
 
 const ASSESSMENT_TYPES = new Set(['assessment', 'assessment_pre', 'assessment_post']);

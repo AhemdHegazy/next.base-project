@@ -76,6 +76,12 @@ class StepController extends Controller
             $extra['reading_categories'] = app(GuidedReadingCategoryLoader::class)->load($student->id, $step);
         }
 
+        // The four skill domains (المهارات الذهنية/الرقمية/الشخصية/الاجتماعية) the
+        // worksheet asks the student to analyse. Categories are global.
+        if ($step->type === 'community_forum') {
+            $extra['categories'] = Category::orderBy('order')->get(['id', 'name_ar', 'name_en']);
+        }
+
         if ($step->type === 'skill_plan') {
             $planPayload = app(SkillPlanLoader::class)->load($student->id, $step);
             $extra['plan']               = $planPayload['plan'];
@@ -169,6 +175,7 @@ class StepController extends Controller
             'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'nullable|string|max:50000'])
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReadingDraft($request),
+            'community_forum' => $this->validateCommunityForumDraft($request),
             'skill_plan' => ['_type' => 'skill_plan'],
             'compass' => $this->validateCompassDraft($request),
             'assessment' => $request->validate(['attempt_id' => 'nullable|integer']),
@@ -216,6 +223,7 @@ class StepController extends Controller
             'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'required|string|min:10'])
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReading($request),
+            'community_forum' => $this->validateCommunityForum($request),
             'skill_plan'  => $this->validateSkillPlanSubmit($request, $step),
             'compass'     => $this->validateCompass($request),
             'assessment'  => $request->validate(['attempt_id' => 'required|integer']),
@@ -252,6 +260,57 @@ class StepController extends Controller
                 'questions'   => trim((string) ($row['questions'] ?? '')),
             ];
         })->values()->all();
+    }
+
+    private function validateCommunityForum(Request $request): array
+    {
+        $request->validate([
+            'community_expectations'                        => 'required|string|min:3|max:50000',
+            'categories'                                    => 'required|array|min:1',
+            'categories.*.category_id'                      => 'required|integer|exists:categories,id',
+            'categories.*.description'                      => 'required|string|min:3|max:50000',
+            'categories.*.uses_in_practical_and_daily_life' => 'required|string|min:3|max:50000',
+            'categories.*.impact_on_individual_society'     => 'required|string|min:3|max:50000',
+        ]);
+
+        return $this->normalizeCommunityForum($request);
+    }
+
+    private function validateCommunityForumDraft(Request $request): array
+    {
+        $request->validate([
+            'community_expectations'                        => 'nullable|string|max:50000',
+            'categories'                                    => 'nullable|array',
+            'categories.*.category_id'                      => 'required_with:categories|integer',
+            'categories.*.description'                      => 'nullable|string|max:50000',
+            'categories.*.uses_in_practical_and_daily_life' => 'nullable|string|max:50000',
+            'categories.*.impact_on_individual_society'     => 'nullable|string|max:50000',
+        ]);
+
+        return $this->normalizeCommunityForum($request);
+    }
+
+    /**
+     * Stamps each row with the domain's Arabic name from the DB rather than trusting
+     * the client's, so a renamed domain can't leave stale labels in a stored submission.
+     */
+    private function normalizeCommunityForum(Request $request): array
+    {
+        $rows = collect($request->input('categories', []));
+        $ids = $rows->pluck('category_id')->map(fn ($i) => (int) $i)->filter()->unique();
+        $names = Category::whereIn('id', $ids)->pluck('name_ar', 'id');
+
+        return [
+            '_type'                  => 'community_forum',
+            'community_expectations' => trim((string) $request->input('community_expectations', '')),
+            'categories'             => $rows->map(fn ($r) => [
+                'category_id'                      => (int) $r['category_id'],
+                'name_ar'                          => $names[(int) $r['category_id']] ?? ($r['name_ar'] ?? null),
+                'description'                      => trim((string) ($r['description'] ?? '')),
+                'uses_in_practical_and_daily_life' => trim((string) ($r['uses_in_practical_and_daily_life'] ?? '')),
+                'impact_on_individual_society'     => trim((string) ($r['impact_on_individual_society'] ?? '')),
+            ])->values()->all(),
+        ];
     }
 
     private function validateCompass(Request $request): array
