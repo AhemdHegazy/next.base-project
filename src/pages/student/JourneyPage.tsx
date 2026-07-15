@@ -18,6 +18,7 @@ import {
   findCurrentStep,
   isPhaseComplete,
   isStationComplete,
+  stepPath as buildStepPath,
   type CurrentStepRef,
 } from '@/lib/journey-progress';
 
@@ -348,6 +349,7 @@ type JourneyView = 'map' | 'roadmap' | 'list';
 const VIEW_KEY = 'student_journey_view';
 
 export default function StudentJourneyPage() {
+  const navigate = useNavigate();
   const [data, setData] = useState<JourneyData | null>(null);
   const [loading, setLoading] = useState(true);
   const [resultsDialog, setResultsDialog] = useState<{ attemptId: number; title: string } | null>(null);
@@ -465,8 +467,13 @@ export default function StudentJourneyPage() {
             {view === 'map' && (
               <JourneyWorldMap
                 phases={data.phases}
-                // Tapping a place on the map drops the student into that phase's steps.
-                onPhaseClick={() => changeView('roadmap')}
+                // Only the current station is clickable; opening it drops the
+                // student straight onto the step they're actually on.
+                onStationClick={() => {
+                  // Aliased on import: StepCard below has its own local `stepPath`.
+                  if (currentStep) navigate(buildStepPath(currentStep.stepId, currentStep.stationId));
+                  else changeView('roadmap');
+                }}
               />
             )}
 

@@ -106,6 +106,9 @@ export default function SkillPlanStep({
 
   const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
   const [workErrors, setWorkErrors] = useState<Record<string, string>>({});
+  // Kept separate from sectionErrors: those belong to the add/edit dialog, which is
+  // closed at submit time — routing submit 422s there left them invisible on the page.
+  const [submitErrors, setSubmitErrors] = useState<Record<string, string>>({});
   const [savingSection, setSavingSection] = useState(false);
   const [savingWork, setSavingWork] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -169,6 +172,9 @@ export default function SkillPlanStep({
         await studentApi.skillPlan.sections.create(step.id, payload);
         toast.success('تمت إضافة القسم');
       }
+      // The submit complaint about this item_type is now satisfied — drop it rather
+      // than leaving a stale red message above a section the student just filled.
+      setSubmitErrors(p => { const n = { ...p }; delete n[payload.item_type]; delete n.plan; return n; });
       closeSectionDialog();
       onRefresh();
     } catch (err) {
@@ -198,6 +204,7 @@ export default function SkillPlanStep({
         await studentApi.skillPlan.works.create(step.id, payload);
         toast.success('تمت إضافة صف العمل');
       }
+      setSubmitErrors(p => { const n = { ...p }; delete n.works; delete n.plan; return n; });
       closeWorkDialog();
       onRefresh();
     } catch (err) {
@@ -234,13 +241,16 @@ export default function SkillPlanStep({
 
   const submit = async () => {
     setSubmitting(true);
+    setSubmitErrors({});
     try {
       await studentApi.steps.submit(step.id, {});
       toast.success('تم إرسال الخطة للمراجعة');
       onRefresh();
     } catch (err) {
       console.error(err);
-      handleFormError(err, setSectionErrors, 'فشل إرسال الخطة');
+      // The API rejects per item_type (strengths_point / fields_of_development /
+      // works / plan); these render against the section they name.
+      handleFormError(err, setSubmitErrors, 'فشل إرسال الخطة');
     } finally {
       setSubmitting(false);
     }
@@ -257,6 +267,12 @@ export default function SkillPlanStep({
 
       <AssessmentSummaryCard summary={assessmentSummary} />
 
+      {submitErrors.plan && (
+        <div className="rounded-lg border border-destructive bg-destructive/5 p-3">
+          <FieldError msg={submitErrors.plan} />
+        </div>
+      )}
+
       {SECTION_GROUPS.map(group => (
         <SectionGroup
           key={group.title}
@@ -267,6 +283,7 @@ export default function SkillPlanStep({
           onAdd={openCreateSection}
           onEdit={openEditSection}
           onDelete={deleteSection}
+          errors={submitErrors}
         />
       ))}
 
@@ -278,6 +295,7 @@ export default function SkillPlanStep({
         onAdd={openCreateWork}
         onEdit={openEditWork}
         onDelete={deleteWork}
+        error={submitErrors.works}
       />
 
       {editable && (
@@ -568,6 +586,7 @@ function SectionGroup({
   onAdd,
   onEdit,
   onDelete,
+  errors,
 }: {
   title: string;
   itemTypes: PlanItemType[];
@@ -576,10 +595,19 @@ function SectionGroup({
   onAdd: (type: PlanItemType) => void;
   onEdit: (s: PlanSection) => void;
   onDelete: (s: PlanSection) => void;
+  /** Submit-time 422s, keyed by item_type. Omitted by the read-only teacher preview. */
+  errors?: Record<string, string>;
 }) {
   const groupSections = sections.filter(s => itemTypes.includes(s.item_type));
+  // The API rejects the plan per item_type, so surface each message against the
+  // type it names rather than lumping them under the group heading.
+  const groupErrors = itemTypes.filter(t => errors?.[t]);
+
   return (
-    <div className="rounded-xl border bg-card p-5 space-y-3">
+    <div className={cn(
+      'rounded-xl border bg-card p-5 space-y-3',
+      groupErrors.length > 0 && 'border-destructive',
+    )}>
       <div className="flex items-center justify-between">
         <h3 className="text-base font-semibold">{title}</h3>
         {editable && (
@@ -588,6 +616,11 @@ function SectionGroup({
           </Button>
         )}
       </div>
+
+      {groupErrors.map(t => (
+        <FieldError key={t} msg={errors?.[t]} />
+      ))}
+
       {groupSections.length === 0 ? (
         <p className="text-sm text-muted-foreground">لا توجد عناصر بعد.</p>
       ) : (
@@ -623,6 +656,7 @@ function WorksTable({
   onAdd,
   onEdit,
   onDelete,
+  error,
 }: {
   works: PlanWork[];
   categories: { id: number; name_ar: string }[];
@@ -631,12 +665,14 @@ function WorksTable({
   onAdd: () => void;
   onEdit: (w: PlanWork) => void;
   onDelete: (w: PlanWork) => void;
+  /** Submit-time 422 for `works`. Omitted by the read-only teacher preview. */
+  error?: string;
 }) {
   const findName = (arr: { id: number; name_ar: string }[], id: number | null) =>
     id != null ? arr.find(x => x.id === id)?.name_ar ?? '—' : '—';
 
   return (
-    <div className="rounded-xl border bg-card p-5 space-y-3">
+    <div className={cn('rounded-xl border bg-card p-5 space-y-3', error && 'border-destructive')}>
       <div className="flex items-center justify-between">
         <h3 className="text-base font-semibold flex items-center gap-2">
           <ClipboardList className="h-5 w-5" />
@@ -648,6 +684,9 @@ function WorksTable({
           </Button>
         )}
       </div>
+
+      <FieldError msg={error} />
+
       {works.length === 0 ? (
         <p className="text-sm text-muted-foreground">لا توجد صفوف عمل بعد.</p>
       ) : (

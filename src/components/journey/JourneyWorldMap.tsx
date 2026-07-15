@@ -1,25 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Flag, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { JourneyPhase } from '@/types/journey';
-import { findCurrentStep, isPhaseComplete, phaseProgress } from '@/lib/journey-progress';
+import type { JourneyPhase, JourneyStation } from '@/types/journey';
+import { findCurrentStep, isStationComplete } from '@/lib/journey-progress';
 
 /**
  * Hotspot anchors for public/journey/map/worldmap-phases.png.
  *
- * Read off the illustration itself — each sits on the landmark the artist drew for
- * that phase: the treasure chest + binoculars (الاكتشاف والحافزية), the teacher and
- * reader cluster (الفهم والاكتساب), and the compass + council (الانعكاس والتأثير).
- * The dotted trail in the art runs between them in that order.
+ * These pin STATIONS (المحطات), not phases: the artwork's four landmarks are the
+ * four stations of المرحلة الثانية — the chest + binoculars (الأكتشاف والحافزية),
+ * the teacher + reader (الفهم والاكتساب), the compass + council (الأنعكاس والتأثير),
+ * and the lighthouse (قمرة المعرفة بالمهارات). The dotted trail runs between them.
  *
- * `x`/`y` are percentages from the artwork's LEFT and TOP edges (they are applied as
- * CSS left/top, which are physical and so unaffected by dir="rtl").
+ * `x`/`y` are percentages from the artwork's LEFT and TOP edges (applied as CSS
+ * left/top, which are physical and so unaffected by dir="rtl").
  *
- * Tuned to the current PNG — swap the artwork and these need a re-tune. They live
- * here as plain data for exactly that reason.
+ * Tuned to the current PNG — swap the artwork and these need a re-tune.
  */
 interface Hotspot {
-  /** Matched against the phase title before falling back to position. */
+  /** Matched against the station title, alef-normalized. */
   match: string[];
   x: number;
   y: number;
@@ -28,9 +27,10 @@ interface Hotspot {
 }
 
 const HOTSPOTS: Hotspot[] = [
-  { match: ['الاكتشاف', 'الحافزية', 'التهيئة', 'الانطلاق'], x: 15, y: 11, labelSide: 'right' },
-  { match: ['الفهم', 'الاكتساب'], x: 71, y: 22, labelSide: 'left' },
-  { match: ['الانعكاس', 'التأثير'], x: 24, y: 80, labelSide: 'right' },
+  { match: ['اكتشاف', 'حافزية'], x: 15, y: 11, labelSide: 'right' },
+  { match: ['فهم', 'اكتساب'], x: 71, y: 22, labelSide: 'left' },
+  { match: ['انعكاس', 'تاثير'], x: 24, y: 80, labelSide: 'right' },
+  { match: ['قمرة', 'معرفة'], x: 62, y: 70, labelSide: 'left' },
 ];
 
 /** The ship's course, following the dotted trail drawn on the artwork. */
@@ -38,30 +38,39 @@ const SHIP_STOPS = [
   { x: 33, y: 13 },
   { x: 61, y: 43 },
   { x: 33, y: 75 },
+  { x: 62, y: 58 },
 ];
 
-type PhaseState = 'done' | 'current' | 'locked' | 'available';
+/**
+ * The data spells these titles with hamza (الأكتشاف, الأنعكاس) while the artwork
+ * and everyday writing often drop it. Fold every alef form to a bare ا before
+ * matching, so a title can't miss its landmark over a spelling variant.
+ */
+const normalize = (s: string) => s.replace(/[أإآا]/g, 'ا').replace(/\s+/g, '');
 
-type MapPhase = {
-  phase: JourneyPhase;
+type StationState = 'done' | 'current' | 'locked';
+
+type MapStation = {
+  station: JourneyStation;
   spot: Hotspot;
-  state: PhaseState;
-  progress: { approved: number; total: number; percent: number };
+  state: StationState;
+  approved: number;
+  total: number;
 };
 
 /**
- * Pairs each phase with a place on the map.
- *
- * Title matching first, so the artwork's landmarks line up with the phases they were
- * drawn for; then a positional fallback, so a renamed or extra phase still gets a pin
- * rather than disappearing from the map.
+ * Pairs each station with a place on the map: title match first, so the artwork's
+ * landmarks line up with the stations they were drawn for; then a positional
+ * fallback, so a renamed station still gets a pin rather than vanishing.
  */
-function assignHotspots(phases: JourneyPhase[]): Hotspot[] {
+function assignHotspots(stations: JourneyStation[]): Hotspot[] {
   const taken = new Set<number>();
 
-  return phases.map((phase, i) => {
+  return stations.map((station, i) => {
+    const title = normalize(station.title_ar ?? '');
+
     const hit = HOTSPOTS.findIndex((h, hi) =>
-      !taken.has(hi) && h.match.some((m) => phase.title_ar?.includes(m)),
+      !taken.has(hi) && h.match.some((m) => title.includes(normalize(m))),
     );
 
     if (hit !== -1) {
@@ -75,14 +84,15 @@ function assignHotspots(phases: JourneyPhase[]): Hotspot[] {
       return HOTSPOTS[free];
     }
 
-    // More phases than the artwork has landmarks: spread the rest down the middle.
+    // More stations than the artwork has landmarks: spread the rest down the middle.
     return { match: [], x: 48, y: 18 + ((i * 20) % 62), labelSide: 'right' as const };
   });
 }
 
 export interface JourneyWorldMapProps {
   phases: JourneyPhase[];
-  onPhaseClick?: (phase: JourneyPhase) => void;
+  /** Fired only for the station the student is actually on. */
+  onStationClick?: (station: JourneyStation) => void;
 }
 
 /**
@@ -91,8 +101,10 @@ export interface JourneyWorldMapProps {
  *
  * The artwork is the hero; everything here is an overlay positioned in percentages
  * on top of it, so the map scales with the viewport without the pins drifting.
+ * Only the current station is lit and interactive; the rest are grey and inert,
+ * which keeps the map honest about the journey's sequential unlock.
  */
-export function JourneyWorldMap({ phases, onPhaseClick }: JourneyWorldMapProps) {
+export function JourneyWorldMap({ phases, onStationClick }: JourneyWorldMapProps) {
   const [hovered, setHovered] = useState<number | null>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const frameRef = useRef<HTMLDivElement>(null);
@@ -108,31 +120,32 @@ export function JourneyWorldMap({ phases, onPhaseClick }: JourneyWorldMapProps) 
     return () => mq.removeEventListener('change', apply);
   }, []);
 
-  const visible = useMemo(() => phases.filter((p) => !p.is_external), [phases]);
   const current = useMemo(() => findCurrentStep(phases), [phases]);
 
-  const mapped: MapPhase[] = useMemo(() => {
-    const spots = assignHotspots(visible);
+  // Every station of every non-external phase, in journey order.
+  const stations = useMemo(
+    () => phases.filter((p) => !p.is_external).flatMap((p) => p.stations),
+    [phases],
+  );
 
-    return visible.map((phase, i) => {
-      const progress = phaseProgress(phase);
-      const done = isPhaseComplete(phase);
-      const isCurrent = current?.phaseId === phase.id;
+  const mapped: MapStation[] = useMemo(() => {
+    const spots = assignHotspots(stations);
 
-      const state: PhaseState = done
+    return stations.map((station, i) => {
+      const total = station.steps.length;
+      const approved = station.steps.filter((s) => s.submission?.status === 'approved').length;
+
+      const state: StationState = isStationComplete(station)
         ? 'done'
-        : isCurrent
+        : current?.stationId === station.id
           ? 'current'
-          : phase.is_locked
-            ? 'locked'
-            : 'available';
+          : 'locked';
 
-      return { phase, spot: spots[i], state, progress };
+      return { station, spot: spots[i], state, approved, total };
     });
-  }, [visible, current]);
+  }, [stations, current]);
 
-  // The ship rests at the stop belonging to the phase the student is on; with no
-  // current phase (all done) it moors at the last one it reached.
+  // The ship moors at the station the student is on.
   const shipStop = useMemo(() => {
     const idx = mapped.findIndex((m) => m.state === 'current');
     const fallback = Math.max(0, mapped.filter((m) => m.state === 'done').length - 1);
@@ -151,8 +164,8 @@ export function JourneyWorldMap({ phases, onPhaseClick }: JourneyWorldMapProps) 
     });
   };
 
-  if (visible.length === 0) {
-    return <p className="py-12 text-center text-sm text-muted-foreground">لا توجد مراحل في هذه الرحلة.</p>;
+  if (stations.length === 0) {
+    return <p className="py-12 text-center text-sm text-muted-foreground">لا توجد محطات في هذه الرحلة.</p>;
   }
 
   return (
@@ -174,7 +187,7 @@ export function JourneyWorldMap({ phases, onPhaseClick }: JourneyWorldMapProps) 
           decoding="async"
         />
 
-        {/* The ship, moored at the student's current place on the trail. */}
+        {/* The ship, moored at the student's current station. */}
         <span
           className={cn(
             'pointer-events-none absolute z-10 text-2xl drop-shadow-md sm:text-3xl',
@@ -194,35 +207,38 @@ export function JourneyWorldMap({ phases, onPhaseClick }: JourneyWorldMapProps) 
           ⛵
         </span>
 
-        {mapped.map(({ phase, spot, state, progress }) => {
-          const isOpen = hovered === phase.id;
+        {mapped.map(({ station, spot, state, approved, total }) => {
+          const isOpen = hovered === station.id;
+          const isCurrent = state === 'current';
+          // Only the station the student is on can be opened — the journey unlocks
+          // sequentially, so anything else is either finished or not theirs yet.
+          const clickable = isCurrent && !!onStationClick;
 
           return (
             <div
-              key={phase.id}
+              key={station.id}
               className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
             >
               <button
                 type="button"
-                onClick={() => onPhaseClick?.(phase)}
-                onMouseEnter={() => setHovered(phase.id)}
+                disabled={!clickable}
+                onClick={() => clickable && onStationClick(station)}
+                onMouseEnter={() => setHovered(station.id)}
                 onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(phase.id)}
+                onFocus={() => setHovered(station.id)}
                 onBlur={() => setHovered(null)}
-                aria-label={`${phase.title_ar} — ${progress.approved} من ${progress.total} خطوة معتمدة`}
+                aria-label={`${station.title_ar} — ${approved} من ${total} خطوة معتمدة`}
                 className={cn(
                   'group relative flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-lg',
-                  'transition-transform duration-200 hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none',
                   'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/80',
-                  state === 'done' && 'border-white bg-emerald-500 text-white',
-                  state === 'current' && 'border-white bg-primary text-primary-foreground',
-                  state === 'locked' && 'border-white/70 bg-slate-400/90 text-white',
-                  state === 'available' && 'border-white bg-amber-400 text-slate-900',
+                  isCurrent
+                    ? 'border-white bg-primary text-primary-foreground transition-transform duration-200 hover:scale-110 motion-reduce:transform-none'
+                    : 'cursor-default border-white/70 bg-slate-400 text-white/90',
                 )}
               >
-                {/* The pulse marks the phase the student is on — the map's one loud element. */}
-                {state === 'current' && !reduced && (
+                {/* The pulse marks the station the student is on — the map's one loud element. */}
+                {isCurrent && !reduced && (
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/60" aria-hidden />
                 )}
 
@@ -230,20 +246,29 @@ export function JourneyWorldMap({ phases, onPhaseClick }: JourneyWorldMapProps) 
                   {state === 'done' && <Check className="h-5 w-5" strokeWidth={3} />}
                   {state === 'current' && <Flag className="h-5 w-5" />}
                   {state === 'locked' && <Lock className="h-4 w-4" />}
-                  {state === 'available' && <Flag className="h-4 w-4" />}
                 </span>
               </button>
 
-              {/* Nameplate, styled after the artwork's own yellow phase labels. */}
-              <span
+              {/* Nameplate, styled after the artwork's own yellow station labels. It
+                  shares the pin's click target when the station is open; when it
+                  isn't, it is inert like the pin. */}
+              <button
+                type="button"
+                disabled={!clickable}
+                onClick={() => clickable && onStationClick(station)}
+                onMouseEnter={() => setHovered(station.id)}
+                onMouseLeave={() => setHovered(null)}
+                tabIndex={-1}
                 className={cn(
-                  'pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold shadow-md sm:text-xs',
-                  'bg-slate-900/80 text-amber-300 backdrop-blur-sm',
+                  'absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold shadow-md backdrop-blur-sm sm:text-xs',
                   spot.labelSide === 'right' ? 'left-[calc(100%+8px)]' : 'right-[calc(100%+8px)]',
+                  isCurrent
+                    ? 'bg-slate-900/85 text-amber-300'
+                    : 'cursor-default bg-slate-700/60 text-white/60',
                 )}
               >
-                {phase.title_ar}
-              </span>
+                {station.title_ar}
+              </button>
 
               {/* Progress popover on hover/focus. */}
               {isOpen && (
@@ -254,17 +279,19 @@ export function JourneyWorldMap({ phases, onPhaseClick }: JourneyWorldMapProps) 
                     'animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none',
                   )}
                 >
-                  <p className="truncate text-xs font-bold">{phase.title_ar}</p>
+                  <p className="truncate text-xs font-bold">{station.title_ar}</p>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className={cn('h-full rounded-full', state === 'done' ? 'bg-emerald-500' : 'bg-primary')}
-                      style={{ width: `${progress.percent}%` }}
+                      style={{ width: `${total === 0 ? 0 : Math.round((approved / total) * 100)}%` }}
                     />
                   </div>
                   <p className="mt-1 text-[10px] text-muted-foreground">
-                    {state === 'locked'
-                      ? 'مقفلة — أكمل ما قبلها'
-                      : <><span dir="ltr">{progress.approved} / {progress.total}</span> خطوة معتمدة</>}
+                    {state === 'done'
+                      ? 'مكتملة'
+                      : state === 'locked'
+                        ? 'مقفلة — أكمل ما قبلها'
+                        : <><span dir="ltr">{approved} / {total}</span> خطوة معتمدة</>}
                   </p>
                 </div>
               )}
