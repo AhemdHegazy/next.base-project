@@ -7,17 +7,22 @@ use App\Domain\Users\Actions\DeleteUser;
 use App\Domain\Users\Actions\NotifyAssignment;
 use App\Domain\Users\Actions\SendWelcomeEmail;
 use App\Domain\Users\Actions\SetUserActive;
+use App\Domain\Users\Actions\SetUserPassword;
 use App\Domain\Users\Actions\UpdateUser;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\SetUserPasswordRequest;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Http\Traits\ApiResponse;
+use App\Mail\TemporaryPasswordMail;
 use App\Models\School;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class UserController extends Controller
@@ -202,5 +207,27 @@ class UserController extends Controller
         $notify->forBulk($user, User::whereIn('id', $studentIds)->get(['id', 'name', 'email']));
 
         return $this->successResponse(['assigned' => $studentIds->count(), 'total' => $current + $studentIds->count()]);
+    }
+
+    public function setPassword(SetUserPasswordRequest $request, User $user, SetUserPassword $action): JsonResponse
+    {
+        // Admins rotate their own password through the profile screen — this endpoint
+        // exists for the teacher/student/manager accounts an admin administers.
+        abort_if($user->isAdmin(), 422, 'لا يمكن تغيير كلمة مرور مشرف من هنا.');
+
+        $password = $request->validated()['password'];
+        $action->execute($user, $password);
+
+        if ($request->boolean('notify')) {
+            // Best-effort: the password is already saved, so a mail outage must not
+            // fail the request and make the admin think nothing changed.
+            try {
+                Mail::to($user->email)->send(new TemporaryPasswordMail($password, $user->name));
+            } catch (\Throwable $e) {
+                Log::warning('Password email failed', ['user' => $user->id, 'e' => $e->getMessage()]);
+            }
+        }
+
+        return response()->json(['success' => true, 'data' => null, 'message' => 'تم تغيير كلمة المرور']);
     }
 }

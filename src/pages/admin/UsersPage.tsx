@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, MoreVertical, Pencil, Trash2, Power, Download, Eye, Upload, FileDown, UserPlus, Mail } from 'lucide-react';
+import { Plus, MoreVertical, Pencil, Trash2, Power, Download, Eye, Upload, FileDown, UserPlus, Mail, KeyRound } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError } from '@/components/ui/field-error';
 import { handleFormError } from '@/lib/handle-form-error';
@@ -160,6 +160,11 @@ export default function AdminUsersPage({ role }: Props) {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [viewItem, setViewItem] = useState<User | null>(null);
+
+  const [pwTarget, setPwTarget] = useState<User | null>(null);
+  const [pwForm, setPwForm] = useState({ password: '', password_confirmation: '', notify: false });
+  const [pwFieldErrors, setPwFieldErrors] = useState<Record<string, string>>({});
+  const [pwSaving, setPwSaving] = useState(false);
 
   const [importOpen,      setImportOpen]      = useState(false);
   const [importDeptId,    setImportDeptId]    = useState<number | null>(null);
@@ -429,6 +434,32 @@ export default function AdminUsersPage({ role }: Props) {
     } finally { setSendingEmail(false); }
   };
 
+  const clearPwFieldError = (field: string) =>
+    setPwFieldErrors((prev) => { const n = { ...prev }; delete n[field]; return n; });
+
+  const openPw = (u: User) => {
+    setPwForm({ password: '', password_confirmation: '', notify: false });
+    setPwFieldErrors({});
+    setPwTarget(u);
+  };
+
+  const submitPw = async () => {
+    if (!pwTarget) return;
+    if (pwForm.password !== pwForm.password_confirmation) {
+      setPwFieldErrors({ password_confirmation: 'كلمتا المرور غير متطابقتين' });
+      return;
+    }
+    setPwSaving(true);
+    try {
+      await adminApi.users.setPassword(pwTarget.id, pwForm);
+      toast.success('تم تغيير كلمة المرور');
+      setPwTarget(null);
+    } catch (err) {
+      console.error(err);
+      handleFormError(err, setPwFieldErrors, 'فشل تغيير كلمة المرور');
+    } finally { setPwSaving(false); }
+  };
+
   const ActionMenu = ({ u }: { u: User }) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -445,6 +476,9 @@ export default function AdminUsersPage({ role }: Props) {
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => openEdit(u)}>
           <Pencil className="ml-2 h-4 w-4" /> تعديل
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => openPw(u)}>
+          <KeyRound className="ml-2 h-4 w-4" /> تغيير كلمة المرور
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!u.email} onClick={() => sendWelcome(u)}>
           <Mail className="ml-2 h-4 w-4" /> إرسال بريد ترحيبي
@@ -791,6 +825,44 @@ export default function AdminUsersPage({ role }: Props) {
             <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
               {saving ? 'جارٍ الحفظ...' : 'حفظ'}
             </Button>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!pwTarget} onOpenChange={(o) => { if (!o) { setPwTarget(null); setPwFieldErrors({}); } }}>
+          <DialogContent dir="rtl">
+            <DialogHeader><DialogTitle>تغيير كلمة المرور — {pwTarget?.name}</DialogTitle></DialogHeader>
+            <div className="space-y-4 mt-4">
+              <div className="space-y-2">
+                <Label>كلمة المرور الجديدة</Label>
+                <Input type="password" autoComplete="new-password"
+                  className={cn(pwFieldErrors.password && 'border-destructive')}
+                  value={pwForm.password}
+                  onChange={(e) => { clearPwFieldError('password'); setPwForm({ ...pwForm, password: e.target.value }); }} />
+                <FieldError msg={pwFieldErrors.password} />
+              </div>
+              <div className="space-y-2">
+                <Label>تأكيد كلمة المرور</Label>
+                <Input type="password" autoComplete="new-password"
+                  className={cn(pwFieldErrors.password_confirmation && 'border-destructive')}
+                  value={pwForm.password_confirmation}
+                  onChange={(e) => { clearPwFieldError('password_confirmation'); setPwForm({ ...pwForm, password_confirmation: e.target.value }); }} />
+                <FieldError msg={pwFieldErrors.password_confirmation} />
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="pw-notify"
+                  checked={pwForm.notify}
+                  disabled={!pwTarget?.email}
+                  onCheckedChange={(v) => setPwForm({ ...pwForm, notify: !!v })}
+                />
+                <Label htmlFor="pw-notify" className="cursor-pointer font-normal">
+                  إرسال كلمة المرور بالبريد للمستخدم
+                </Label>
+              </div>
+              <Button onClick={submitPw} disabled={pwSaving} className="w-full mt-2">
+                {pwSaving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </div>
           </DialogContent>
         </Dialog>
 

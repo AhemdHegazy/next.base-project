@@ -112,6 +112,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::post('users/{user}/auto-assign-students', [UserController::class, 'autoAssignStudents']);
     Route::post('users/send-emails-bulk', [UserController::class, 'sendEmailsBulk']);
     Route::post('users/{user}/send-email', [UserController::class, 'sendEmail']);
+    Route::post('users/{user}/password', [UserController::class, 'setPassword']);
     Route::get('assignments', [AssignmentController::class, 'index']);
     Route::post('assignments', [AssignmentController::class, 'assign']);
     Route::delete('assignments/{student}', [AssignmentController::class, 'unassign']);

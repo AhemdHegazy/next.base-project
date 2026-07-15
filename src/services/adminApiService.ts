@@ -117,6 +117,8 @@ export const adminApi = {
     // timeout would abort the client while the server is still sending.
     sendEmailsBulk: async (userIds: number[]) =>
       wrap(await laravelPost<{ sent: number }>('/admin/users/send-emails-bulk', { user_ids: userIds }, { timeout: 60000 })),
+    setPassword: async (id: number, d: { password: string; password_confirmation: string; notify?: boolean }) =>
+      wrap(await laravelPost(`/admin/users/${id}/password`, d)),
   },
   // Assignments
   assignments: {
