@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { ThemeProvider } from 'next-themes';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -5,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { OnboardingProvider } from "@/components/onboarding/OnboardingProvider";
 import { AuthRouteGuard } from "@/components/AuthRouteGuard";
 import { SEO } from "@/components/SEO";
 
@@ -68,6 +70,7 @@ import ManagerNotificationsPage from "./pages/manager/NotificationsPage";
 import AdminNotificationsPage from "./pages/admin/NotificationsPage";
 import ManagerProfilePage from "./pages/manager/ProfilePage";
 import ManagerJourneyPage from "./pages/manager/JourneyPage";
+import ManagerJourneyPreview from "./pages/manager/JourneyPreview";
 import { ManagerRouteGuard } from "@/components/manager/ManagerRouteGuard";
 
 // Teacher pages
@@ -84,11 +87,14 @@ import TeacherStepApprovalView from "./pages/teacher/journey/StepApprovalView";
 import TeacherAttendanceRoster from "./pages/teacher/journey/AttendanceRoster";
 import TeacherCommunityOverview from "./pages/teacher/journey/CommunityOverview";
 import TeacherStudentJourneyDetail from "./pages/teacher/journey/StudentJourneyDetail";
+import TeacherJourneyPreview from "./pages/teacher/journey/JourneyPreview";
 import { TeacherRouteGuard } from "@/components/teacher/TeacherRouteGuard";
 
 // Student pages
 import StudentLogin from "./pages/student/Login";
 import StudentDashboard from "./pages/student/Dashboard";
+import StudentAchievementsPage from "./pages/student/AchievementsPage";
+import StudentPassportPage from "./pages/student/PassportPage";
 import StudentJourneyPage from "./pages/student/JourneyPage";
 import StudentStepViewPage from "./pages/student/StepViewPage";
 import StudentGradesPage from "./pages/student/GradesPage";
@@ -101,6 +107,9 @@ import AssessmentResultsPage from "./pages/student/AssessmentResultsPage";
 import AssessmentHistoryPage from "./pages/student/AssessmentHistoryPage";
 import StudentWorkshopsPage from "./pages/student/WorkshopsPage";
 import { StudentRouteGuard } from "@/components/student/StudentRouteGuard";
+
+// Dev-only tools — lazy so they stay out of the production bundle.
+const HotspotEditorPage = lazy(() => import("./pages/dev/HotspotEditorPage"));
 
 // Configure React Query with proper caching to prevent duplicate requests
 const queryClient = new QueryClient({
@@ -122,6 +131,7 @@ const App = () => (
     <TooltipProvider>
       <BrowserRouter>
         <AuthProvider>
+          <OnboardingProvider>
           <SEO />
           <Toaster />
           <Sonner />
@@ -200,6 +210,7 @@ const App = () => (
             <Route path="/manager/teachers" element={<ManagerRouteGuard><ManagerTeachersPage /></ManagerRouteGuard>} />
             <Route path="/manager/students" element={<ManagerRouteGuard><ManagerStudentsPage /></ManagerRouteGuard>} />
             <Route path="/manager/journey" element={<ManagerRouteGuard><ManagerJourneyPage /></ManagerRouteGuard>} />
+            <Route path="/manager/roadmap" element={<ManagerRouteGuard><ManagerJourneyPreview /></ManagerRouteGuard>} />
             <Route path="/manager/reports" element={<ManagerRouteGuard><ManagerReportsPage /></ManagerRouteGuard>} />
             <Route path="/manager/report-links" element={<ManagerRouteGuard><ManagerReportLinksPage /></ManagerRouteGuard>} />
             <Route path="/manager/notifications" element={<ManagerRouteGuard><ManagerNotificationsPage /></ManagerRouteGuard>} />
@@ -211,6 +222,7 @@ const App = () => (
             <Route path="/teacher/students" element={<TeacherRouteGuard><TeacherStudentsPage /></TeacherRouteGuard>} />
             <Route path="/teacher/students/:id" element={<TeacherRouteGuard><TeacherStudentDetailPage /></TeacherRouteGuard>} />
             <Route path="/teacher/journey" element={<TeacherRouteGuard><TeacherJourneyDashboard /></TeacherRouteGuard>} />
+            <Route path="/teacher/roadmap" element={<TeacherRouteGuard><TeacherJourneyPreview /></TeacherRouteGuard>} />
             <Route path="/teacher/journey/queue" element={<TeacherRouteGuard><TeacherApprovalQueue /></TeacherRouteGuard>} />
             <Route path="/teacher/journey/submissions/:submissionId" element={<TeacherRouteGuard><TeacherStepApprovalView /></TeacherRouteGuard>} />
             <Route path="/teacher/journey/steps/:stepId/attendance" element={<TeacherRouteGuard><TeacherAttendanceRoster /></TeacherRouteGuard>} />
@@ -222,6 +234,8 @@ const App = () => (
 
             {/* Student Routes (no /student prefix) */}
             <Route path="/dashboard"     element={<StudentRouteGuard><StudentDashboard /></StudentRouteGuard>} />
+            <Route path="/achievements"  element={<StudentRouteGuard><StudentAchievementsPage /></StudentRouteGuard>} />
+            <Route path="/passport"      element={<StudentRouteGuard><StudentPassportPage /></StudentRouteGuard>} />
             <Route path="/journey"       element={<StudentRouteGuard><StudentJourneyPage /></StudentRouteGuard>} />
             <Route path="/journey/stations/:stationId/steps/:stepId" element={<StudentRouteGuard><StudentStepViewPage /></StudentRouteGuard>} />
             <Route path="/journey/steps/:stepId" element={<StudentRouteGuard><StudentStepViewPage /></StudentRouteGuard>} />
@@ -235,9 +249,22 @@ const App = () => (
             <Route path="/assessment/:attemptId/results" element={<StudentRouteGuard><AssessmentResultsPage /></StudentRouteGuard>} />
             <Route path="/my-assessments" element={<StudentRouteGuard><AssessmentHistoryPage /></StudentRouteGuard>} />
 
+            {/* Dev-only tooling (excluded from production) */}
+            {import.meta.env.DEV && (
+              <Route
+                path="/dev/hotspot-editor"
+                element={
+                  <Suspense fallback={<div className="p-10 text-center">جارٍ التحميل…</div>}>
+                    <HotspotEditorPage />
+                  </Suspense>
+                }
+              />
+            )}
+
             {/* Catch-all route */}
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </OnboardingProvider>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

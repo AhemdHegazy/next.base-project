@@ -286,7 +286,7 @@ export default function ReportLinksPage() {
         </AdminTableShell>
 
         <Dialog open={creating} onOpenChange={(o) => { if (!o) { setCreating(false); setFieldErrors({}); } }}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="mmmax-w-2xl">
             <DialogHeader><DialogTitle>إضافة رابط تقرير</DialogTitle></DialogHeader>
             {FormBody()}
             <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
@@ -296,7 +296,7 @@ export default function ReportLinksPage() {
         </Dialog>
 
         <Dialog open={!!editing} onOpenChange={(o) => { if (!o) { setEditing(null); setFieldErrors({}); } }}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="mmmax-w-2xl">
             <DialogHeader><DialogTitle>تعديل رابط تقرير</DialogTitle></DialogHeader>
             {FormBody()}
             <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">

@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\Activity;
-use App\Models\CareerPath;
 use App\Models\Category;
+use App\Models\RelatedValueSkill;
 use App\Models\Journey;
 use App\Models\JourneyPhase;
 use App\Models\JourneyStation;
@@ -25,10 +25,22 @@ beforeEach(function () {
     // No SkillFactory — the model auto-generates `slug` from `name_en`.
     $this->skill = Skill::create(['name_ar' => 'الإبداع والابتكار', 'name_en' => 'Creativity']);
 
-    $this->relatedValue = CareerPath::factory()->create([
+    // Skill-specific value (ordered ahead of the general ones in the payload).
+    $this->relatedValue = RelatedValueSkill::factory()->create([
         'category_id' => $this->category->id,
-        'name'        => 'مبتكر حلول',
+        'skill_id'    => $this->skill->id,
+        'title'       => 'مبتكر حلول',
         'type'        => 'role',
+        'order'       => 1,
+    ]);
+
+    // General value (skill_id null) — offered for every skill.
+    $this->generalValue = RelatedValueSkill::factory()->create([
+        'category_id' => $this->category->id,
+        'skill_id'    => null,
+        'title'       => 'قيمة عامة',
+        'type'        => 'value',
+        'order'       => 2,
     ]);
 
     $journey = Journey::create([
@@ -84,15 +96,21 @@ function knowledgeMapPayload($skill, $relatedValue): array
 
 // ─── Student: show ────────────────────────────────────────────────────────────
 
-test('the step payload carries skills and career-path related values', function () {
+test('the step payload carries skills and related-value skills with their skill link', function () {
     $this->actingAs($this->student, 'sanctum');
 
-    $this->getJson("/api/v1/student/journey/steps/{$this->step->id}")
+    $res = $this->getJson("/api/v1/student/journey/steps/{$this->step->id}")
         ->assertOk()
         ->assertJsonPath('data.skills.0.name_ar', 'الإبداع والابتكار')
+        // Skill-specific values are ordered ahead of the general ones, and the
+        // skill_id + category name ride along so the worksheet can filter/group.
         ->assertJsonPath('data.related_values.0.name', 'مبتكر حلول')
-        // The dropdown groups by domain, so the category name must ride along.
+        ->assertJsonPath('data.related_values.0.skill_id', $this->skill->id)
         ->assertJsonPath('data.related_values.0.category_name', 'المهارات الذهنية');
+
+    $values = collect($res->json('data.related_values'));
+    expect($values)->toHaveCount(2)
+        ->and($values->firstWhere('name', 'قيمة عامة')['skill_id'])->toBeNull();
 });
 
 // ─── Student: submit ──────────────────────────────────────────────────────────

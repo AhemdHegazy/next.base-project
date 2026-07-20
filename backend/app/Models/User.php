@@ -40,6 +40,7 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'onboarding_tour_seen_at' => 'datetime',
         ];
     }
 

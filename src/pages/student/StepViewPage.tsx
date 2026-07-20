@@ -18,10 +18,18 @@ import CompassStep from '@/components/journey/steps/CompassStep';
 import AssessmentStep from '@/components/journey/steps/AssessmentStep';
 import PassportStep from '@/components/journey/steps/PassportStep';
 import CommunityForumStep from '@/components/journey/steps/CommunityForumStep';
-import KnowledgeMapStep from '@/components/journey/steps/KnowledgeMapStep';
 import ProgressReportStep from '@/components/journey/steps/ProgressReportStep';
 import NominationsStep from '@/components/journey/steps/NominationsStep';
 import FinalReportStep from '@/components/journey/steps/FinalReportStep';
+import { ActivityRenderer } from '@/components/journey/ActivityRenderer';
+import type { ActivityResource } from '@/components/journey/activityRegistry';
+
+/**
+ * Types migrated to the unified ActivityRenderer contract. These render through
+ * `ActivityRenderer` (registry + normalised `activity` payload); every other type
+ * keeps rendering through the legacy `StepComponent` switch below until migrated.
+ */
+const MIGRATED_ACTIVITY_TYPES = new Set(['knowledge_map']);
 
 export interface StepData {
   id: number;
@@ -80,6 +88,8 @@ export interface CompassData {
 export interface StepViewPayload {
   step: StepData;
   submission: StepSubmissionSummary | null;
+  /** Unified activity contract for types migrated to ActivityRenderer. */
+  activity?: ActivityResource | null;
   top_skills?: unknown[];
   assessment_id?: number | null;
   current_attempt?: { id: number; status: string } | null;
@@ -128,8 +138,6 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
       return <GuidedReadingStep {...props} readingCategories={payload.reading_categories ?? []} />;
     case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
     case 'community_forum':   return <CommunityForumStep {...props} categories={payload.categories ?? []} />;
-    case 'knowledge_map':
-      return <KnowledgeMapStep {...props} skills={payload.skills ?? []} relatedValues={payload.related_values ?? []} />;
     case 'compass':
       return <CompassStep {...props}
         topSkills={payload.top_skills ?? []} compass={payload.compass ?? null}
@@ -172,7 +180,7 @@ export default function StepViewPage() {
 
   return (
     <StudentLayout title={payload?.step.title_ar ?? 'النشاط'}>
-      <div className="max-w-2xl mx-auto space-y-5" dir="rtl">
+      <div className="mmmax-w-2xl mx-auto space-y-5" dir="rtl">
         {/* Back nav */}
         <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
           <ArrowRight className="h-4 w-4 ml-1" />
@@ -201,7 +209,11 @@ export default function StepViewPage() {
             <TeacherNote note={submission?.teacher_note_ar} />
 
             {/* Step content */}
-            <StepComponent payload={payload} onRefresh={load} />
+            {payload.activity && MIGRATED_ACTIVITY_TYPES.has(payload.step.type) ? (
+              <ActivityRenderer activity={payload.activity} submission={submission ?? null} onRefresh={load} />
+            ) : (
+              <StepComponent payload={payload} onRefresh={load} />
+            )}
           </>
         )}
       </div>

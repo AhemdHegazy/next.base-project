@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Student;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Jobs\CheckPassportEligibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -24,6 +25,7 @@ class ProfileController extends Controller
             'district_id'   => $user->district_id,
             'department_id' => $user->department_id,
             'school_id'     => $user->school_id,
+            'school_name'   => $user->school?->name_ar,
             'role'          => $user->role,
         ];
     }
@@ -58,6 +60,13 @@ class ProfileController extends Controller
         unset($data['current_password'], $data['password_confirmation']);
 
         $user->update($data);
+
+        // Completing/changing the location may fill the passport's school/city — a
+        // passport is regenerated with the corrected fields (or issued now that the
+        // profile is complete). Cheap: the job no-ops if not yet eligible.
+        if ($user->role === 'student' && $user->wasChanged(['school_id', 'department_id', 'area_id'])) {
+            CheckPassportEligibility::dispatch($user->id);
+        }
 
         return $this->successResponse($this->serialize($user->fresh()), 'تم تحديث الملف الشخصي بنجاح');
     }

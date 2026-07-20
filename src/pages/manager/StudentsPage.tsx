@@ -19,6 +19,7 @@ import { GraduationCap, Eye } from 'lucide-react';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
+import { PassportDownloads } from '@/components/passport/PassportDownloads';
 
 interface Department { id: number; name_ar?: string; name_en?: string }
 interface School     { id: number; name_ar?: string; name_en?: string; department_id?: number }
@@ -264,9 +265,14 @@ export default function ManagerStudentsPage() {
                   ))}
                 </div>
                 {viewItem?.passport?.has_passport && (
-                  <div className="mt-3 pt-3 border-t">
+                  <div className="mt-3 pt-3 border-t space-y-2">
                     <p className="text-muted-foreground text-sm mb-2">الإنجازات</p>
                     <PassportBadge passport={viewItem.passport} size="lg" />
+                    <PassportDownloads
+                      pdf_url={viewItem.passport.pdf_url}
+                      badge_url={viewItem.passport.badge_url}
+                      name={viewItem.name}
+                    />
                   </div>
                 )}
               </TabsContent>

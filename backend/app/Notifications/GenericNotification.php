@@ -49,7 +49,13 @@ class GenericNotification extends Notification
             ->line($this->description !== '' ? $this->description : $this->title);
 
         if ($this->link) {
-            $mail->action('فتح', $this->link);
+            // `link` is stored as an SPA-relative path (e.g. /journey) for the in-app
+            // bell; email needs an absolute URL, so resolve it against the frontend.
+            $url = str_starts_with($this->link, '/')
+                ? rtrim((string) config('app.frontend_url'), '/').$this->link
+                : $this->link;
+
+            $mail->action('فتح', $url);
         }
 
         return $mail->line('شكراً لك.');

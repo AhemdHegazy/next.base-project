@@ -184,7 +184,7 @@ export default function ReflectionSpaceStep({
       <Dialog open={skillsModalOpen} onOpenChange={setSkillsModalOpen}>
         <DialogContent
           dir="rtl"
-          className="max-w-3xl w-[calc(100vw-2rem)] sm:w-full p-0 gap-0 flex flex-col max-h-[min(85vh,720px)] overflow-hidden [&>button]:left-4 [&>button]:right-auto [&>button]:end-auto"
+          className="mmax-w-3xl w-[calc(100vw-2rem)] sm:w-full p-0 gap-0 flex flex-col max-h-[min(85vh,720px)] overflow-hidden [&>button]:left-4 [&>button]:right-auto [&>button]:end-auto"
         >
           <DialogHeader className="shrink-0 px-6 pt-6 pb-4 border-b border-border/60 bg-muted/20 text-right">
             <DialogTitle className="text-lg font-semibold text-right w-full pe-8">

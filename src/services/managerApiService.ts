@@ -63,10 +63,13 @@ export const managerApi = {
   },
   journey: {
     overview: async () => wrap(await laravelGet('/manager/journey/overview')),
+    map: async () => wrap(await laravelGet('/manager/journey/map')),
     teacherStudents: async (teacherId: number) => wrap(await laravelGet(`/manager/journey/teachers/${teacherId}`)),
   },
   reports: {
     overview: async () => wrap(await laravelGet('/manager/reports/overview')),
+    analytics: async (params?: Record<string, string | number | undefined>) =>
+      wrap(await laravelGet('/manager/reports/analytics', params)),
   },
   reportLinks: {
     list: async () => wrap(await laravelGet('/manager/report-links')),

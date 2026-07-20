@@ -18,6 +18,7 @@ import {
   laravelPut,
   laravelDelete,
   laravelDownload,
+  laravelPostBlob,
 } from '@/integrations/laravel/client';
 import { getAccessToken } from '@/services/authService';
 
@@ -180,6 +181,8 @@ export const adminApi = {
     overview: async () => wrap(await laravelGet('/admin/reports/overview')),
     byArea: async () => wrap(await laravelGet('/admin/reports/by-area')),
     byTeacher: async () => wrap(await laravelGet('/admin/reports/by-teacher')),
+    analytics: async (params?: Record<string, string | number | undefined>) =>
+      wrap(await laravelGet('/admin/reports/analytics', params)),
   },
   // Assessments
   assessments: {
@@ -416,8 +419,16 @@ export const adminApi = {
     list: async (journeyId: number) => wrap(await laravelGet(`/admin/journeys/${journeyId}/passport-designs`)),
     upsert: async (journeyId: number, categoryId: number, formData: FormData) =>
       wrap(await laravelPost(`/admin/journeys/${journeyId}/passport-designs/${categoryId}`, formData)),
-    deleteImage: async (journeyId: number, categoryId: number, which: 'cover' | 'badge') =>
+    deleteImage: async (journeyId: number, categoryId: number, which: 'cover' | 'inner' | 'badge') =>
       wrap(await laravelDelete(`/admin/journeys/${journeyId}/passport-designs/${categoryId}/image/${which}`)),
+    // Renders a real sample PDF (mPDF blade + embedded Arabic fonts) — the
+    // authoritative WYSIWYG check. PDF rendering can take a few seconds.
+    preview: async (
+      journeyId: number,
+      categoryId: number,
+      sample: Record<string, string | number | null | undefined>,
+    ) =>
+      laravelPostBlob(`/admin/journeys/${journeyId}/passport-designs/${categoryId}/preview`, sample, { timeout: 30000 }),
   },
   // User Import
   importUsers: {

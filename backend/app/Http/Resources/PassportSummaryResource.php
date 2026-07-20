@@ -22,6 +22,9 @@ class PassportSummaryResource extends JsonResource
             'has_passport'  => true,
             'has_badge'     => (bool) $this->has_badge,
             'total_score'   => $this->total_score,
+            // المسار المستقبلي / الدور — chosen in the compass, stored on issue.
+            'future_path'   => $this->fields_json['future_path'] ?? null,
+            'role'          => $this->fields_json['role'] ?? null,
             'badge_url'     => $this->badge_path ? Storage::disk('public')->url($this->badge_path) : null,
             'pdf_url'       => $this->pdf_path ? Storage::disk('public')->url($this->pdf_path) : null,
             'passport_uuid' => $this->uuid,

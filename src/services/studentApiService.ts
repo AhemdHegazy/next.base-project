@@ -4,7 +4,7 @@
  * Wraps Laravel endpoints under `/student/*` used by the student dashboard.
  * Mirrors the shape previously exposed by `frontend/src/api/student.ts`.
  */
-import { laravelGet, laravelPut, laravelPost, laravelDelete } from '@/integrations/laravel/client';
+import { laravelGet, laravelPut, laravelPost, laravelDelete, laravelDownload } from '@/integrations/laravel/client';
 import type { AxiosLikeResponse } from './adminApiService';
 
 const wrap = <T,>(data: T): AxiosLikeResponse<T> => ({ data });
@@ -88,11 +88,15 @@ export const studentApi = {
   },
   passport: {
     get: async () => wrap(await laravelGet('/student/journey/passport')),
+    /** Acknowledge a celebration tier (1 = passport, 2 = badge) so it never fires again. */
+    celebrate: async (level: 1 | 2) =>
+      wrap(await laravelPost('/student/journey/passport/celebrate', { level })),
     getPublic: async (uuid: string) => wrap(await laravelGet(`/public/passport/${uuid}`)),
     progressReport: async () => wrap(await laravelGet('/student/journey/progress-report')),
     nominations: async () => wrap(await laravelGet('/student/journey/nominations')),
     finalReport: async () => wrap(await laravelGet('/student/journey/final-report')),
   },
+  dashboard: async () => wrap(await laravelGet('/student/dashboard')),
   grades: async () => wrap(await laravelGet('/student/grades')),
   teacher: async () => wrap(await laravelGet('/student/teacher')),
   progress: async () => wrap(await laravelGet('/student/progress')),
@@ -110,6 +114,11 @@ export const studentApi = {
     wrap(await laravelPost('/public/schools', payload)),
   supportingResources: {
     list: async () => wrap(await laravelGet('/student/supporting-resources')),
+    // Fetches the file as a same-origin blob (with auth) so a PDF can be embedded
+    // inline instead of triggering a cross-origin download. Generous timeout for
+    // larger files.
+    file: (id: number) =>
+      laravelDownload(`/student/supporting-resources/${id}/file`, undefined, { timeout: 60000 }),
   },
   notifications: {
     list: async (p?: Record<string, unknown>) =>

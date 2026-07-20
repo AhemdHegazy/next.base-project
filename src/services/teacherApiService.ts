@@ -61,6 +61,8 @@ export const teacherApi = {
   },
   reports: {
     list: async () => wrap(await laravelGet('/teacher/reports')),
+    analytics: async (params?: Record<string, string | number | undefined>) =>
+      wrap(await laravelGet('/teacher/reports/analytics', params)),
   },
   stats: {
     get: async () => wrap(await laravelGet('/teacher/stats')),
@@ -71,6 +73,7 @@ export const teacherApi = {
   },
   journey: {
     dashboard: async () => wrap(await laravelGet('/teacher/journey')),
+    map: async () => wrap(await laravelGet('/teacher/journey/map')),
     queue: async () => wrap(await laravelGet('/teacher/journey/queue')),
     studentDetail: async (studentId: number) => wrap(await laravelGet(`/teacher/journey/students/${studentId}`)),
   },

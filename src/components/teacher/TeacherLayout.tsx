@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Map,
+  Route,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -20,6 +21,7 @@ import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { UserMenu } from '@/components/shared/UserMenu';
 import { NotificationBell } from '@/components/shared/NotificationBell';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
+import { TourReplayButton } from '@/components/onboarding/TourReplayButton';
 import { SEO } from '@/components/SEO';
 
 interface TeacherLayoutProps {
@@ -27,21 +29,22 @@ interface TeacherLayoutProps {
   title?: string;
 }
 
-type NavItem = { icon: ElementType; label: string; path: string };
+type NavItem = { icon: ElementType; label: string; path: string; tour?: string };
 
 const topNavItems: NavItem[] = [
-  { icon: LayoutDashboard, label: 'الرئيسية', path: '/teacher' },
+  { icon: LayoutDashboard, label: 'الرئيسية', path: '/teacher', tour: 'nav-home' },
 ];
 
 const navSections: { label: string; items: NavItem[] }[] = [
   { label: 'المتابعة', items: [
-    { icon: Users,     label: 'الطلاب',   path: '/teacher/students' },
-    { icon: Map,       label: 'الرحلة',   path: '/teacher/journey' },
-    { icon: BarChart3, label: 'التقارير', path: '/teacher/reports' },
+    { icon: Users,     label: 'الطلاب',   path: '/teacher/students', tour: 'nav-students' },
+    { icon: Map,       label: 'الرحلة',   path: '/teacher/journey', tour: 'nav-journey' },
+    { icon: Route,     label: 'معاينة الرحلة', path: '/teacher/roadmap', tour: 'nav-roadmap' },
+    { icon: BarChart3, label: 'التقارير', path: '/teacher/reports', tour: 'nav-reports' },
   ]},
   { label: 'الحساب', items: [
-    { icon: Bell,       label: 'الإشعارات',    path: '/teacher/notifications' },
-    { icon: UserCircle, label: 'الملف الشخصي', path: '/teacher/profile' },
+    { icon: Bell,       label: 'الإشعارات',    path: '/teacher/notifications', tour: 'nav-notifications' },
+    { icon: UserCircle, label: 'الملف الشخصي', path: '/teacher/profile', tour: 'nav-profile' },
   ]},
 ];
 
@@ -84,6 +87,7 @@ function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
               return (
                 <button
                   key={item.path}
+                  data-tour={item.tour}
                   onClick={() => handleNavigate(item.path)}
                   title={collapsed ? item.label : undefined}
                   className={cn(
@@ -199,7 +203,7 @@ export function TeacherLayout({ children, title }: TeacherLayoutProps) {
         <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border w-full">
           <div className="flex items-center justify-between h-16 px-4 lg:px-6 w-full">
             {/* RIGHT in RTL — sidebar toggle */}
-            <Button variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
+            <Button data-tour="tour-sidebar-toggle" variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
               {sidebarCollapsed
                 ? <ChevronLeft className="h-5 w-5" />
                 : <ChevronRight className="h-5 w-5" />}
@@ -207,9 +211,16 @@ export function TeacherLayout({ children, title }: TeacherLayoutProps) {
 
             {/* LEFT in RTL — user identity */}
             <div className="flex items-center gap-1.5">
-              <ThemeToggle />
-              <NotificationBell />
-              <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} />
+              <TourReplayButton />
+              <span data-tour="tour-theme" className="inline-flex">
+                <ThemeToggle />
+              </span>
+              <span data-tour="tour-notifications" className="inline-flex">
+                <NotificationBell />
+              </span>
+              <span data-tour="tour-user-menu" className="inline-flex">
+                <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} />
+              </span>
             </div>
           </div>
         </header>

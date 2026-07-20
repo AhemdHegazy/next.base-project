@@ -68,6 +68,15 @@ const emptyForm: FormState = {
   removed_image_ids: [],
 };
 
+/** First strong-directional letter decides the article's direction; Arabic-first by default. */
+const detectDir = (text?: string | null): 'rtl' | 'ltr' => {
+  for (const ch of (text ?? '').trim()) {
+    if (/[؀-ۿݐ-ݿ]/.test(ch)) return 'rtl';
+    if (/[A-Za-z]/.test(ch)) return 'ltr';
+  }
+  return 'rtl';
+};
+
 export default function WorkshopsPage() {
   const [items, setItems] = useState<SupportingResource[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,6 +88,7 @@ export default function WorkshopsPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [reordering, setReordering] = useState(false);
+  const [articleDir, setArticleDir] = useState<'rtl' | 'ltr'>('rtl');
 
   const clearFieldError = (f: string) =>
     setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
@@ -108,6 +118,7 @@ export default function WorkshopsPage() {
   const openCreate = () => {
     setForm(emptyForm);
     setFieldErrors({});
+    setArticleDir('rtl');
     setDialogOpen(true);
   };
 
@@ -134,6 +145,7 @@ export default function WorkshopsPage() {
       removed_image_ids: [],
     });
     setFieldErrors({});
+    setArticleDir(detectDir(r.body_markdown));
     setDialogOpen(true);
   };
 
@@ -327,7 +339,7 @@ export default function WorkshopsPage() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent dir="rtl" className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent dir="rtl" className="mmmax-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{form.id ? 'تعديل الورشة' : 'إضافة ورشة'}</DialogTitle>
           </DialogHeader>
@@ -426,8 +438,25 @@ export default function WorkshopsPage() {
 
             {needsBody && (
               <div className="space-y-1" data-color-mode="light">
-                <Label>المقال *</Label>
-                <div dir="ltr" className={cn('rounded-md border bg-background overflow-hidden', fieldErrors.body_markdown && 'border-destructive')}>
+                <div className="flex items-center justify-between gap-2">
+                  <Label>المقال *</Label>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs text-muted-foreground">الاتجاه:</span>
+                    <Button
+                      type="button" size="sm"
+                      variant={articleDir === 'rtl' ? 'default' : 'outline'}
+                      className="h-7 px-2 text-xs"
+                      onClick={() => setArticleDir('rtl')}
+                    >عربي</Button>
+                    <Button
+                      type="button" size="sm"
+                      variant={articleDir === 'ltr' ? 'default' : 'outline'}
+                      className="h-7 px-2 text-xs"
+                      onClick={() => setArticleDir('ltr')}
+                    >EN</Button>
+                  </div>
+                </div>
+                <div dir={articleDir} className={cn('rounded-md border bg-background overflow-hidden', fieldErrors.body_markdown && 'border-destructive')}>
                   <MDEditor
                     value={form.body_markdown}
                     onChange={(v) => {
@@ -436,7 +465,11 @@ export default function WorkshopsPage() {
                     }}
                     height={350}
                     preview="live"
-                    textareaProps={{ placeholder: '# عنوان…\n\nنص المقال…' }}
+                    textareaProps={{
+                      placeholder: '# عنوان…\n\nنص المقال…',
+                      dir: articleDir,
+                      style: { textAlign: articleDir === 'rtl' ? 'right' : 'left' },
+                    }}
                   />
                 </div>
                 <FieldError msg={fieldErrors.body_markdown} />
@@ -450,14 +483,14 @@ export default function WorkshopsPage() {
                   value={form.images}
                   existingImages={form.existing_images}
                   removedIds={form.removed_image_ids}
-                  onChange={(items) => { clearFieldError('images'); setForm({ ...form, images: items }); }}
+                  onChange={(items) => { clearFieldError('images'); setForm(prev => ({ ...prev, images: items })); }}
                   onToggleExisting={(id) => {
-                    setForm({
-                      ...form,
-                      removed_image_ids: form.removed_image_ids.includes(id)
-                        ? form.removed_image_ids.filter(x => x !== id)
-                        : [...form.removed_image_ids, id],
-                    });
+                    setForm(prev => ({
+                      ...prev,
+                      removed_image_ids: prev.removed_image_ids.includes(id)
+                        ? prev.removed_image_ids.filter(x => x !== id)
+                        : [...prev.removed_image_ids, id],
+                    }));
                   }}
                   maxImages={20}
                   maxSizeMB={10}

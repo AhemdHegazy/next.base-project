@@ -3,20 +3,26 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Map,
-  UserCircle,
   LogOut,
   ChevronLeft,
   ChevronRight,
   Library,
+  BadgeCheck,
+  Trophy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAuth } from '@/contexts/AuthContext';
+import { useAchievement } from '@/contexts/AchievementContext';
 import { cn } from '@/lib/utils';
+import { identityThemeClass, studentRoleLabel } from '@/lib/identity-theme';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { UserMenu } from '@/components/shared/UserMenu';
 import { NotificationBell } from '@/components/shared/NotificationBell';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
+import { TourReplayButton } from '@/components/onboarding/TourReplayButton';
+import { CelebrationHost } from '@/components/student/CelebrationHost';
 import { SEO } from '@/components/SEO';
 
 interface StudentLayoutProps {
@@ -26,29 +32,28 @@ interface StudentLayoutProps {
   flush?: boolean;
 }
 
-type NavItem = { icon: ElementType; label: string; path: string };
+type NavItem = { icon: ElementType; label: string; path: string; tour?: string };
 
 const topNavItems: NavItem[] = [
-  { icon: LayoutDashboard, label: 'الرئيسية', path: '/dashboard' },
+  { icon: LayoutDashboard, label: 'الرئيسية', path: '/dashboard', tour: 'nav-home' },
 ];
 
 const navSections: { label: string; items: NavItem[] }[] = [
   { label: 'رحلتي', items: [
-    { icon: Map, label: 'الرحلة', path: '/journey' },
+    { icon: Map, label: 'الرحلة', path: '/journey', tour: 'nav-journey' },
+    { icon: Trophy, label: 'الاحتفاءات', path: '/achievements', tour: 'nav-achievements' },
   ]},
   { label: 'المرفقات المساندة', items: [
-    { icon: Library, label: 'الورش', path: '/workshops' },
+    { icon: Library, label: 'الورش', path: '/workshops', tour: 'nav-workshops' },
   ]},
 ];
 
-const bottomNavItems: NavItem[] = [
-  { icon: UserCircle, label: 'ميسري', path: '/my-teacher' },
-];
-
-function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
+function SidebarNav({ collapsed, onNavigate, onLogoutRequest, themeClass }: {
   collapsed?: boolean;
   onNavigate?: () => void;
   onLogoutRequest: () => void;
+  /** Animated identity theme for passport/badge holders (empty for plain students). */
+  themeClass?: string;
 }) {
   const location = useLocation();
   const navigate  = useNavigate();
@@ -59,7 +64,7 @@ function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
   };
 
   return (
-    <div dir="rtl" className="flex flex-col h-full bg-card border-l border-border">
+    <div dir="rtl" className={cn('flex flex-col h-full bg-card border-l border-border', themeClass)}>
       {/* Logo */}
       <div className={cn(
         'flex items-center border-b border-border',
@@ -90,6 +95,7 @@ function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
               return (
                 <button
                   key={item.path}
+                  data-tour={item.tour}
                   onClick={() => handleNavigate(item.path)}
                   title={collapsed ? item.label : undefined}
                   className={cn(
@@ -123,7 +129,6 @@ function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
               <>
                 {topNavItems.map(renderItem)}
                 {navSections.map((s) => renderSection(s.label, s.items))}
-                {bottomNavItems.map(renderItem)}
               </>
             );
           })()}
@@ -154,6 +159,15 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [logoutLoading, setLogoutLoading]       = useState(false);
   const { signOut } = useAuth();
+  const navigate = useNavigate();
+
+  // Identity from the shared achievement status (no new fetch). Derived from the
+  // flags — not the acknowledged celebration_level — so the label/theme/thumbnails
+  // appear the moment the artifact is issued, before the celebration is dismissed.
+  const { hasPassport, hasBadge, coverImageUrl, badgeUrl } = useAchievement();
+  const level = hasBadge ? 2 : hasPassport ? 1 : 0;
+  const themeClass = identityThemeClass(level);
+  const achievementsHref = '/achievements';
 
   const handleToggle = () => {
     if (window.innerWidth >= 1024) setSidebarCollapsed(v => !v);
@@ -169,6 +183,11 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
     <div dir="rtl" className="min-h-screen bg-muted/30 flex" data-role="student">
       <SEO title={title} />
 
+      {/* Fires whatever passport/badge celebration the server gate still owes, on
+          whichever student page mounts first. Server-gated ⇒ once, cross-device. */}
+      <CelebrationHost />
+
+
       {/* Desktop Sidebar */}
       <aside className={cn(
         'hidden lg:flex flex-col fixed right-0 top-0 h-full z-40 transition-all duration-300',
@@ -177,6 +196,7 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
         <SidebarNav
           collapsed={sidebarCollapsed}
           onLogoutRequest={() => setLogoutDialogOpen(true)}
+          themeClass={themeClass}
         />
       </aside>
 
@@ -196,6 +216,7 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
         <SidebarNav
           onNavigate={() => setMobileMenuOpen(false)}
           onLogoutRequest={() => { setMobileMenuOpen(false); setLogoutDialogOpen(true); }}
+          themeClass={themeClass}
         />
       </aside>
 
@@ -205,10 +226,10 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
         sidebarCollapsed ? 'lg:mr-16' : 'lg:mr-64'
       )}>
         {/* Header */}
-        <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border w-full">
+        <header className={cn('sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border w-full', themeClass)}>
           <div className="flex items-center justify-between h-16 px-4 lg:px-6 w-full">
             {/* RIGHT in RTL — sidebar toggle */}
-            <Button variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
+            <Button data-tour="tour-sidebar-toggle" variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
               {sidebarCollapsed
                 ? <ChevronLeft className="h-5 w-5" />
                 : <ChevronRight className="h-5 w-5" />}
@@ -216,9 +237,54 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
 
             {/* LEFT in RTL — user identity */}
             <div className="flex items-center gap-1.5">
-              <ThemeToggle />
-              <NotificationBell />
-              <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} />
+              <TourReplayButton />
+              <span data-tour="tour-theme" className="inline-flex">
+                <ThemeToggle />
+              </span>
+              <span data-tour="tour-notifications" className="inline-flex">
+                <NotificationBell />
+              </span>
+
+              {/* Earned artifacts — the passport cover and/or the badge image, both
+                  when both are held. Clicking routes to the الاحتفاءات page (C4). */}
+              {(hasPassport || hasBadge) && (
+                <TooltipProvider delayDuration={200}>
+                  {hasPassport && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          onClick={() => navigate(achievementsHref)}
+                          aria-label="جواز المعرفة"
+                          className="h-8 w-8 rounded-md overflow-hidden border shadow-sm flex items-center justify-center bg-muted"
+                        >
+                          {coverImageUrl
+                            ? <img src={coverImageUrl} alt="جواز المعرفة" className="h-full w-full object-cover" />
+                            : <BadgeCheck className="h-4 w-4 text-primary" />}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>جواز المعرفة</TooltipContent>
+                    </Tooltip>
+                  )}
+                  {hasBadge && badgeUrl && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          onClick={() => navigate(achievementsHref)}
+                          aria-label="بادج المؤثر المهاري"
+                          className="h-8 w-8 rounded-md overflow-hidden border shadow-sm"
+                        >
+                          <img src={badgeUrl} alt="بادج المؤثر المهاري" className="h-full w-full object-cover" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>بادج المؤثر المهاري</TooltipContent>
+                    </Tooltip>
+                  )}
+                </TooltipProvider>
+              )}
+
+              <span data-tour="tour-user-menu" className="inline-flex">
+                <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} titleOverride={studentRoleLabel(level)} />
+              </span>
             </div>
           </div>
         </header>

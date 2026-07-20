@@ -2,38 +2,56 @@
 
 namespace App\Http\Controllers\Api\Teacher;
 
+use App\Domain\Journey\Services\AttendanceQueueResolver;
 use App\Domain\Journey\Services\StudentJourneyProgress;
+use App\Domain\Passport\Services\PassportStats;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PassportSummaryResource;
 use App\Http\Traits\ApiResponse;
+use App\Http\Traits\BuildsJourneyMap;
 use App\Models\Activity;
 use App\Models\Journey;
 use App\Models\StepSubmission;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class JourneyController extends Controller
 {
     use ApiResponse;
+    use BuildsJourneyMap;
+
+    /** Read-only structure preview of the active journey — the same view as the admin map. */
+    public function map(): JsonResponse
+    {
+        $journey = Journey::where('is_active', true)->first();
+        if (! $journey) {
+            return $this->successResponse(['journey' => null, 'phases' => []]);
+        }
+
+        return $this->successResponse($this->journeyMapPayload($journey));
+    }
 
     public function dashboard(Request $request): JsonResponse
     {
         $teacher  = auth()->user();
         $students = $teacher->students()->with('school:id,name_ar')->get();
 
+        $studentIds    = $students->pluck('id');
+        $passportStats = app(PassportStats::class)->byCategory($studentIds);
+
         if ($students->isEmpty()) {
-            return $this->successResponse(['students' => [], 'pending_count' => 0]);
+            return $this->successResponse(['students' => [], 'pending_count' => 0, 'passport_stats' => $passportStats]);
         }
 
-        $studentIds = $students->pluck('id');
-        $journey    = Journey::where('is_active', true)->first();
+        $journey = Journey::where('is_active', true)->first();
 
         $pendingCount = 0;
         $rows = [];
 
         if ($journey) {
-            $stepIds = Activity::where('journey_id', $journey->id)->pluck('id');
+            $stepIds = $this->internalStepIds($journey);
 
             $allSubs = StepSubmission::whereIn('student_id', $studentIds)
                 ->whereIn('step_id', $stepIds)
@@ -69,6 +87,7 @@ class JourneyController extends Controller
         return $this->successResponse([
             'students'      => $rows,
             'pending_count' => $pendingCount,
+            'passport_stats' => $passportStats,
         ]);
     }
 
@@ -82,7 +101,7 @@ class JourneyController extends Controller
             return $this->successResponse([]);
         }
 
-        $stepIds = Activity::where('journey_id', $journey->id)->pluck('id');
+        $stepIds = $this->internalStepIds($journey);
 
         $submissions = StepSubmission::with(['student:id,name', 'step:id,title_ar,title_en,type,grade_upper,grade_lower,is_primary'])
             ->whereIn('student_id', $studentIds)
@@ -92,7 +111,16 @@ class JourneyController extends Controller
             ->get()
             ->map(fn ($s) => $this->submissionRow($s));
 
-        return $this->successResponse($submissions);
+        // Attendance steps carry no student submission, so they never reach the
+        // 'submitted' query above. Surface them as grouped rows — one per
+        // attendance step a student is stuck on, with the waiting-student count —
+        // ahead of the per-student submission rows.
+        $attendance = app(AttendanceQueueResolver::class)
+            ->pending($journey, $studentIds)
+            ->map(fn ($group) => $this->attendanceRow($group['step'], count($group['student_ids'])))
+            ->values();
+
+        return $this->successResponse($attendance->concat($submissions)->values());
     }
 
     public function studentDetail(Request $request, int $studentId): JsonResponse
@@ -112,10 +140,28 @@ class JourneyController extends Controller
         ]));
     }
 
+    /**
+     * The steps that count toward a student's journey: active steps in internal
+     * (non-external) phases. External phases run before the platform, so their
+     * steps must never inflate the معتمدة (approved) or التقدم (progress) columns
+     * — nor surface in the review queue. Mirrors StudentJourneyProgress's scored
+     * step set so this dashboard agrees with the per-student detail drill-down.
+     *
+     * @return Collection<int, int>
+     */
+    private function internalStepIds(Journey $journey): Collection
+    {
+        return Activity::where('journey_id', $journey->id)
+            ->where('is_active', true)
+            ->whereDoesntHave('phase', fn ($q) => $q->where('is_external', true))
+            ->pluck('id');
+    }
+
     private function submissionRow(StepSubmission $s): array
     {
         return [
             'id'           => $s->id,
+            'kind'         => 'submission',
             'student'      => $s->student ? ['id' => $s->student->id, 'name' => $s->student->name] : null,
             'step'         => $s->step ? [
                 'id'        => $s->step->id,
@@ -127,6 +173,28 @@ class JourneyController extends Controller
             ] : null,
             'status'       => $s->status,
             'updated_at'   => $s->updated_at?->toISOString(),
+        ];
+    }
+
+    /**
+     * A grouped attendance row for the review queue: the facilitator has to mark
+     * this step, and `waiting_count` students are stuck on it. Keyed by step id
+     * (prefixed) so it never collides with a numeric submission id in the UI.
+     */
+    private function attendanceRow(Activity $step, int $waitingCount): array
+    {
+        return [
+            'id'            => 'attendance-'.$step->id,
+            'kind'          => 'attendance',
+            'student'       => null,
+            'step'          => [
+                'id'          => $step->id,
+                'title_ar'    => $step->title_ar,
+                'type'        => 'attendance',
+                'grade_upper' => $step->grade_upper,
+            ],
+            'waiting_count' => $waitingCount,
+            'updated_at'    => null,
         ];
     }
 }

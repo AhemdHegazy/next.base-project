@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import { studentApi } from '@/services/studentApiService';
 import { StudentLayout } from '@/components/student/StudentLayout';
+import { fireRealistic } from '@/lib/confetti';
 import { CheckCircle2, ChevronRight, ChevronLeft, Clock, Loader2, Send, ClipboardCheck, AlertTriangle, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -57,6 +58,7 @@ export default function AssessmentTakePage() {
   const [loading, setLoading]                 = useState(true);
   const [answers, setAnswers]                 = useState<Record<number, number>>({});
   const [savingQuestion, setSavingQuestion]   = useState<number | null>(null);
+  const [errorQuestions, setErrorQuestions]   = useState<Set<number>>(new Set());
   const [catIndex, setCatIndex]               = useState(0);
   const [timeRemaining, setTimeRemaining]     = useState<number | null>(null);
   const [submitDialog, setSubmitDialog]       = useState(false);
@@ -127,6 +129,7 @@ export default function AssessmentTakePage() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    setErrorQuestions(new Set());
   }, [catIndex]);
 
   // Answering the final question scrolls back to the top and offers submission.
@@ -184,6 +187,13 @@ export default function AssessmentTakePage() {
     const payload = (await studentApi.attempts.submit(idNum)).data as {
       journey_step?: { step_id: number };
     };
+
+    // The small tier for an auto step: fire at the completion moment. The confetti
+    // canvas lives on document.body, so it outlives this navigation and lands on the
+    // destination screen. Any passport/badge this assessment issued fires separately
+    // from the destination's CelebrationHost, gated once by the server.
+    void fireRealistic();
+
     const fromJourney = journeyStepId || !!payload?.journey_step;
     if (fromJourney) {
       toast.success('تم تسليم الاختبار بنجاح');
@@ -206,6 +216,12 @@ export default function AssessmentTakePage() {
   // ─── Answer saving ────────────────────────────────────────────────────────
   const selectOption = async (questionId: number, optionId: number) => {
     setAnswers((prev) => ({ ...prev, [questionId]: optionId }));
+    setErrorQuestions((prev) => {
+      if (!prev.has(questionId)) return prev;
+      const next = new Set(prev);
+      next.delete(questionId);
+      return next;
+    });
     setSavingQuestion(questionId);
     try {
       await studentApi.attempts.answer(idNum, { question_id: questionId, option_id: optionId });
@@ -263,6 +279,18 @@ export default function AssessmentTakePage() {
   };
 
   const goNext = () => {
+    const unanswered = currentCat
+      ? currentCat.questions.filter((q) => !(answers[q.id] > 0))
+      : [];
+    if (unanswered.length > 0) {
+      const firstId = unanswered[0].id;
+      setErrorQuestions(new Set(unanswered.map((q) => q.id)));
+      // Wait for the error hints to lay out before scrolling, otherwise
+      // scrollIntoView measures the stale position and the smooth scroll janks.
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollToQuestion(firstId)));
+      toast.error('يرجى الإجابة على جميع الأسئلة في هذا القسم قبل المتابعة');
+      return;
+    }
     if (catIndex < categories.length - 1) setCatIndex(catIndex + 1);
   };
 
@@ -275,7 +303,7 @@ export default function AssessmentTakePage() {
       <div className="flex flex-col min-h-[calc(100vh-4rem)]">
         {/* Assessment toolbar */}
         <div className="sticky top-16 z-20 bg-background/95 backdrop-blur-sm border-b border-border px-4 lg:px-6">
-          <div className="max-w-5xl mx-auto py-3 flex items-center justify-between gap-4">
+          <div className="mmax-w-5xl mx-auto py-3 flex items-center justify-between gap-4">
             <h2 className="text-sm font-semibold text-foreground truncate">{assessment.title_ar}</h2>
             <div className="flex items-center gap-3 shrink-0">
               <span className="text-xs text-muted-foreground">
@@ -297,7 +325,7 @@ export default function AssessmentTakePage() {
         </div>
 
         <div className="flex-1 px-4 lg:px-6 py-4">
-          <div className="max-w-5xl mx-auto space-y-4">
+          <div className="mmax-w-5xl mx-auto space-y-4">
             {/* Category tabs at top */}
             <Tabs
               value={String(catIndex)}
@@ -330,6 +358,7 @@ export default function AssessmentTakePage() {
             <div className="flex flex-wrap gap-1.5 justify-center sm:justify-start">
               {currentCat?.questions.map((q, qi) => {
                 const answered = answers[q.id] > 0;
+                const hasError = errorQuestions.has(q.id);
                 return (
                   <button
                     key={q.id}
@@ -338,6 +367,8 @@ export default function AssessmentTakePage() {
                       'h-8 min-w-8 px-2 rounded-lg text-xs font-medium transition-colors',
                       answered
                         ? 'bg-green-500/15 text-green-700 dark:text-green-400 border border-green-500/30'
+                        : hasError
+                        ? 'bg-destructive/10 text-destructive border border-destructive/40'
                         : 'bg-muted text-muted-foreground hover:bg-muted/80 border border-transparent',
                     )}
                   >
@@ -365,21 +396,38 @@ export default function AssessmentTakePage() {
                   )}
                 </div>
 
-                {currentCat.questions.map((question, qi) => (
+                {currentCat.questions.map((question, qi) => {
+                  const hasError = errorQuestions.has(question.id);
+                  return (
                   <section
                     key={question.id}
                     id={`question-${question.id}`}
                     className="scroll-mt-36 space-y-4"
                   >
-                    <div className="bg-card rounded-xl border border-border p-5 shadow-sm">
+                    <div
+                      className={cn(
+                        'bg-card rounded-xl border p-5 shadow-sm transition-colors',
+                        hasError
+                          ? 'border-destructive ring-1 ring-destructive/40'
+                          : 'border-border',
+                      )}
+                    >
                       <div className="flex items-start gap-3">
-                        <span className="text-xs font-semibold text-muted-foreground shrink-0 mt-0.5">
+                        <span className={cn(
+                          'text-xs font-semibold shrink-0 mt-0.5',
+                          hasError ? 'text-destructive' : 'text-muted-foreground',
+                        )}>
                           {qi + 1}.
                         </span>
                         <div className="flex-1 min-w-0">
                           <p className="text-base font-medium text-foreground leading-relaxed text-right">
                             {question.text_ar}
                           </p>
+                          {hasError && (
+                            <p className="mt-1.5 text-xs text-destructive text-right">
+                              هذا السؤال مطلوب — يرجى اختيار إجابة
+                            </p>
+                          )}
                         </div>
                         {answers[question.id] > 0 && savingQuestion !== question.id && (
                           <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400 shrink-0" />
@@ -414,7 +462,8 @@ export default function AssessmentTakePage() {
                       })}
                     </div>
                   </section>
-                ))}
+                  );
+                })}
 
                 <div className="flex justify-between pt-2 sticky bottom-4 bg-background/90 backdrop-blur-sm rounded-xl p-3 border border-border shadow-sm">
                   <Button

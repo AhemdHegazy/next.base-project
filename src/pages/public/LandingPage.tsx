@@ -328,7 +328,7 @@ function LandingContent() {
           <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold text-white mb-6 leading-tight">
             {t('hero.title')}
           </h1>
-          <p className="text-lg sm:text-xl text-[#c4cfcf] mb-10 max-w-2xl mx-auto leading-relaxed">
+          <p className="text-lg sm:text-xl text-[#c4cfcf] mb-10 mmmax-w-2xl mx-auto leading-relaxed">
             {t('hero.subtitle')}
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
@@ -693,7 +693,7 @@ function LandingContent() {
 
       {/* ── FAQ ────────────────────────────────────────────────────────── */}
       <section className="py-20 px-4">
-        <div className="max-w-3xl mx-auto">
+        <div className="mmax-w-3xl mx-auto">
           <div className="text-center mb-14">
             <span className="text-sm font-medium text-[#e86a4a] uppercase tracking-wider">{t('faq.title')}</span>
             <h2 className="text-3xl sm:text-4xl font-bold text-foreground mt-2">{t('faq.subtitle')}</h2>

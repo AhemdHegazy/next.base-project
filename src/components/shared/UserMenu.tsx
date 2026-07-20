@@ -13,6 +13,13 @@ import { useAuth } from '@/contexts/AuthContext';
 
 interface UserMenuProps {
   onLogoutRequest: () => void;
+  /**
+   * Overrides the role subtitle under the name (e.g. a student's «جواز المعرفة» /
+   * «المؤثر المهاري»). Passed by StudentLayout from useAchievement() so this shared
+   * menu stays provider-agnostic — admin/manager/teacher pass nothing and keep
+   * their ROLE_LABELS subtitle.
+   */
+  titleOverride?: string;
 }
 
 function getInitials(name?: string | null, email?: string): string {
@@ -32,12 +39,12 @@ const ROLE_LABELS: Record<string, string> = {
   student: 'طالب',
 };
 
-export function UserMenu({ onLogoutRequest }: UserMenuProps) {
+export function UserMenu({ onLogoutRequest, titleOverride }: UserMenuProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
 
   const initials = getInitials(user?.name, user?.email);
-  const roleLabel = user?.role ? ROLE_LABELS[user.role] : '';
+  const roleLabel = titleOverride ?? (user?.role ? ROLE_LABELS[user.role] : '');
   const isStudent = user?.role === 'student';
   const rolePath = user?.role ?? 'admin';
   const profilePath      = isStudent ? '/profile'       : `/${rolePath}/profile`;

@@ -2,17 +2,20 @@
 
 namespace App\Http\Controllers\Api\Teacher;
 
+use App\Domain\Journey\Services\AttendanceQueueResolver;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Jobs\CheckPassportEligibility;
+use App\Models\Journey;
 use App\Models\Plan;
 use App\Models\StepSubmission;
 use App\Models\User;
 use App\Notifications\GenericNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class SubmissionController extends Controller
@@ -108,6 +111,10 @@ class SubmissionController extends Controller
             link: '/journey/steps/'.$sub->step_id,
         ), 'Approval notification failed');
 
+        // Approving this step may leave the student stuck at an attendance step
+        // (the next one to unlock) — one only the facilitator can clear.
+        $this->notifyTeacherAttendanceDue($teacher, $sub);
+
         return $this->successResponse(['id' => $sub->id, 'status' => 'approved', 'grade_awarded' => $grade]);
     }
 
@@ -144,6 +151,50 @@ class SubmissionController extends Controller
             User::find($sub->student_id)?->notify($notification);
         } catch (\Throwable $e) {
             Log::warning($logMessage, ['sub' => $sub->id, 'e' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * If this approval leaves the student's frontier on an attendance step, nudge
+     * the facilitator that a roster is waiting. Fires once per (student, step),
+     * guarded by a notifications-table lookup since no natural column records it.
+     * Best-effort: never fails the approve request the teacher just made.
+     */
+    private function notifyTeacherAttendanceDue(User $teacher, StepSubmission $sub): void
+    {
+        try {
+            $journey = Journey::where('is_active', true)->first();
+            if (! $journey) {
+                return;
+            }
+
+            $step = app(AttendanceQueueResolver::class)->frontierAttendance($journey, $sub->student_id);
+            if (! $step) {
+                return;
+            }
+
+            $already = DB::table('notifications')
+                ->where('notifiable_id', $teacher->id)
+                ->where('notifiable_type', User::class)
+                ->where('data->type', 'attendance_due')
+                ->where('data->student_id', $sub->student_id)
+                ->where('data->step_id', $step->id)
+                ->exists();
+            if ($already) {
+                return;
+            }
+
+            $studentName = User::find($sub->student_id)?->name ?? 'الطالب';
+
+            $teacher->notify(new GenericNotification(
+                type: 'attendance_due',
+                title: 'بانتظار تسجيل الحضور',
+                description: 'الطالب '.$studentName.' أكمل ما قبل «'.$step->title_ar.'» وبانتظار تسجيل حضوره.',
+                link: '/teacher/journey/steps/'.$step->id.'/attendance',
+                extra: ['student_id' => $sub->student_id, 'step_id' => $step->id],
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Attendance-due notification failed', ['sub' => $sub->id, 'e' => $e->getMessage()]);
         }
     }
 }

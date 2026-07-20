@@ -1,34 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, ClipboardCheck } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, Users } from 'lucide-react';
 import { TeacherLayout } from '@/components/teacher/TeacherLayout';
 import { teacherApi } from '@/services/teacherApiService';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
-interface QueueItem {
-  id: number;
-  student?: { id: number; name: string };
-  step?: { id: number; title_ar: string; type: string; grade_upper?: number; grade_lower?: number; is_primary?: boolean };
-  status: string;
-  updated_at?: string;
-}
-
-const TYPE_LABEL: Record<string, string> = {
-  reflection:      'تأمل',
-  guided_reading:  'قراءة موجهة',
-  skill_plan:      'خطة مهارية',
-  community_forum: 'مجتمع التطبيق',
-  knowledge_map:   'خريطة المعرفة',
-  compass:         'البوصلة المهارية',
-  assessment:      'قياس',
-};
-
-const fmtDate = (d?: string) => {
-  if (!d) return '—';
-  return new Date(d).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-};
+import { type QueueItem, QUEUE_TYPE_LABEL as TYPE_LABEL, fmtQueueDate as fmtDate } from '@/components/teacher/reviewQueue';
 
 export default function ApprovalQueue() {
   const navigate = useNavigate();
@@ -70,34 +49,57 @@ export default function ApprovalQueue() {
         )}
 
         <div className="space-y-2">
-          {items.map(item => (
-            <div
-              key={item.id}
-              className="flex items-center gap-4 rounded-xl border bg-card px-5 py-4 cursor-pointer hover:bg-accent/40 transition-colors"
-              onClick={() => navigate(`/teacher/journey/submissions/${item.id}`)}
-            >
-              <div className="flex-1 min-w-0">
-                <div className="font-medium">{item.student?.name ?? '—'}</div>
-                <div className="text-sm text-muted-foreground">
-                  {item.step?.title_ar ?? '—'}
-                  {item.step?.type && (
-                    <span className="mr-2 text-xs bg-muted px-1.5 py-0.5 rounded">
-                      {TYPE_LABEL[item.step.type] ?? item.step.type}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="text-left shrink-0 space-y-1">
-                {item.step?.grade_upper != null && (
-                  <div className="text-xs text-muted-foreground">
-                    حتى {item.step.grade_upper} نقطة
+          {items.map(item => {
+            const isAttendance = item.kind === 'attendance';
+            const onOpen = () => navigate(
+              isAttendance
+                ? `/teacher/journey/steps/${item.step?.id}/attendance`
+                : `/teacher/journey/submissions/${item.id}`
+            );
+
+            return (
+              <div
+                key={item.id}
+                className="flex items-center gap-4 rounded-xl border bg-card px-5 py-4 cursor-pointer hover:bg-accent/40 transition-colors"
+                onClick={onOpen}
+              >
+                <div className="flex-1 min-w-0">
+                  <div className="font-medium flex items-center gap-2">
+                    {isAttendance ? (item.step?.title_ar ?? '—') : (item.student?.name ?? '—')}
+                    {isAttendance && (
+                      <Badge variant="secondary" className="gap-1">
+                        <Users className="h-3 w-3" />
+                        حضور
+                      </Badge>
+                    )}
                   </div>
-                )}
-                <div className="text-xs text-muted-foreground">{fmtDate(item.updated_at)}</div>
+                  <div className="text-sm text-muted-foreground">
+                    {isAttendance ? (
+                      <>بانتظار تسجيل حضور {item.waiting_count ?? 0} طالب</>
+                    ) : (
+                      <>
+                        {item.step?.title_ar ?? '—'}
+                        {item.step?.type && (
+                          <span className="mr-2 text-xs bg-muted px-1.5 py-0.5 rounded">
+                            {TYPE_LABEL[item.step.type] ?? item.step.type}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="text-left shrink-0 space-y-1">
+                  {item.step?.grade_upper != null && (
+                    <div className="text-xs text-muted-foreground">
+                      حتى {item.step.grade_upper} نقطة
+                    </div>
+                  )}
+                  {!isAttendance && <div className="text-xs text-muted-foreground">{fmtDate(item.updated_at)}</div>}
+                </div>
+                <Button size="sm" variant="outline">{isAttendance ? 'تسجيل الحضور' : 'مراجعة'}</Button>
               </div>
-              <Button size="sm" variant="outline">مراجعة</Button>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </TeacherLayout>

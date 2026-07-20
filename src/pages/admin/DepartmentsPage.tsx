@@ -521,7 +521,7 @@ export default function AdminDepartmentsPage() {
         </Dialog>
 
         <Dialog open={!!drilldown} onOpenChange={(o) => !o && setDrilldown(null)}>
-          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogContent className="mmmax-w-2xl max-h-[80vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
                 {drilldown ? `${drillLabels[drilldown.type]} — ${drilldown.dept.name_ar}` : ''}

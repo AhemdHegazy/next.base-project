@@ -400,7 +400,7 @@ export default function RecommendationsPage() {
         <AdminPagination meta={meta} page={page} onPage={setPage} perPage={perPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
 
         <Dialog open={creating} onOpenChange={(o) => { if (!o) { setCreating(false); setFieldErrors({}); } }}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="mmmax-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>إضافة توصية</DialogTitle></DialogHeader>
             {FormBody()}
             <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
@@ -408,7 +408,7 @@ export default function RecommendationsPage() {
         </Dialog>
 
         <Dialog open={!!editing} onOpenChange={(o) => { if (!o) { setEditing(null); setFieldErrors({}); } }}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="mmmax-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>تعديل توصية</DialogTitle></DialogHeader>
             {FormBody()}
             <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>

@@ -16,6 +16,8 @@ export interface JourneyStep {
   type: string;
   order: number;
   is_primary: boolean;
+  duration_hours?: number | null;
+  duration_minutes?: number | null;
   grade_upper?: number | null;
   grade_lower?: number | null;
   approval_indicator: string;
@@ -73,6 +75,8 @@ export interface JourneyData {
   journey: JourneySummary | null;
   phases: JourneyPhase[];
   progress: JourneyProgress;
+  /** false until a facilitator (ميسّر) is assigned — the journey stays gated. */
+  has_teacher: boolean;
 }
 
 export interface JourneyAdmin {

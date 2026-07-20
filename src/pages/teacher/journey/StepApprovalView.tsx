@@ -161,7 +161,7 @@ export default function StepApprovalView() {
 
   return (
     <TeacherLayout>
-      <div className="max-w-2xl mx-auto space-y-5" dir="rtl">
+      <div className="mmmax-w-2xl mx-auto space-y-5" dir="rtl">
         <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
           <ArrowRight className="h-4 w-4 ml-1" />
           رجوع

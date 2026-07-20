@@ -598,6 +598,89 @@ export async function laravelPatch<T = unknown>(
 }
 
 /**
+ * POST a JSON body and receive a binary (non-JSON) response, e.g. a generated
+ * PDF. Mirrors laravelDownload but for POST + JSON payloads.
+ */
+export async function laravelPostBlob(
+  path: string,
+  body?: unknown,
+  options?: LaravelRequestOptions
+): Promise<{ blob: Blob; filename: string }> {
+  const baseUrl = getBaseUrl();
+  const url = new URL(buildUrl(baseUrl, path));
+  const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const accessToken = getAccessToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Accept': '*/*',
+      ...options?.headers,
+    };
+
+    if (accessToken) {
+      headers['Authorization'] = `Bearer ${accessToken}`;
+    }
+
+    const response = await fetch(url.toString(), {
+      method: 'POST',
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.status === 422) {
+      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
+      throw new LaravelApiError(
+        'VALIDATION_ERROR',
+        validationData.message || 'Validation failed',
+        response.status,
+        validationData.errors
+      );
+    }
+
+    if (!response.ok) {
+      throw new LaravelApiError(
+        'REQUEST_FAILED',
+        `Request failed with status ${response.status}`,
+        response.status
+      );
+    }
+
+    const blob = await response.blob();
+    const disposition = response.headers.get('Content-Disposition') ?? '';
+    const filenameMatch = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = filenameMatch?.[1] || 'download';
+
+    return { blob, filename };
+  } catch (error) {
+    clearTimeout(timeoutId);
+
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new LaravelApiError('TIMEOUT', `Request timed out after ${timeout}ms`, 0);
+    }
+
+    if (error instanceof LaravelApiError) {
+      throw error;
+    }
+
+    if (error instanceof TypeError && error.message.includes('fetch')) {
+      throw new LaravelApiError('NETWORK_ERROR', 'Network request failed. Please check your connection.', 0);
+    }
+
+    throw new LaravelApiError(
+      'UNKNOWN_ERROR',
+      error instanceof Error ? error.message : 'An unknown error occurred',
+      0
+    );
+  }
+}
+
+/**
  * Download a non-JSON response (e.g. CSV export) from Laravel API.
  */
 export async function laravelDownload(

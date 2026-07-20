@@ -14,7 +14,7 @@ use Mpdf\Mpdf;
 class PassportPdfService
 {
     /**
-     * Generate the passport PDF for the given record.
+     * Generate the passport PDF for the given record and persist it.
      * Returns the storage-relative path, or null on failure.
      */
     public function generate(PassportRecord $record): ?string
@@ -22,8 +22,13 @@ class PassportPdfService
         try {
             $record->loadMissing(['student.school.area', 'student.area', 'category']);
 
+            // Resolve the design by (active journey, category) — the same lookup the
+            // admin preview uses. It must NOT be gated on the passport step submission:
+            // a record whose step_submission_id is null (e.g. a journey with no
+            // passport-type step) still has a category and therefore a design, and
+            // gating here rendered those passports with no cover/inner image at all.
             $design = null;
-            if ($record->category_id && $record->stepSubmission) {
+            if ($record->category_id) {
                 $journey = Journey::where('is_active', true)->first();
                 if ($journey) {
                     $design = PassportDesign::where('journey_id', $journey->id)
@@ -32,28 +37,11 @@ class PassportPdfService
                 }
             }
 
-            $fields = $record->fields_json ?? [];
-
-            $pdf = $this->makePdf();
-
-            $html = view('passport.certificate', [
-                'record'      => $record,
-                'design'      => $design,
-                'fields'      => $fields,
-                'coverColor'  => $design?->cover_color ?: '#1F6B4C',
-                'coverImage'  => $design?->cover_image_path
-                    ? Storage::disk('public')->path($design->cover_image_path)
-                    : null,
-                'badgeImage'  => $design?->badge_image_path
-                    ? Storage::disk('public')->path($design->badge_image_path)
-                    : null,
-            ])->render();
-
-            $pdf->WriteHTML($html);
+            $bytes = $this->renderBytes($record, $design);
 
             $relative = "passports/pdf/{$record->uuid}.pdf";
             Storage::disk('public')->makeDirectory('passports/pdf');
-            Storage::disk('public')->put($relative, $pdf->Output($record->uuid . '.pdf', 'S'));
+            Storage::disk('public')->put($relative, $bytes);
 
             $record->update(['pdf_path' => $relative]);
 
@@ -64,8 +52,59 @@ class PassportPdfService
                 'error'     => $e->getMessage(),
                 'trace'     => $e->getTraceAsString(),
             ]);
+
             return null;
         }
+    }
+
+    /**
+     * Render the passport PDF for a record + design and return the raw bytes
+     * (no persistence). Used by the admin sample-preview endpoint so what the
+     * admin approves is exactly what students receive.
+     */
+    public function render(PassportRecord $record, ?PassportDesign $design): string
+    {
+        return $this->renderBytes($record, $design);
+    }
+
+    /**
+     * Shared render path: build the blade with the design's images + field
+     * positions and return the mPDF output as a string. Both generate() (which
+     * then persists) and render() (which returns the bytes) go through here.
+     */
+    private function renderBytes(PassportRecord $record, ?PassportDesign $design): string
+    {
+        $fields = $record->fields_json ?? [];
+
+        $pdf = $this->makePdf();
+
+        $html = view('passport.certificate', [
+            'record'         => $record,
+            'design'         => $design,
+            'fields'         => $fields,
+            'coverColor'     => $design?->cover_color ?: '#1F6B4C',
+            'coverImage'     => $this->localImagePath($design?->cover_image_path),
+            'innerImage'     => $this->localImagePath($design?->inner_image_path),
+            'badgeImage'     => $this->localImagePath($design?->badge_image_path),
+            'fieldPositions' => $design?->field_positions ?? [],
+        ])->render();
+
+        $pdf->WriteHTML($html);
+
+        return $pdf->Output($record->uuid . '.pdf', 'S');
+    }
+
+    /**
+     * Absolute on-disk path for a stored image, with forward slashes so the
+     * blade's `file://` URLs resolve on every platform (Windows included).
+     */
+    private function localImagePath(?string $storagePath): ?string
+    {
+        if (!$storagePath) {
+            return null;
+        }
+
+        return str_replace('\\', '/', Storage::disk('public')->path($storagePath));
     }
 
     /**
@@ -89,6 +128,7 @@ class PassportPdfService
 
         if ($design?->badge_image_path) {
             $record->update(['badge_path' => $design->badge_image_path]);
+
             return $design->badge_image_path;
         }
 
@@ -103,18 +143,29 @@ class PassportPdfService
         $defaultFontConfig = (new FontVariables())->getDefaults();
         $fontData = $defaultFontConfig['fontdata'];
 
-        // Optional Tajawal font (TTFs placed in storage/fonts/)
+        // Arabic passport fonts (TTFs placed in storage/fonts/). Each design field
+        // may pick amiri | tajawal | cairo; all three must be registered so the
+        // blade's per-field font-family resolves. Same faces are self-hosted as
+        // web fonts (public/fonts/arabic) so the React preview matches the PDF.
         $customFontPath = storage_path('fonts');
-        if (is_file($customFontPath . '/Tajawal-Regular.ttf')) {
-            $fontDirs[] = $customFontPath;
-            $fontData['tajawal'] = [
-                'R' => 'Tajawal-Regular.ttf',
-                'B' => 'Tajawal-Bold.ttf',
-            ];
-            $defaultFont = 'tajawal';
-        } else {
-            $defaultFont = 'dejavusans';
+        $fontDirs[] = $customFontPath;
+        foreach ([
+            'amiri'   => ['R' => 'Amiri-Regular.ttf',   'B' => 'Amiri-Bold.ttf'],
+            'tajawal' => ['R' => 'Tajawal-Regular.ttf', 'B' => 'Tajawal-Bold.ttf'],
+            'cairo'   => ['R' => 'Cairo-Regular.ttf',   'B' => 'Cairo-Bold.ttf'],
+        ] as $name => $files) {
+            if (is_file($customFontPath . '/' . $files['R'])) {
+                $fontData[$name] = $files;
+            } else {
+                // TODO: drop the missing TTF here to enable this face; never fall
+                // back to a Latin font for Arabic text.
+                Log::warning("Passport font missing: storage/fonts/{$files['R']} — '{$name}' will be unavailable.");
+            }
         }
+
+        $defaultFont = isset($fontData['amiri'])
+            ? 'amiri'
+            : (isset($fontData['tajawal']) ? 'tajawal' : 'dejavusans');
 
         $mpdf = new Mpdf([
             'mode'              => 'utf-8',

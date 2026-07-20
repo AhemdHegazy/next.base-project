@@ -13,9 +13,16 @@ class PassportDesign extends Model
 
     protected $fillable = [
         'journey_id', 'category_id',
-        'cover_color', 'cover_image_path', 'badge_image_path',
-        'default_future_path', 'default_role', 'subtitle_ar',
+        'cover_color', 'cover_image_path', 'inner_image_path', 'badge_image_path',
+        'field_positions',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'field_positions' => 'array',
+        ];
+    }
 
     public function journey(): BelongsTo
     {
@@ -31,6 +38,13 @@ class PassportDesign extends Model
     {
         return $this->cover_image_path
             ? Storage::disk('public')->url($this->cover_image_path)
+            : null;
+    }
+
+    public function getInnerImageUrlAttribute(): ?string
+    {
+        return $this->inner_image_path
+            ? Storage::disk('public')->url($this->inner_image_path)
             : null;
     }
 

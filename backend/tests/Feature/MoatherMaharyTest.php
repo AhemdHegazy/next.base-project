@@ -6,13 +6,13 @@ use App\Models\Category;
 use App\Models\Journey;
 use App\Models\JourneyPhase;
 use App\Models\JourneyStation;
-use App\Models\PassportDesign;
 use App\Models\PassportRecord;
 use App\Models\StepSubmission;
 use App\Models\SupportingResource;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 
 uses(RefreshDatabase::class);
 
@@ -128,6 +128,112 @@ test('passport eligibility rejects students below passport_threshold', function 
     expect(PassportRecord::where('student_id', $student->id)->exists())->toBeFalse();
 });
 
+test('passport fields_json takes future_path and role from the compass choice', function () {
+    Queue::fake();
+
+    $student  = User::factory()->student()->create();
+    $category = Category::create([
+        'name_ar' => 'المهارات الرقمية', 'name_en' => 'Digital', 'order' => 1, 'weight' => 1,
+    ]);
+
+    $journey = Journey::create([
+        'title_ar' => 'رحلة', 'title_en' => 'J',
+        'is_active' => true, 'passport_threshold' => 50, 'badge_threshold' => 80,
+    ]);
+    $phase = JourneyPhase::create([
+        'journey_id' => $journey->id, 'title_ar' => 'م', 'title_en' => 'P', 'order' => 1,
+    ]);
+    $station = JourneyStation::create([
+        'phase_id' => $phase->id, 'title_ar' => 'ح', 'title_en' => 'S', 'order' => 1,
+    ]);
+
+    // Scored reflection step carries the student above the passport threshold.
+    $step = Activity::create([
+        'journey_id' => $journey->id, 'station_id' => $station->id,
+        'title_ar' => 'خ', 'title_en' => 'S', 'type' => 'reflection',
+        'is_active' => true, 'is_primary' => true,
+        'grade_upper' => 100, 'grade_lower' => 50, 'order' => 1,
+    ]);
+    StepSubmission::create([
+        'step_id' => $step->id, 'student_id' => $student->id,
+        'status' => 'approved', 'grade_awarded' => 60, 'approved_at' => now(),
+    ]);
+
+    // Compass step + the student's Part B choice. grade_upper 0 keeps it out of scoring,
+    // but the approved submission still satisfies the completion gate.
+    $compass = Activity::create([
+        'journey_id' => $journey->id, 'station_id' => $station->id,
+        'title_ar' => 'ب', 'title_en' => 'Compass', 'type' => 'compass',
+        'is_active' => true, 'grade_upper' => 0, 'grade_lower' => 0, 'order' => 2,
+    ]);
+    StepSubmission::create([
+        'step_id' => $compass->id, 'student_id' => $student->id,
+        'status' => 'approved', 'grade_awarded' => 0, 'approved_at' => now(),
+        'content_json' => [
+            'chosen_category_id' => $category->id,
+            'chosen_path' => ['id' => 1, 'name' => 'مطور تطبيقات'],
+            'chosen_role' => ['id' => 2, 'name' => 'مبتكر رقمي'],
+        ],
+    ]);
+
+    (new CheckPassportEligibility($student->id))->handle();
+
+    $record = PassportRecord::where('student_id', $student->id)->first();
+    expect($record)->not->toBeNull();
+    expect($record->fields_json['future_path'])->toBe('مطور تطبيقات');
+    expect($record->fields_json['role'])->toBe('مبتكر رقمي');
+});
+
+test('passport fields_json falls back when the compass has no path/role', function () {
+    Queue::fake();
+
+    $student  = User::factory()->student()->create();
+    $category = Category::create([
+        'name_ar' => 'المهارات الرقمية', 'name_en' => 'Digital', 'order' => 1, 'weight' => 1,
+    ]);
+
+    $journey = Journey::create([
+        'title_ar' => 'رحلة', 'title_en' => 'J',
+        'is_active' => true, 'passport_threshold' => 50, 'badge_threshold' => 80,
+    ]);
+    $phase = JourneyPhase::create([
+        'journey_id' => $journey->id, 'title_ar' => 'م', 'title_en' => 'P', 'order' => 1,
+    ]);
+    $station = JourneyStation::create([
+        'phase_id' => $phase->id, 'title_ar' => 'ح', 'title_en' => 'S', 'order' => 1,
+    ]);
+
+    $step = Activity::create([
+        'journey_id' => $journey->id, 'station_id' => $station->id,
+        'title_ar' => 'خ', 'title_en' => 'S', 'type' => 'reflection',
+        'is_active' => true, 'is_primary' => true,
+        'grade_upper' => 100, 'grade_lower' => 50, 'order' => 1,
+    ]);
+    StepSubmission::create([
+        'step_id' => $step->id, 'student_id' => $student->id,
+        'status' => 'approved', 'grade_awarded' => 60, 'approved_at' => now(),
+    ]);
+
+    // Compass with a domain choice but no path/role selection.
+    $compass = Activity::create([
+        'journey_id' => $journey->id, 'station_id' => $station->id,
+        'title_ar' => 'ب', 'title_en' => 'Compass', 'type' => 'compass',
+        'is_active' => true, 'grade_upper' => 0, 'grade_lower' => 0, 'order' => 2,
+    ]);
+    StepSubmission::create([
+        'step_id' => $compass->id, 'student_id' => $student->id,
+        'status' => 'approved', 'grade_awarded' => 0, 'approved_at' => now(),
+        'content_json' => ['chosen_category_id' => $category->id],
+    ]);
+
+    (new CheckPassportEligibility($student->id))->handle();
+
+    $record = PassportRecord::where('student_id', $student->id)->first();
+    expect($record)->not->toBeNull();
+    expect($record->fields_json['future_path'])->toBe('');
+    expect($record->fields_json['role'])->toBe('مؤثر مهاري');
+});
+
 // ─── Journey validation (Prompt 1) ──────────────────────────────────────────
 
 test('admin cannot set badge_threshold lower than passport_threshold', function () {
@@ -186,17 +292,20 @@ test('admin can upsert a passport design', function () {
     );
 
     $this->postJson("/api/v1/admin/journeys/{$journey->id}/passport-designs/{$category->id}", [
-        'cover_color'         => '#1F6B4C',
-        'default_future_path' => 'ريادة',
-        'default_role'        => 'مؤثر',
+        'cover_color' => '#1F6B4C',
     ])->assertOk();
 
     $this->assertDatabaseHas('passport_designs', [
-        'journey_id'          => $journey->id,
-        'category_id'         => $category->id,
-        'cover_color'         => '#1F6B4C',
-        'default_future_path' => 'ريادة',
+        'journey_id'  => $journey->id,
+        'category_id' => $category->id,
+        'cover_color' => '#1F6B4C',
     ]);
+});
+
+test('passport_designs no longer carries the default path/role/subtitle columns', function () {
+    expect(Schema::hasColumn('passport_designs', 'default_future_path'))->toBeFalse();
+    expect(Schema::hasColumn('passport_designs', 'default_role'))->toBeFalse();
+    expect(Schema::hasColumn('passport_designs', 'subtitle_ar'))->toBeFalse();
 });
 
 // ─── SupportingResource (Prompt 5) ───────────────────────────────────────────

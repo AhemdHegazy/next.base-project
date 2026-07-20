@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { PassportStatsPanel } from '@/components/passport/PassportStatsPanel';
+import type { PassportStatsData } from '@/types/passport';
 
 interface StudentRow {
   id: number;
@@ -24,6 +26,7 @@ interface StudentRow {
 interface DashboardData {
   students: StudentRow[];
   pending_count: number;
+  passport_stats?: PassportStatsData | null;
 }
 
 export default function TeacherJourneyDashboard() {
@@ -64,6 +67,8 @@ export default function TeacherJourneyDashboard() {
         </div>
 
         {loading && <div className="text-center py-20 text-muted-foreground">جارٍ التحميل…</div>}
+
+        {!loading && data && <PassportStatsPanel stats={data.passport_stats} />}
 
         {!loading && data && (
           <div className="rounded-md border">

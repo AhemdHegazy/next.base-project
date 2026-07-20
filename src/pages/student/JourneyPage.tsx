@@ -7,9 +7,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { JourneyAssessmentResultsDialog } from '@/components/journey/JourneyAssessmentResultsDialog';
 import { JourneyWorldMap } from '@/components/journey/JourneyWorldMap';
-import { JourneyRoadmap } from '@/components/journey/JourneyRoadmap';
+import { JourneyFlow } from '@/components/journey/JourneyFlow';
 import { JourneyPointsBar } from '@/components/journey/JourneyPointsBar';
-import { ThresholdCelebrationDialog } from '@/components/journey/ThresholdCelebrationDialog';
 import { StepDetailSheet } from '@/components/journey/StepDetailSheet';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
@@ -24,7 +23,7 @@ import {
   type CurrentStepRef,
 } from '@/lib/journey-progress';
 import { motivationalMessage } from '@/lib/journey-thresholds';
-import { useThresholdCelebration } from '@/hooks/use-threshold-celebration';
+import { useActivityCelebration } from '@/hooks/use-activity-celebration';
 
 const ASSESSMENT_TYPES = new Set(['assessment', 'assessment_pre', 'assessment_post']);
 
@@ -384,6 +383,10 @@ export default function StudentJourneyPage() {
   const phases = data?.phases.filter((p) => !p.is_external) ?? [];
   const currentStep = useMemo(() => (data ? findCurrentStep(data.phases) : null), [data]);
 
+  // The guided walkthrough (OnboardingProvider) drives the journey-page tour now —
+  // it spotlights `journey-progress` and `journey-views` on this page as part of the
+  // continuous, cross-page onboarding.
+
   // Only the list renders `journey-step-*` anchors, so scrolling to the current
   // step is meaningless (and jumps the page) in the map/roadmap views.
   useEffect(() => {
@@ -408,36 +411,30 @@ export default function StudentJourneyPage() {
       )
     : null;
 
-  // Approval happens facilitator-side, so a crossing only ever surfaces as a jump in
-  // the payload this page refetches on mount.
-  const { celebration, dismiss } = useThresholdCelebration(
-    data?.journey?.id,
-    progress?.earned_points,
-    data?.journey?.passport_threshold,
-    data?.journey?.badge_threshold,
-  );
+  // Passport/badge celebrations are no longer gated here by localStorage — the
+  // server `celebration_level` gate drives them via useAchievement()/pending (C1),
+  // fired from CelebrationHost in StudentLayout (C2). The points bar + motivational
+  // line below still read the thresholds directly.
+  //
+  // The small tier lives here: a facilitator approval only surfaces as a jump in
+  // this payload on mount, so this is where newly-approved activities get their burst.
+  useActivityCelebration(data, data?.journey?.id ?? undefined);
 
   return (
     <TooltipProvider delayDuration={200}>
       <StudentLayout title="رحلتي">
-        <ThresholdCelebrationDialog
-          tier={celebration?.tier ?? null}
-          threshold={celebration?.threshold}
-          open={!!celebration}
-          onOpenChange={(o) => { if (!o) dismiss(); }}
-        />
         {/* Only the map wants the full width — its artwork is the hero. The roadmap
             is a ~520px track and the list is a column; both read better narrow than
             stranded in a wide, mostly-empty card. */}
         <div
           className={cn(
             'space-y-6 mx-auto',
-            view === 'map' ? 'max-w-5xl' : view === 'roadmap' ? 'max-w-3xl' : 'max-w-2xl',
+            view === 'map' ? 'max-w-5xl' : view === 'roadmap' ? 'max-w-6xl' : 'max-w-2xl',
           )}
           dir="rtl"
         >
-        {data?.journey && (
-          <div className="rounded-xl border bg-card p-5">
+        {data?.journey && data?.has_teacher && (
+          <div data-tour="journey-progress" className="rounded-xl border bg-card p-5">
             {/* justify-between puts the title at the start and the nudge at the end —
                 under RTL that's the title right, the message left. */}
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -486,16 +483,24 @@ export default function StudentJourneyPage() {
           </div>
         )}
 
-        {!loading && !data?.journey && (
+        {/* Gate: the journey stays locked until a facilitator (ميسّر) is assigned.
+            Takes precedence over the journey/no-journey states below. */}
+        {!loading && data && !data.has_teacher && (
+          <div className="text-center py-20 text-muted-foreground">
+            <p>لم يتم تعيين ميسير لك , انتظر حتي يتم اسناد معلم لك , سنقوم بأرسال إيميل لك</p>
+          </div>
+        )}
+
+        {!loading && data?.has_teacher && !data?.journey && (
           <div className="text-center py-20 text-muted-foreground">
             <p>لا توجد رحلة نشطة حالياً.</p>
             <p className="text-sm mt-1">تواصل مع الميسر للمزيد من المعلومات.</p>
           </div>
         )}
 
-        {!loading && data?.journey && (
+        {!loading && data?.has_teacher && data?.journey && (
           <>
-            <Tabs value={view} onValueChange={(v) => changeView(v as JourneyView)}>
+            <Tabs value={view} onValueChange={(v) => changeView(v as JourneyView)} data-tour="journey-views">
               <TabsList>
                 <TabsTrigger value="map" className="gap-1.5">
                   <Map className="h-4 w-4" /> الخريطة
@@ -523,9 +528,8 @@ export default function StudentJourneyPage() {
             )}
 
             {view === 'roadmap' && (
-              <JourneyRoadmap
+              <JourneyFlow
                 phases={data.phases}
-                mode="progress"
                 onStepClick={(step, ctx) => setSheet({ step, stationId: ctx.station?.id })}
               />
             )}

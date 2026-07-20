@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Domain\Journey\Services\StudentJourneyProgress;
+use App\Domain\Passport\Services\PassportStats;
+use App\Domain\Reports\JourneyReportStats;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
@@ -27,57 +29,17 @@ class JourneyOverviewController extends Controller
             return $this->successResponse(null);
         }
 
-        $phase2Steps   = $this->phase2Steps($journey);
-        $phase2StepIds = $phase2Steps->pluck('id');
-        $stepsCount    = $phase2StepIds->count();
-        $totalPossible = (int) $phase2Steps->sum('grade_upper');
-
         $students = User::where('role', 'student')
             ->where('is_active', true)
             ->with('school:id,department_id')
             ->get(['id', 'name', 'area_id', 'department_id', 'school_id']);
 
-        $subsByStudent = StepSubmission::whereIn('student_id', $students->pluck('id'))
-            ->whereIn('step_id', $phase2StepIds)
-            ->get(['student_id', 'status', 'grade_awarded'])
-            ->groupBy('student_id');
-
-        // student_id => has_badge (key present ⇒ the student holds a passport)
-        $passportByStudent = PassportRecord::pluck('has_badge', 'student_id');
-
-        $countsFor = function ($studentIds) use ($subsByStudent, $passportByStudent, $stepsCount, $totalPossible) {
-            $c = [
-                'students' => 0, 'completed' => 0, 'passports' => 0, 'badges' => 0,
-                'approved' => 0, 'pending' => 0, 'earned' => 0,
-            ];
-
-            foreach ($studentIds as $sid) {
-                $c['students']++;
-
-                $subs     = $subsByStudent->get($sid, collect());
-                $approved = $subs->where('status', 'approved');
-
-                $c['approved'] += $approved->count();
-                $c['pending']  += $subs->where('status', 'submitted')->count();
-                $c['earned']   += (int) $approved->sum('grade_awarded');
-
-                if ($stepsCount > 0 && $approved->count() >= $stepsCount) {
-                    $c['completed']++;
-                }
-
-                if ($passportByStudent->has($sid)) {
-                    $c['passports']++;
-                    if ($passportByStudent->get($sid)) {
-                        $c['badges']++;
-                    }
-                }
-            }
-
-            $denominator      = $totalPossible * max($c['students'], 1);
-            $c['percentage']  = $denominator > 0 ? round(($c['earned'] / $denominator) * 100, 1) : 0;
-
-            return $c;
-        };
+        // Counts come from the shared reporting service — the same numbers the
+        // teacher/manager/admin reports use. Loaded once for all students; counts()
+        // then runs over each area/manager/teacher subset in memory.
+        $stats      = app(JourneyReportStats::class)->load($students->pluck('id'));
+        $stepsCount = $stats->stepsCount();
+        $countsFor  = fn ($studentIds) => $stats->counts(collect($studentIds));
 
         $row = fn (array $meta, array $c) => array_merge($meta, [
             'students_count'  => $c['students'],
@@ -140,6 +102,7 @@ class JourneyOverviewController extends Controller
             'areas'    => $areaRows,
             'managers' => $managerRows,
             'teachers' => $teacherRows,
+            'passport_stats' => app(PassportStats::class)->byCategory($students->pluck('id')),
         ]);
     }
 
@@ -217,7 +180,7 @@ class JourneyOverviewController extends Controller
             ->groupBy('student_id');
 
         $passportByStudent = PassportRecord::whereIn('student_id', $ids)
-            ->get(['student_id', 'has_badge'])
+            ->get(['student_id', 'has_badge', 'pdf_path', 'badge_path'])
             ->keyBy('student_id');
 
         $rows = collect($paginator->items())->map(function ($student) use ($subsByStudent, $passportByStudent, $stepsCount, $totalPossible) {
@@ -241,6 +204,8 @@ class JourneyOverviewController extends Controller
                 'completed'      => $stepsCount > 0 && $approved->count() >= $stepsCount,
                 'has_passport'   => (bool) $passport,
                 'has_badge'      => (bool) ($passport->has_badge ?? false),
+                'pdf_url'        => $passport?->pdf_path   ? Storage::disk('public')->url($passport->pdf_path)   : null,
+                'badge_url'      => $passport?->badge_path ? Storage::disk('public')->url($passport->badge_path) : null,
             ];
         });
 
@@ -280,8 +245,9 @@ class JourneyOverviewController extends Controller
     }
 
     /**
-     * The graded phase-2 steps — the same definition CheckPassportEligibility
-     * uses, so the counters here agree with the issued passports.
+     * The graded phase-2 steps — active, graded station steps in internal
+     * (non-external) phases. The same definition CheckPassportEligibility uses,
+     * so the counters here agree with the issued passports.
      *
      * @return \Illuminate\Database\Eloquent\Collection<int, Activity>
      */
@@ -292,6 +258,7 @@ class JourneyOverviewController extends Controller
             ->where('is_active', true)
             ->whereNotNull('grade_upper')
             ->where('grade_upper', '>', 0)
+            ->whereDoesntHave('phase', fn ($q) => $q->where('is_external', true))
             ->get(['id', 'grade_upper']);
     }
 }

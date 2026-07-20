@@ -32,6 +32,7 @@ class NotifyAssignment
             title: 'تم إسنادك إلى ميسر',
             description: "تم إسنادك إلى الميسر {$teacher->name}.",
             link: '/journey',
+            channels: ['database', 'mail'],
         ), ['teacher' => $teacher->id, 'student' => $student->id]);
     }
 
@@ -50,6 +51,7 @@ class NotifyAssignment
                 title: 'تم إسنادك إلى ميسر',
                 description: "تم إسنادك إلى الميسر {$teacher->name}.",
                 link: '/journey',
+                channels: ['database', 'mail'],
             ), ['teacher' => $teacher->id, 'student' => $student->id]);
         }
 

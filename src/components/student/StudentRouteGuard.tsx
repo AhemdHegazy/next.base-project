@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { AchievementProvider } from '@/contexts/AchievementContext';
 import { getCurrentUser } from '@/services/authService';
 import { Loader2 } from 'lucide-react';
 
@@ -29,8 +30,7 @@ export function StudentRouteGuard({ children }: StudentRouteGuardProps) {
           return;
         }
 
-        const userRole = (currentUser as any).role as string;
-        setIsStudent(userRole === 'student');
+        setIsStudent(currentUser.role === 'student');
       } catch (error) {
         console.error('Error checking student role:', error);
         setIsStudent(false);
@@ -68,5 +68,13 @@ export function StudentRouteGuard({ children }: StudentRouteGuardProps) {
     return null;
   }
 
-  return <>{children}</>;
+  // Verified student: wrap the page (and its StudentLayout header/sidebar) in the
+  // achievement status so every student surface reads one passport/badge source of
+  // truth. Mounted here — never for admin/manager/teacher — so it only fetches for
+  // students. Not in AuthProvider (that spans all roles).
+  return (
+    <AchievementProvider>
+      {children}
+    </AchievementProvider>
+  );
 }

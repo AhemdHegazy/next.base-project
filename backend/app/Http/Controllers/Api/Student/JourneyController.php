@@ -23,6 +23,9 @@ class JourneyController extends Controller
     {
         $student = auth()->user();
 
+        // The journey stays locked until a facilitator (ميسّر) is assigned.
+        $hasTeacher = TeacherStudent::where('student_id', $student->id)->exists();
+
         $journey = Journey::where('is_active', true)
             ->with(['phases' => function ($q) {
                 $q->orderBy('order')->with([
@@ -39,7 +42,7 @@ class JourneyController extends Controller
             ->first();
 
         if (!$journey) {
-            return $this->successResponse(['journey' => null, 'phases' => [], 'progress' => $this->emptyProgress()]);
+            return $this->successResponse(['journey' => null, 'phases' => [], 'progress' => $this->emptyProgress(), 'has_teacher' => $hasTeacher]);
         }
 
         // Load all student submissions for this journey in one query
@@ -122,6 +125,7 @@ class JourneyController extends Controller
                 'passport_threshold' => $journey->passport_threshold,
                 'badge_threshold'    => $journey->badge_threshold,
             ],
+            'has_teacher' => $hasTeacher,
             'phases'  => $phases,
             'progress' => [
                 'earned_points'    => (int) $earnedPoints,
@@ -325,6 +329,8 @@ class JourneyController extends Controller
             'type'                 => $step->type,
             'order'                => $step->order,
             'is_primary'           => $step->is_primary,
+            'duration_hours'       => $step->duration_hours,
+            'duration_minutes'     => $step->duration_minutes,
             'grade_upper'          => $step->grade_upper,
             'grade_lower'          => $step->grade_lower,
             'approval_indicator'   => $step->approval_indicator,

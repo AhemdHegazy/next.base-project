@@ -36,12 +36,15 @@ class CheckPassportEligibility implements ShouldQueue
         $passportThreshold = $journey->passport_threshold ?? PHP_INT_MAX;
         $badgeThreshold    = $journey->badge_threshold ?? PHP_INT_MAX;
 
-        // Phase 2 steps are those with a station_id (not phase 3/4 steps)
+        // Phase 2 steps are those with a station_id (not phase 3/4 steps).
+        // External phases carry no stations today; the is_external guard keeps
+        // this set in lock-step with JourneyOverviewController::phase2Steps().
         $phase2Steps = Activity::where('journey_id', $journey->id)
             ->whereNotNull('station_id')
             ->where('is_active', true)
             ->whereNotNull('grade_upper')
             ->where('grade_upper', '>', 0)
+            ->whereDoesntHave('phase', fn ($q) => $q->where('is_external', true))
             ->get();
 
         if ($phase2Steps->isEmpty()) return;
@@ -101,11 +104,18 @@ class CheckPassportEligibility implements ShouldQueue
         $compassStep = Activity::where('journey_id', $journey->id)->where('type', 'compass')->first();
         $chosenCategoryId = null;
 
+        // Path/role the student chose in the compass (Part B). Fall back to the old
+        // defaults so a journey without a compass path/role still issues cleanly.
+        $chosenPathName = '';
+        $chosenRoleName = 'مؤثر مهاري';
+
         if ($compassStep) {
             $compassSub = StepSubmission::where('step_id', $compassStep->id)
                 ->where('student_id', $this->studentId)
                 ->first();
             $chosenCategoryId = data_get($compassSub?->content_json, 'chosen_category_id');
+            $chosenPathName   = data_get($compassSub?->content_json, 'chosen_path.name') ?: '';
+            $chosenRoleName   = data_get($compassSub?->content_json, 'chosen_role.name') ?: 'مؤثر مهاري';
         }
 
         $topCategory = $chosenCategoryId
@@ -114,11 +124,11 @@ class CheckPassportEligibility implements ShouldQueue
 
         $fieldsJson = [
             'student_name' => $student->name,
-            'school'       => $student->school?->name ?? '',
-            'city'         => $student->school?->area?->name ?? $student->area?->name ?? '',
+            'school'       => $student->school?->name_ar ?? '',
+            'city'         => $student->school?->area?->name_ar ?? $student->area?->name_ar ?? '',
             'domain'       => $topCategory?->name_ar ?? 'مهارات متكاملة',
-            'future_path'  => '',
-            'role'         => 'مؤثر مهاري',
+            'future_path'  => $chosenPathName,
+            'role'         => $chosenRoleName,
         ];
 
         // Ensure passport step submission exists and is approved

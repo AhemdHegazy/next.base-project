@@ -12,6 +12,7 @@ import type { CreateTypes } from 'canvas-confetti';
 const COLORS = ['#0d9488', '#f59e0b', '#ffffff'];
 
 const SCHOOL_PRIDE_MS = 2800;
+const FIREWORKS_MS = 6000; // huge, but not an obstruction
 
 let instance: Promise<CreateTypes> | null = null;
 
@@ -98,6 +99,48 @@ export async function fireSchoolPride(): Promise<() => void> {
     void confetti({ particleCount: 2, angle: 120, spread: 55, origin: { x: 1 }, colors: COLORS });
 
     if (Date.now() < end) frame = requestAnimationFrame(tick);
+  };
+
+  tick();
+
+  return () => {
+    stopped = true;
+    cancelAnimationFrame(frame);
+  };
+}
+
+/**
+ * canvas-confetti's "Fireworks" recipe — random shells raining across the whole
+ * screen for FIREWORKS_MS. The top tier, reserved for earning بادج المؤثر المهاري.
+ *
+ * Like fireSchoolPride, this returns a stop function the caller MUST invoke on
+ * close/unmount, or the shells keep launching over a dismissed popup.
+ */
+export async function fireFireworks(): Promise<() => void> {
+  if (prefersReducedMotion()) return () => {};
+
+  const confetti = await getConfetti();
+  const end = Date.now() + FIREWORKS_MS;
+  let frame = 0;
+  let stopped = false;
+
+  const rand = (min: number, max: number) => Math.random() * (max - min) + min;
+
+  const tick = () => {
+    if (stopped) return;
+
+    const left = end - Date.now();
+    if (left <= 0) return;
+
+    // Thin the shells out as the finale approaches, so it winds down rather than
+    // cutting off mid-burst.
+    const particleCount = 50 * (left / FIREWORKS_MS);
+    void confetti({ startVelocity: 30, spread: 360, ticks: 60, particleCount,
+      origin: { x: rand(0.1, 0.3), y: Math.random() - 0.2 }, colors: COLORS });
+    void confetti({ startVelocity: 30, spread: 360, ticks: 60, particleCount,
+      origin: { x: rand(0.7, 0.9), y: Math.random() - 0.2 }, colors: COLORS });
+
+    frame = requestAnimationFrame(tick);
   };
 
   tick();

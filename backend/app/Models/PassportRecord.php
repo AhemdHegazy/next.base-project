@@ -15,7 +15,7 @@ class PassportRecord extends Model
         'student_id', 'step_submission_id', 'category_id',
         'score_percentage', 'uuid', 'issued_at',
         'pdf_path', 'badge_path', 'fields_json', 'is_ready',
-        'total_score', 'has_badge',
+        'total_score', 'has_badge', 'celebration_level',
         'passport_notified_at', 'badge_notified_at',
     ];
 
@@ -27,6 +27,7 @@ class PassportRecord extends Model
             'score_percentage'     => 'decimal:2',
             'total_score'          => 'integer',
             'has_badge'            => 'boolean',
+            'celebration_level'    => 'integer',
             'passport_notified_at' => 'datetime',
             'badge_notified_at'    => 'datetime',
         ];

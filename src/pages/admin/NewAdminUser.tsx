@@ -66,7 +66,7 @@ export default function NewAdminUser() {
 
   return (
     <AdminLayout title="New Admin User">
-      <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
+      <form onSubmit={handleSubmit} className="space-y-6 mmmax-w-2xl">
         <div className="flex items-center gap-4">
           <Button type="button" variant="ghost" size="icon" onClick={() => navigate('/admin/admin-users')}>
             <ArrowLeft className="h-5 w-5" />

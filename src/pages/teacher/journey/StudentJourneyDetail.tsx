@@ -33,6 +33,7 @@ import type {
 } from '@/types/plan';
 import { cn } from '@/lib/utils';
 import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
+import { PassportDownloads } from '@/components/passport/PassportDownloads';
 import { StationProgressCounts, type Counts } from '@/components/teacher/StationProgressCounts';
 
 interface StepRow {
@@ -561,7 +562,7 @@ export default function StudentJourneyDetail() {
 
   return (
     <TeacherLayout>
-      <div className="max-w-2xl mx-auto space-y-5" dir="rtl">
+      <div className="mmmax-w-2xl mx-auto space-y-5" dir="rtl">
         <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
           <ArrowRight className="h-4 w-4 ml-1" />
           رجوع
@@ -581,8 +582,13 @@ export default function StudentJourneyDetail() {
                   {data.earned} / {data.total_points} نقطة
                 </p>
                 {data.passport?.has_passport && (
-                  <div className="mt-2">
+                  <div className="mt-2 space-y-2">
                     <PassportBadge passport={data.passport} size="lg" />
+                    <PassportDownloads
+                      pdf_url={data.passport.pdf_url}
+                      badge_url={data.passport.badge_url}
+                      name={data.student.name}
+                    />
                   </div>
                 )}
               </div>

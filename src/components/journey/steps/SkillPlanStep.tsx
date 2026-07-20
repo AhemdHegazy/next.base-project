@@ -363,7 +363,7 @@ export default function SkillPlanStep({
       </Dialog>
 
       <Dialog open={workDialog.open} onOpenChange={o => !o && closeWorkDialog()}>
-        <DialogContent className="max-w-2xl" dir="rtl">
+        <DialogContent className="mmmax-w-2xl" dir="rtl">
           <DialogHeader>
             <DialogTitle>{workDialog.editing ? 'تعديل صف عمل' : 'إضافة صف عمل'}</DialogTitle>
           </DialogHeader>

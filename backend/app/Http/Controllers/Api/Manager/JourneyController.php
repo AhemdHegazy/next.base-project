@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\Manager;
 
+use App\Domain\Passport\Services\PassportStats;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Http\Traits\BuildsJourneyMap;
 use App\Models\Activity;
 use App\Models\Journey;
 use App\Models\StepSubmission;
@@ -13,6 +15,18 @@ use Illuminate\Http\JsonResponse;
 class JourneyController extends Controller
 {
     use ApiResponse;
+    use BuildsJourneyMap;
+
+    /** Read-only structure preview of the active journey — the same view as the admin map. */
+    public function map(): JsonResponse
+    {
+        $journey = Journey::where('is_active', true)->first();
+        if (! $journey) {
+            return $this->successResponse(['journey' => null, 'phases' => []]);
+        }
+
+        return $this->successResponse($this->journeyMapPayload($journey));
+    }
 
     public function overview(): JsonResponse
     {
@@ -28,6 +42,15 @@ class JourneyController extends Controller
             ->withCount('students')
             ->get();
 
+        // The manager's department students — the scope for both the progress rows
+        // and the passport/badge counts. Computed up front so the counts are the
+        // same set whether or not a journey is active.
+        $areaStudentIds = User::where('role', 'student')
+            ->whereHas('school', fn ($q) => $q->where('department_id', $deptId))
+            ->pluck('id');
+
+        $passportStats = app(PassportStats::class)->byCategory($areaStudentIds);
+
         if (!$journey) {
             return $this->successResponse([
                 'journey'  => null,
@@ -37,16 +60,14 @@ class JourneyController extends Controller
                     'approved_count' => 0, 'pending_count' => 0, 'percentage' => 0,
                 ]),
                 'summary' => ['total_students' => 0, 'total_approved' => 0, 'total_pending' => 0],
+                'passport_stats' => $passportStats,
             ]);
         }
 
         $phase2StepIds = Activity::where('journey_id', $journey->id)
             ->whereNotNull('station_id')
             ->where('is_active', true)
-            ->pluck('id');
-
-        $areaStudentIds = User::where('role', 'student')
-            ->whereHas('school', fn ($q) => $q->where('department_id', $deptId))
+            ->whereDoesntHave('phase', fn ($q) => $q->where('is_external', true))
             ->pluck('id');
 
         $allSubs = StepSubmission::whereIn('student_id', $areaStudentIds)
@@ -83,6 +104,7 @@ class JourneyController extends Controller
                 'total_approved' => $allSubs->where('status', 'approved')->count(),
                 'total_pending'  => $allSubs->where('status', 'submitted')->count(),
             ],
+            'passport_stats' => $passportStats,
         ]);
     }
 
@@ -113,6 +135,7 @@ class JourneyController extends Controller
         $phase2StepIds = Activity::where('journey_id', $journey->id)
             ->whereNotNull('station_id')
             ->where('is_active', true)
+            ->whereDoesntHave('phase', fn ($q) => $q->where('is_external', true))
             ->pluck('id');
 
         $totalPossible = Activity::whereIn('id', $phase2StepIds)->sum('grade_upper');

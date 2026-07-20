@@ -87,7 +87,7 @@ export default function ManagerNotificationsPage() {
 
   return (
     <ManagerLayout title="الإشعارات">
-      <div dir="rtl" className="max-w-2xl mx-auto space-y-4">
+      <div dir="rtl" className="mmmax-w-2xl mx-auto space-y-4">
         {/* Header row */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">

@@ -13,6 +13,9 @@ import {
   StudentJourneyProgress,
   type StudentJourneyData,
 } from '@/components/journey/StudentJourneyProgress';
+import { PassportStatsPanel } from '@/components/passport/PassportStatsPanel';
+import { PassportDownloads } from '@/components/passport/PassportDownloads';
+import type { PassportStatsData } from '@/types/passport';
 import { cn } from '@/lib/utils';
 
 /** Every overview row — area, manager or teacher — carries the same counts. */
@@ -46,6 +49,7 @@ interface OverviewData {
   areas: ScopeRow[];
   managers: ScopeRow[];
   teachers: ScopeRow[];
+  passport_stats?: PassportStatsData | null;
 }
 
 interface StudentRow {
@@ -62,6 +66,8 @@ interface StudentRow {
   completed: boolean;
   has_passport: boolean;
   has_badge: boolean;
+  pdf_url?: string | null;
+  badge_url?: string | null;
 }
 
 interface StudentsPage {
@@ -227,6 +233,9 @@ export default function AdminJourneyOverviewPage() {
               ))}
             </div>
 
+            {/* Passport / badge counts per skill-domain */}
+            <PassportStatsPanel stats={data.passport_stats} />
+
             {/* Tab switcher */}
             <div className="flex gap-2 border-b">
               {(['areas', 'managers', 'teachers'] as Tab[]).map(t => (
@@ -382,12 +391,13 @@ function StudentsList({ view, onOpenStudent }: {
                   <TableHead className="text-right">النقاط</TableHead>
                   <TableHead className="text-right">الحالة</TableHead>
                   <TableHead className="text-right">التقدم</TableHead>
+                  <TableHead className="text-right">تنزيل</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {students.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-10 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
                       لا توجد بيانات
                     </TableCell>
                   </TableRow>
@@ -419,6 +429,9 @@ function StudentsList({ view, onOpenStudent }: {
                       </div>
                     </TableCell>
                     <TableCell><ProgressBar pct={s.percentage} /></TableCell>
+                    <TableCell onClick={e => e.stopPropagation()}>
+                      <PassportDownloads pdf_url={s.pdf_url} badge_url={s.badge_url} name={s.name} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

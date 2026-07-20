@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Http\Requests\Journey;
+
+use App\Domain\Journey\ActivityConfig;
+use App\Models\Activity;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * One polymorphic request for the student's step write endpoints. It resolves the
+ * step's type and delegates to the matching rule set, in either `submit` (strict —
+ * all required) or `draft` (lenient — everything nullable) mode. The mode is read
+ * from the route so a single class serves both `/submit` and `/save`.
+ *
+ * `knowledge_map` needs seven fields; `attendance` needs nothing — so the rules
+ * are intentionally NOT unified into one shape.
+ *
+ * Staged rollout: `knowledge_map` is the reference branch and is fully specified.
+ * Types not yet migrated fall through to an empty rule set here and keep their
+ * existing inline validation in StepController; each is moved into this class as
+ * its component is migrated to the ActivityRenderer contract.
+ */
+class StepContentRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        // Route is already behind auth:api + student middleware; ownership of the
+        // submission is enforced in the controller.
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return match ($this->stepType()) {
+            'knowledge_map' => $this->knowledgeMapRules($this->isStrict()),
+            default         => [], // handled by StepController until migrated
+        };
+    }
+
+    /** Submit requires every field; draft (autosave) accepts partial content. */
+    protected function isStrict(): bool
+    {
+        return str_ends_with(rtrim($this->path(), '/'), 'submit');
+    }
+
+    protected function stepType(): ?string
+    {
+        return Activity::whereKey($this->route('step'))->value('type');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function knowledgeMapRules(bool $strict): array
+    {
+        $req = $strict ? 'required' : 'nullable';
+        $textMin = $strict ? '|min:3' : '';
+
+        return [
+            'expectations'               => "{$req}|string{$textMin}|max:50000",
+            'skill_id'                   => "{$req}|integer|exists:skills,id",
+            'definition_and_goal'        => "{$req}|string{$textMin}|max:50000",
+            'related_value_id'           => 'nullable|integer|exists:related_value_skills,id',
+            'governing_principles'       => "{$req}|string{$textMin}|max:50000",
+            'mature_behaviors'           => "{$req}|string{$textMin}|max:50000",
+            'applied_contexts'           => $strict ? 'required|array|min:1' : 'nullable|array',
+            'applied_contexts.*'         => ['string', Rule::in(ActivityConfig::KNOWLEDGE_MAP_CONTEXTS)],
+            'improvement_after_applying' => "{$req}|string{$textMin}|max:50000",
+        ];
+    }
+}

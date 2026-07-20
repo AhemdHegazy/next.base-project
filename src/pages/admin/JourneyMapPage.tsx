@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Button } from '@/components/ui/button';
-import { JourneyRoadmap } from '@/components/journey/JourneyRoadmap';
+import { JourneyFlow } from '@/components/journey/JourneyFlow';
 import { StepDetailSheet } from '@/components/journey/StepDetailSheet';
 import { adminApi } from '@/services/adminApiService';
 import { toast } from 'sonner';
@@ -64,7 +64,7 @@ export default function AdminJourneyMapPage() {
             ))}
           </div>
         ) : (
-          <JourneyRoadmap
+          <JourneyFlow
             phases={data?.phases ?? []}
             mode="structure"
             onStepClick={(step) => setSheetStep(step)}

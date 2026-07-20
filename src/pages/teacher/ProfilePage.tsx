@@ -116,7 +116,7 @@ export default function TeacherProfilePage() {
 
   return (
     <TeacherLayout title="الملف الشخصي">
-      <div dir="rtl" className="max-w-2xl mx-auto space-y-6">
+      <div dir="rtl" className="mmmax-w-2xl mx-auto space-y-6">
 
         {/* Avatar */}
         <div className="flex items-center gap-4">

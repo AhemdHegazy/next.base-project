@@ -28,6 +28,7 @@ interface ProfileData {
   district_id: number | null;
   department_id: number | null;
   school_id: number | null;
+  school_name?: string | null;
 }
 
 /* ─── phone helpers ─────────────────────────────────────────── */
@@ -48,11 +49,13 @@ function formatDisplay(local: string) {
 
 /* ─── SchoolCombobox ────────────────────────────────────────── */
 function SchoolCombobox({
-  departmentId, areaId, value, onChange,
+  departmentId, areaId, value, initialLabel, onChange,
 }: {
   departmentId: number | null;
   areaId: number | null;
   value: number | null;
+  /** The saved school's name, shown until the student picks another. */
+  initialLabel?: string | null;
   onChange: (id: number, name: string) => void;
 }) {
   const [open, setOpen]           = useState(false);
@@ -60,7 +63,7 @@ function SchoolCombobox({
   const [schools, setSchools]     = useState<SchoolItem[]>([]);
   const [loading, setLoading]     = useState(false);
   const [adding, setAdding]       = useState(false);
-  const [selected, setSelected]   = useState<string>('');
+  const [selected, setSelected]   = useState<string>(initialLabel ?? '');
 
   const load = useCallback(async (term: string) => {
     if (!departmentId) return;
@@ -78,11 +81,12 @@ function SchoolCombobox({
     if (open && departmentId) load(search);
   }, [open, departmentId, search, load]);
 
+  // Clear the shown label only when the selection is actually cleared (e.g. the
+  // student changes area/department) — NOT on initial hydration, so the saved
+  // school stays visible.
   useEffect(() => {
-    setSelected('');
-    setSearch('');
-    setSchools([]);
-  }, [departmentId]);
+    if (!value) setSelected('');
+  }, [value]);
 
   const handleSelect = (school: SchoolItem) => {
     setSelected(school.name_ar);
@@ -231,14 +235,11 @@ export default function StudentProfilePage() {
     .finally(() => setLoading(false));
   }, []);
 
-  /* cascade: area → districts + departments */
+  /* load districts + departments for the area. Selections are reset in the area
+     onChange (user action), NOT here — so initial hydration keeps the saved
+     district/department/school instead of wiping them. */
   useEffect(() => {
-    setDistrictId(null);
-    setDepartmentId(null);
-    setSchoolId(null);
-    setDistricts([]);
-    setDepartments([]);
-    if (!areaId) return;
+    if (!areaId) { setDistricts([]); setDepartments([]); return; }
     Promise.all([
       studentApi.getDistricts(areaId),
       studentApi.getDepartments(areaId),
@@ -249,11 +250,6 @@ export default function StudentProfilePage() {
       setDepartments('data' in dpd && dpd.data ? dpd.data : dpd as LocationItem[]);
     });
   }, [areaId]);
-
-  /* cascade: department → school reset */
-  useEffect(() => {
-    setSchoolId(null);
-  }, [departmentId]);
 
   const handleInfoSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -310,7 +306,7 @@ export default function StudentProfilePage() {
 
   return (
     <StudentLayout title="الملف الشخصي">
-      <div dir="rtl" className="max-w-2xl mx-auto space-y-6">
+      <div dir="rtl" className="mmmax-w-2xl mx-auto space-y-6">
 
         {/* Avatar */}
         <div className="flex items-center gap-4">
@@ -393,7 +389,11 @@ export default function StudentProfilePage() {
                       <Label>المنطقة</Label>
                       <Select
                         value={areaId?.toString() ?? ''}
-                        onValueChange={(v) => { selectId(setAreaId)(v); clearInfoFieldError('area_id'); }}
+                        onValueChange={(v) => {
+                          setAreaId(v ? Number(v) : null);
+                          setDistrictId(null); setDepartmentId(null); setSchoolId(null);
+                          clearInfoFieldError('area_id');
+                        }}
                         dir="rtl"
                       >
                         <SelectTrigger><SelectValue placeholder="اختر المنطقة" /></SelectTrigger>
@@ -426,7 +426,11 @@ export default function StudentProfilePage() {
                       <Label>إدارة التعليم</Label>
                       <Select
                         value={departmentId?.toString() ?? ''}
-                        onValueChange={(v) => { selectId(setDepartmentId)(v); clearInfoFieldError('department_id'); }}
+                        onValueChange={(v) => {
+                          setDepartmentId(v ? Number(v) : null);
+                          setSchoolId(null);
+                          clearInfoFieldError('department_id');
+                        }}
                         disabled={!areaId || departments.length === 0}
                         dir="rtl"
                       >
@@ -445,6 +449,7 @@ export default function StudentProfilePage() {
                         departmentId={departmentId}
                         areaId={areaId}
                         value={schoolId}
+                        initialLabel={profile?.school_name}
                         onChange={(id) => { setSchoolId(id); clearInfoFieldError('school_id'); }}
                       />
                       {!departmentId && (

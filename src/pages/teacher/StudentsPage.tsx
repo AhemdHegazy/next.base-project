@@ -20,8 +20,9 @@ interface Student {
   name: string;
   email: string;
   school?: { name_ar?: string; name_en?: string };
+  area?: { name_ar?: string; name_en?: string };
   completion_percent?: number;
-  passport?: PassportSummary | null;
+  passport?: (PassportSummary & { future_path?: string | null; role?: string | null }) | null;
 }
 
 export default function TeacherStudentsPage() {
@@ -38,7 +39,7 @@ export default function TeacherStudentsPage() {
     setLoading(true);
     try {
       const res = await teacherApi.students.list({ page, search, per_page: perPage });
-      const payload = res.data as { data: Student[]; meta?: PaginatedMeta };
+      const payload = res.data as unknown as { data: Student[]; meta?: PaginatedMeta };
       setItems(payload.data ?? []);
       setMeta(payload.meta);
     } catch (err) {
@@ -63,7 +64,9 @@ export default function TeacherStudentsPage() {
                 <TableHead>الاسم</TableHead>
                 <TableHead>البريد الإلكتروني</TableHead>
                 <TableHead>المدرسة</TableHead>
-                <TableHead>التقدم</TableHead>
+                <TableHead>المنطقة</TableHead>
+                <TableHead>المسار</TableHead>
+                <TableHead>الدور</TableHead>
                 <TableHead>الإنجازات</TableHead>
                 <TableHead className="text-right">الإجراءات</TableHead>
               </TableRow>
@@ -71,10 +74,10 @@ export default function TeacherStudentsPage() {
             <TableBody>
               {loading ? (
                 Array.from({ length: 4 }).map((_, i) => (
-                  <TableRow key={i}><TableCell colSpan={6}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
+                  <TableRow key={i}><TableCell colSpan={8}><Skeleton className="h-6 w-full" /></TableCell></TableRow>
                 ))
               ) : items.length === 0 ? (
-                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8">لا يوجد طلاب</TableCell></TableRow>
+                <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground py-8">لا يوجد طلاب</TableCell></TableRow>
               ) : (
                 items.map((s) => (
                   <TableRow key={s.id}>
@@ -87,18 +90,10 @@ export default function TeacherStudentsPage() {
                       </button>
                     </TableCell>
                     <TableCell>{s.email}</TableCell>
-                    <TableCell>{s.school?.name_en ?? s.school?.name_ar ?? '—'}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <div className="w-24 h-2 bg-muted rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-primary rounded-full transition-all"
-                            style={{ width: `${s.completion_percent ?? 0}%` }}
-                          />
-                        </div>
-                        <span className="text-xs text-muted-foreground">{s.completion_percent ?? 0}%</span>
-                      </div>
-                    </TableCell>
+                    <TableCell>{s.school?.name_ar ?? s.school?.name_en ?? '—'}</TableCell>
+                    <TableCell>{s.area?.name_ar ?? s.area?.name_en ?? '—'}</TableCell>
+                    <TableCell>{s.passport?.future_path ?? '—'}</TableCell>
+                    <TableCell>{s.passport?.role ?? '—'}</TableCell>
                     <TableCell><PassportBadge passport={s.passport} size="sm" /></TableCell>
                     <TableCell className="text-right">
                       <div className="flex gap-1 justify-end">
@@ -124,12 +119,14 @@ export default function TeacherStudentsPage() {
           <DialogContent dir="rtl">
             <DialogHeader><DialogTitle>{viewItem?.name}</DialogTitle></DialogHeader>
             <div className="mt-3 divide-y text-sm">
-              {[
+              {([
                 ['الاسم', viewItem?.name],
                 ['البريد الإلكتروني', viewItem?.email],
                 ['المدرسة', viewItem?.school?.name_ar ?? viewItem?.school?.name_en ?? '—'],
-                ['التقدم', `${viewItem?.completion_percent ?? 0}%`],
-              ].map(([label, value]) => (
+                ['المنطقة', viewItem?.area?.name_ar ?? viewItem?.area?.name_en ?? '—'],
+                ...(viewItem?.passport?.future_path ? [['المسار المستقبلي', viewItem.passport.future_path]] : []),
+                ...(viewItem?.passport?.role ? [['الدور', viewItem.passport.role]] : []),
+              ] as [string, string | undefined][]).map(([label, value]) => (
                 <div key={String(label)} dir="rtl" className="flex justify-between items-center py-2">
                   <span className="text-muted-foreground">{label}</span>
                   <span className="font-medium">{value ?? '—'}</span>

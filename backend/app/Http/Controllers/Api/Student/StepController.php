@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Api\Student;
 use App\Domain\Journey\Actions\SyncAssessmentStepSubmission;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
+use App\Domain\Journey\Services\StepLockResolver;
 use App\Domain\Passport\Services\TopCategoryResolver;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Journey\StepContentRequest;
+use App\Http\Resources\ActivityResource;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
 use App\Models\AssessmentAttempt;
@@ -16,6 +19,7 @@ use App\Models\CareerPath;
 use App\Models\Category;
 use App\Models\Plan;
 use App\Models\Question;
+use App\Models\RelatedValueSkill;
 use App\Models\Skill;
 use App\Models\StepSubmission;
 use App\Models\TeacherStudent;
@@ -24,14 +28,28 @@ use App\Notifications\GenericNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\Rule;
 
 class StepController extends Controller
 {
     use ApiResponse;
 
+    /**
+     * The journey stays locked until a facilitator (ميسّر) is assigned. Guards the
+     * step endpoints so a student can't reach a step by direct URL before assignment.
+     */
+    private function ensureHasTeacher(): void
+    {
+        abort_unless(
+            TeacherStudent::where('student_id', auth()->id())->exists(),
+            403,
+            'لم يتم تعيين ميسّر لك بعد.'
+        );
+    }
+
     public function show(int $stepId): JsonResponse
     {
+        $this->ensureHasTeacher();
+
         $student = auth()->user();
         $step = Activity::findOrFail($stepId);
 
@@ -97,18 +115,22 @@ class StepController extends Controller
         if ($step->type === 'knowledge_map') {
             $extra['skills'] = Skill::orderBy('name_ar')->get(['id', 'name_ar']);
 
-            // القيم المرتبطة — options from /admin/career-paths, grouped by domain
-            // in the UI. An empty career_paths table just yields no options; the
-            // field is optional.
-            $extra['related_values'] = CareerPath::with('category:id,name_ar')
-                ->orderBy('category_id')->orderBy('order')
-                ->get(['id', 'name', 'type', 'category_id'])
-                ->map(fn (CareerPath $cp) => [
-                    'id'            => $cp->id,
-                    'name'          => $cp->name,
-                    'type'          => $cp->type,
-                    'category_id'   => $cp->category_id,
-                    'category_name' => $cp->category?->name_ar,
+            // القيم المرتبطة — the related_value_skills table. Each row is either
+            // tied to a specific skill (skill_id) or general (skill_id null). The
+            // worksheet filters by the chosen skill and shows the two apart, so
+            // skill_id rides along with every option. Optional field.
+            $extra['related_values'] = RelatedValueSkill::with('category:id,name_ar')
+                ->orderByRaw('skill_id IS NULL')   // skill-specific first, general last
+                ->orderBy('order')
+                ->get(['id', 'title', 'type', 'icon', 'category_id', 'skill_id'])
+                ->map(fn (RelatedValueSkill $rv) => [
+                    'id'            => $rv->id,
+                    'name'          => $rv->title,
+                    'type'          => $rv->type,
+                    'icon'          => $rv->icon,
+                    'skill_id'      => $rv->skill_id,
+                    'category_id'   => $rv->category_id,
+                    'category_name' => $rv->category?->name_ar,
                 ]);
         }
 
@@ -120,9 +142,18 @@ class StepController extends Controller
             $submission                  = $submission->fresh();
         }
 
+        // The unified activity contract (config normalised + server-computed lock)
+        // that the ActivityRenderer consumes. Returned alongside the legacy `step`
+        // and `$extra` keys so components not yet migrated keep working unchanged.
+        $locked = app(StepLockResolver::class)->isLocked($step, $student->id);
+        $configExtra = $step->type === 'knowledge_map'
+            ? ['skills' => $extra['skills'] ?? [], 'related_values' => $extra['related_values'] ?? []]
+            : [];
+
         return $this->successResponse(array_merge([
             'step'       => $this->stepData($step),
             'submission' => $this->submissionData($submission),
+            'activity'   => ActivityResource::for($step, $locked, $configExtra)->resolve(),
         ], $extra));
     }
 
@@ -138,8 +169,10 @@ class StepController extends Controller
         return $this->successResponse($submission ? $this->submissionData($submission) : null);
     }
 
-    public function submit(Request $request, int $stepId): JsonResponse
+    public function submit(StepContentRequest $request, int $stepId): JsonResponse
     {
+        $this->ensureHasTeacher();
+
         $student = auth()->user();
         $step = Activity::findOrFail($stepId);
 
@@ -198,8 +231,10 @@ class StepController extends Controller
         }
     }
 
-    public function save(Request $request, int $stepId): JsonResponse
+    public function save(StepContentRequest $request, int $stepId): JsonResponse
     {
+        $this->ensureHasTeacher();
+
         $student = auth()->user();
         $step = Activity::findOrFail($stepId);
 
@@ -237,7 +272,8 @@ class StepController extends Controller
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReadingDraft($request),
             'community_forum' => $this->validateCommunityForumDraft($request),
-            'knowledge_map' => $this->validateKnowledgeMapDraft($request),
+            // knowledge_map is validated by StepContentRequest; here we only normalise.
+            'knowledge_map' => $this->normalizeKnowledgeMap($request),
             'skill_plan' => ['_type' => 'skill_plan'],
             'compass' => $this->validateCompassDraft($request),
             'assessment' => $request->validate(['attempt_id' => 'nullable|integer']),
@@ -320,7 +356,8 @@ class StepController extends Controller
                 + ['_type' => $step->type],
             'guided_reading' => $this->validateGuidedReading($request),
             'community_forum' => $this->validateCommunityForum($request),
-            'knowledge_map' => $this->validateKnowledgeMap($request),
+            // knowledge_map is validated by StepContentRequest; here we only normalise.
+            'knowledge_map' => $this->normalizeKnowledgeMap($request),
             'skill_plan'  => $this->validateSkillPlanSubmit($request, $step),
             'compass'     => $this->validateCompass($request),
             'assessment'  => $request->validate(['attempt_id' => 'required|integer']),
@@ -410,43 +447,6 @@ class StepController extends Controller
         ];
     }
 
-    /** The four fixed application contexts of the خرائط المعرفة sheet. */
-    private const KNOWLEDGE_MAP_CONTEXTS = ['اجتماعية', 'تعليمية', 'مهنية', 'ذاتية'];
-
-    private function validateKnowledgeMap(Request $request): array
-    {
-        $request->validate([
-            'expectations'               => 'required|string|min:3|max:50000',
-            'skill_id'                   => 'required|integer|exists:skills,id',
-            'definition_and_goal'        => 'required|string|min:3|max:50000',
-            'related_value_id'           => 'nullable|integer|exists:career_paths,id',
-            'governing_principles'       => 'required|string|min:3|max:50000',
-            'mature_behaviors'           => 'required|string|min:3|max:50000',
-            'applied_contexts'           => 'required|array|min:1',
-            'applied_contexts.*'         => ['string', Rule::in(self::KNOWLEDGE_MAP_CONTEXTS)],
-            'improvement_after_applying' => 'required|string|min:3|max:50000',
-        ]);
-
-        return $this->normalizeKnowledgeMap($request);
-    }
-
-    private function validateKnowledgeMapDraft(Request $request): array
-    {
-        $request->validate([
-            'expectations'               => 'nullable|string|max:50000',
-            'skill_id'                   => 'nullable|integer|exists:skills,id',
-            'definition_and_goal'        => 'nullable|string|max:50000',
-            'related_value_id'           => 'nullable|integer|exists:career_paths,id',
-            'governing_principles'       => 'nullable|string|max:50000',
-            'mature_behaviors'           => 'nullable|string|max:50000',
-            'applied_contexts'           => 'nullable|array',
-            'applied_contexts.*'         => ['string', Rule::in(self::KNOWLEDGE_MAP_CONTEXTS)],
-            'improvement_after_applying' => 'nullable|string|max:50000',
-        ]);
-
-        return $this->normalizeKnowledgeMap($request);
-    }
-
     /**
      * Resolves the skill and related-value labels from the DB rather than trusting
      * the client's, so renaming either can't leave a stale label in a stored sheet.
@@ -463,7 +463,7 @@ class StepController extends Controller
             'skill_name'                 => $skillId ? Skill::whereKey($skillId)->value('name_ar') : null,
             'definition_and_goal'        => trim((string) $request->input('definition_and_goal', '')),
             'related_value_id'           => $valueId,
-            'related_value'              => $valueId ? CareerPath::whereKey($valueId)->value('name') : null,
+            'related_value'              => $valueId ? RelatedValueSkill::whereKey($valueId)->value('title') : null,
             'governing_principles'       => trim((string) $request->input('governing_principles', '')),
             'mature_behaviors'           => trim((string) $request->input('mature_behaviors', '')),
             'applied_contexts'           => array_values($request->input('applied_contexts', [])),

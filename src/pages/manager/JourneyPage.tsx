@@ -9,6 +9,8 @@ import { ArrowRight, Users, Map } from 'lucide-react';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { PassportStatsPanel } from '@/components/passport/PassportStatsPanel';
+import type { PassportStatsData } from '@/types/passport';
 import { cn } from '@/lib/utils';
 
 interface TeacherRow {
@@ -36,6 +38,7 @@ interface OverviewData {
   journey?: { title_ar: string } | null;
   teachers: TeacherRow[];
   summary: { total_students: number; total_approved: number; total_pending: number };
+  passport_stats?: PassportStatsData | null;
 }
 
 interface DrillData {
@@ -117,6 +120,9 @@ export default function ManagerJourneyPage() {
                 </div>
               ))}
             </div>
+
+            {/* Passport / badge counts per skill-domain */}
+            <PassportStatsPanel stats={overview.passport_stats} />
 
             {/* Teachers table */}
             <div className="rounded-md border">

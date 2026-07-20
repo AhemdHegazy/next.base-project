@@ -1,174 +1,110 @@
-import { useEffect, useState } from 'react';
-import { MapPin, Building2, School, Users, UserCheck, GraduationCap } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { adminApi } from '@/services/adminApiService';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
+import { Button } from '@/components/ui/button';
+import { ReportCharts, PerStudentSection } from '@/components/reports/ReportCharts';
+import { ReportFilters, ReportsSkeleton } from '@/components/reports/ReportFilters';
+import { ChartCard, ComparisonBars, CategoryCrossTab } from '@/components/reports/charts';
+import { REPORT_COLORS, unwrap, type ComparisonRow, type ReportAnalytics } from '@/components/reports/types';
 
-interface OverviewTotals {
-  areas?: number;
-  departments?: number;
-  schools?: number;
-  managers?: number;
-  teachers?: number;
-  students?: number;
-}
+type Grouping = 'areas' | 'managers' | 'teachers';
+const GROUP_LABEL: Record<Grouping, string> = { areas: 'المناطق', managers: 'المنسقون', teachers: 'الميسرون' };
 
-interface AreaStat {
-  id: number;
-  name_ar: string;
-  name_en?: string;
-  departments_count: number;
-  schools_count: number;
-  teachers_count: number;
-  students_count: number;
-}
-
-interface TeacherStat {
-  id: number;
-  name: string;
-  students_count: number;
-  avg_grade: number | null;
-}
+interface AdminFilters { area_id?: number; manager_id?: number; teacher_id?: number; category_id?: number }
 
 export default function AdminReportsPage() {
-  const [totals, setTotals] = useState<OverviewTotals | undefined>();
-  const [byArea, setByArea] = useState<AreaStat[]>([]);
-  const [byTeacher, setByTeacher] = useState<TeacherStat[]>([]);
+  const [data, setData] = useState<ReportAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState<AdminFilters>({});
+  const [grouping, setGrouping] = useState<Grouping>('teachers');
+  const [crossMetric, setCrossMetric] = useState<'passports' | 'badges'>('passports');
 
-  useEffect(() => {
-    const p1 = adminApi.reports.overview()
-      .then((r) => {
-        const payload = r.data as { data?: { totals?: OverviewTotals }; totals?: OverviewTotals };
-        setTotals(payload?.data?.totals ?? payload?.totals);
-      })
-      .catch((e) => console.error(e));
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await adminApi.reports.analytics(filters as Record<string, number | undefined>);
+      setData(unwrap<ReportAnalytics>(res));
+    } catch (err) {
+      console.error(err);
+      toast.error('فشل تحميل التقارير');
+    } finally {
+      setLoading(false);
+    }
+  }, [filters]);
 
-    const p2 = adminApi.reports.byArea()
-      .then((r) => {
-        const payload = r.data as { data?: AreaStat[] } | AreaStat[];
-        setByArea(Array.isArray(payload) ? payload : (payload?.data ?? []));
-      })
-      .catch((e) => console.error(e));
+  useEffect(() => { load(); }, [load]);
 
-    const p3 = adminApi.reports.byTeacher()
-      .then((r) => {
-        const payload = r.data as { data?: TeacherStat[] } | TeacherStat[];
-        setByTeacher(Array.isArray(payload) ? payload : (payload?.data ?? []));
-      })
-      .catch((e) => console.error(e));
+  const setFilter = (key: string, v: number | undefined) => setFilters((p) => ({ ...p, [key]: v }));
 
-    Promise.allSettled([p1, p2, p3]).finally(() => setLoading(false));
-  }, []);
-
-  const statCards = [
-    { icon: GraduationCap, label: 'الطلاب',    value: totals?.students,    color: 'bg-red-500' },
-    { icon: Users,         label: 'الميسرون',  value: totals?.teachers,    color: 'bg-orange-500' },
-    { icon: UserCheck,     label: 'المنسقون',  value: totals?.managers,    color: 'bg-yellow-500' },
-    { icon: School,        label: 'المدارس',   value: totals?.schools,     color: 'bg-green-500' },
-    { icon: Building2,     label: 'الإدارات التعليمية',  value: totals?.departments, color: 'bg-purple-500' },
-    { icon: MapPin,        label: 'المناطق',   value: totals?.areas,       color: 'bg-blue-500' },
-  ];
+  const grouped = (data?.comparison && !Array.isArray(data.comparison))
+    ? data.comparison
+    : { areas: [], managers: [], teachers: [] };
+  const rows: ComparisonRow[] = grouped[grouping] ?? [];
 
   return (
     <AdminLayout title="التقارير">
-      <div className="space-y-8">
-        {/* Totals */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {statCards.map((s, idx) => (
-            <Card key={s.label} className="admin-card-in" style={{ animationDelay: `${idx * 60}ms` }}>
-              <CardContent className="flex flex-row-reverse items-center gap-3 pt-5 pb-5">
-                <div className={`p-3 rounded-xl ${s.color} shrink-0`}>
-                  <s.icon className="h-5 w-5 text-white" />
-                </div>
-                <div className="text-right min-w-0">
-                  {loading ? (
-                    <Skeleton className="h-7 w-12 mb-1" />
-                  ) : (
-                    <p className="text-2xl font-bold leading-none" dir="ltr">{s.value ?? '—'}</p>
-                  )}
-                  <p className="text-xs text-muted-foreground mt-1 truncate">{s.label}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+      <div className="space-y-4" dir="rtl">
+        {data?.filters ? (
+          <ReportFilters
+            filters={[
+              { key: 'area_id', label: 'المنطقة', allLabel: 'كل المناطق', options: data.filters.areas ?? [] },
+              { key: 'manager_id', label: 'المنسق', allLabel: 'كل المنسقين', options: data.filters.managers ?? [] },
+              { key: 'teacher_id', label: 'الميسر', allLabel: 'كل الميسرين', options: data.filters.teachers ?? [] },
+              { key: 'category_id', label: 'المجال', allLabel: 'كل المجالات', options: data.filters.categories ?? [] },
+            ]}
+            values={filters as Record<string, number | undefined>}
+            onChange={setFilter}
+          />
+        ) : null}
 
-        {/* By Area */}
-        {(loading || byArea.length > 0) && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-right">حسب المنطقة</CardTitle>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-right">المنطقة</TableHead>
-                    <TableHead className="text-right">الإدارات التعليمية</TableHead>
-                    <TableHead className="text-right">المدارس</TableHead>
-                    <TableHead className="text-right">الميسرون</TableHead>
-                    <TableHead className="text-right">الطلاب</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
-                    <AdminShimmer cols={5} rows={5} />
-                  ) : (
-                    byArea.map((row, idx) => (
-                      <TableRow key={row.id} className="admin-row-in" style={{ animationDelay: `${idx * 30}ms` }}>
-                        <TableCell className="text-right font-medium">{row.name_ar}</TableCell>
-                        <TableCell className="text-right" dir="ltr">{row.departments_count}</TableCell>
-                        <TableCell className="text-right" dir="ltr">{row.schools_count}</TableCell>
-                        <TableCell className="text-right" dir="ltr">{row.teachers_count}</TableCell>
-                        <TableCell className="text-right" dir="ltr">{row.students_count}</TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        )}
+        {loading && !data ? (
+          <ReportsSkeleton />
+        ) : data ? (
+          <>
+            <ReportCharts data={data} />
+            <PerStudentSection students={data.students ?? []} />
 
-        {/* By Teacher */}
-        {(loading || byTeacher.length > 0) && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-right">حسب الميسر</CardTitle>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-right">الميسر</TableHead>
-                    <TableHead className="text-right">عدد الطلاب</TableHead>
-                    <TableHead className="text-right">متوسط الدرجات</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
-                    <AdminShimmer cols={3} rows={5} />
-                  ) : (
-                    byTeacher.map((row, idx) => (
-                      <TableRow key={row.id} className="admin-row-in" style={{ animationDelay: `${idx * 30}ms` }}>
-                        <TableCell className="text-right font-medium">{row.name}</TableCell>
-                        <TableCell className="text-right" dir="ltr">{row.students_count}</TableCell>
-                        <TableCell className="text-right" dir="ltr">
-                          {row.avg_grade != null ? Number(row.avg_grade).toFixed(1) : '—'}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+            <ChartCard
+              title="المقارنة بين الوحدات"
+              description="الطلاب / الجواز / البادج / المكتمل"
+              action={
+                <div className="flex gap-1">
+                  {(['areas', 'managers', 'teachers'] as Grouping[]).map((g) => (
+                    <Button key={g} size="sm" variant={grouping === g ? 'default' : 'outline'} className="h-7 px-2 text-xs" onClick={() => setGrouping(g)}>
+                      {GROUP_LABEL[g]}
+                    </Button>
+                  ))}
+                </div>
+              }
+            >
+              <ComparisonBars
+                rows={rows}
+                metrics={[
+                  { key: 'students', label: 'الطلاب', color: REPORT_COLORS.students },
+                  { key: 'passports', label: 'الجواز', color: REPORT_COLORS.passport },
+                  { key: 'badges', label: 'البادج', color: REPORT_COLORS.badge },
+                  { key: 'completed', label: 'المكتمل', color: REPORT_COLORS.completed },
+                ]}
+              />
+            </ChartCard>
+
+            {data.category_cross_tab && data.category_cross_tab.length > 0 && (
+              <ChartCard
+                title="الجواز/البادج لكل ميسر حسب المجال"
+                action={
+                  <div className="flex gap-1">
+                    <Button size="sm" variant={crossMetric === 'passports' ? 'default' : 'outline'} className="h-7 px-2 text-xs" onClick={() => setCrossMetric('passports')}>الجواز</Button>
+                    <Button size="sm" variant={crossMetric === 'badges' ? 'default' : 'outline'} className="h-7 px-2 text-xs" onClick={() => setCrossMetric('badges')}>البادج</Button>
+                  </div>
+                }
+              >
+                <CategoryCrossTab units={data.category_cross_tab} categories={data.filters?.categories ?? []} metric={crossMetric} />
+              </ChartCard>
+            )}
+          </>
+        ) : (
+          <p className="text-center text-muted-foreground py-16">لا توجد بيانات</p>
         )}
       </div>
     </AdminLayout>

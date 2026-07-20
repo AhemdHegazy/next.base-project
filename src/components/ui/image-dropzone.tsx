@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, X, Loader2, ImagePlus, GripVertical } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
@@ -59,6 +59,13 @@ export function ImageDropzone({
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
+  // The progress interval below fires ~110ms after an image is added, long after
+  // the closure's `value` has gone stale. Reading the live list through a ref
+  // keeps a deferred tick from mapping over an out-of-date array and wiping the
+  // images the user just added.
+  const valueRef = useRef(value);
+  useEffect(() => { valueRef.current = value; }, [value]);
+
   const totalCount = value.length + existingImages.filter(i => !removedIds.includes(i.id)).length;
   const slotsLeft = maxImages - totalCount;
 
@@ -70,19 +77,19 @@ export function ImageDropzone({
         p = 100;
         window.clearInterval(interval);
         onChange(
-          value.map(v =>
+          valueRef.current.map(v =>
             v.id === item.id ? { ...v, progress: 100, done: true } : v,
           ),
         );
         return;
       }
       onChange(
-        value.map(v =>
+        valueRef.current.map(v =>
           v.id === item.id ? { ...v, progress: Math.min(99, Math.round(p)) } : v,
         ),
       );
     }, 110);
-  }, [onChange, value]);
+  }, [onChange]);
 
   const ingest = useCallback(
     (files: FileList | File[]) => {

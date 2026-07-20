@@ -1,53 +1,72 @@
-import { useEffect, useState } from 'react';
-import { Building2, School, Users, GraduationCap } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { ManagerLayout } from '@/components/manager/ManagerLayout';
 import { managerApi } from '@/services/managerApiService';
-import { Card, CardContent } from '@/components/ui/card';
-
-interface OverviewTotals {
-  departments?: number;
-  schools?: number;
-  teachers?: number;
-  students?: number;
-}
+import { ReportCharts, PerStudentSection } from '@/components/reports/ReportCharts';
+import { ReportFilters, ReportsSkeleton } from '@/components/reports/ReportFilters';
+import { ChartCard, ComparisonBars } from '@/components/reports/charts';
+import { REPORT_COLORS, unwrap, type ComparisonRow, type ReportAnalytics } from '@/components/reports/types';
 
 export default function ManagerReportsPage() {
-  const [totals, setTotals] = useState<OverviewTotals | undefined>();
+  const [data, setData] = useState<ReportAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [teacherId, setTeacherId] = useState<number | undefined>();
+  const [categoryId, setCategoryId] = useState<number | undefined>();
 
-  useEffect(() => {
-    managerApi.reports.overview()
-      .then((r) => {
-        const payload = r.data as { data?: { totals?: OverviewTotals }; totals?: OverviewTotals };
-        setTotals(payload?.data?.totals ?? payload?.totals);
-      })
-      .catch((e) => console.error(e));
-  }, []);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await managerApi.reports.analytics({ teacher_id: teacherId, category_id: categoryId });
+      setData(unwrap<ReportAnalytics>(res));
+    } catch (err) {
+      console.error(err);
+      toast.error('فشل تحميل التقارير');
+    } finally {
+      setLoading(false);
+    }
+  }, [teacherId, categoryId]);
 
-  const stats = [
-    { icon: Building2,     label: 'الإدارات التعليمية', value: totals?.departments, color: 'bg-purple-500' },
-    { icon: School,        label: 'المدارس',            value: totals?.schools,     color: 'bg-green-500' },
-    { icon: Users,         label: 'الميسرون',           value: totals?.teachers,    color: 'bg-orange-500' },
-    { icon: GraduationCap, label: 'الطلاب',             value: totals?.students,    color: 'bg-red-500' },
-  ];
+  useEffect(() => { load(); }, [load]);
+
+  const comparison = (Array.isArray(data?.comparison) ? data?.comparison : []) as ComparisonRow[];
 
   return (
     <ManagerLayout title="التقارير">
-      <div className="space-y-6">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {stats.map((s) => (
-            <Card key={s.label}>
-              <CardContent className="flex items-center gap-4 pt-6">
-                <div className={`p-3 rounded-lg ${s.color}`}>
-                  <s.icon className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold">{s.value ?? '—'}</p>
-                  <p className="text-sm text-muted-foreground">{s.label}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+      <div className="space-y-4" dir="rtl">
+        {data?.filters ? (
+          <ReportFilters
+            filters={[
+              { key: 'teacher_id', label: 'الميسر', allLabel: 'كل الميسرين', options: data.filters.teachers ?? [] },
+              { key: 'category_id', label: 'المجال', allLabel: 'كل المجالات', options: data.filters.categories ?? [] },
+            ]}
+            values={{ teacher_id: teacherId, category_id: categoryId }}
+            onChange={(key, v) => (key === 'teacher_id' ? setTeacherId(v) : setCategoryId(v))}
+          />
+        ) : null}
+
+        {loading && !data ? (
+          <ReportsSkeleton />
+        ) : data ? (
+          <>
+            <ReportCharts data={data} />
+            <PerStudentSection students={data.students ?? []} />
+            {comparison.length > 0 && (
+              <ChartCard title="مقارنة الميسرين" description="الطلاب / الجواز / البادج / المكتمل لكل ميسر">
+                <ComparisonBars
+                  rows={comparison}
+                  metrics={[
+                    { key: 'students', label: 'الطلاب', color: REPORT_COLORS.students },
+                    { key: 'passports', label: 'الجواز', color: REPORT_COLORS.passport },
+                    { key: 'badges', label: 'البادج', color: REPORT_COLORS.badge },
+                    { key: 'completed', label: 'المكتمل', color: REPORT_COLORS.completed },
+                  ]}
+                />
+              </ChartCard>
+            )}
+          </>
+        ) : (
+          <p className="text-center text-muted-foreground py-16">لا توجد بيانات</p>
+        )}
       </div>
     </ManagerLayout>
   );

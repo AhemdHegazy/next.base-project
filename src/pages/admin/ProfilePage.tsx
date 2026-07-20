@@ -74,7 +74,7 @@ export default function AdminProfilePage() {
 
   return (
     <AdminLayout title="الملف الشخصي">
-      <div className="max-w-2xl mx-auto space-y-6">
+      <div className="mmmax-w-2xl mx-auto space-y-6">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
             <UserCircle className="h-10 w-10 text-primary" />

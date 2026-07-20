@@ -16,7 +16,7 @@ class StudentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $perPage = min((int) ($request->per_page ?? 15), 100);
-        $query = auth()->user()->students()->with(['school', 'passportRecord']);
+        $query = auth()->user()->students()->with(['school', 'area', 'passportRecord']);
 
         if ($request->filled('search')) {
             $query->where(fn ($q) => $q->where('name', 'like', "%{$request->search}%")
@@ -31,6 +31,6 @@ class StudentController extends Controller
         $isAssigned = auth()->user()->students()->where('users.id', $student->id)->exists();
         abort_unless($isAssigned, 403);
 
-        return $this->successResponse(new UserResource($student->load(['school', 'passportRecord'])));
+        return $this->successResponse(new UserResource($student->load(['school', 'area', 'passportRecord'])));
     }
 }

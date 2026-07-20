@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Map,
+  Route,
   FileText,
   Bell,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { UserMenu } from '@/components/shared/UserMenu';
 import { NotificationBell } from '@/components/shared/NotificationBell';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
+import { TourReplayButton } from '@/components/onboarding/TourReplayButton';
 import { SEO } from '@/components/SEO';
 
 interface ManagerLayoutProps {
@@ -28,25 +30,26 @@ interface ManagerLayoutProps {
   title?: string;
 }
 
-type NavItem = { icon: ElementType; label: string; path: string };
+type NavItem = { icon: ElementType; label: string; path: string; tour?: string };
 
 const topNavItems: NavItem[] = [
-  { icon: LayoutDashboard, label: 'الرئيسية', path: '/manager' },
+  { icon: LayoutDashboard, label: 'الرئيسية', path: '/manager', tour: 'nav-home' },
 ];
 
 const navSections: { label: string; items: NavItem[] }[] = [
   { label: 'البنية التعليمية', items: [
-    { icon: School, label: 'المدارس', path: '/manager/schools' },
+    { icon: School, label: 'المدارس', path: '/manager/schools', tour: 'nav-schools' },
   ]},
   { label: 'المستخدمون', items: [
-    { icon: Users,         label: 'الميسرون', path: '/manager/teachers' },
-    { icon: GraduationCap, label: 'الطلاب',   path: '/manager/students' },
+    { icon: Users,         label: 'الميسرون', path: '/manager/teachers', tour: 'nav-teachers' },
+    { icon: GraduationCap, label: 'الطلاب',   path: '/manager/students', tour: 'nav-students' },
   ]},
   { label: 'المتابعة والتقارير', items: [
-    { icon: Map,       label: 'الرحلة',   path: '/manager/journey' },
-    { icon: BarChart3, label: 'التقارير', path: '/manager/reports' },
-    { icon: FileText,  label: 'روابط التقارير', path: '/manager/report-links' },
-    { icon: Bell,      label: 'الإشعارات', path: '/manager/notifications' },
+    { icon: Map,       label: 'الرحلة',   path: '/manager/journey', tour: 'nav-journey' },
+    { icon: Route,     label: 'معاينة الرحلة', path: '/manager/roadmap', tour: 'nav-roadmap' },
+    { icon: BarChart3, label: 'التقارير', path: '/manager/reports', tour: 'nav-reports' },
+    { icon: FileText,  label: 'روابط التقارير', path: '/manager/report-links', tour: 'nav-report-links' },
+    { icon: Bell,      label: 'الإشعارات', path: '/manager/notifications', tour: 'nav-notifications' },
   ]},
 ];
 
@@ -89,6 +92,7 @@ function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
               return (
                 <button
                   key={item.path}
+                  data-tour={item.tour}
                   onClick={() => handleNavigate(item.path)}
                   title={collapsed ? item.label : undefined}
                   className={cn(
@@ -204,7 +208,7 @@ export function ManagerLayout({ children, title }: ManagerLayoutProps) {
         <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border w-full">
           <div className="flex items-center justify-between h-16 px-4 lg:px-6 w-full">
             {/* RIGHT in RTL — sidebar toggle */}
-            <Button variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
+            <Button data-tour="tour-sidebar-toggle" variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
               {sidebarCollapsed
                 ? <ChevronLeft className="h-5 w-5" />
                 : <ChevronRight className="h-5 w-5" />}
@@ -212,9 +216,16 @@ export function ManagerLayout({ children, title }: ManagerLayoutProps) {
 
             {/* LEFT in RTL — user identity */}
             <div className="flex items-center gap-1.5">
-              <ThemeToggle />
-              <NotificationBell />
-              <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} />
+              <TourReplayButton />
+              <span data-tour="tour-theme" className="inline-flex">
+                <ThemeToggle />
+              </span>
+              <span data-tour="tour-notifications" className="inline-flex">
+                <NotificationBell />
+              </span>
+              <span data-tour="tour-user-menu" className="inline-flex">
+                <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} />
+              </span>
             </div>
           </div>
         </header>

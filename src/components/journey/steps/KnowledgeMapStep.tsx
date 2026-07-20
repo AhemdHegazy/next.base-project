@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, Network } from 'lucide-react';
-import { studentApi } from '@/services/studentApiService';
+import { Check, Loader2, Network } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -9,9 +8,8 @@ import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import type { StepData } from '@/pages/student/StepViewPage';
-import type { StepSubmissionSummary } from '@/types/journey';
-import { CelebrationBurst } from '@/components/journey/CelebrationBurst';
+import { useAutosaveDraft } from '@/hooks/useAutosaveDraft';
+import type { ActivityComponentProps } from '@/components/journey/activityRegistry';
 import {
   KnowledgeMapContentView,
   APPLIED_CONTEXTS,
@@ -23,17 +21,19 @@ export interface RelatedValueOption {
   id: number;
   name: string;
   type: string;
+  /** null ⇒ a general value that applies to any skill. */
+  skill_id: number | null;
   category_id: number;
   category_name?: string | null;
 }
 
-interface Props {
-  step: StepData;
-  submission: StepSubmissionSummary | null;
-  readOnly: boolean;
-  onRefresh: () => void;
+/** The normalised config the server sends for a knowledge_map activity. */
+interface KnowledgeMapConfig {
+  intro_ar?: string;
+  applied_contexts?: string[];
+  require_related_value?: boolean;
   skills?: SkillOption[];
-  relatedValues?: RelatedValueOption[];
+  related_values?: RelatedValueOption[];
 }
 
 /** shadcn <SelectItem> cannot hold value="", so "no related value" needs a sentinel. */
@@ -50,32 +50,28 @@ interface FormState {
   improvement_after_applying: string;
 }
 
-const emptyForm = (): FormState => ({
-  expectations: '',
-  skill_id: '',
-  definition_and_goal: '',
-  related_value_id: '',
-  governing_principles: '',
-  mature_behaviors: '',
-  applied_contexts: [],
-  improvement_after_applying: '',
+const parseValue = (value: KnowledgeMapContent | null | undefined): FormState => ({
+  expectations: value?.expectations ?? '',
+  skill_id: value?.skill_id ? String(value.skill_id) : '',
+  definition_and_goal: value?.definition_and_goal ?? '',
+  related_value_id: value?.related_value_id ? String(value.related_value_id) : '',
+  governing_principles: value?.governing_principles ?? '',
+  mature_behaviors: value?.mature_behaviors ?? '',
+  applied_contexts: value?.applied_contexts ?? [],
+  improvement_after_applying: value?.improvement_after_applying ?? '',
 });
 
-function parseForm(submission: StepSubmissionSummary | null): FormState {
-  const c = submission?.content_json as KnowledgeMapContent | undefined;
-  if (!c) return emptyForm();
-
-  return {
-    expectations: c.expectations ?? '',
-    skill_id: c.skill_id ? String(c.skill_id) : '',
-    definition_and_goal: c.definition_and_goal ?? '',
-    related_value_id: c.related_value_id ? String(c.related_value_id) : '',
-    governing_principles: c.governing_principles ?? '',
-    mature_behaviors: c.mature_behaviors ?? '',
-    applied_contexts: c.applied_contexts ?? [],
-    improvement_after_applying: c.improvement_after_applying ?? '',
-  };
-}
+const buildContent = (form: FormState): KnowledgeMapContent => ({
+  expectations: form.expectations,
+  skill_id: form.skill_id ? Number(form.skill_id) : null,
+  definition_and_goal: form.definition_and_goal,
+  // null, not '' — the FK is nullable and the API validates `nullable|exists`.
+  related_value_id: form.related_value_id ? Number(form.related_value_id) : null,
+  governing_principles: form.governing_principles,
+  mature_behaviors: form.mature_behaviors,
+  applied_contexts: form.applied_contexts,
+  improvement_after_applying: form.improvement_after_applying,
+});
 
 /** The mind-map's label chips, cycling the slides' brush-stroke palette. */
 const STROKE_COLORS = ['#3E8E8E', '#E9D24E', '#E8965A'] as const;
@@ -91,45 +87,88 @@ function FieldLabel({ children, index }: { children: React.ReactNode; index: num
   );
 }
 
+function AutosaveHint({ state }: { state: 'idle' | 'saving' | 'saved' | 'error' }) {
+  if (state === 'saving') {
+    return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> يُحفظ…</span>;
+  }
+  if (state === 'saved') {
+    return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="h-3 w-3" /> تم الحفظ تلقائياً</span>;
+  }
+  if (state === 'error') {
+    return <span className="text-xs text-destructive">تعذّر الحفظ التلقائي</span>;
+  }
+  return <span className="text-xs text-muted-foreground">يُحفظ تلقائياً أثناء الكتابة</span>;
+}
+
 /**
  * The «خرائط المعرفة» worksheet: one skill mapped across its definition, related
- * value, governing principles, mature behaviours and application contexts —
- * submitted as one content_json and graded with the standard tier + note flow.
+ * value, governing principles, mature behaviours and application contexts.
+ *
+ * Reference implementation of the unified ActivityRenderer contract — it reads
+ * only `config`/`value`, autosaves drafts as they change, and hands the finished
+ * sheet to `onSave` for submission. Status chrome, locking and the API calls all
+ * live in the renderer, not here.
  */
 export default function KnowledgeMapStep({
-  step,
-  submission,
+  config,
+  value,
   readOnly,
-  onRefresh,
-  skills = [],
-  relatedValues = [],
-}: Props) {
-  const [form, setForm] = useState<FormState>(() => parseForm(submission));
-  const [savingDraft, setSavingDraft] = useState(false);
+  onSave,
+}: ActivityComponentProps<KnowledgeMapContent>) {
+  const cfg = config as KnowledgeMapConfig;
+  const skills = cfg.skills ?? [];
+  const relatedValues = cfg.related_values ?? [];
+  const appliedContexts = cfg.applied_contexts ?? [...APPLIED_CONTEXTS];
+  const requireRelatedValue = cfg.require_related_value ?? false;
+  const intro = cfg.intro_ar
+    ?? 'اختر مهارة وارسم خريطتها: مفهومها، قيمها المرتبطة، مبادئها الحاكمة، سلوكياتها الناضجة، وسياقات تطبيقها. يمكنك الحفظ كمسودة والعودة لاحقاً.';
+
+  const [form, setForm] = useState<FormState>(() => parseValue(value));
   const [submitting, setSubmitting] = useState(false);
-  const [celebrate, setCelebrate] = useState(false);
 
+  // Re-seed when the server value changes (e.g. after a submit + refresh).
+  const valueKey = JSON.stringify(value);
   useEffect(() => {
-    setForm(parseForm(submission));
-  }, [submission?.updated_at]);
+    setForm(parseValue(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [valueKey]);
 
-  const status = submission?.status;
-  const isSubmitted = status === 'submitted' || status === 'approved';
-  const locked = readOnly || isSubmitted;
+  const content = useMemo(() => buildContent(form), [form]);
 
-  // The related-value select is grouped by domain, mirroring /admin/career-paths.
-  const groupedValues = useMemo(() => {
-    const groups = new Map<string, RelatedValueOption[]>();
+  const autosaveState = useAutosaveDraft(
+    content,
+    (v) => onSave(v, { mode: 'draft' }),
+    { enabled: !readOnly },
+  );
+
+  const selectedSkillId = form.skill_id ? Number(form.skill_id) : null;
+
+  // القيم المرتبطة: the values tied to the chosen skill, plus the general ones
+  // (skill_id === null) that apply to any skill — split into two labelled groups
+  // so the student can tell them apart. Values bound to a *different* skill are
+  // hidden. With no skill chosen yet, only the general values show.
+  const { specificValues, generalValues } = useMemo(() => {
+    const specific: RelatedValueOption[] = [];
+    const general: RelatedValueOption[] = [];
     for (const v of relatedValues) {
-      const key = v.category_name ?? 'أخرى';
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(v);
+      if (v.skill_id == null) general.push(v);
+      else if (v.skill_id === selectedSkillId) specific.push(v);
     }
-    return [...groups.entries()];
-  }, [relatedValues]);
+    return { specificValues: specific, generalValues: general };
+  }, [relatedValues, selectedSkillId]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
+
+  // Changing the skill drops a previously-chosen skill-specific value that no
+  // longer belongs to the new skill (general values survive).
+  const onSkillChange = (v: string) =>
+    setForm((prev) => {
+      const newSkillId = v ? Number(v) : null;
+      const chosen = relatedValues.find((rv) => String(rv.id) === prev.related_value_id);
+      const keep = !chosen || chosen.skill_id == null || chosen.skill_id === newSkillId;
+      return { ...prev, skill_id: v, related_value_id: keep ? prev.related_value_id : '' };
+    });
 
   const toggleContext = (ctx: string) =>
     setForm((prev) => ({
@@ -139,34 +178,13 @@ export default function KnowledgeMapStep({
         : [...prev.applied_contexts, ctx],
     }));
 
-  const buildPayload = () => ({
-    expectations: form.expectations,
-    skill_id: form.skill_id ? Number(form.skill_id) : null,
-    definition_and_goal: form.definition_and_goal,
-    // null, not '' — the FK is nullable and the API validates `nullable|exists`.
-    related_value_id: form.related_value_id ? Number(form.related_value_id) : null,
-    governing_principles: form.governing_principles,
-    mature_behaviors: form.mature_behaviors,
-    applied_contexts: form.applied_contexts,
-    improvement_after_applying: form.improvement_after_applying,
-  });
-
-  const saveDraft = async () => {
-    setSavingDraft(true);
-    try {
-      await studentApi.steps.save(step.id, buildPayload());
-      toast.success('تم حفظ المسودة');
-      onRefresh();
-    } catch {
-      toast.error('فشل حفظ المسودة');
-    } finally {
-      setSavingDraft(false);
-    }
-  };
-
   const submit = async () => {
     if (!form.skill_id) {
       toast.error('اختر اسم المهارة أولاً');
+      return;
+    }
+    if (requireRelatedValue && !form.related_value_id) {
+      toast.error('اختر القيمة المرتبطة بالمهارة');
       return;
     }
     if (form.applied_contexts.length === 0) {
@@ -184,10 +202,7 @@ export default function KnowledgeMapStep({
 
     setSubmitting(true);
     try {
-      await studentApi.steps.submit(step.id, buildPayload());
-      setCelebrate(true);
-      toast.success('تم إرسال خريطة المعرفة للمراجعة');
-      onRefresh();
+      await onSave(content, { mode: 'submit' });
     } catch {
       toast.error('فشل الإرسال');
     } finally {
@@ -195,39 +210,9 @@ export default function KnowledgeMapStep({
     }
   };
 
-  // The burst lives here because onRefresh() flips us into this branch the moment
-  // the submit lands — rendering it only in the edit branch would unmount it first.
-  if (locked) {
-    return (
-      <div className="space-y-4">
-        <CelebrationBurst show={celebrate} onDone={() => setCelebrate(false)} />
-        <KnowledgeMapContentView content={submission?.content_json as KnowledgeMapContent} />
-
-        {status === 'submitted' && (
-          <p className="text-center text-sm text-amber-600">تم الإرسال — في انتظار اعتماد الميسر</p>
-        )}
-
-        {status === 'approved' && (
-          <div className="space-y-2 rounded-xl border border-green-200 bg-green-50/60 p-4 dark:bg-green-950/20">
-            <p className="flex items-center gap-2 text-sm font-semibold text-green-700 dark:text-green-400">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-              تم اعتماد الخطوة
-            </p>
-            {submission?.grade_awarded != null && (
-              <p className="text-sm">
-                درجتك: <span className="font-bold" dir="ltr">{submission.grade_awarded}</span>
-              </p>
-            )}
-            {submission?.teacher_note_ar?.trim() && (
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">ملاحظة الميسر</p>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">{submission.teacher_note_ar}</p>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    );
+  // Submitted/approved: the renderer shows status + grade; here we show the answer.
+  if (readOnly) {
+    return <KnowledgeMapContentView content={value} />;
   }
 
   if (skills.length === 0) {
@@ -243,8 +228,7 @@ export default function KnowledgeMapStep({
   return (
     <div className="space-y-5" dir="rtl">
       <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed">
-        اختر مهارة وارسم خريطتها: مفهومها، قيمها المرتبطة، مبادئها الحاكمة، سلوكياتها الناضجة،
-        وسياقات تطبيقها. يمكنك الحفظ كمسودة والعودة لاحقاً.
+        {intro}
       </div>
 
       {/* Slide 1 — «اكتب توقعاتك» */}
@@ -271,7 +255,7 @@ export default function KnowledgeMapStep({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <FieldLabel index={0}>اسم المهارة</FieldLabel>
-            <Select value={form.skill_id} onValueChange={(v) => set('skill_id', v)}>
+            <Select value={form.skill_id} onValueChange={onSkillChange}>
               <SelectTrigger className="border-[#7E7B3B]/30 bg-white/70 text-[#4A452B]">
                 <SelectValue placeholder="اختر المهارة" />
               </SelectTrigger>
@@ -294,14 +278,25 @@ export default function KnowledgeMapStep({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={NO_VALUE}>بدون</SelectItem>
-                {groupedValues.map(([domain, items]) => (
-                  <SelectGroup key={domain}>
-                    <SelectLabel>{domain}</SelectLabel>
-                    {items.map((v) => (
+                {specificValues.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>قيم خاصة بالمهارة</SelectLabel>
+                    {specificValues.map((v) => (
                       <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>
                     ))}
                   </SelectGroup>
-                ))}
+                )}
+                {generalValues.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel>قيم عامة</SelectLabel>
+                    {generalValues.map((v) => (
+                      <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+                {specificValues.length === 0 && generalValues.length === 0 && (
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">لا توجد قيم مرتبطة</div>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -355,7 +350,7 @@ export default function KnowledgeMapStep({
           <FieldLabel index={0}>السياقات التطبيقية للمهارة</FieldLabel>
           <p className="text-xs text-[#4A452B]/70">اختر من السياقات التالية:</p>
           <div className="flex flex-wrap gap-2">
-            {APPLIED_CONTEXTS.map((ctx) => {
+            {appliedContexts.map((ctx) => {
               const active = form.applied_contexts.includes(ctx);
 
               return (
@@ -380,29 +375,12 @@ export default function KnowledgeMapStep({
         </div>
       </section>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={saveDraft}
-          disabled={savingDraft || submitting}
-          className="flex-1"
-        >
-          {savingDraft ? 'جارٍ الحفظ…' : 'حفظ كمسودة'}
-        </Button>
-        <Button
-          type="button"
-          onClick={submit}
-          disabled={savingDraft || submitting}
-          className="flex-1"
-        >
+      <div className="flex items-center justify-between gap-3">
+        <AutosaveHint state={autosaveState} />
+        <Button type="button" onClick={submit} disabled={submitting}>
           {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
         </Button>
       </div>
-
-      {status === 'in_progress' && (
-        <p className="text-center text-xs text-muted-foreground">المسودة محفوظة — لم تُرسل بعد للميسر</p>
-      )}
     </div>
   );
 }
