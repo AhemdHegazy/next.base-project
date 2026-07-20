@@ -327,3 +327,113 @@ Being straight about the limits of this run:
 - [ ] Fine-tune the world-map hotspot coords against the PNG by eye (`HOTSPOTS` in `JourneyWorldMap.tsx`).
 - [ ] Consider annotating relation generics on the models — it would clear feature 2's 6 phpstan
       errors and a large share of the 590.
+
+---
+
+# 2026-07-20 — P0 correctness baseline + T00/T01/T02
+
+Branch `feature/journey-p0-correctness`, cut from `feature/journey-images` @ `13a378f`.
+Baseline tag: `journey-backlog-baseline` → `13a378f`.
+Plan: `docs/moather-mahary/INTERACTIVE-JOURNEY-IMPLEMENTATION-PLAN.md`.
+Report: `docs/moather-mahary/P0-CORRECTNESS-REPORT.md`.
+
+## Recorded baseline (clean tree, measured — not copied from earlier entries)
+
+| Fact | Value |
+|---|---|
+| Branch at capture | `feature/journey-images` |
+| Commit | `13a378f1ec060ccda87692c74a021e0db04683b3` |
+| Working tree | **Clean** — 1 untracked file (the plan doc). No modified tracked files. |
+| NUL-byte corruption | **None.** `grep -rlP '\x00' src/ backend/app/ backend/routes/ backend/database/` → 0 files. The historical "bridge write bug" damage is not present. |
+| Zero-length tracked files | 2, both legitimate: `backend/public/favicon.ico`, `backend/resources/views/vendor/l5-swagger/.gitkeep` |
+
+| Gate | Baseline | Note |
+|---|---|---|
+| `npx tsc -p tsconfig.app.json --noEmit` | **31 errors** in 18 files | Earlier entries said 32 — stale. None in journey/compass files. |
+| `npm run build` | **passes** | vite only; does not typecheck |
+| `npm run lint` | **62 problems (27 errors, 35 warnings)** | newly baselined |
+| `php artisan test` (full) | **214 failed / 254 passed** | Earlier entries said 212/101 — stale. |
+| `php artisan test --filter=MoatherMaharyTest` | **1 failed / 15 passed** | pre-existing failure: `student only sees published supporting resources` |
+| `php artisan test .../KnowledgeMapStepTest.php` | **11 passed** | |
+| `php artisan test --filter=Compass` | **14 passed** | |
+| `php artisan test .../StudentJourneyTest.php` | **8 failed** | all 404 — `/api/` vs `apiPrefix: 'api/v1'` |
+| `vendor/bin/pint` | cannot run | 4 dead v2 fixers in `pint.json` |
+| `composer analyze` | cannot run | duplicate `larastan/extension.neon` include |
+
+**No destructive database operation was run.** No `migrate:fresh`, no `db:wipe`, no `migrate:refresh`,
+no `--env=testing`, no raw `DROP`. Nothing was stashed, reset or cleaned; the two pre-existing
+`stash@{0}`/`stash@{1}` entries on master are untouched.
+
+## Delivered
+
+- **T00** — baselines above; branch + tag created.
+- **T01** — `LegacyCompassAdapter`: read-time upcast of pre-`f15afa9` compass rows so they no longer
+  render blank. Applied at 3 read points. **No migration, no write to `content_json`.** 15 new tests.
+- **T02** — `StepLockResolver` is now the single lock implementation; the inline duplicate in
+  `Student\JourneyController::index()` is deleted. 14 new tests including a full map↔endpoint
+  parity sweep.
+
+## After
+
+| Gate | Before | After | Delta |
+|---|---|---|---|
+| `tsc -p tsconfig.app.json` | 31 | **31** | 0 — error list diffs byte-identical |
+| `npm run build` | passes | **passes** | — |
+| `npm run lint` | 62 (27E/35W) | **62 (27E/35W)** | 0 |
+| `php artisan test` (full) | 214F / 254P | **214F / 283P** | **0 new failures, +29 passes** |
+| `--filter=Compass` | 14P | **29P** | +15 (new adapter suite) |
+| KnowledgeMapStepTest | 11P | **11P** | — |
+| MoatherMaharyTest | 1F / 15P | **1F / 15P** | — |
+
+## Correction to an earlier claim
+
+A prior audit note asserted that `JourneyController::index()` "carries `$prevStepApproved` across
+phases via closure capture". **That was wrong** — it is a fresh local declared inside the phase
+closure and does reset per phase. The real divergence was that `$stationLocked` latched at station
+entry and was OR'd into every step of that station, so an out-of-order approval (reachable via
+`AttendanceController::store`, `CommunityController::bulkApprove`, `SyncAssessmentStepSubmission`)
+left later steps locked that `StepLockResolver` considered open. Fixed by adopting the resolver's
+immediate-predecessor rule everywhere.
+
+## Follow-ups added
+
+- [ ] `public/journey/compass.png` is byte-identical to `rhla-almuathir/slide-10.png` (996 KB each);
+      `map/worldmap-title.png` is byte-identical to `rhla-almuathir/slide-01.png` (448 KB each).
+      ~1.4 MB of pure duplication in `public/`.
+- [ ] Old compass follow-up above is now **resolved** by T01 (read-time adapter, not a migration).
+
+---
+
+# T11 — Wave A: six display-only activity types onto the registry
+
+Branch `feature/journey-registry-wave-a`, from `feature/journey-phase1-map-states` @ `13a378f`.
+Full report: `docs/moather-mahary/PHASE-2-WAVE-A-REPORT.md`.
+
+Migrated: `attendance`, `passport`, `badge`, `progress_report`, `nominations_view`, `final_report`.
+Six legacy `switch` cases and five imports deleted from `StepViewPage`; the `default` arm and every
+non-Wave-A case left alone.
+
+Three findings worth keeping:
+
+1. **`MIGRATED_ACTIVITY_TYPES` is gone**, replaced by `isMigratedActivityType()` reading the
+   registry. Being registered *is* being migrated, so the list beside it was a second place to
+   forget. T18 deletes the function with the switch.
+2. **`PassportStep` branched on `step.type`.** The unified contract does not hand a component its
+   type, so the distinction moved into normalised config as `document_kind`, derived server-side
+   from the type and *not* readable out of admin `config_json` (tested).
+3. **Attendance printed a second grade card.** `ActivityRenderer` already owns the approved grade
+   card; the component's own `درجتك` line was removed. The only intentional behaviour change.
+
+The dev database has **no** `passport`/`badge`/`progress_report`/`nominations_view`/`final_report`
+activity — only `attendance`. Those five were browser-verified with the activity synthesized by
+response interception; every downstream endpoint was the live one with student 4's real data.
+Nothing in the database was created or changed (verified before/after).
+
+| Gate | Before | After |
+|---|---|---|
+| `tsc -p tsconfig.app.json` | 31 | **31** |
+| `npm run lint` | 62 (27E/35W) | **62 (27E/35W)** |
+| `npm run test` | 66P | **84P** (+18) |
+| `--filter=WaveAActivityContractTest` | — | **11P** (130 assertions) |
+| `tests/Feature/Student` | 8F / 74P | **8F / 85P** (same 8 stale `/api/student/…` 404s) |
+| MoatherMaharyTest | 1F / 15P | **1F / 15P** |

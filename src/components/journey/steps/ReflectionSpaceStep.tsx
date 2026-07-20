@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { TrendingUp, MessageSquare, Trophy, Eye } from 'lucide-react';
-import { studentApi } from '@/services/studentApiService';
+import { TrendingUp, Trophy, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,17 +12,17 @@ import { MarkdownField } from '@/components/journey/MarkdownField';
 import { MarkdownContent } from '@/components/journey/MarkdownContent';
 import { ScoreProgressBar, clampPct } from '@/components/journey/ScoreProgressBar';
 import { cn } from '@/lib/utils';
-import type { CategoryScoreItem, SkillScoreItem, StepData } from '@/pages/student/StepViewPage';
-import type { StepSubmissionSummary } from '@/types/journey';
+import { useAutosaveDraft } from '@/hooks/useAutosaveDraft';
+import type { ActivityComponentProps } from '@/components/journey/activityRegistry';
+import type { CategoryScoreItem, SkillScoreItem } from '@/pages/student/StepViewPage';
+import { ReflectionAutosaveStatus } from './ReflectionAutosaveStatus';
+import {
+  REFLECTION_MIN_LENGTH,
+  asReflectionValue,
+  type ReflectionValue,
+} from './reflectionTypes';
 
-interface Props {
-  step: StepData;
-  submission: StepSubmissionSummary | null;
-  readOnly: boolean;
-  onRefresh: () => void;
-  preCategoryScores?: CategoryScoreItem[];
-  preSkillScores?: SkillScoreItem[];
-}
+type Props = ActivityComponentProps<ReflectionValue>;
 
 const DEFAULT_PROMPT = 'اكتب طموحك وتوجهك المهاري بعد مراجعة نتائج القياس. يمكنك استخدام عناوين وقوائم لتوضيح رؤيتك.';
 
@@ -59,23 +58,40 @@ function groupSkillsByCategory(
     }));
 }
 
+function configList<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
 export default function ReflectionSpaceStep({
-  step,
-  submission,
+  config,
+  value,
   readOnly,
-  onRefresh,
-  preCategoryScores = [],
-  preSkillScores = [],
+  onSave,
 }: Props) {
-  const [text, setText] = useState<string>((submission?.content_json?.text as string) ?? '');
-  const [savingDraft, setSavingDraft] = useState(false);
+  const initial = useRef(asReflectionValue(value));
+  const [text, setText] = useState<string>(initial.current.text);
   const [submitting, setSubmitting] = useState(false);
+  const [submittedLocally, setSubmittedLocally] = useState(false);
   const [skillsModalOpen, setSkillsModalOpen] = useState(false);
 
-  const prompt = (step.config_json?.prompt_ar as string) || DEFAULT_PROMPT;
-  const status = submission?.status;
-  const isSubmitted = status === 'submitted' || status === 'approved';
-  const locked = readOnly || isSubmitted;
+  const currentValue = useMemo<ReflectionValue>(() => ({ ...initial.current, text }), [text]);
+  const prompt = (typeof config.prompt_ar === 'string' && config.prompt_ar.trim())
+    ? config.prompt_ar
+    : DEFAULT_PROMPT;
+  const locked = readOnly || submittedLocally;
+  const preCategoryScores = configList<CategoryScoreItem>(config.pre_category_scores);
+  const preSkillScores = configList<SkillScoreItem>(config.pre_skill_scores);
+
+  const draftSave = useCallback(
+    async (draft: ReflectionValue) => {
+      await onSave(draft, { mode: 'draft' });
+    },
+    [onSave],
+  );
+
+  const autosave = useAutosaveDraft(currentValue, draftSave, {
+    enabled: !locked && !submitting,
+  });
 
   const scores = [...preCategoryScores].sort((a, b) => b.score_percentage - a.score_percentage);
   const skillGroups = useMemo(
@@ -87,28 +103,21 @@ export default function ReflectionSpaceStep({
     : null;
 
   const saveDraft = async () => {
-    setSavingDraft(true);
-    try {
-      await studentApi.steps.save(step.id, { text });
-      toast.success('تم حفظ المسودة');
-      onRefresh();
-    } catch {
-      toast.error('فشل حفظ المسودة');
-    } finally {
-      setSavingDraft(false);
-    }
+    const ok = await autosave.saveNow();
+    if (ok) toast.success('تم حفظ المسودة');
+    else toast.error('فشل حفظ المسودة');
   };
 
   const submit = async () => {
-    if (text.trim().length < 10) {
+    if (text.trim().length < REFLECTION_MIN_LENGTH) {
       toast.error('يجب كتابة ما لا يقل عن 10 أحرف قبل الإرسال');
       return;
     }
+    autosave.cancel();
     setSubmitting(true);
     try {
-      await studentApi.steps.submit(step.id, { text });
-      toast.success('تم إرسال تأملك للمراجعة');
-      onRefresh();
+      await onSave(currentValue, { mode: 'submit' });
+      setSubmittedLocally(true);
     } catch {
       toast.error('فشل إرسال التأمل');
     } finally {
@@ -259,44 +268,32 @@ export default function ReflectionSpaceStep({
       </div>
 
       {!locked && (
-        <div className="flex flex-col-reverse sm:flex-row gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={saveDraft}
-            disabled={savingDraft || submitting}
-            className="flex-1"
-          >
-            {savingDraft ? 'جارٍ الحفظ…' : 'حفظ مسودة'}
-          </Button>
-          <Button
-            type="button"
-            onClick={submit}
-            disabled={savingDraft || submitting}
-            className="flex-1"
-          >
-            {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
-          </Button>
-        </div>
-      )}
-
-      {status === 'in_progress' && !locked && (
-        <p className="text-xs text-muted-foreground text-center">يمكنك حفظ مسودتك والعودة لاحقاً دون إرسالها للميسر</p>
-      )}
-
-      {isSubmitted && status === 'submitted' && (
-        <p className="text-sm text-amber-600 text-center">تم الإرسال — في انتظار اعتماد الميسر</p>
-      )}
-
-      {/* Facilitator guidance (after approval or if note exists) */}
-      {submission?.teacher_note_ar && (
-        <div className={cn('rounded-xl border p-4 space-y-2', 'border-blue-200 bg-blue-50/80 dark:bg-blue-950/20')}>
-          <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400">
-            <MessageSquare className="h-4 w-4 shrink-0" />
-            <p className="text-sm font-semibold">توجيه الميسر</p>
+        <div className="space-y-2">
+          <ReflectionAutosaveStatus autosave={autosave} />
+          <div className="flex flex-col-reverse sm:flex-row gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={saveDraft}
+              disabled={autosave.isSaving || submitting}
+              className="flex-1"
+            >
+              {autosave.isSaving ? 'جارٍ الحفظ…' : 'حفظ مسودة'}
+            </Button>
+            <Button
+              type="button"
+              onClick={submit}
+              disabled={autosave.isSaving || submitting}
+              className="flex-1"
+            >
+              {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
+            </Button>
           </div>
-          <MarkdownContent content={submission.teacher_note_ar} />
         </div>
+      )}
+
+      {!locked && (
+        <p className="text-xs text-muted-foreground text-center">يمكنك حفظ مسودتك والعودة لاحقاً دون إرسالها للميسر</p>
       )}
     </div>
   );

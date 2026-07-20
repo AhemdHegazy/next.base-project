@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Student;
 
+use App\Domain\Journey\Services\StepLockResolver;
 use App\Domain\Passport\Services\TopCategoryResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
@@ -55,19 +56,28 @@ class JourneyController extends Controller
         $assessmentAttemptIds = $this->resolveAssessmentAttemptIds($student->id, $journey->id);
 
         // External phases are not tracked in the platform — hide them from the student entirely.
-        $phases = $journey->phases->reject(fn ($phase) => $phase->is_external)->map(function ($phase) use ($submissions, $student, $assessmentAttemptIds) {
-            $prevStepApproved = true; // first step of Phase 2 is always unlocked
-            $stations = $phase->stations->map(function ($station) use ($submissions, &$prevStepApproved, $student, $assessmentAttemptIds) {
-                $stationLocked = !$prevStepApproved;
+        $lockResolver = app(StepLockResolver::class);
 
-                $steps = $station->steps->map(function ($step) use ($submissions, &$prevStepApproved, $stationLocked, $student, $assessmentAttemptIds) {
-                    $isLocked = $stationLocked || !$prevStepApproved;
-                    $sub = $submissions->get($step->id);
+        $phases = $journey->phases->reject(fn ($phase) => $phase->is_external)->map(function ($phase) use ($submissions, $student, $assessmentAttemptIds, $lockResolver) {
+            // One rule, one implementation: the map must show exactly the lock the
+            // step endpoint enforces, or a student sees an open step that 403s.
+            $lockMap = $lockResolver->lockMapForPhase($phase, $submissions);
 
-                    $prevStepApproved = $sub && $sub->status === 'approved';
-
-                    return $this->formatStep($step, $isLocked, $sub, $student->id, $assessmentAttemptIds);
+            $stations = $phase->stations->map(function ($station) use ($submissions, $lockMap, $student, $assessmentAttemptIds) {
+                $steps = $station->steps->map(function ($step) use ($submissions, $lockMap, $student, $assessmentAttemptIds) {
+                    return $this->formatStep(
+                        $step,
+                        $lockMap[$step->id] ?? false,
+                        $submissions->get($step->id),
+                        $student->id,
+                        $assessmentAttemptIds,
+                    );
                 });
+
+                // A station is locked precisely when its first step is; it is not an
+                // independent gate. An empty station is never locked.
+                $firstStep = $station->steps->first();
+                $stationLocked = $firstStep ? ($lockMap[$firstStep->id] ?? false) : false;
 
                 return [
                     'id'             => $station->id,
@@ -80,13 +90,14 @@ class JourneyController extends Controller
                 ];
             });
 
-            $activities = $phase->activities->map(function ($step) use ($submissions, &$prevStepApproved, $student, $assessmentAttemptIds) {
-                $isLocked = !$prevStepApproved;
-                $sub = $submissions->get($step->id);
-
-                $prevStepApproved = $sub && $sub->status === 'approved';
-
-                return $this->formatStep($step, $isLocked, $sub, $student->id, $assessmentAttemptIds);
+            $activities = $phase->activities->map(function ($step) use ($submissions, $lockMap, $student, $assessmentAttemptIds) {
+                return $this->formatStep(
+                    $step,
+                    $lockMap[$step->id] ?? false,
+                    $submissions->get($step->id),
+                    $student->id,
+                    $assessmentAttemptIds,
+                );
             });
 
             return [

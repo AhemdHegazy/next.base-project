@@ -3,8 +3,7 @@ import { CheckCircle, Clock, Circle, TrendingUp } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import type { StepData } from '@/pages/student/StepViewPage';
-import type { StepSubmissionSummary } from '@/types/journey';
+import type { ActivityComponentProps, DisplayOnlyValue } from '@/components/journey/activityRegistry';
 
 interface StepRow {
   id: number;
@@ -39,14 +38,16 @@ const STATUS_LABEL: Record<string, string> = {
   approved: 'معتمدة', submitted: 'قيد المراجعة', in_progress: 'جارٍ', not_started: 'لم تبدأ',
 };
 
-interface Props {
-  step: StepData;
-  submission: StepSubmissionSummary | null;
-  readOnly: boolean;
-  onRefresh: () => void;
-}
-
-export default function ProgressReportStep({ step: _step, submission: _sub }: Props) {
+/**
+ * مستوى التقدم — read-only.
+ *
+ * Owns its data: `GET /student/journey/progress-report` returns the per-activity
+ * breakdown and the post-assessment domain scores, both computed server-side.
+ * Nothing here is recalculated, and `JourneyData.progress` is deliberately not
+ * substituted — it carries journey totals, not this endpoint's per-step rows.
+ * The student cannot save or submit, so `onSave` is never called.
+ */
+export default function ProgressReportStep(_: ActivityComponentProps<DisplayOnlyValue>) {
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(true);
 

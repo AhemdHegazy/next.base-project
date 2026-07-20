@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Teacher;
 
+use App\Domain\Journey\Compass\LegacyCompassAdapter;
 use App\Domain\Journey\Services\AttendanceQueueResolver;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
@@ -34,6 +35,9 @@ class SubmissionController extends Controller
         if ($sub->step?->type === 'guided_reading' && $contentJson) {
             $contentJson = app(GuidedReadingCategoryLoader::class)->enrichContent($contentJson, $sub->student_id, $sub->step);
         }
+
+        // Read-time only: legacy compass rows would otherwise grade as blank.
+        $contentJson = LegacyCompassAdapter::upcastFor($sub->step?->type, $contentJson);
 
         $readingCategories = $sub->step?->type === 'guided_reading'
             ? app(GuidedReadingCategoryLoader::class)->load($sub->student_id, $sub->step)

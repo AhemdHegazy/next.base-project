@@ -9,27 +9,23 @@ import { Button } from '@/components/ui/button';
 import { STATUS_LABEL, STATUS_COLOR } from '@/types/journey';
 import type { StepSubmissionSummary } from '@/types/journey';
 
-import AttendanceStep from '@/components/journey/steps/AttendanceStep';
-import ReflectionStep from '@/components/journey/steps/ReflectionStep';
-import ReflectionSpaceStep from '@/components/journey/steps/ReflectionSpaceStep';
 import GuidedReadingStep from '@/components/journey/steps/GuidedReadingStep';
 import SkillPlanStep from '@/components/journey/steps/SkillPlanStep';
 import CompassStep from '@/components/journey/steps/CompassStep';
 import AssessmentStep from '@/components/journey/steps/AssessmentStep';
-import PassportStep from '@/components/journey/steps/PassportStep';
 import CommunityForumStep from '@/components/journey/steps/CommunityForumStep';
-import ProgressReportStep from '@/components/journey/steps/ProgressReportStep';
-import NominationsStep from '@/components/journey/steps/NominationsStep';
-import FinalReportStep from '@/components/journey/steps/FinalReportStep';
 import { ActivityRenderer } from '@/components/journey/ActivityRenderer';
-import type { ActivityResource } from '@/components/journey/activityRegistry';
+import { isMigratedActivityType, type ActivityResource } from '@/components/journey/activityRegistry';
 
 /**
- * Types migrated to the unified ActivityRenderer contract. These render through
+ * Types migrated to the unified ActivityRenderer contract render through
  * `ActivityRenderer` (registry + normalised `activity` payload); every other type
  * keeps rendering through the legacy `StepComponent` switch below until migrated.
+ *
+ * Which types those are is asked of the registry — `isMigratedActivityType()` —
+ * rather than kept in a list here, so registering a component is the whole
+ * migration and there is no second place to forget.
  */
-const MIGRATED_ACTIVITY_TYPES = new Set(['knowledge_map']);
 
 export interface StepData {
   id: number;
@@ -126,14 +122,6 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
   const props = { step, submission, onRefresh, readOnly: isApproved };
 
   switch (step.type) {
-    case 'attendance':        return <AttendanceStep {...props} />;
-    case 'reflection_space':  return <ReflectionSpaceStep {...props} preCategoryScores={payload.pre_category_scores ?? []} preSkillScores={payload.pre_skill_scores ?? []} />;
-    case 'reflection':
-      if (step.config_json?.subtype === 'space') {
-        return <ReflectionSpaceStep {...props} preCategoryScores={payload.pre_category_scores ?? []} preSkillScores={payload.pre_skill_scores ?? []} />;
-      }
-      return <ReflectionStep {...props} />;
-    case 'reflection_ambassador': return <ReflectionStep {...props} />;
     case 'guided_reading':
       return <GuidedReadingStep {...props} readingCategories={payload.reading_categories ?? []} />;
     case 'skill_plan':        return <SkillPlanStep {...props} plan={payload.plan ?? null} assessmentSummary={payload.assessment_summary ?? null} planOptions={payload.plan_options ?? null} />;
@@ -146,11 +134,10 @@ function StepComponent({ payload, onRefresh }: { payload: StepViewPayload; onRef
     case 'assessment_pre':
     case 'assessment_post':
       return <AssessmentStep {...props} assessmentId={payload.assessment_id} currentAttempt={payload.current_attempt} />;
-    case 'passport':
-    case 'badge':             return <PassportStep {...props} />;
-    case 'progress_report':   return <ProgressReportStep {...props} />;
-    case 'nominations_view':  return <NominationsStep {...props} />;
-    case 'final_report':      return <FinalReportStep {...props} />;
+    // attendance, passport, badge, progress_report, nominations_view and
+    // final_report were removed here by Wave A (T11). reflection,
+    // reflection_ambassador and reflection_space were removed by Wave B (T12).
+    // They resolve from the activity registry and render through ActivityRenderer.
     default:                  return <div className="text-muted-foreground text-center py-8">نوع نشاط غير معروف: {step.type}</div>;
   }
 }
@@ -209,7 +196,7 @@ export default function StepViewPage() {
             <TeacherNote note={submission?.teacher_note_ar} />
 
             {/* Step content */}
-            {payload.activity && MIGRATED_ACTIVITY_TYPES.has(payload.step.type) ? (
+            {payload.activity && isMigratedActivityType(payload.step.type) ? (
               <ActivityRenderer activity={payload.activity} submission={submission ?? null} onRefresh={load} />
             ) : (
               <StepComponent payload={payload} onRefresh={load} />

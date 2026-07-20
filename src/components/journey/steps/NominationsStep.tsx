@@ -3,8 +3,7 @@ import { Star } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import type { StepData } from '@/pages/student/StepViewPage';
-import type { StepSubmissionSummary } from '@/types/journey';
+import type { ActivityComponentProps, DisplayOnlyValue } from '@/components/journey/activityRegistry';
 
 interface NominatedPost {
   id: number;
@@ -22,14 +21,14 @@ const MAP_FIELD_LABELS: Record<string, string> = {
   description: 'الوصف', uses_in_life: 'الاستخدام في الحياة', impact_on_society: 'التأثير على المجتمع',
 };
 
-interface Props {
-  step: StepData;
-  submission: StepSubmissionSummary | null;
-  readOnly: boolean;
-  onRefresh: () => void;
-}
-
-export default function NominationsStep({ step: _step, submission: _sub }: Props) {
+/**
+ * الاحتفاءات الداخلية — read-only.
+ *
+ * Owns its data: `GET /student/journey/nominations` returns the facilitator's
+ * nominated GroupPosts for the student's cohort. Display only — no reactions and
+ * no navigation exist here today, and none were added. `onSave` is never called.
+ */
+export default function NominationsStep(_: ActivityComponentProps<DisplayOnlyValue>) {
   const [posts, setPosts] = useState<NominatedPost[]>([]);
   const [loading, setLoading] = useState(true);
 

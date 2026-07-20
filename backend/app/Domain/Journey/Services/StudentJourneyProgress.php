@@ -2,6 +2,7 @@
 
 namespace App\Domain\Journey\Services;
 
+use App\Domain\Journey\Compass\LegacyCompassAdapter;
 use App\Models\Activity;
 use App\Models\Journey;
 use App\Models\StepSubmission;
@@ -153,6 +154,10 @@ class StudentJourneyProgress
         if ($step->type === 'guided_reading' && $contentJson) {
             $contentJson = app(GuidedReadingCategoryLoader::class)->enrichContent($contentJson, $studentId, $step);
         }
+
+        // Read-time only: legacy compass rows would otherwise appear blank in the
+        // facilitator and admin progress trees. `$step` is already loaded here.
+        $contentJson = LegacyCompassAdapter::upcastFor($step->type, $contentJson);
 
         $row = [
             'id'                 => $step->id,

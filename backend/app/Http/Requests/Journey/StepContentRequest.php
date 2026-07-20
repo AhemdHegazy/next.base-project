@@ -37,6 +37,7 @@ class StepContentRequest extends FormRequest
     {
         return match ($this->stepType()) {
             'knowledge_map' => $this->knowledgeMapRules($this->isStrict()),
+            'reflection', 'reflection_space', 'reflection_ambassador' => $this->reflectionRules($this->isStrict()),
             default         => [], // handled by StepController until migrated
         };
     }
@@ -70,6 +71,18 @@ class StepContentRequest extends FormRequest
             'applied_contexts'           => $strict ? 'required|array|min:1' : 'nullable|array',
             'applied_contexts.*'         => ['string', Rule::in(ActivityConfig::KNOWLEDGE_MAP_CONTEXTS)],
             'improvement_after_applying' => "{$req}|string{$textMin}|max:50000",
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function reflectionRules(bool $strict): array
+    {
+        return [
+            'text' => $strict
+                ? 'required|string|min:10'
+                : 'nullable|string|max:50000',
         ];
     }
 }

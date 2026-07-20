@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Student;
 
 use App\Domain\Journey\Actions\SyncAssessmentStepSubmission;
+use App\Domain\Journey\Compass\LegacyCompassAdapter;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
 use App\Domain\Journey\Services\StepLockResolver;
@@ -146,9 +147,17 @@ class StepController extends Controller
         // that the ActivityRenderer consumes. Returned alongside the legacy `step`
         // and `$extra` keys so components not yet migrated keep working unchanged.
         $locked = app(StepLockResolver::class)->isLocked($step, $student->id);
-        $configExtra = $step->type === 'knowledge_map'
-            ? ['skills' => $extra['skills'] ?? [], 'related_values' => $extra['related_values'] ?? []]
-            : [];
+        $configExtra = match (true) {
+            $step->type === 'knowledge_map' => [
+                'skills' => $extra['skills'] ?? [],
+                'related_values' => $extra['related_values'] ?? [],
+            ],
+            $this->isReflectionSpaceStep($step) => [
+                'pre_category_scores' => $extra['pre_category_scores'] ?? [],
+                'pre_skill_scores' => $extra['pre_skill_scores'] ?? [],
+            ],
+            default => [],
+        };
 
         return $this->successResponse(array_merge([
             'step'       => $this->stepData($step),
@@ -268,8 +277,7 @@ class StepController extends Controller
     private function validateDraftContent(Request $request, Activity $step): ?array
     {
         return match ($step->type) {
-            'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'nullable|string|max:50000'])
-                + ['_type' => $step->type],
+            'reflection', 'reflection_space', 'reflection_ambassador' => $this->normalizeReflection($request, $step),
             'guided_reading' => $this->validateGuidedReadingDraft($request),
             'community_forum' => $this->validateCommunityForumDraft($request),
             // knowledge_map is validated by StepContentRequest; here we only normalise.
@@ -352,8 +360,7 @@ class StepController extends Controller
     private function validateContent(Request $request, Activity $step): ?array
     {
         return match ($step->type) {
-            'reflection', 'reflection_space', 'reflection_ambassador' => $request->validate(['text' => 'required|string|min:10'])
-                + ['_type' => $step->type],
+            'reflection', 'reflection_space', 'reflection_ambassador' => $this->normalizeReflection($request, $step),
             'guided_reading' => $this->validateGuidedReading($request),
             'community_forum' => $this->validateCommunityForum($request),
             // knowledge_map is validated by StepContentRequest; here we only normalise.
@@ -363,6 +370,11 @@ class StepController extends Controller
             'assessment'  => $request->validate(['attempt_id' => 'required|integer']),
             default       => null,
         };
+    }
+
+    private function normalizeReflection(Request $request, Activity $step): array
+    {
+        return $request->only('text') + ['_type' => $step->type];
     }
 
     private function validateGuidedReading(Request $request): array
@@ -702,10 +714,15 @@ class StepController extends Controller
 
     private function submissionData(StepSubmission $sub): array
     {
+        // Read-time only: upcasts pre-`f15afa9` compass rows so they render instead
+        // of showing «—» for every field. Never persisted — the stored content_json
+        // is untouched, and a just-saved row is already current so this is a no-op.
+        $contentJson = LegacyCompassAdapter::upcastFor($sub->step?->type, $sub->content_json);
+
         return [
             'id'              => $sub->id,
             'status'          => $sub->status,
-            'content_json'    => $sub->content_json,
+            'content_json'    => $contentJson,
             'grade_awarded'   => $sub->grade_awarded,
             'teacher_note_ar' => $sub->teacher_note_ar,
             'approved_at'     => $sub->approved_at?->toISOString(),

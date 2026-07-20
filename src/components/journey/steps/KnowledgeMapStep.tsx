@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Check, Loader2, Network } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,7 @@ import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { useAutosaveDraft } from '@/hooks/useAutosaveDraft';
+import { useAutosaveDraft, type AutosaveResult } from '@/hooks/useAutosaveDraft';
 import type { ActivityComponentProps } from '@/components/journey/activityRegistry';
 import {
   KnowledgeMapContentView,
@@ -87,15 +87,29 @@ function FieldLabel({ children, index }: { children: React.ReactNode; index: num
   );
 }
 
-function AutosaveHint({ state }: { state: 'idle' | 'saving' | 'saved' | 'error' }) {
-  if (state === 'saving') {
+function AutosaveHint({ autosave }: { autosave: AutosaveResult }) {
+  if (autosave.status === 'saving') {
     return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> يُحفظ…</span>;
   }
-  if (state === 'saved') {
+  if (autosave.status === 'saved') {
     return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="h-3 w-3" /> تم الحفظ تلقائياً</span>;
   }
-  if (state === 'error') {
-    return <span className="text-xs text-destructive">تعذّر الحفظ التلقائي</span>;
+  if (autosave.status === 'error') {
+    return (
+      <span className="flex items-center gap-2 text-xs text-destructive">
+        تعذّر الحفظ التلقائي
+        <button
+          type="button"
+          onClick={() => void autosave.retry()}
+          className="font-semibold underline underline-offset-4"
+        >
+          إعادة المحاولة
+        </button>
+      </span>
+    );
+  }
+  if (autosave.status === 'dirty') {
+    return <span className="text-xs text-amber-600">توجد تغييرات غير محفوظة</span>;
   }
   return <span className="text-xs text-muted-foreground">يُحفظ تلقائياً أثناء الكتابة</span>;
 }
@@ -125,6 +139,7 @@ export default function KnowledgeMapStep({
 
   const [form, setForm] = useState<FormState>(() => parseValue(value));
   const [submitting, setSubmitting] = useState(false);
+  const autosaveToastFailureCount = useRef(0);
 
   // Re-seed when the server value changes (e.g. after a submit + refresh).
   const valueKey = JSON.stringify(value);
@@ -135,11 +150,23 @@ export default function KnowledgeMapStep({
 
   const content = useMemo(() => buildContent(form), [form]);
 
-  const autosaveState = useAutosaveDraft(
+  const autosave = useAutosaveDraft(
     content,
     (v) => onSave(v, { mode: 'draft' }),
-    { enabled: !readOnly },
+    { enabled: !readOnly && !submitting },
   );
+
+  useEffect(() => {
+    if (autosave.consecutiveFailures < 2) {
+      autosaveToastFailureCount.current = autosave.consecutiveFailures;
+      return;
+    }
+
+    if (autosave.consecutiveFailures > autosaveToastFailureCount.current) {
+      toast.error('تعذّر الحفظ التلقائي. يمكنك المحاولة مرة أخرى.');
+      autosaveToastFailureCount.current = autosave.consecutiveFailures;
+    }
+  }, [autosave.consecutiveFailures]);
 
   const selectedSkillId = form.skill_id ? Number(form.skill_id) : null;
 
@@ -200,9 +227,10 @@ export default function KnowledgeMapStep({
       return;
     }
 
+    autosave.cancel();
     setSubmitting(true);
     try {
-      await onSave(content, { mode: 'submit' });
+      await onSave(buildContent(form), { mode: 'submit' });
     } catch {
       toast.error('فشل الإرسال');
     } finally {
@@ -376,7 +404,7 @@ export default function KnowledgeMapStep({
       </section>
 
       <div className="flex items-center justify-between gap-3">
-        <AutosaveHint state={autosaveState} />
+        <AutosaveHint autosave={autosave} />
         <Button type="button" onClick={submit} disabled={submitting}>
           {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
         </Button>

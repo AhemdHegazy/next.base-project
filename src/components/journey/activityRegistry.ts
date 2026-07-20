@@ -8,10 +8,18 @@
  * contract one at a time. `knowledge_map` is the reference. Until a type is
  * listed here, `StepViewPage` keeps rendering it through the legacy switch.
  */
-import type { ComponentType } from 'react';
+import { createElement, type ComponentType } from 'react';
 import type { StepSubmissionSummary } from '@/types/journey';
 import KnowledgeMapStep from './steps/KnowledgeMapStep';
 import type { KnowledgeMapContent } from './steps/KnowledgeMapContentView';
+import AttendanceStep from './steps/AttendanceStep';
+import PassportStep from './steps/PassportStep';
+import ProgressReportStep from './steps/ProgressReportStep';
+import NominationsStep from './steps/NominationsStep';
+import FinalReportStep from './steps/FinalReportStep';
+import ReflectionStep from './steps/ReflectionStep';
+import ReflectionSpaceStep from './steps/ReflectionSpaceStep';
+import { emptyReflectionValue, type ReflectionValue } from './steps/reflectionTypes';
 
 export type StepStatus = NonNullable<StepSubmissionSummary['status']>;
 export type SaveMode = 'draft' | 'submit';
@@ -59,15 +67,91 @@ const emptyKnowledgeMap = (): KnowledgeMapContent => ({
   improvement_after_applying: '',
 });
 
+/**
+ * The answer shape of an activity the student cannot answer.
+ *
+ * The six Wave A types are read-only documents and reports: `StepController`
+ * rejects both `save` and `submit` for every one of them, so their submission
+ * never carries a `content_json`. `{}` is the honest empty answer — a fresh
+ * object each call, so no two activities can ever share (or mutate) one.
+ */
+export type DisplayOnlyValue = Record<string, never>;
+
+const emptyDisplayOnly = (): DisplayOnlyValue => ({});
+
+function ReflectionActivityStep(props: ActivityComponentProps<ReflectionValue>) {
+  return props.config.subtype === 'space'
+    ? createElement(ReflectionSpaceStep, props)
+    : createElement(ReflectionStep, props);
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const activityRegistry: Record<string, ActivityDefinition<any>> = {
   knowledge_map: {
     component: KnowledgeMapStep,
     emptyValue: emptyKnowledgeMap,
   },
+
+  // ── Wave A (T11): display-only. None of these calls `onSave`. ──────────────
+  attendance: {
+    component: AttendanceStep,
+    emptyValue: emptyDisplayOnly,
+  },
+  // One component, two documents. Which one it is arrives in
+  // `config.document_kind` from ActivityConfig — the component is never told its
+  // own activity type, and never infers it from the route.
+  passport: {
+    component: PassportStep,
+    emptyValue: emptyDisplayOnly,
+  },
+  badge: {
+    component: PassportStep,
+    emptyValue: emptyDisplayOnly,
+  },
+  progress_report: {
+    component: ProgressReportStep,
+    emptyValue: emptyDisplayOnly,
+  },
+  nominations_view: {
+    component: NominationsStep,
+    emptyValue: emptyDisplayOnly,
+  },
+  final_report: {
+    component: FinalReportStep,
+    emptyValue: emptyDisplayOnly,
+  },
+
+  // ── Wave B (T12): editable reflection activities, all preserving `{ text }`. ──
+  reflection: {
+    component: ReflectionActivityStep,
+    emptyValue: emptyReflectionValue,
+  },
+  reflection_ambassador: {
+    component: ReflectionStep,
+    emptyValue: emptyReflectionValue,
+  },
+  reflection_space: {
+    component: ReflectionSpaceStep,
+    emptyValue: emptyReflectionValue,
+  },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function resolveActivity(type: string): ActivityDefinition<any> | null {
   return activityRegistry[type] ?? null;
+}
+
+/**
+ * Whether `StepViewPage` should route this type through `ActivityRenderer`.
+ *
+ * Being in the registry *is* being migrated, so this reads the registry rather
+ * than a hand-kept list beside it — the previous `MIGRATED_ACTIVITY_TYPES` set
+ * was a second place to forget.
+ *
+ * T18 deletes this function together with the legacy `StepComponent` switch:
+ * once every type is registered the branch has one arm, and `StepViewPage` can
+ * render `ActivityRenderer` unconditionally.
+ */
+export function isMigratedActivityType(type: string): boolean {
+  return resolveActivity(type) !== null;
 }

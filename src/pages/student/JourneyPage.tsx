@@ -517,13 +517,16 @@ export default function StudentJourneyPage() {
             {view === 'map' && (
               <JourneyWorldMap
                 phases={data.phases}
-                // Only the current station is clickable; opening it drops the
-                // student straight onto the step they're actually on.
-                onStationClick={() => {
+                // Only a station with work the student can act on is clickable;
+                // opening it drops them onto that station's own next step, which
+                // is not always the journey-wide one the list scrolls to.
+                onStationClick={(station, stepId) => {
                   // Aliased on import: StepCard below has its own local `stepPath`.
-                  if (currentStep) navigate(buildStepPath(currentStep.stepId, currentStep.stationId));
+                  if (stepId) navigate(buildStepPath(stepId, station.id));
+                  else if (currentStep) navigate(buildStepPath(currentStep.stepId, currentStep.stationId));
                   else changeView('roadmap');
                 }}
+                onShowList={() => changeView('list')}
               />
             )}
 

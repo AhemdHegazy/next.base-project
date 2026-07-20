@@ -3,8 +3,7 @@ import { Award, CheckCircle, FileText } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import type { StepData } from '@/pages/student/StepViewPage';
-import type { StepSubmissionSummary } from '@/types/journey';
+import type { ActivityComponentProps, DisplayOnlyValue } from '@/components/journey/activityRegistry';
 
 interface FinalReportData {
   student: { id: number; name: string };
@@ -22,14 +21,14 @@ interface FinalReportData {
   } | null;
 }
 
-interface Props {
-  step: StepData;
-  submission: StepSubmissionSummary | null;
-  readOnly: boolean;
-  onRefresh: () => void;
-}
-
-export default function FinalReportStep({ step: _step, submission: _sub }: Props) {
+/**
+ * التقرير النهائي — read-only.
+ *
+ * Owns its data: `GET /student/journey/final-report` returns the totals and the
+ * passport summary, both computed server-side. The «عرض الجواز» link opens the
+ * public passport page; nothing here is recalculated. `onSave` is never called.
+ */
+export default function FinalReportStep(_: ActivityComponentProps<DisplayOnlyValue>) {
   const [report, setReport] = useState<FinalReportData | null>(null);
   const [loading, setLoading] = useState(true);
 

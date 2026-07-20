@@ -3,8 +3,7 @@ import { Award, Clock, Share2, ExternalLink, Download, BadgeCheck } from 'lucide
 import { Button } from '@/components/ui/button';
 import { studentApi } from '@/services/studentApiService';
 import { cn } from '@/lib/utils';
-import type { StepData } from '@/pages/student/StepViewPage';
-import type { StepSubmissionSummary } from '@/types/journey';
+import type { ActivityComponentProps, DisplayOnlyValue } from '@/components/journey/activityRegistry';
 
 interface PassportData {
   uuid: string;
@@ -26,19 +25,22 @@ interface PassportData {
   badge_url?: string | null;
 }
 
-interface Props {
-  step: StepData;
-  submission: StepSubmissionSummary | null;
-  readOnly: boolean;
-  onRefresh: () => void;
+/**
+ * Which of the two award documents this activity is.
+ *
+ * It arrives in the normalised config (`ActivityConfig::normalize`), never from
+ * the activity type or the URL: under the unified contract a component is handed
+ * its config and its value, and is told nothing about the journey around it.
+ */
+export type DocumentKind = 'passport' | 'badge';
+
+interface PassportConfig {
+  document_kind?: DocumentKind;
 }
 
-const TYPE_LABELS: Record<string, { title: string; subtitle: string }> = {
-  passport:        { title: 'جواز المعرفة المهاري',   subtitle: 'وثيقة تثبت إتمامك لرحلة المؤثر المهاري' },
-  badge:           { title: 'شارة التحفيز',             subtitle: 'شارة تقدير على إتمام مراحل الرحلة' },
-  progress_report: { title: 'مستوى التقدم المهاري',    subtitle: 'تقرير تفصيلي بمستوى تقدمك في الرحلة' },
-  nominations_view:{ title: 'الاحتفاءات الداخلية',     subtitle: 'خرائط المعرفة المميزة من مجتمعك' },
-  final_report:    { title: 'التقرير النهائي',          subtitle: 'ملخص شامل لرحلتك المهارية' },
+const DOCUMENT_LABELS: Record<DocumentKind, { title: string; subtitle: string }> = {
+  passport: { title: 'جواز المعرفة المهاري', subtitle: 'وثيقة تثبت إتمامك لرحلة المؤثر المهاري' },
+  badge:    { title: 'شارة التحفيز',          subtitle: 'شارة تقدير على إتمام مراحل الرحلة' },
 };
 
 function PassportCard({ passport }: { passport: PassportData }) {
@@ -172,15 +174,21 @@ function PassportCard({ passport }: { passport: PassportData }) {
   );
 }
 
-export default function PassportStep({ step, submission }: Props) {
+export default function PassportStep({ config, status }: ActivityComponentProps<DisplayOnlyValue>) {
   const [passport, setPassport] = useState<PassportData | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const typeInfo = TYPE_LABELS[step.type] ?? { title: step.title_ar, subtitle: '' };
-  const isApproved = submission?.status === 'approved';
+  // The registry maps only `passport` and `badge` here and the server always
+  // stamps the kind, so the fallback is unreachable — it exists so the component
+  // stays total against a client/server version skew.
+  const kind: DocumentKind = (config as PassportConfig).document_kind ?? 'badge';
+  const typeInfo = DOCUMENT_LABELS[kind] ?? DOCUMENT_LABELS.badge;
+  const isApproved = status === 'approved';
 
+  // Issuance is entirely the server's: this only reads an already-issued
+  // passport. Rendering the step never creates one — see CheckPassportEligibility.
   useEffect(() => {
-    if (step.type === 'passport' && isApproved) {
+    if (kind === 'passport' && isApproved) {
       setLoading(true);
       studentApi.passport.get()
         .then(r => {
@@ -190,9 +198,9 @@ export default function PassportStep({ step, submission }: Props) {
         })
         .finally(() => setLoading(false));
     }
-  }, [step.type, isApproved]);
+  }, [kind, isApproved]);
 
-  if (step.type !== 'passport') {
+  if (kind !== 'passport') {
     return (
       <div className="rounded-xl border bg-card p-8 text-center space-y-4">
         <Award className={cn('h-14 w-14 mx-auto', isApproved ? 'text-amber-500' : 'text-muted-foreground/40')} />
