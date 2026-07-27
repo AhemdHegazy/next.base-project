@@ -9,6 +9,16 @@
  * derived from the filtered task set, not the full roster), keeping the view
  * scannable when filters are narrow.
  *
+ * Drag-to-reassign: dragging a card from one employee's column to another
+ * transfers ALL of the source employee's RACI roles on that task to the
+ * target employee (the card represents that person's whole involvement). It
+ * applies optimistically, then persists via `PUT /tasks/{id}` — there's no
+ * single-assignment endpoint, so `TaskService::syncAssignments` replaces the
+ * full set; we send the existing assignments with the source employee swapped
+ * for the target. The "Unassigned" column is neither a drag source nor a drop
+ * target. The backend enforces the editAssignments policy + that the target is
+ * a project member (422), surfaced on the failure toast.
+ *
  * Filters (search / status / client / project / due-date range / engineer
  * multi-select) come from the shared page-level <TaskFilters>; manager role
  * scoping is already enforced server-side by Task::scopeForUser, so a manager
@@ -22,11 +32,17 @@
  */
 import { useMemo } from 'react';
 import { Users } from 'lucide-react';
+import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { TaskCard } from '@/components/tasks/TaskCard';
-import { useAllTasksList } from '@/hooks/useTasks';
-import type { TaskListParams, Task } from '@/types/task';
+import { DraggableTaskCard } from '@/components/tasks/DraggableTaskCard';
+import { useAllTasksList, useUpdateTask } from '@/hooks/useTasks';
+import { apiErrorMessage } from '@/integrations/laravel/client';
+import { cn } from '@/lib/utils';
+import type { TaskListParams, Task, TaskRaciRole } from '@/types/task';
 
 interface TasksByEmployeeProps {
   filters: TaskListParams;
@@ -40,6 +56,8 @@ interface EmployeeColumn {
   tasks: Task[];
 }
 
+const UNASSIGNED_ID = '__unassigned__';
+
 function initials(name: string): string {
   return name
     .split(/\s+/)
@@ -49,8 +67,88 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
+/**
+ * Build the full `{ employee_id, raci_role }[]` payload for a reassignment:
+ * every existing assignment, with `fromEmpId` replaced by `toEmpId`, deduped
+ * by employee+role so transferring a role the target already holds just
+ * merges. Sent to `PUT /tasks/{id}`, which replaces the whole assignment set.
+ */
+function buildReassignedAssignments(
+  task: Task,
+  fromEmpId: string,
+  toEmpId: string,
+): { employee_id: string; raci_role: TaskRaciRole }[] {
+  const seen = new Set<string>();
+  const out: { employee_id: string; raci_role: TaskRaciRole }[] = [];
+  for (const a of task.assignments ?? []) {
+    const empId = a.employee?.id ?? a.employee_id;
+    const target = empId === fromEmpId ? toEmpId : empId;
+    const dedupeKey = `${target}:${a.raci_role}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    out.push({ employee_id: target, raci_role: a.raci_role });
+  }
+  return out;
+}
+
+/**
+ * Optimistically rewrite the moved task's assignments (swap `fromEmpId` for
+ * the target employee, dedupe) so the by-employee `useMemo` re-buckets the
+ * card into the target's column the instant it's dropped — before the update
+ * round-trips. The target's display fields come from its existing column.
+ */
+function reassignTaskOptimistic(
+  list: Task[],
+  taskId: string,
+  fromEmpId: string,
+  toEmployee: { id: string; display_name: string; employee_code: string },
+): Task[] {
+  return list.map((t) => {
+    if (t.id !== taskId) return t;
+    const seen = new Set<string>();
+    const assignments = (t.assignments ?? [])
+      .map((a) => {
+        const empId = a.employee?.id ?? a.employee_id;
+        if (empId !== fromEmpId) return a;
+        return {
+          ...a,
+          employee_id: toEmployee.id,
+          employee: {
+            id: toEmployee.id,
+            display_name: toEmployee.display_name,
+            employee_code: toEmployee.employee_code,
+            avatar_url: null,
+          },
+        };
+      })
+      .filter((a) => {
+        const empId = a.employee?.id ?? a.employee_id;
+        const dedupeKey = `${empId}:${a.raci_role}`;
+        if (seen.has(dedupeKey)) return false;
+        seen.add(dedupeKey);
+        return true;
+      });
+    return { ...t, assignments };
+  });
+}
+
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/**
+ * Turn a reassignment failure into a readable toast. The backend's
+ * project-membership error lists raw employee UUIDs ("…not assigned to this
+ * project: <uuid>, <uuid>") — swap those for the display names we already have
+ * on the cards so the message is human.
+ */
+function reassignErrorMessage(err: unknown, nameById: Map<string, string>): string {
+  const raw = apiErrorMessage(err, 'Failed to reassign task');
+  return raw.replace(UUID_RE, (id) => nameById.get(id.toLowerCase()) ?? 'an employee');
+}
+
 export function TasksByEmployee({ filters, onViewDetail }: TasksByEmployeeProps) {
   const { data, isLoading, isError, refetch } = useAllTasksList(filters);
+  const qc = useQueryClient();
+  const updateTaskMutation = useUpdateTask();
   const tasks = useMemo(() => data ?? [], [data]);
 
   const { columns, unassigned } = useMemo(() => {
@@ -89,6 +187,60 @@ export function TasksByEmployee({ filters, onViewDetail }: TasksByEmployeeProps)
       unassigned: noAssignee,
     };
   }, [tasks]);
+
+  function onDragEnd(result: DropResult) {
+    const { source, destination, draggableId } = result;
+    if (!destination) return;
+
+    const fromEmpId = source.droppableId;
+    const toEmpId = destination.droppableId;
+    if (fromEmpId === toEmpId) return; // intra-column order isn't persisted
+    if (fromEmpId === UNASSIGNED_ID || toEmpId === UNASSIGNED_ID) return; // employees only
+
+    const taskId = draggableId.split('::')[1];
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+
+    if (!task.can_edit_assignments) {
+      toast.error("You can't change this task's assignments");
+      return;
+    }
+
+    const toCol = columns.find((c) => c.id === toEmpId);
+
+    // Employee-id → display name, for turning the backend's UUID-laden
+    // validation error into a readable toast. Covers every current assignee
+    // plus the drop target.
+    const nameById = new Map<string, string>();
+    for (const a of task.assignments ?? []) {
+      const id = a.employee?.id ?? a.employee_id;
+      const name = a.employee?.display_name;
+      if (id && name) nameById.set(id.toLowerCase(), name);
+    }
+    if (toCol) nameById.set(toEmpId.toLowerCase(), toCol.name);
+
+    // Optimistically move the card into the target column, then persist.
+    const key = ['tasks', 'all', filters] as const;
+    const previous = qc.getQueryData<Task[]>(key);
+    qc.setQueryData<Task[]>(key, (old) =>
+      reassignTaskOptimistic(old ?? [], taskId, fromEmpId, {
+        id: toEmpId,
+        display_name: toCol?.name ?? 'Employee',
+        employee_code: toCol?.code ?? '',
+      }),
+    );
+
+    updateTaskMutation.mutate(
+      { id: taskId, payload: { assignments: buildReassignedAssignments(task, fromEmpId, toEmpId) } },
+      {
+        onSuccess: () => toast.success(`Reassigned to ${toCol?.name ?? 'employee'}`),
+        onError: (err) => {
+          qc.setQueryData(key, previous); // roll back the optimistic move
+          toast.error(reassignErrorMessage(err, nameById));
+        },
+      },
+    );
+  }
 
   if (isLoading) {
     return (
@@ -132,19 +284,21 @@ export function TasksByEmployee({ filters, onViewDetail }: TasksByEmployeeProps)
   }
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-4 min-h-[400px] scrollbar-thin">
-      {columns.map(col => (
-        <EmployeeColumnView key={col.id} column={col} onViewDetail={onViewDetail} />
-      ))}
-      {unassigned.length > 0 && (
-        <EmployeeColumnView
-          key="__unassigned__"
-          column={{ id: '__unassigned__', name: 'Unassigned', tasks: unassigned }}
-          onViewDetail={onViewDetail}
-          muted
-        />
-      )}
-    </div>
+    <DragDropContext onDragEnd={onDragEnd}>
+      <div className="flex gap-3 overflow-x-auto pb-4 min-h-[400px] scrollbar-thin">
+        {columns.map(col => (
+          <EmployeeColumnView key={col.id} column={col} onViewDetail={onViewDetail} droppable />
+        ))}
+        {unassigned.length > 0 && (
+          <EmployeeColumnView
+            key={UNASSIGNED_ID}
+            column={{ id: UNASSIGNED_ID, name: 'Unassigned', tasks: unassigned }}
+            onViewDetail={onViewDetail}
+            muted
+          />
+        )}
+      </div>
+    </DragDropContext>
   );
 }
 
@@ -152,10 +306,13 @@ function EmployeeColumnView({
   column,
   onViewDetail,
   muted,
+  droppable,
 }: {
   column: EmployeeColumn;
   onViewDetail: (taskId: string) => void;
   muted?: boolean;
+  /** When true, the card list is a drop target and its cards are draggable. */
+  droppable?: boolean;
 }) {
   return (
     <div className="flex w-[290px] flex-shrink-0 flex-col rounded-xl border bg-card shadow-sm">
@@ -182,11 +339,41 @@ function EmployeeColumnView({
         </span>
       </div>
 
-      <div className="flex-1 space-y-2 p-2">
-        {column.tasks.map(task => (
-          <TaskCard key={`${column.id}-${task.id}`} task={task} onClick={() => onViewDetail(task.id)} />
-        ))}
-      </div>
+      {droppable ? (
+        <Droppable droppableId={column.id}>
+          {(provided, snapshot) => (
+            <div
+              ref={provided.innerRef}
+              {...provided.droppableProps}
+              // The drop-zone reserve slot (`provided.placeholder`) is styled
+              // into a dashed "ghost" so the landing spot reads like Trello's.
+              className={cn(
+                'flex-1 space-y-2 p-2 min-h-[80px] transition-colors',
+                '[&_[data-rfd-placeholder-context-id]]:rounded-lg [&_[data-rfd-placeholder-context-id]]:border-2 [&_[data-rfd-placeholder-context-id]]:border-dashed [&_[data-rfd-placeholder-context-id]]:border-primary/30 [&_[data-rfd-placeholder-context-id]]:bg-primary/5',
+                snapshot.isDraggingOver && 'bg-primary/5',
+              )}
+            >
+              {column.tasks.map((task, index) => (
+                <DraggableTaskCard
+                  key={`${column.id}-${task.id}`}
+                  task={task}
+                  draggableId={`${column.id}::${task.id}`}
+                  index={index}
+                  isDragDisabled={!task.can_edit_assignments}
+                  onClick={() => onViewDetail(task.id)}
+                />
+              ))}
+              {provided.placeholder}
+            </div>
+          )}
+        </Droppable>
+      ) : (
+        <div className="flex-1 space-y-2 p-2">
+          {column.tasks.map(task => (
+            <TaskCard key={`${column.id}-${task.id}`} task={task} onClick={() => onViewDetail(task.id)} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

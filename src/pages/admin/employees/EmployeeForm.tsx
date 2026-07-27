@@ -18,6 +18,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, Loader2 } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
@@ -33,6 +34,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -507,7 +509,17 @@ export default function EmployeeFormPage() {
             </FormField>
 
             <FormField label="Hire date" required error={errors.hire_date?.message}>
-              <Input type="date" {...register('hire_date')} />
+              <DatePickerInput
+                value={watch('hire_date') ? parseISO(watch('hire_date')) : null}
+                onChange={date =>
+                  setValue('hire_date', date ? format(date, 'yyyy-MM-dd') : '', {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  })
+                }
+                maxDate={new Date()}
+                placeholder="Pick the hire date"
+              />
             </FormField>
 
             <FormField label="Graduation date" error={errors.graduation_date?.message}>

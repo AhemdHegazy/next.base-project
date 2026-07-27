@@ -322,7 +322,11 @@ export default function ClientsListPage() {
         </Card>
       </div>
 
-      <AlertDialog open={pendingDelete !== null} onOpenChange={o => !o && setPendingDelete(null)}>
+      <AlertDialog
+        open={pendingDelete !== null}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={o => !o && setPendingDelete(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive client?</AlertDialogTitle>

@@ -92,6 +92,8 @@ export type MainNavLeaf = {
   section: NavSection;
   flags?: FeatureKey[];
   roles?: NavRole[];
+  /** Render greyed-out with a "Soon" badge, bypassing flag gating. */
+  soon?: boolean;
 };
 
 export type MainNavGroup = {
@@ -104,6 +106,11 @@ export type MainNavGroup = {
   flags?: FeatureKey[];
   roles?: NavRole[];
   children: MainNavLeaf[];
+  /**
+   * Render the group as a single greyed-out header with a "Soon" badge
+   * (children are not rendered), bypassing flag gating.
+   */
+  soon?: boolean;
 };
 
 export type MainNavEntry = MainNavLeaf | MainNavGroup;
@@ -196,6 +203,9 @@ function SidebarNav({
       !flags || flags.length === 0 || flags.every(flag => enabledFlags.has(flag));
 
     return visibleNav.flatMap<MainNavEntry>(entry => {
+      // "Coming soon" entries render disabled regardless of the backend
+      // module flag — keep them as-is (children are ignored at render).
+      if (entry.soon) return [entry];
       if (entry.kind === 'leaf') return flagsOk(entry.flags) ? [entry] : [];
       // A group's own flags AND each child's flags must all be on.
       if (!flagsOk(entry.flags)) return [];
@@ -287,32 +297,61 @@ function SidebarNav({
     return !moreSpecificSibling;
   };
 
-  const renderLeaf = (leaf: MainNavLeaf, groupLabel?: string) => (
-    <SidebarItem
-      key={leaf.path}
-      icon={leaf.icon}
-      label={leaf.label}
-      active={isLeafActive(leaf)}
-      collapsed={collapsed}
-      indent={!!groupLabel}
-      groupLabel={groupLabel}
-      onClick={() => handleNavigate(leaf.path)}
-    />
-  );
+  const renderLeaf = (leaf: MainNavLeaf, groupLabel?: string) =>
+    leaf.soon ? (
+      <SidebarItem
+        key={leaf.path}
+        icon={leaf.icon}
+        label={leaf.label}
+        collapsed={collapsed}
+        indent={!!groupLabel}
+        groupLabel={groupLabel}
+        disabled
+        badge="Soon"
+      />
+    ) : (
+      <SidebarItem
+        key={leaf.path}
+        icon={leaf.icon}
+        label={leaf.label}
+        active={isLeafActive(leaf)}
+        collapsed={collapsed}
+        indent={!!groupLabel}
+        groupLabel={groupLabel}
+        onClick={() => handleNavigate(leaf.path)}
+      />
+    );
 
-  const renderGroup = (group: MainNavGroup) => (
-    <SidebarGroup
-      key={`group:${group.key}`}
-      icon={group.icon}
-      label={group.label}
-      collapsed={collapsed}
-      open={!!groupOpen[group.key]}
-      hasActiveChild={group.children.some(child => isLeafActive(child))}
-      onToggle={() => toggleGroup(group.key)}
-    >
-      {group.children.map(child => renderLeaf(child, group.label))}
-    </SidebarGroup>
-  );
+  const renderGroup = (group: MainNavGroup) => {
+    // A "coming soon" group collapses to a single disabled header with a
+    // Soon badge — there's nothing to expand into yet.
+    if (group.soon) {
+      return (
+        <SidebarItem
+          key={`group:${group.key}`}
+          icon={group.icon}
+          label={group.label}
+          collapsed={collapsed}
+          disabled
+          badge="Soon"
+        />
+      );
+    }
+
+    return (
+      <SidebarGroup
+        key={`group:${group.key}`}
+        icon={group.icon}
+        label={group.label}
+        collapsed={collapsed}
+        open={!!groupOpen[group.key]}
+        hasActiveChild={group.children.some(child => isLeafActive(child))}
+        onToggle={() => toggleGroup(group.key)}
+      >
+        {group.children.map(child => renderLeaf(child, group.label))}
+      </SidebarGroup>
+    );
+  };
 
   return (
     <div className="flex h-full flex-col border-r border-border bg-card">

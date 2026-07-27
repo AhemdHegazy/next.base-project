@@ -14,6 +14,7 @@
 import { ReactNode, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  CalendarOff,
   Clock,
   LayoutDashboard,
   ListChecks,
@@ -41,6 +42,7 @@ import {
 } from '@/components/layout/sidebar/SidebarPrimitives';
 import { Feature } from '@/components/common/Feature';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
+import { LEAVE_ENABLED } from '@/config/comingSoon';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -58,6 +60,8 @@ type UserNavItem = {
   path: string;
   /** When set, the entry is hidden while the module flag is off. */
   flag?: FeatureKey;
+  /** Render greyed-out with a "Soon" badge (env kill switch). */
+  soon?: boolean;
 };
 
 type NavRole = 'admin' | 'manager' | 'user' | 'accountant';
@@ -80,12 +84,16 @@ function buildUserNavItems(role: NavRole | undefined): UserNavItem[] {
   }
   items.push({ icon: UserIcon, label: 'My profile', path: '/me' });
   items.push({ icon: Clock, label: 'My timesheets', path: '/timesheets', flag: 'time_tracking' });
+  // Phase 4 — leave self-service (dashboard, requests, calendar).
+  items.push({ icon: CalendarOff, label: 'My leave', path: '/leave', flag: 'leave', soon: !LEAVE_ENABLED });
   items.push({
     icon: ListChecks,
     label: privileged ? 'Tasks' : 'My tasks',
     path: privileged ? '/admin/tasks' : '/tasks',
     flag: 'tasks',
   });
+  // In-app docs — hidden from the sidebar for now (routes stay live).
+  // items.push({ icon: BookOpen, label: 'Docs', path: '/docs' });
 
   return items;
 }
@@ -122,6 +130,21 @@ function SidebarNav({
       <nav className={cn('flex-1 overflow-y-auto py-3 scrollbar-thin', collapsed ? 'px-2' : 'px-3')}>
         <div className="space-y-1">
           {navItems.map((item) => {
+            // Env kill switch: render a disabled "Soon" placeholder and
+            // skip the feature-flag gate entirely.
+            if (item.soon) {
+              return (
+                <SidebarItem
+                  key={item.path}
+                  icon={item.icon}
+                  label={item.label}
+                  collapsed={collapsed}
+                  disabled
+                  badge="Soon"
+                />
+              );
+            }
+
             // Active on exact match or on descendant paths — e.g.
             // `/timesheets/123/edit` should still light up "My timesheets".
             // `/admin` (Dashboard) matches exactly only, so it doesn't

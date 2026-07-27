@@ -23,8 +23,18 @@ export interface ListInvoicesParams {
   status?: 'draft' | 'sent' | 'paid' | 'cancelled';
 }
 
-const apiBase = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api').replace(/\/$/, '');
-const v1 = `${apiBase}/v1`;
+// Absolute base for the PDF endpoints. Unlike the rest of the gateway (which
+// uses the client's relative paths), the PDF is opened via window.open /
+// window.location — a real browser navigation — so it needs a fully-qualified
+// URL. It MUST use the SAME base as the shared API client
+// (`VITE_LARAVEL_API_BASE_URL`, already ending in `/v1`) so the download hits
+// the same backend the app is talking to. This previously read a separate
+// `VITE_API_URL` which — being undefined — fell back to `localhost:8000`, so
+// the PDF 404'd whenever the app pointed at any other backend.
+const v1 = (import.meta.env.VITE_LARAVEL_API_BASE_URL || 'http://localhost:8000/api/v1').replace(
+  /\/$/,
+  '',
+);
 
 function buildPdfUrl(projectId: string, invoiceId: string, download: boolean): string {
   const token = getAccessToken();

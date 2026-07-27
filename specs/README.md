@@ -39,8 +39,18 @@ The system has **exactly three roles** (the legacy six-role list in the original
 | Role      | Who          | Scope |
 | --------- | ------------ | ----- |
 | `admin`   | Owner / HR   | Full access to every module, every record |
-| `manager` | Project lead | Approves timesheets/leave, manages assigned projects, sees team data |
+| `manager` | Project lead | **Admin-equivalent** — same backend access as `admin` on every module and record |
 | `user`    | Engineer     | Logs own time, requests own leave, sees only own data + assigned projects |
+
+> **Managers are admin-equivalent.** `User::hasRole('admin')` returns true for a
+> manager, so every policy, `role:admin` route group, and query-scoping branch
+> admits them. Managers were originally scoped to "direct reports + managed
+> projects"; that narrowing is gone. What is *not* bypassed: rules that key off
+> ownership or record state rather than role — nobody approves their own
+> timesheet or leave request, only editable timesheets can change, only drafts
+> can be deleted, and a paid payroll period stays frozen. Those bind managers
+> exactly as they bind admins. Use `User::hasExactRole('admin')` where the
+> literal stored role matters instead of the privilege level.
 
 The existing `users.role` enum currently has only `admin` and `user`. **Phase 0 — Task 00-01** adds `manager` and ships the migration + seeder + middleware updates.
 

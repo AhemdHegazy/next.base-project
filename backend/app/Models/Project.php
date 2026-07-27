@@ -15,6 +15,8 @@ use Illuminate\Support\Str;
 /**
  * @property string         $id
  * @property string         $code
+ * @property string|null    $year
+ * @property int|null       $version
  * @property string         $name
  * @property string|null    $client_id
  * @property string|null    $service_id
@@ -40,6 +42,7 @@ use Illuminate\Support\Str;
  * @property Service|null   $service
  * @property ProjectKind    $projectKind
  * @property Employee|null  $projectManager
+ * @property \Illuminate\Database\Eloquent\Collection<int, Employee> $managers
  * @property User|null      $accountant
  */
 class Project extends Model
@@ -52,6 +55,8 @@ class Project extends Model
 
     protected $fillable = [
         'code',
+        'year',
+        'version',
         'name',
         'client_id',
         'service_id',
@@ -79,6 +84,7 @@ class Project extends Model
     protected function casts(): array
     {
         return [
+            'version' => 'integer',
             'estimated_hours_admin' => 'decimal:2',
             'estimated_hours_manager' => 'decimal:2',
             'contract_price_piasters' => 'integer',
@@ -112,6 +118,12 @@ class Project extends Model
         return $this->belongsTo(Service::class);
     }
 
+    public function services(): BelongsToMany
+    {
+        return $this->belongsToMany(Service::class, 'project_service')
+            ->withTimestamps();
+    }
+
     public function projectKind(): BelongsTo
     {
         return $this->belongsTo(ProjectKind::class);
@@ -141,6 +153,16 @@ class Project extends Model
     public function projectManager(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'project_manager_id');
+    }
+
+    /**
+     * Project managers assigned to this project. This pivot is the source of
+     * truth; `project_manager_id` is retained as a temporary legacy mirror.
+     */
+    public function managers(): BelongsToMany
+    {
+        return $this->belongsToMany(Employee::class, 'project_manager')
+            ->withTimestamps();
     }
 
     /**
@@ -202,6 +224,9 @@ class Project extends Model
     /** Projects led by the given employee (used for manager-scoped lists). */
     public function scopeManagedBy(Builder $query, string $employeeId): Builder
     {
-        return $query->where('projects.project_manager_id', $employeeId);
+        return $query->whereHas(
+            'managers',
+            fn (Builder $manager) => $manager->where('employees.id', $employeeId),
+        );
     }
 }

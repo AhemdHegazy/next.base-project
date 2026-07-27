@@ -17,6 +17,10 @@ import {
   UserCog,
   FolderKanban,
   CalendarClock,
+  CalendarCheck,
+  CalendarDays,
+  CalendarOff,
+  CalendarRange,
   Clock,
   FileBarChart,
   ClipboardList,
@@ -24,6 +28,7 @@ import {
 } from 'lucide-react';
 
 import { ManagementShell, type MainNavEntry } from '@/components/layout/ManagementShell';
+import { LEAVE_ENABLED } from '@/config/comingSoon';
 
 interface ManagerLayoutProps {
   children: ReactNode;
@@ -54,6 +59,24 @@ const managerNavItems: MainNavEntry[] = [
     ],
   },
 
+  // Phase 4 — Leave: team requests + approvals + calendar, all
+  // server-scoped to the manager's ManagerScopeService reach.
+  {
+    kind: 'group',
+    icon: CalendarOff,
+    label: 'Leave',
+    key: 'leave',
+    section: 'people',
+    flags: ['leave'],
+    // Env kill switch: greys the whole group out to a "Soon" placeholder.
+    soon: !LEAVE_ENABLED,
+    children: [
+      { kind: 'leaf', icon: CalendarDays, label: 'Leave requests', path: '/manager/leave', section: 'people', flags: ['leave'] },
+      { kind: 'leaf', icon: CalendarCheck, label: 'Approvals', path: '/manager/leave/approvals', section: 'people', flags: ['leave'] },
+      { kind: 'leaf', icon: CalendarRange, label: 'Leave calendar', path: '/manager/leave/calendar', section: 'people', flags: ['leave'] },
+    ],
+  },
+
   // Managers don't see invoicing data (FEAT-007), so the Reporting group
   // collapses to a single top-level Time Tracking Reporting leaf.
   { kind: 'leaf', icon: Clock, label: 'Time Tracking Reporting', path: '/manager/reports/time-tracking', section: 'finance', flags: ['reports'] },
@@ -65,6 +88,11 @@ const managerNavItems: MainNavEntry[] = [
   // (`/manager/my-timesheets`) — distinct from the team-review list above.
   { kind: 'leaf', icon: UserIcon, label: 'My profile', path: '/manager', section: 'workspace', flags: ['employees'] },
   { kind: 'leaf', icon: Clock, label: 'My timesheets', path: '/manager/my-timesheets', section: 'workspace', flags: ['time_tracking'] },
+  // Personal leave self-service — shared employee surface at `/leave`
+  // (not canonicalized: managers have an employee record of their own).
+  { kind: 'leaf', icon: CalendarOff, label: 'My leave', path: '/leave', section: 'workspace', flags: ['leave'], soon: !LEAVE_ENABLED },
+  // In-app docs — hidden from the sidebar for now (routes stay live).
+  // { kind: 'leaf', icon: BookOpen, label: 'Docs', path: '/docs', section: 'workspace' },
 ];
 
 export function ManagerLayout({ children, title }: ManagerLayoutProps) {

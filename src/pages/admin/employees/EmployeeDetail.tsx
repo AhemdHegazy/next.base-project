@@ -32,7 +32,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, differenceInMonths } from 'date-fns';
 import { toast } from 'sonner';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
@@ -131,6 +131,16 @@ const EMPLOYMENT_LABELS = {
   part_time: 'Part Time',
   contract: 'Contract',
 } as const;
+
+function formatDuration(dateStr: string): string {
+  const totalMonths = differenceInMonths(new Date(), new Date(dateStr));
+  const years = Math.floor(totalMonths / 12);
+  const months = totalMonths % 12;
+  const parts: string[] = [];
+  if (years > 0) parts.push(`${years} ${years === 1 ? 'year' : 'years'}`);
+  if (months > 0) parts.push(`${months} ${months === 1 ? 'month' : 'months'}`);
+  return parts.length > 0 ? parts.join(' ') : 'less than a month';
+}
 
 export default function EmployeeDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -336,7 +346,11 @@ export default function EmployeeDetailPage() {
       </div>
 
       {/* Archive confirmation */}
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+      <AlertDialog
+        open={confirmDelete}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={setConfirmDelete}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {employee.display_name}?</AlertDialogTitle>
@@ -383,7 +397,7 @@ function InformationTab({ employee }: { employee: Employee }) {
             label="Hire date"
             value={
               employee.hire_date
-                ? `${format(new Date(employee.hire_date), 'd MMM yyyy')} · ${employee.years_of_service} ${employee.years_of_service === 1 ? 'year' : 'years'}`
+                ? `${format(new Date(employee.hire_date), 'd MMM yyyy')} · ${formatDuration(employee.hire_date)}`
                 : '—'
             }
           />
@@ -392,7 +406,7 @@ function InformationTab({ employee }: { employee: Employee }) {
             label="Graduation date"
             value={
               employee.graduation_date
-                ? `${format(new Date(employee.graduation_date), 'd MMM yyyy')} · ${employee.years_of_experience ?? 0} ${employee.years_of_experience === 1 ? 'year' : 'years'} experience`
+                ? `${format(new Date(employee.graduation_date), 'd MMM yyyy')} · ${formatDuration(employee.graduation_date)} experience`
                 : '—'
             }
           />
@@ -631,7 +645,7 @@ function ProjectsTab({ employeeId }: { employeeId: string }) {
                       {project.client?.name_en ?? '—'}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {project.service?.name_en ?? '—'}
+                      {projectServicesText(project)}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">{project.project_kind?.name ?? '—'}</Badge>
@@ -901,4 +915,15 @@ function DetailSkeleton() {
       </div>
     </div>
   );
+}
+
+function projectServicesText(project: {
+  service?: { name_en: string } | null;
+  services?: Array<{ name_en: string }>;
+}): string {
+  const services = project.services?.length ? project.services : (project.service ? [project.service] : []);
+  if (services.length === 0) return '—';
+  if (services.length <= 2) return services.map(service => service.name_en).join(', ');
+
+  return `${services.slice(0, 2).map(service => service.name_en).join(', ')} +${services.length - 2} more`;
 }

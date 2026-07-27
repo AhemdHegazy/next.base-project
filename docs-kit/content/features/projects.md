@@ -1,0 +1,179 @@
+---
+slug: projects
+group: features
+order: 2
+icon: folder-kanban
+title_ar: "إدارة المشاريع"
+title_en: "Project Management"
+feature_flag: projects
+roles: [admin, manager, accountant, user]
+---
+
+<!-- LANG:AR -->
+
+# إدارة المشاريع
+
+المشاريع هي العمود الفقري اللي بترتبط بيه الساعات والفوترة. كل مشروع ليه **كود**، **عميل**، **خدمة**،
+**قطاع** (Concrete / Technical…)، و**حالة**.
+
+![قائمة المشاريع](../../screenshots/admin/projects-list.png)
+
+## عرض وفلترة المشاريع
+
+- ابحث بالكود أو الاسم أو العميل.
+- فلاتر: الحالة، القطاع، العميل، الخدمة.
+- الحالات: **Active** (نشط)، **On Hold** (متوقف)، **Completed** (مكتمل)، **Archived** (مؤرشف).
+- لو ساعات المشروع تخطّت التقدير بيظهر تنبيه أحمر مثل **«Over by 30.0h»**.
+
+## إضافة أو تعديل مشروع (أدمن)
+
+اضغط **Add project**، واملأ السنة والإصدار والقطاع والاسم والعميل والخدمة والتقديرات (ساعات/تكلفة/عقد).
+المدير يقدر يشوف تفاصيل المشروع لكن الإنشاء والتعديل للأدمن.
+
+### كود المشروع
+
+الكود بيتولّد تلقائيًا بالشكل **السنة-القطاعالإصدار-الاسم**:
+
+| السنة | كود القطاع | الإصدار | اسم المشروع | الكود الناتج |
+| ---- | --------- | ------ | ---------- | ----------- |
+| 2026 | C | 01 | Bis villa | `2026-C01-BIS VILLA` |
+| 2026 | INT | 02 | New Administrative Capital | `2026-INT02-NEW ADMINISTRATIVE CAPITAL` |
+
+- **السنة** بتقبل رقمين أو أربعة (`26` أو `2026`) — بتظهر في الكود زي ما كتبتها بالظبط.
+- **الإصدار** رقم من 1 لـ 99، بيتكتب دايمًا برقمين وبيلتصق بكود القطاع من غير شرطة (2 → `02`).
+- **الاسم** بيتحوّل لحروف كبيرة والمسافات بتفضل زي ما هي — الشرطة بتفصل بين أجزاء الكود بس ومش بتدخل جوّه الاسم (`BIS VILLA` مش `BIS-VILLA`).
+
+الكود بيتحدّث مع كل تغيير في الحقول دي، لكن تقدر تعدّله بإيدك في أي وقت — أول ما تكتب فيه بيقف
+التوليد التلقائي. الكود لازم يكون فريد.
+
+> المشاريع اللي اتعملت قبل إضافة حقل الإصدار بيبقى الإصدار فيها فاضي، ولازم تختار قيمة أول مرة تعدّل
+> المشروع. أكواد المشاريع القديمة بتفضل زي ما هي ومش بتتولّد من تاني.
+
+## تبويبات صفحة تفاصيل المشروع
+
+لما تفتح مشروع، فوق بتلاقي ملخص مالي وكروت (قيمة العقد، المدفوع، المتبقي، الساعات مقابل التقدير)،
+وتحتها **ستة تبويبات**:
+
+**Overview (نظرة عامة)** — بيانات المشروع الأساسية (العميل، الخدمة، القطاع، الحالة، الدفعة القادمة)
+والفريق (مدير المشروع والمهندسين المخصصين).
+
+![نظرة عامة على المشروع](../../screenshots/admin/project-overview.png)
+
+**Files (الملفات)** — رفع وإدارة ملفات المشروع (PDF/صور/أوفيس/ZIP حتى 25 ميجا).
+
+![ملفات المشروع](../../screenshots/admin/project-files.png)
+
+**Payments (المدفوعات)** — تقدّم السداد، الدفعة القادمة، وسجل الدفعات مع **Add Payment**.
+
+![مدفوعات المشروع](../../screenshots/admin/project-payments.png)
+
+**Hours (الساعات)** — الساعات المقدّرة مقابل المسجّلة، فلترة بالتاريخ، والساعات لكل مهندس.
+
+![ساعات المشروع](../../screenshots/admin/project-hours.png)
+
+**Tasks (المهام)** — مهام هذا المشروع فقط + إنشاء مهمة.
+
+![مهام المشروع](../../screenshots/admin/project-tasks.png)
+
+**Invoices (الفواتير)** — فواتير المشروع، فلاتر (المعالجة الضريبية/الحالة/التاريخ)، وإنشاء فاتورة.
+
+![فواتير المشروع](../../screenshots/admin/project-invoices.png)
+
+## العملاء
+
+المشاريع بتتربط بعملاء من صفحة **Clients** (الاسم، النوع: Owner/Contractor/Developer، الحالة).
+
+![قائمة العملاء](../../screenshots/admin/clients-list.png)
+
+## حسب الدور
+
+- **الأدمن**: تحكم كامل في المشاريع والعملاء والخدمات.
+- **المدير**: يشوف ويتابع المشاريع اللي بيديرها.
+- **المحاسب**: يشوف المشاريع المرتبطة بالفوترة فقط (صفحة **My projects**).
+- **المهندس**: يشوف المشاريع المخصصة له (عرض).
+
+<!-- LANG:EN -->
+
+# Project Management
+
+Projects are the backbone that hours and invoicing attach to. Each project has a **code**,
+**client**, **service**, **sector** (Concrete / Technical…), and a **status**.
+
+![Projects list](../../screenshots/admin/projects-list.png)
+
+## Viewing & filtering projects
+
+- Search by code, name, or client.
+- Filters: status, sector, client, service.
+- Statuses: **Active**, **On Hold**, **Completed**, **Archived**.
+- If a project's hours exceed its estimate, a red badge such as **“Over by 30.0h”** appears.
+
+## Adding or editing a project (admin)
+
+Click **Add project** and fill in year, version, sector, name, client, service, and estimates
+(hours / cost / contract). Managers can view project detail, but creating and editing is admin‑only.
+
+### The project code
+
+The code is generated automatically as **Year-SectorVersion-Name**:
+
+| Year | Sector code | Version | Project name | Generated code |
+| ---- | ----------- | ------- | ------------ | -------------- |
+| 2026 | C | 01 | Bis villa | `2026-C01-BIS VILLA` |
+| 2026 | INT | 02 | New Administrative Capital | `2026-INT02-NEW ADMINISTRATIVE CAPITAL` |
+
+- **Year** accepts two or four digits (`26` or `2026`) and appears in the code exactly as typed.
+- **Version** is a number from 1 to 99, always written as two digits and joined to the sector code
+  with no hyphen (2 → `02`).
+- **Name** is uppercased with its spaces preserved — the hyphen only separates the code's segments,
+  so it never appears inside the name (`BIS VILLA`, not `BIS-VILLA`). Multiple spaces collapse to one
+  and leading/trailing spaces are trimmed.
+
+The code refreshes as you change any of those fields, but you can always override it by hand —
+typing in the code field stops the auto‑generation. Codes must be unique.
+
+> Projects created before the version field existed have a blank version, and you must pick one the
+> first time you edit them. Their existing codes are left untouched and are never regenerated.
+
+## Project detail tabs
+
+When you open a project, the top shows a finance summary and cards (contract value, paid, remaining,
+hours vs. estimate), and below them are **six tabs**:
+
+**Overview** — core project data (client, service, sector, status, next payment) and the Team
+(project manager and assigned engineers).
+
+![Project overview](../../screenshots/admin/project-overview.png)
+
+**Files** — upload and manage project files (PDF/images/Office/ZIP up to 25 MB).
+
+![Project files](../../screenshots/admin/project-files.png)
+
+**Payments** — payment progress, next payment, and payment history with **Add Payment**.
+
+![Project payments](../../screenshots/admin/project-payments.png)
+
+**Hours** — estimated vs. logged hours, filter by date, and hours per engineer.
+
+![Project hours](../../screenshots/admin/project-hours.png)
+
+**Tasks** — tasks scoped to this project + create a task.
+
+![Project tasks](../../screenshots/admin/project-tasks.png)
+
+**Invoices** — the project's invoices, filters (tax treatment/status/date), and create an invoice.
+
+![Project invoices](../../screenshots/admin/project-invoices.png)
+
+## Clients
+
+Projects link to clients from the **Clients** page (name, type: Owner/Contractor/Developer, status).
+
+![Clients list](../../screenshots/admin/clients-list.png)
+
+## By role
+
+- **Admin**: full control of projects, clients, and services.
+- **Manager**: views and tracks the projects they manage.
+- **Accountant**: sees only projects linked to invoicing (the **My projects** page).
+- **Engineer**: sees projects assigned to them (view).

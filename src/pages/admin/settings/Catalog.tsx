@@ -241,7 +241,11 @@ function ServicesTab() {
         isSaving={createMutation.isPending || updateMutation.isPending}
       />
 
-      <AlertDialog open={pendingDelete !== null} onOpenChange={o => !o && setPendingDelete(null)}>
+      <AlertDialog
+        open={pendingDelete !== null}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={o => !o && setPendingDelete(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete service?</AlertDialogTitle>
@@ -523,7 +527,11 @@ function KindsTab() {
         isSaving={createMutation.isPending || updateMutation.isPending}
       />
 
-      <AlertDialog open={pendingDelete !== null} onOpenChange={o => !o && setPendingDelete(null)}>
+      <AlertDialog
+        open={pendingDelete !== null}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={o => !o && setPendingDelete(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete project sector?</AlertDialogTitle>

@@ -258,7 +258,7 @@ export default function WorkRulesSettingsPage() {
                   <Input
                     id="overtime_multiplier"
                     type="number"
-                    step="0.1"
+                    step="any"
                     min="1"
                     max="5"
                     {...register('overtime_multiplier', { valueAsNumber: true })}

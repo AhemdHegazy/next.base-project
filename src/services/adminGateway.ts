@@ -118,7 +118,25 @@ export async function getUserById(userId: string): Promise<unknown> {
 }
 
 /**
- * Create user
+ * Optional "also create an employee record" block sent alongside a new
+ * user. `basic_salary` is integer piasters (EGP × 100). Ignored server-side
+ * for the accountant role.
+ */
+export interface CreateUserEmployeeBlock {
+  full_name_en: string;
+  full_name_ar: string;
+  department: string;
+  employment_type: 'full_time' | 'part_time' | 'contract';
+  hire_date: string; // YYYY-MM-DD
+  basic_salary: number; // piasters
+  position_id?: string | null;
+  national_id?: string | null;
+  address?: string | null;
+}
+
+/**
+ * Create user. When `employee` is present the backend creates a linked
+ * employee record in the same transaction.
  */
 export async function createUser(data: {
   name: string;
@@ -126,6 +144,9 @@ export async function createUser(data: {
   password: string;
   role?: 'user' | 'manager' | 'admin' | 'accountant';
   phone?: string;
+  /** Accepted but ignored by the backend — kept for the legacy form field. */
+  university?: string;
+  employee?: CreateUserEmployeeBlock;
 }): Promise<unknown> {
   return await laravelPost('/admin/users', data);
 }

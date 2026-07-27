@@ -49,7 +49,7 @@ class TaskController extends Controller
     {
         $this->authorize('view', $task);
 
-        $task->load(['status', 'reporter', 'assignments.employee', 'attachments.uploadedBy', 'comments.user', 'project.client', 'project.projectManager'])
+        $task->load(['status', 'reporter', 'assignments.employee', 'attachments.uploadedBy', 'comments.user', 'project.client', 'project.projectManager', 'project.managers'])
             ->loadSum('timeAllocations as logged_hours', 'hours');
 
         return $this->success(data: new TaskResource($task));

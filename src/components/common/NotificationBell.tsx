@@ -13,11 +13,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useUnreadNotificationCount } from '@/hooks/useNotifications';
 import { useAreaPath } from '@/hooks/useAreaPath';
+import { useAuth } from '@/contexts/AuthContext';
 import { formatDistanceToNow, parseISO } from 'date-fns';
 
 export function NotificationBell() {
   const navigate     = useNavigate();
   const { area }     = useAreaPath();
+  const { user }     = useAuth();
   const { data }     = useNotifications(1);
   const { data: unreadCount = 0 } = useUnreadNotificationCount();
   const markRead     = useMarkNotificationRead();
@@ -40,12 +42,27 @@ export function NotificationBell() {
       // ignore mark-read errors
     }
     // Route by notification kind: hours-budget breaches go to the project
-    // detail; everything else is a task notification.
+    // detail; leave notifications go to the request detail (role-aware
+    // path — engineers use the plain /leave area); everything else is a
+    // task notification.
     if (n.data.kind === 'project_hours_exceeded' && n.data.project_id) {
       navigate(area(`/projects/${n.data.project_id}`));
+    } else if (n.data.kind?.startsWith('leave_request') && n.data.leave_request_id) {
+      navigate(leavePath(`/leave/requests/${n.data.leave_request_id}`));
+    } else if (n.data.kind === 'leave_balance_adjusted') {
+      navigate('/leave');
     } else if (n.data.task_id) {
       navigate(area(`/tasks?task=${n.data.task_id}`));
     }
+  }
+
+  /**
+   * Leave detail lives at /leave/requests/:id for engineers and under
+   * the /admin | /manager area for management roles (`area()` always
+   * prefixes, so pick by role, not by the built path).
+   */
+  function leavePath(suffix: string): string {
+    return user?.role === 'admin' || user?.role === 'manager' ? area(suffix) : suffix;
   }
 
   /** Title + subtitle copy for one notification, keyed by its kind. */
@@ -56,6 +73,39 @@ export function NotificationBell() {
         title: `${n.data.project_code ?? n.data.project_name ?? 'Project'} over estimated hours`,
         subtitle: over ? `Over by ${over}h` : n.data.project_name ?? undefined,
       };
+    }
+    if (n.data.kind?.startsWith('leave_')) {
+      const range =
+        n.data.start_date && n.data.end_date
+          ? `${n.data.start_date} → ${n.data.end_date}`
+          : undefined;
+      const who = n.data.employee_name ?? 'Employee';
+      const type = n.data.leave_type ?? 'leave';
+      switch (n.data.kind) {
+        case 'leave_request_submitted':
+          return { title: `${who} requested ${type}`, subtitle: range };
+        case 'leave_request_resubmitted':
+          return { title: `${who} resubmitted a ${type} request`, subtitle: range };
+        case 'leave_request_approved':
+          return { title: `Your ${type} request was approved`, subtitle: range };
+        case 'leave_request_rejected':
+          return { title: `Your ${type} request was rejected`, subtitle: n.data.rejection_reason ?? range };
+        case 'leave_request_modification_requested':
+          return { title: `Changes requested on your ${type} request`, subtitle: n.data.modification_message ?? range };
+        case 'leave_request_cancelled':
+          return { title: `Leave request ${n.data.request_number ?? ''} cancelled`.trim(), subtitle: range };
+        case 'leave_request_cancellation_requested':
+          return { title: `${who} asked to cancel approved leave`, subtitle: range };
+        case 'leave_request_cancellation_rejected':
+          return { title: 'Your leave cancellation was declined', subtitle: range };
+        case 'leave_balance_adjusted':
+          return {
+            title: `Your ${type} balance was adjusted`,
+            subtitle: n.data.reason ?? (typeof n.data.available_days === 'number' ? `${n.data.available_days} day(s) available` : undefined),
+          };
+        default:
+          return { title: 'Leave update', subtitle: range };
+      }
     }
     return {
       title: n.data.task_title ?? 'Notification',

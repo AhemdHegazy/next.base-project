@@ -53,7 +53,9 @@ const MANAGER_ROUTES: RegExp[] = [
   /^\/manager\/employees$/,
   new RegExp(`^/manager/employees/(${MANAGER_ID})$`),
   /^\/manager\/projects$/,
+  /^\/manager\/projects\/new$/,
   new RegExp(`^/manager/projects/(${MANAGER_ID})$`),
+  new RegExp(`^/manager/projects/(${MANAGER_ID})/edit$`),
   /^\/manager\/clients$/,
   new RegExp(`^/manager/clients/(${MANAGER_ID})$`),
   /^\/manager\/timesheets$/,
@@ -64,6 +66,10 @@ const MANAGER_ROUTES: RegExp[] = [
   /^\/manager\/reports\/time-tracking$/,
   /^\/manager\/reports\/invoicing$/,
   /^\/manager\/tasks$/,
+  /^\/manager\/leave$/,
+  /^\/manager\/leave\/approvals$/,
+  /^\/manager\/leave\/calendar$/,
+  new RegExp(`^/manager/leave/requests/(${MANAGER_ID})$`),
 ];
 
 function isManagerRoute(path: string): boolean {

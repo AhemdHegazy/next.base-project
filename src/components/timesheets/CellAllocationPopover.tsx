@@ -20,6 +20,7 @@ import { TaskDetail } from '@/pages/admin/tasks/TaskDetail';
 import { TaskTicket, type TaskTicketData } from './TaskTicket';
 import type { Task, TaskRaciRole } from '@/types/task';
 import type { TaskAllocation } from '@/types/timesheet';
+import { allocationSum, unallocatedHours } from '@/utils/timesheetAllocations';
 
 /** Round to the grid's 0.25h granularity and clamp to [0, 24]. */
 const clampHours = (n: number): number => Math.min(24, Math.max(0, Math.round(n * 100) / 100));
@@ -64,6 +65,12 @@ interface CellAllocationPopoverProps {
   rowLabel: string;
   /** The acting engineer's employee id — drives the RACI badge. */
   currentEmployeeId: string | null;
+  /**
+   * The cell's current hours as typed in the grid. A freshly-picked task
+   * inherits whatever of it no other task has claimed, so opening this
+   * panel on an 8h cell and adding one task keeps the cell at 8h.
+   */
+  cellHours: string;
   allocations: TaskAllocation[];
   note: string;
   disabled: boolean;
@@ -83,6 +90,7 @@ export function CellAllocationPopover({
   date,
   rowLabel,
   currentEmployeeId,
+  cellHours,
   allocations,
   note,
   disabled,
@@ -107,10 +115,7 @@ export function CellAllocationPopover({
   );
 
   const allocatedIds = useMemo(() => new Set(allocations.map((a) => a.task_id)), [allocations]);
-  const total = useMemo(
-    () => allocations.reduce((sum, a) => sum + (Number(a.hours) || 0), 0),
-    [allocations],
-  );
+  const total = useMemo(() => allocationSum(allocations), [allocations]);
 
   const pickable = projectTasks.filter((t) => !allocatedIds.has(t.id));
 
@@ -119,7 +124,10 @@ export function CellAllocationPopover({
       ...allocations,
       {
         task_id: task.id,
-        hours: 0,
+        // Inherit the cell's still-unclaimed hours rather than starting
+        // at 0 — otherwise adding a task to an 8h cell would drop the
+        // cell (whose total is the allocation sum) straight to zero.
+        hours: unallocatedHours(cellHours, allocations),
         notes: null,
         task: {
           id: task.id,
@@ -211,6 +219,15 @@ export function CellAllocationPopover({
               ) : (
                 <p className="rounded-md border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
                   No tasks yet. Search below to split this day's hours by task.
+                </p>
+              )}
+
+              {/* A cell that totals 0h is not persisted — the backend only
+                  stores entries with hours — so say so rather than letting
+                  the picked tasks quietly vanish on the next page load. */}
+              {allocations.length > 0 && total === 0 && (
+                <p className="rounded-md border border-dashed border-amber-500/50 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-500">
+                  Enter hours for at least one task — a 0h day isn't saved.
                 </p>
               )}
 

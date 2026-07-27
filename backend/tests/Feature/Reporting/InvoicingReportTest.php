@@ -11,6 +11,7 @@ use App\Models\FeatureFlag;
 use App\Models\Invoice;
 use App\Models\Project;
 use App\Models\ProjectPayment;
+use App\Models\Service;
 use App\Models\Timesheet;
 use App\Models\TimesheetEntry;
 use App\Models\User;
@@ -198,16 +199,16 @@ class InvoicingReportTest extends TestCase
         $response->assertJson(['success' => false, 'error' => ['code' => 'UNAUTHORIZED']]);
     }
 
-    public function test_manager_role_is_forbidden(): void
+    public function test_manager_role_is_allowed(): void
     {
-        // FEAT-007 — invoicing reporting is admin-only now; managers (who lost
-        // the sidebar entry) must also be blocked at the API.
+        // FEAT-007 made invoicing reporting admin-only. Managers are now
+        // admin-equivalent, so the API admits them again.
         $response = $this->getReport($this->manager, [
             'from' => '2026-04-01',
             'to' => '2026-04-30',
         ]);
 
-        $response->assertStatus(403);
+        $response->assertStatus(200);
     }
 
     public function test_accountant_sees_only_their_assigned_projects(): void
@@ -281,6 +282,323 @@ class InvoicingReportTest extends TestCase
         $this->assertEquals(1_500_000, $kpis['projects_value_total']);
     }
 
+    public function test_unknown_details_metric_returns_422(): void
+    {
+        $response = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'raw_total',
+        ]);
+
+        $response->assertStatus(422);
+    }
+
+    public function test_draft_details_match_summary_total(): void
+    {
+        $report = $this->getReport($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+        $expected = $report->json('data.kpis.total_not_collected_drafts');
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'drafts_not_collected',
+        ]);
+
+        $details->assertStatus(200);
+        $details->assertJsonPath('data.summary.total_amount', $expected);
+        $details->assertJsonPath('data.records.0.invoice.number', 'INV-002');
+        $details->assertJsonPath('data.records.0.invoice.subject', 'Phase 2');
+        $details->assertJsonPath('data.records.0.client.name', 'Acme Corp');
+        $details->assertJsonPath('data.records.0.project.name', 'Alpha Project');
+    }
+
+    public function test_total_invoicing_details_match_summary_total(): void
+    {
+        $report = $this->getReport($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'total_invoicing',
+            'per_page' => 10,
+        ]);
+
+        $details->assertStatus(200);
+        $details->assertJsonPath('data.summary.total_amount', $report->json('data.kpis.total_invoicing'));
+        $this->assertEquals(2, $details->json('data.pagination.total'));
+    }
+
+    public function test_total_collected_details_match_summary_total(): void
+    {
+        $report = $this->getReport($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'total_collected',
+        ]);
+
+        $details->assertStatus(200);
+        $details->assertJsonPath('data.summary.total_amount', $report->json('data.kpis.total_collected'));
+        $this->assertEquals(2, $details->json('data.pagination.total'));
+    }
+
+    public function test_engineer_role_is_forbidden_from_details(): void
+    {
+        $response = $this->getDetails($this->engineer, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'drafts_not_collected',
+        ]);
+
+        $response->assertStatus(403);
+    }
+
+    public function test_project_with_no_invoices_contributes_project_financials(): void
+    {
+        $client = Client::factory()->create(['name_en' => 'No Invoice Client']);
+        $project = Project::factory()->create([
+            'code' => '26-NOINV',
+            'name' => 'No Invoice Project',
+            'client_id' => $client->id,
+            'contract_price_piasters' => 6_000_000,
+        ]);
+
+        $response = $this->getReport($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$project->id],
+        ]);
+
+        $response->assertStatus(200);
+        $kpis = $response->json('data.kpis');
+        $this->assertEquals(6_000_000, $kpis['projects_value_total']);
+        $this->assertEquals(0, $kpis['total_collected']);
+        $this->assertEquals(6_000_000, $kpis['total_remaining']);
+        $this->assertEquals(0, $kpis['total_invoicing']);
+        $this->assertEquals(0, $kpis['total_not_collected_drafts']);
+        $this->assertEquals(1, $kpis['wip_projects_count']);
+        $this->assertEquals(1, $kpis['wip_clients_count']);
+    }
+
+    public function test_project_based_details_include_no_invoice_project(): void
+    {
+        $client = Client::factory()->create(['name_en' => 'No Invoice Details Client']);
+        $project = Project::factory()->create([
+            'code' => '26-NOINV-DETAIL',
+            'name' => 'No Invoice Details Project',
+            'client_id' => $client->id,
+            'contract_price_piasters' => 6_000_000,
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$project->id],
+            'metric' => 'projects_value',
+        ]);
+
+        $details->assertStatus(200);
+        $details->assertJsonPath('data.summary.total_amount', 6_000_000);
+        $details->assertJsonPath('data.records.0.invoice_state', 'no_invoices');
+        $details->assertJsonPath('data.records.0.financials.contract_value', 6_000_000);
+        $details->assertJsonPath('data.records.0.financials.total_invoiced', 0);
+        $details->assertJsonPath('data.records.0.financials.total_collected', 0);
+        $details->assertJsonPath('data.records.0.financials.total_remaining', 6_000_000);
+        $details->assertJsonPath('data.records.0.financials.invoice_count', 0);
+    }
+
+    public function test_invoice_based_details_do_not_fabricate_no_invoice_rows(): void
+    {
+        $project = Project::factory()->create([
+            'contract_price_piasters' => 6_000_000,
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$project->id],
+            'metric' => 'drafts_not_collected',
+        ]);
+
+        $details->assertStatus(200);
+        $details->assertJsonPath('data.summary.total_amount', 0);
+        $details->assertJsonPath('data.pagination.total', 0);
+        $this->assertSame([], $details->json('data.records'));
+    }
+
+    public function test_service_filter_includes_no_invoice_project_once(): void
+    {
+        $service = Service::factory()->create();
+        $project = Project::factory()->create([
+            'service_id' => null,
+            'contract_price_piasters' => 6_000_000,
+        ]);
+        $project->services()->attach($service->id);
+
+        $response = $this->getReport($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'service_ids' => [$service->id],
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertEquals(6_000_000, $response->json('data.kpis.projects_value_total'));
+        $this->assertEquals(1, $response->json('data.kpis.wip_projects_count'));
+    }
+
+    // -----------------------------------------------------------------
+    // WIP clients drill-down (project grain)
+    // -----------------------------------------------------------------
+
+    public function test_wip_clients_details_return_one_row_per_project_with_populated_fields(): void
+    {
+        // Acme owns alpha + beta, both WIP → two project rows, one client.
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'wip_clients',
+            'sort_by' => 'project_name',
+            'sort_direction' => 'asc',
+        ]);
+
+        $details->assertStatus(200);
+
+        // Summary keeps the DISTINCT client count (the card value) …
+        $details->assertJsonPath('data.summary.total_amount', 1);
+        $details->assertJsonPath('data.summary.unique_clients', 1);
+        // … while the detail grain is projects.
+        $details->assertJsonPath('data.summary.project_records', 2);
+        $details->assertJsonPath('data.pagination.total', 2);
+
+        $records = collect($details->json('data.records'));
+        $this->assertCount(2, $records);
+
+        // A client with multiple WIP projects appears once per project.
+        $this->assertSame(['Acme Corp'], $records->pluck('client.name')->unique()->values()->all());
+
+        // Project name, code and sector are populated — no NULL project cells.
+        $alpha = $records->firstWhere('project.code', '26-ALPHA');
+        $this->assertNotNull($alpha, 'Alpha WIP project row is present');
+        $this->assertSame('project', $alpha['record_type']);
+        $this->assertSame('Alpha Project', $alpha['project']['name']);
+        $this->assertSame('26-ALPHA', $alpha['project']['code']);
+        $this->assertNotNull($alpha['project']['uuid']);
+        $this->assertNotNull($alpha['sector']);
+        $this->assertNotNull($alpha['sector']['name']);
+    }
+
+    public function test_wip_clients_details_include_no_invoice_project_with_zero_financials(): void
+    {
+        $client = Client::factory()->create(['name_en' => 'Zeta Client']);
+        $project = Project::factory()->create([
+            'code' => '26-ZETA',
+            'name' => 'Zeta Project',
+            'client_id' => $client->id,
+            'contract_price_piasters' => 6_000_000,
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'wip_clients',
+            'project_ids' => [$project->id],
+        ]);
+
+        $details->assertStatus(200);
+        $details->assertJsonPath('data.summary.total_amount', 1);
+        $details->assertJsonPath('data.pagination.total', 1);
+        $details->assertJsonPath('data.records.0.project.code', '26-ZETA');
+        $details->assertJsonPath('data.records.0.project.name', 'Zeta Project');
+        $details->assertJsonPath('data.records.0.client.name', 'Zeta Client');
+        $details->assertJsonPath('data.records.0.invoice_state', 'no_invoices');
+        $details->assertJsonPath('data.records.0.financials.contract_value', 6_000_000);
+        $details->assertJsonPath('data.records.0.financials.total_invoiced', 0);
+        $details->assertJsonPath('data.records.0.financials.total_collected', 0);
+        $details->assertJsonPath('data.records.0.financials.total_remaining', 6_000_000);
+        $details->assertJsonPath('data.records.0.financials.invoice_count', 0);
+    }
+
+    public function test_wip_clients_details_exclude_projects_without_a_client(): void
+    {
+        Project::factory()->create([
+            'code' => '26-ORPHAN',
+            'client_id' => null,
+            'contract_price_piasters' => 9_000_000,
+        ]);
+
+        // A client-less WIP project is not a "WIP client" → excluded here …
+        $wipClients = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'wip_clients',
+        ]);
+        $wipClients->assertStatus(200);
+        $this->assertFalse(
+            collect($wipClients->json('data.records'))->pluck('project.code')->contains('26-ORPHAN'),
+            'client-less project must not appear in WIP clients drill-down',
+        );
+
+        // … but it is still a WIP project.
+        $wipProjects = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'wip_projects',
+        ]);
+        $this->assertTrue(
+            collect($wipProjects->json('data.records'))->pluck('project.code')->contains('26-ORPHAN'),
+            'client-less project still counts as a WIP project',
+        );
+    }
+
+    public function test_wip_clients_details_search_by_project_code(): void
+    {
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'wip_clients',
+            'search' => '26-BETA',
+        ]);
+
+        $details->assertStatus(200);
+        $details->assertJsonPath('data.pagination.total', 1);
+        $details->assertJsonPath('data.records.0.project.code', '26-BETA');
+    }
+
+    public function test_wip_clients_details_summary_matches_report_card(): void
+    {
+        $report = $this->getReport($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'wip_clients',
+        ]);
+
+        $details->assertStatus(200);
+        // Detail summary's distinct-client total equals the KPI card value.
+        $this->assertEquals(
+            $report->json('data.kpis.wip_clients_count'),
+            $details->json('data.summary.total_amount'),
+        );
+        // And it equals the number of DISTINCT clients across the project rows.
+        $distinctClients = collect($details->json('data.records'))
+            ->pluck('client.id')->unique()->count();
+        $this->assertEquals($distinctClients, $details->json('data.summary.total_amount'));
+    }
+
     // -----------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------
@@ -332,5 +650,13 @@ class InvoicingReportTest extends TestCase
 
         return $this->withHeaders(['Authorization' => "Bearer {$token}"])
             ->getJson('/api/v1/reports/invoicing?'.http_build_query($params));
+    }
+
+    private function getDetails(User $user, array $params)
+    {
+        $token = JWTAuth::fromUser($user);
+
+        return $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/reports/invoicing/details?'.http_build_query($params));
     }
 }

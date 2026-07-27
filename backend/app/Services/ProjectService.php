@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Models\Project;
+use App\Models\ProjectKind;
 use App\Models\ProjectStatus;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Business logic for the Project module.
@@ -23,13 +26,17 @@ use Illuminate\Support\Facades\DB;
  */
 class ProjectService
 {
+    public function __construct(private readonly ProjectCodeGenerator $codeGenerator)
+    {
+    }
+
     /**
      * @param  array{search?: string, project_status_id?: string, project_kind_id?: string, client_id?: string, service_id?: string, project_manager_id?: string, accountant_id?: string, for_engineer_employee_id?: string, sort?: string, direction?: string, per_page?: int}  $filters
      */
     public function list(array $filters = []): LengthAwarePaginator
     {
         $query = Project::query()
-            ->with(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'projectStatus']);
+            ->with(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'projectStatus']);
 
         // Cross-table search: match on project fields AND the joined
         // client/service name. Uses subquery whereHas so it survives
@@ -42,6 +49,7 @@ class ProjectService
                     $inner->where('projects.code', 'like', $needle)
                         ->orWhere('projects.name', 'like', $needle)
                         ->orWhereHas('client', fn (Builder $c) => $c->where('name_en', 'like', $needle))
+                        ->orWhereHas('services', fn (Builder $s) => $s->where('name_en', 'like', $needle))
                         ->orWhereHas('service', fn (Builder $s) => $s->where('name_en', 'like', $needle));
                 });
             },
@@ -64,12 +72,16 @@ class ProjectService
 
         $query->when(
             $filters['service_id'] ?? null,
-            fn (Builder $q, string $serviceId) => $q->where('projects.service_id', $serviceId),
+            fn (Builder $q, string $serviceId) => $q->where(
+                fn (Builder $inner) => $inner
+                    ->whereHas('services', fn (Builder $services) => $services->where('services.id', $serviceId))
+                    ->orWhere('projects.service_id', $serviceId),
+            ),
         );
 
         $query->when(
             $filters['project_manager_id'] ?? null,
-            fn (Builder $q, string $managerEmployeeId) => $q->where('projects.project_manager_id', $managerEmployeeId),
+            fn (Builder $q, string $managerEmployeeId) => $q->managedBy($managerEmployeeId),
         );
 
         // Accountant scope — used by the controller to force-narrow the
@@ -127,33 +139,117 @@ class ProjectService
                 ->orderBy('created_at')
                 ->value('id');
 
-        $project = Project::create([
-            'code' => $data['code'],
-            'name' => $data['name'],
-            'client_id' => $data['client_id'] ?? null,
-            'service_id' => $data['service_id'] ?? null,
-            'project_kind_id' => $data['project_kind_id'],
-            'country_id' => $data['country_id'] ?? null,
-            'project_manager_id' => $data['project_manager_id'] ?? null,
-            'accountant_id' => $accountantId,
-            'description' => $data['description'] ?? null,
-            'address' => $data['address'] ?? null,
-            'contact_person_name' => $data['contact_person_name'] ?? null,
-            'contact_person_email' => $data['contact_person_email'] ?? null,
-            'contact_person_phone' => $data['contact_person_phone'] ?? null,
-            // Default to the admin-configured default status when the
-            // caller doesn't pick one.
-            'project_status_id' => $data['project_status_id'] ?? $this->defaultStatusId(),
-        ]);
+        $kind = ProjectKind::query()->findOrFail($data['project_kind_id']);
+        $data['code'] = $this->codeGenerator->build(
+            $data['year'] ?? null,
+            $kind->code,
+            $data['version'],
+            $data['name'],
+        );
+        $this->assertProjectIsUnique($data);
 
-        return $project->fresh(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        $serviceIds = $this->serviceIdsForCreate($data);
+        $managerIds = $this->managerIdsForCreate($data);
+        if ($managerIds === []) {
+            throw ValidationException::withMessages([
+                'manager_ids' => ['At least one project manager is required.'],
+            ]);
+        }
+
+        $project = $this->withDuplicateKeyHandling(fn () => DB::transaction(function () use ($data, $accountantId, $serviceIds, $managerIds): Project {
+            $project = Project::create([
+                'code' => $data['code'],
+                'year' => $data['year'] ?? null,
+                'version' => $data['version'],
+                'name' => $data['name'],
+                'client_id' => $data['client_id'] ?? null,
+                // Temporary compatibility field for legacy reports and
+                // exports. The project_service pivot is the source of truth.
+                'service_id' => $serviceIds[0] ?? null,
+                'project_kind_id' => $data['project_kind_id'],
+                'country_id' => $data['country_id'] ?? null,
+                // Temporary compatibility mirror. The project_manager
+                // pivot is the source of truth for all new code.
+                'project_manager_id' => $managerIds[0] ?? null,
+                'accountant_id' => $accountantId,
+                'description' => $data['description'] ?? null,
+                'address' => $data['address'] ?? null,
+                'contact_person_name' => $data['contact_person_name'] ?? null,
+                'contact_person_email' => $data['contact_person_email'] ?? null,
+                'contact_person_phone' => $data['contact_person_phone'] ?? null,
+                // Default to the admin-configured default status when the
+                // caller doesn't pick one.
+                'project_status_id' => $data['project_status_id'] ?? $this->defaultStatusId(),
+            ]);
+
+            $project->services()->sync($serviceIds);
+            $project->managers()->sync($managerIds);
+
+            return $project;
+        }));
+
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
     }
 
     public function updateProject(Project $project, array $data): Project
     {
-        $project->update($data);
+        $project->loadMissing('projectKind');
 
-        return $project->fresh(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        $nextKind = array_key_exists('project_kind_id', $data)
+            ? ProjectKind::query()->findOrFail($data['project_kind_id'])
+            : $project->projectKind;
+
+        $next = array_merge($project->only([
+            'year',
+            'version',
+            'name',
+            'project_kind_id',
+            'client_id',
+        ]), $data);
+
+        $data['code'] = $this->codeGenerator->build(
+            $next['year'] ?? null,
+            $nextKind?->code,
+            $next['version'] ?? null,
+            $next['name'] ?? null,
+        );
+        $next['code'] = $data['code'];
+        $this->assertProjectIsUnique($next, $project);
+
+        $shouldSyncServices = array_key_exists('service_ids', $data) || array_key_exists('service_id', $data);
+        $serviceIds = $shouldSyncServices ? $this->serviceIdsForUpdate($data) : null;
+        unset($data['service_ids']);
+
+        if ($shouldSyncServices) {
+            $data['service_id'] = $serviceIds[0] ?? null;
+        }
+
+        $shouldSyncManagers = array_key_exists('manager_ids', $data) || array_key_exists('project_manager_id', $data);
+        $managerIds = $shouldSyncManagers ? $this->managerIdsForUpdate($data) : null;
+        if ($shouldSyncManagers && $managerIds === []) {
+            throw ValidationException::withMessages([
+                'manager_ids' => ['At least one project manager is required.'],
+            ]);
+        }
+        unset($data['manager_ids']);
+
+        if ($shouldSyncManagers) {
+            $data['project_manager_id'] = $managerIds[0] ?? null;
+        }
+
+        $this->withDuplicateKeyHandling(fn () => DB::transaction(function () use ($project, $data, $serviceIds, $managerIds): void {
+            $project->update($data);
+
+            if ($serviceIds !== null) {
+                $project->services()->sync($serviceIds);
+            }
+
+            if ($managerIds !== null) {
+                $project->managers()->sync($managerIds);
+            }
+        }));
+
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
     }
 
     /**
@@ -182,7 +278,7 @@ class ProjectService
 
             $project->employees()->sync($payload);
 
-            return $project->fresh(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+            return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
         });
     }
 
@@ -194,7 +290,7 @@ class ProjectService
     {
         $project->update(['project_status_id' => $projectStatusId]);
 
-        return $project->fresh(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
     }
 
     /**
@@ -221,7 +317,7 @@ class ProjectService
             $project->update(['project_status_id' => $targetId]);
         }
 
-        return $project->fresh(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
     }
 
     /**
@@ -232,5 +328,127 @@ class ProjectService
     {
         return ProjectStatus::where('is_default', true)->value('id')
             ?? ProjectStatus::orderBy('order')->value('id');
+    }
+
+    /** @return array<int, string> */
+    private function serviceIdsForCreate(array $data): array
+    {
+        if (array_key_exists('service_ids', $data)) {
+            return $this->uniqueServiceIds($data['service_ids'] ?? []);
+        }
+
+        return empty($data['service_id']) ? [] : [(string) $data['service_id']];
+    }
+
+    /** @return array<int, string> */
+    private function serviceIdsForUpdate(array $data): array
+    {
+        if (array_key_exists('service_ids', $data)) {
+            return $this->uniqueServiceIds($data['service_ids'] ?? []);
+        }
+
+        return empty($data['service_id']) ? [] : [(string) $data['service_id']];
+    }
+
+    /** @return array<int, string> */
+    private function uniqueServiceIds(array $ids): array
+    {
+        return array_values(array_unique(array_map('strval', $ids)));
+    }
+
+    /** @return array<int, string> */
+    private function managerIdsForCreate(array $data): array
+    {
+        if (array_key_exists('manager_ids', $data)) {
+            return $this->uniqueManagerIds($data['manager_ids'] ?? []);
+        }
+
+        return empty($data['project_manager_id']) ? [] : [(string) $data['project_manager_id']];
+    }
+
+    /** @return array<int, string> */
+    private function managerIdsForUpdate(array $data): array
+    {
+        if (array_key_exists('manager_ids', $data)) {
+            return $this->uniqueManagerIds($data['manager_ids'] ?? []);
+        }
+
+        return empty($data['project_manager_id']) ? [] : [(string) $data['project_manager_id']];
+    }
+
+    /** @return array<int, string> */
+    private function uniqueManagerIds(array $ids): array
+    {
+        return array_values(array_unique(array_map('strval', $ids)));
+    }
+
+    /**
+     * Database unique indexes are the concurrency backstop. Convert their
+     * duplicate-key failures into the same 422 field errors as validation.
+     */
+    private function withDuplicateKeyHandling(callable $callback): mixed
+    {
+        try {
+            return $callback();
+        } catch (QueryException $e) {
+            $message = $e->getMessage();
+
+            if (str_contains($message, 'projects_code_unique') || str_contains($message, 'projects.code')) {
+                throw ValidationException::withMessages([
+                    'code' => ['This project code is already in use.'],
+                ]);
+            }
+
+            if (str_contains($message, 'projects_client_kind_version_unique')) {
+                throw ValidationException::withMessages([
+                    'client_id' => ['A project with this sector and version already exists for the selected client.'],
+                    'project_kind_id' => ['A project with this sector and version already exists for the selected client.'],
+                    'version' => ['A project with this sector and version already exists for the selected client.'],
+                ]);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function assertProjectIsUnique(array $data, ?Project $ignore = null): void
+    {
+        $codeExists = Project::withTrashed()
+            ->where('code', $data['code'])
+            ->when($ignore, fn (Builder $query) => $query->whereKeyNot($ignore->id))
+            ->exists();
+
+        if ($codeExists) {
+            throw ValidationException::withMessages([
+                'code' => ['This project code is already in use.'],
+            ]);
+        }
+
+        if (($data['version'] ?? null) === null) {
+            return;
+        }
+
+        $combinationExists = Project::withTrashed()
+            ->where('project_kind_id', $data['project_kind_id'] ?? null)
+            ->where('version', $data['version'] ?? null)
+            ->where(function (Builder $query) use ($data): void {
+                $clientId = $data['client_id'] ?? null;
+
+                if ($clientId === null || $clientId === '') {
+                    $query->whereNull('client_id');
+                } else {
+                    $query->where('client_id', $clientId);
+                }
+            })
+            ->when($ignore, fn (Builder $query) => $query->whereKeyNot($ignore->id))
+            ->exists();
+
+        if ($combinationExists) {
+            throw ValidationException::withMessages([
+                'client_id' => ['A project with this sector and version already exists for the selected client.'],
+                'project_kind_id' => ['A project with this sector and version already exists for the selected client.'],
+                'version' => ['A project with this sector and version already exists for the selected client.'],
+            ]);
+        }
     }
 }

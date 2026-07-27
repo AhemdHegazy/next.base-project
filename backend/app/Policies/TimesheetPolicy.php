@@ -12,9 +12,14 @@ use App\Models\User;
  *
  *               | viewAny | view              | update              | submit | approve / reject
  *  -------------|---------|-------------------|---------------------|--------|------------------
- *  admin        | ✅      | ✅                | ✅ (any if editable) | ✅     | ✅
- *  manager      | ✅      | self + reports    | ❌                  | ❌     | ✅ direct reports only
+ *  admin        | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)
+ *  manager      | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)
  *  user (eng.)  | ✅ own  | own               | own (if editable)   | own    | ❌ (can't approve own)
+ *
+ * Managers are admin-equivalent — `User::hasRole('admin')` accepts them, so
+ * every admin branch below grants them too. The two non-role guards still
+ * bind managers exactly as they bind admins: a timesheet must be editable to
+ * change, a draft to delete, and nobody ever approves their own.
  */
 class TimesheetPolicy
 {

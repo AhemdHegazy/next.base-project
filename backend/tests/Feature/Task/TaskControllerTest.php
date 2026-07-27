@@ -60,12 +60,17 @@ class TaskControllerTest extends TestCase
         $this->managedProject = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
+        $this->managedProject->managers()->syncWithoutDetaching([$this->managerEmployee->id]);
         $this->managedProject->employees()->attach($this->engineerEmployee->id, [
             'role'        => 'member',
             'assigned_at' => now()->toDateString(),
         ]);
 
         $this->otherProject = Project::factory()->create();
+        $this->otherProject->employees()->attach($this->otherEngineerEmployee->id, [
+            'role'        => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
     }
 
     private function makeUser(string $role): User
@@ -105,6 +110,25 @@ class TaskControllerTest extends TestCase
         ]);
     }
 
+    private function validTaskPayload(Project $project, string $title = 'Task', ?Employee $responsible = null): array
+    {
+        $responsible ??= $project->is($this->otherProject)
+            ? $this->otherEngineerEmployee
+            : $this->engineerEmployee;
+
+        return [
+            'client_id' => $project->client_id,
+            'project_id' => $project->id,
+            'title' => $title,
+            'assignments' => [
+                [
+                    'employee_id' => $responsible->id,
+                    'raci_role' => TaskRaciRole::Responsible->value,
+                ],
+            ],
+        ];
+    }
+
     // ---------------------------------------------------------------------
     // Admin — full control
     // ---------------------------------------------------------------------
@@ -112,10 +136,7 @@ class TaskControllerTest extends TestCase
     public function test_admin_can_create_task_in_any_project(): void
     {
         $this->as($this->admin)
-            ->postJson('/api/v1/tasks', [
-                'project_id' => $this->otherProject->id,
-                'title'      => 'Admin task',
-            ])
+            ->postJson('/api/v1/tasks', $this->validTaskPayload($this->otherProject, 'Admin task'))
             ->assertStatus(201)
             ->assertJsonPath('data.reporter_user_id', $this->admin->id);
     }
@@ -123,15 +144,18 @@ class TaskControllerTest extends TestCase
     public function test_admin_can_update_and_delete_any_task(): void
     {
         $task = $this->task($this->engineerUser);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
 
         $this->as($this->admin)
             ->putJson("/api/v1/tasks/{$task->id}", ['title' => 'Edited by admin'])
             ->assertStatus(200)
             ->assertJsonPath('data.title', 'Edited by admin');
 
-        $this->as($this->admin)
+        $response = $this->as($this->admin)
             ->deleteJson("/api/v1/tasks/{$task->id}")
             ->assertStatus(204);
+
+        $this->assertSame('', $response->getContent());
     }
 
     public function test_admin_sees_every_task(): void
@@ -146,6 +170,28 @@ class TaskControllerTest extends TestCase
             ->assertJsonCount(3, 'data');
     }
 
+    public function test_index_survives_an_assignment_whose_employee_is_soft_deleted(): void
+    {
+        $task = $this->task($this->admin);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
+
+        // Employees soft-delete, so the task_assignments FK cascade never
+        // fires and the assignment row outlives the employee. The eager
+        // load then leaves `employee` loaded-but-null, which used to throw
+        // "Attempt to read property id on null" and 500 the whole list.
+        $this->engineerEmployee->delete();
+
+        $response = $this->as($this->admin)
+            ->getJson('/api/v1/tasks?page=1&per_page=100')
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $assignments = $response->json('data.0.assignments');
+        $this->assertCount(1, $assignments);
+        $this->assertSame($this->engineerEmployee->id, $assignments[0]['employee_id']);
+        $this->assertNull($assignments[0]['employee']);
+    }
+
     // ---------------------------------------------------------------------
     // Manager — scoped to managed projects
     // ---------------------------------------------------------------------
@@ -153,26 +199,25 @@ class TaskControllerTest extends TestCase
     public function test_manager_can_create_task_in_managed_project(): void
     {
         $this->as($this->managerUser)
-            ->postJson('/api/v1/tasks', [
-                'project_id' => $this->managedProject->id,
-                'title'      => 'PM task',
-            ])
+            ->postJson('/api/v1/tasks', $this->validTaskPayload($this->managedProject, 'PM task'))
             ->assertStatus(201);
     }
 
-    public function test_manager_cannot_create_task_in_unmanaged_project(): void
+    /**
+     * Managers are admin-equivalent, so task creation is no longer confined
+     * to projects they manage.
+     */
+    public function test_manager_can_create_task_in_unmanaged_project(): void
     {
         $this->as($this->managerUser)
-            ->postJson('/api/v1/tasks', [
-                'project_id' => $this->otherProject->id,
-                'title'      => 'PM task',
-            ])
-            ->assertStatus(422);
+            ->postJson('/api/v1/tasks', $this->validTaskPayload($this->otherProject, 'PM task'))
+            ->assertStatus(201);
     }
 
     public function test_manager_can_edit_and_change_status_for_any_task_in_managed_project(): void
     {
         $task = $this->task($this->engineerUser);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
 
         $this->as($this->managerUser)
             ->putJson("/api/v1/tasks/{$task->id}", ['title' => 'PM edit'])
@@ -198,48 +243,63 @@ class TaskControllerTest extends TestCase
             ->assertStatus(204);
     }
 
-    public function test_manager_cannot_delete_admin_created_task(): void
+    /**
+     * Managers are admin-equivalent, so an admin-created task is theirs to
+     * delete as well — `can_delete` reports that truthfully.
+     */
+    public function test_manager_can_delete_admin_created_task(): void
     {
         $adminTask = $this->task($this->admin);
 
         $this->as($this->managerUser)
-            ->deleteJson("/api/v1/tasks/{$adminTask->id}")
-            ->assertStatus(403);
-
-        // ...but may still view it (project scope).
-        $this->as($this->managerUser)
             ->getJson("/api/v1/tasks/{$adminTask->id}")
             ->assertStatus(200)
-            ->assertJsonPath('data.can_delete', false);
+            ->assertJsonPath('data.can_delete', true);
+
+        $this->as($this->managerUser)
+            ->deleteJson("/api/v1/tasks/{$adminTask->id}")
+            ->assertStatus(204);
     }
 
-    public function test_manager_cannot_touch_task_in_unmanaged_project(): void
+    /**
+     * Managers are admin-equivalent, so a task in a project they do not
+     * manage is fully theirs to read, edit and delete.
+     */
+    public function test_manager_can_touch_task_in_unmanaged_project(): void
     {
         $task = $this->task($this->engineerUser, $this->otherProject);
 
         $this->as($this->managerUser)
             ->getJson("/api/v1/tasks/{$task->id}")
-            ->assertStatus(403);
+            ->assertStatus(200);
 
+        // The update rule still demands a Responsible assignee — that guard
+        // is domain validation, not a role check, so it binds managers too.
         $this->as($this->managerUser)
-            ->putJson("/api/v1/tasks/{$task->id}", ['title' => 'nope'])
-            ->assertStatus(403);
+            ->putJson("/api/v1/tasks/{$task->id}", [
+                'title' => 'renamed',
+                'assignments' => [
+                    ['employee_id' => $this->otherEngineerEmployee->id, 'raci_role' => TaskRaciRole::Responsible->value],
+                ],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.title', 'renamed');
 
         $this->as($this->managerUser)
             ->deleteJson("/api/v1/tasks/{$task->id}")
-            ->assertStatus(403);
+            ->assertStatus(204);
     }
 
-    public function test_manager_only_lists_tasks_in_managed_projects(): void
+    public function test_manager_lists_tasks_across_all_projects(): void
     {
         $mine = $this->task($this->engineerUser);
-        $this->task($this->engineerUser, $this->otherProject);
+        $unmanaged = $this->task($this->engineerUser, $this->otherProject);
 
         $response = $this->as($this->managerUser)->getJson('/api/v1/tasks');
 
         $response->assertStatus(200);
         $ids = collect($response->json('data'))->pluck('id')->all();
-        $this->assertSame([$mine->id], $ids);
+        $this->assertEqualsCanonicalizing([$mine->id, $unmanaged->id], $ids);
     }
 
     // ---------------------------------------------------------------------
@@ -249,10 +309,7 @@ class TaskControllerTest extends TestCase
     public function test_engineer_can_create_task_on_project_they_belong_to(): void
     {
         $this->as($this->engineerUser)
-            ->postJson('/api/v1/tasks', [
-                'project_id' => $this->managedProject->id,
-                'title'      => 'Eng task',
-            ])
+            ->postJson('/api/v1/tasks', $this->validTaskPayload($this->managedProject, 'Eng task'))
             ->assertStatus(201)
             ->assertJsonPath('data.reporter_user_id', $this->engineerUser->id);
     }
@@ -260,10 +317,7 @@ class TaskControllerTest extends TestCase
     public function test_engineer_cannot_create_task_on_project_they_do_not_belong_to(): void
     {
         $this->as($this->engineerUser)
-            ->postJson('/api/v1/tasks', [
-                'project_id' => $this->otherProject->id,
-                'title'      => 'Eng task',
-            ])
+            ->postJson('/api/v1/tasks', $this->validTaskPayload($this->otherProject, 'Eng task'))
             ->assertStatus(422)
             ->assertJsonValidationErrors('project_id');
     }
@@ -271,6 +325,7 @@ class TaskControllerTest extends TestCase
     public function test_engineer_can_edit_and_delete_own_task(): void
     {
         $task = $this->task($this->engineerUser);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
 
         $this->as($this->engineerUser)
             ->putJson("/api/v1/tasks/{$task->id}", ['title' => 'My edit'])
@@ -458,6 +513,18 @@ class TaskControllerTest extends TestCase
         }
     }
 
+    public function test_resource_embeds_grouped_raci_and_project_managers(): void
+    {
+        $task = $this->task($this->admin);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
+
+        $this->as($this->admin)
+            ->getJson("/api/v1/tasks/{$task->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.raci.responsible.0.display_name', $this->engineerEmployee->display_name)
+            ->assertJsonPath('data.project.managers.0.display_name', $this->managerEmployee->display_name);
+    }
+
     // ---------------------------------------------------------------------
     // Validation
     // ---------------------------------------------------------------------
@@ -467,12 +534,54 @@ class TaskControllerTest extends TestCase
         $this->as($this->admin)
             ->postJson('/api/v1/tasks', [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['title', 'project_id']);
+            ->assertJsonValidationErrors(['client_id', 'title', 'project_id', 'assignments']);
+    }
+
+    public function test_store_requires_responsible_assignment(): void
+    {
+        $payload = $this->validTaskPayload($this->managedProject, 'No responsible');
+        $payload['assignments'] = [
+            [
+                'employee_id' => $this->engineerEmployee->id,
+                'raci_role' => TaskRaciRole::Consulted->value,
+            ],
+        ];
+
+        $this->as($this->admin)
+            ->postJson('/api/v1/tasks', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('assignments');
+    }
+
+    public function test_store_rejects_project_from_different_client(): void
+    {
+        $payload = $this->validTaskPayload($this->managedProject, 'Wrong client');
+        $payload['client_id'] = $this->otherProject->client_id;
+
+        $this->as($this->admin)
+            ->postJson('/api/v1/tasks', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('project_id');
+    }
+
+    public function test_store_rejects_duplicate_employee_for_same_raci_role(): void
+    {
+        $payload = $this->validTaskPayload($this->managedProject, 'Duplicate role');
+        $payload['assignments'][] = [
+            'employee_id' => $this->engineerEmployee->id,
+            'raci_role' => TaskRaciRole::Responsible->value,
+        ];
+
+        $this->as($this->admin)
+            ->postJson('/api/v1/tasks', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('assignments');
     }
 
     public function test_update_rejects_blank_title(): void
     {
         $task = $this->task($this->admin);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
 
         $this->as($this->admin)
             ->putJson("/api/v1/tasks/{$task->id}", ['title' => ''])
@@ -564,11 +673,10 @@ class TaskControllerTest extends TestCase
     public function test_create_accepts_single_due_date(): void
     {
         $this->as($this->admin)
-            ->postJson('/api/v1/tasks', [
-                'project_id' => $this->managedProject->id,
-                'title'      => 'Dated task',
-                'due_date'   => '2026-03-15',
-            ])
+            ->postJson('/api/v1/tasks', array_merge(
+                $this->validTaskPayload($this->managedProject, 'Dated task'),
+                ['due_date' => '2026-03-15'],
+            ))
             ->assertStatus(201)
             ->assertJsonPath('data.due_date', '2026-03-15');
     }
@@ -576,11 +684,10 @@ class TaskControllerTest extends TestCase
     public function test_create_rejects_invalid_due_date(): void
     {
         $this->as($this->admin)
-            ->postJson('/api/v1/tasks', [
-                'project_id' => $this->managedProject->id,
-                'title'      => 'Bad date',
-                'due_date'   => 'not-a-date',
-            ])
+            ->postJson('/api/v1/tasks', array_merge(
+                $this->validTaskPayload($this->managedProject, 'Bad date'),
+                ['due_date' => 'not-a-date'],
+            ))
             ->assertStatus(422)
             ->assertJsonValidationErrors('due_date');
     }
@@ -610,14 +717,14 @@ class TaskControllerTest extends TestCase
         $this->assertNotContains($noMatch->id, $ids);
     }
 
-    public function test_filters_respect_manager_scoping(): void
+    public function test_filters_apply_across_all_projects_for_a_manager(): void
     {
-        // Same search term in both a managed and an unmanaged project — the
-        // manager must only ever see the one inside their scope.
+        // Same search term in both a managed and an unmanaged project. A
+        // manager is admin-equivalent, so the filter matches both.
         $mine = $this->task($this->engineerUser, $this->managedProject, [
             'title' => 'Bridge survey alpha',
         ]);
-        $this->task($this->otherEngineerUser, $this->otherProject, [
+        $unmanaged = $this->task($this->otherEngineerUser, $this->otherProject, [
             'title' => 'Bridge survey beta',
         ]);
 
@@ -626,7 +733,7 @@ class TaskControllerTest extends TestCase
             ->assertStatus(200);
 
         $ids = collect($response->json('data'))->pluck('id')->all();
-        $this->assertSame([$mine->id], $ids);
+        $this->assertEqualsCanonicalizing([$mine->id, $unmanaged->id], $ids);
     }
 
     public function test_due_from_after_due_to_is_rejected(): void

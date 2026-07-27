@@ -4,7 +4,76 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 
-const AlertDialog = AlertDialogPrimitive.Root;
+type AlertDialogContextValue = {
+  dismissible: boolean;
+  requestClose: () => void;
+};
+
+const AlertDialogContext = React.createContext<AlertDialogContextValue>({
+  dismissible: true,
+  requestClose: () => {},
+});
+
+type AlertDialogProps = Omit<
+  React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Root>,
+  "open" | "defaultOpen" | "onOpenChange"
+> & {
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  dismissible?: boolean;
+};
+
+const AlertDialog = ({
+  open: controlledOpen,
+  defaultOpen = false,
+  onOpenChange,
+  dismissible = true,
+  ...props
+}: AlertDialogProps) => {
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
+  const previouslyFocusedElementRef = React.useRef<HTMLElement | null>(null);
+  const previousOpenRef = React.useRef(defaultOpen);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : uncontrolledOpen;
+
+  React.useLayoutEffect(() => {
+    if (open && !previousOpenRef.current) {
+      previouslyFocusedElementRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    previousOpenRef.current = open;
+  }, [open]);
+
+  const restoreFocus = React.useCallback(() => {
+    const previouslyFocusedElement = previouslyFocusedElementRef.current;
+    if (!previouslyFocusedElement || !document.contains(previouslyFocusedElement)) return;
+    window.setTimeout(() => {
+      previouslyFocusedElement.focus();
+    }, 0);
+  }, []);
+
+  const setOpen = React.useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen && !dismissible) return;
+      if (!isControlled) setUncontrolledOpen(nextOpen);
+      onOpenChange?.(nextOpen);
+      if (!nextOpen) restoreFocus();
+    },
+    [dismissible, isControlled, onOpenChange, restoreFocus],
+  );
+
+  const requestClose = React.useCallback(() => {
+    setOpen(false);
+  }, [setOpen]);
+
+  return (
+    <AlertDialogContext.Provider value={{ dismissible, requestClose }}>
+      <AlertDialogPrimitive.Root open={open} onOpenChange={setOpen} {...props} />
+    </AlertDialogContext.Provider>
+  );
+};
+AlertDialog.displayName = "AlertDialog";
 
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 
@@ -13,16 +82,28 @@ const AlertDialogPortal = AlertDialogPrimitive.Portal;
 const AlertDialogOverlay = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
-  <AlertDialogPrimitive.Overlay
-    className={cn(
-      "fixed inset-0 z-[100] bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-      className,
-    )}
-    {...props}
-    ref={ref}
-  />
-));
+>(({ className, onPointerDown, ...props }, ref) => {
+  const { dismissible, requestClose } = React.useContext(AlertDialogContext);
+
+  return (
+    <AlertDialogPrimitive.Overlay
+      className={cn(
+        "fixed inset-0 z-modal bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+        className,
+      )}
+      onPointerDown={event => {
+        onPointerDown?.(event);
+        if (event.defaultPrevented) return;
+        event.stopPropagation();
+        if (dismissible && event.target === event.currentTarget) {
+          requestClose();
+        }
+      }}
+      {...props}
+      ref={ref}
+    />
+  );
+});
 AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 
 const AlertDialogContent = React.forwardRef<
@@ -32,11 +113,11 @@ const AlertDialogContent = React.forwardRef<
   <AlertDialogPortal>
     <AlertDialogOverlay />
     {/* Flex container for perfect centering - immune to parent transforms */}
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 pointer-events-none">
+    <div className="fixed inset-0 z-modal flex items-center justify-center p-4 pointer-events-none">
       <AlertDialogPrimitive.Content
         ref={ref}
         className={cn(
-          "relative z-[101] grid w-full max-w-lg gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg max-h-[90vh] overflow-y-auto pointer-events-auto",
+          "relative z-10 grid w-full max-w-lg gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg max-h-[90vh] overflow-y-auto pointer-events-auto",
           className,
         )}
         {...props}

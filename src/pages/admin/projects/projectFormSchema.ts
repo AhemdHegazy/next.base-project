@@ -45,7 +45,27 @@ export const projectFormSchema = z.object({
     .string()
     .trim()
     .min(1, 'Code is required.')
-    .max(32, 'Code is at most 32 characters.'),
+    .max(64, 'Code is at most 64 characters.'),
+
+  // Two- or four-digit year — both feed the code generator.
+  year: z
+    .string()
+    .trim()
+    .min(1, 'Year is required.')
+    .regex(/^(\d{2}|\d{4})$/, 'Year must be 2 or 4 digits (e.g. 26 or 2026).'),
+
+  // Project version — required, 1–99. Zero-padded to two digits and
+  // glued onto the sector code inside the generated project code.
+  // Blank on projects created before versioning shipped, which forces
+  // the admin to pick a value before the edit form will save.
+  version: z
+    .string()
+    .trim()
+    .min(1, 'Version is required.')
+    .regex(/^\d{1,2}$/, 'Version must be a whole number.')
+    .refine(value => Number.parseInt(value, 10) >= 1, {
+      message: 'Version must be between 1 and 99.',
+    }),
 
   name: z
     .string()
@@ -53,9 +73,21 @@ export const projectFormSchema = z.object({
     .min(1, 'Name is required.')
     .max(255, 'Name is at most 255 characters.'),
 
-  // Client + service are optional FKs → empty string means "not set".
+  // Client is an optional FK → empty string means "not set".
   client_id: uuidOrEmpty,
-  service_id: uuidOrEmpty,
+  service_ids: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+          'Invalid selection.',
+        ),
+    )
+    .default([])
+    .refine(values => new Set(values).size === values.length, {
+      message: 'The same service cannot be selected more than once.',
+    }),
 
   // Project sector is required.
   project_kind_id: z
@@ -72,6 +104,19 @@ export const projectFormSchema = z.object({
   // Single optional Project Manager (FK → employees.id). Empty string
   // means "no manager picked" and serializes to null in the payload.
   project_manager_id: uuidOrEmpty,
+  manager_ids: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+          'Invalid selection.',
+        ),
+    )
+    .default([])
+    .refine(values => new Set(values).size === values.length, {
+      message: 'The same manager cannot be selected more than once.',
+    }),
 
   // Single optional Accountant (FK → users.id, role=accountant). Empty
   // string means "use the backend default" (oldest accountant) on create
@@ -193,12 +238,15 @@ export function formValuesToCreatePayload(
 ): ProjectCreatePayload {
   return {
     code: values.code.trim(),
+    year: values.year.trim(),
+    version: Number.parseInt(values.version, 10),
     name: values.name.trim(),
     client_id: values.client_id || null,
-    service_id: values.service_id || null,
+    service_ids: values.service_ids,
     project_kind_id: values.project_kind_id,
     country_id: values.country_id || null,
-    project_manager_id: values.project_manager_id || null,
+    manager_ids: values.manager_ids,
+    project_manager_id: (values.manager_ids[0] ?? values.project_manager_id) || null,
     accountant_id: values.accountant_id || null,
     description: values.description?.trim() ? values.description.trim() : null,
     address: values.address?.trim() ? values.address.trim() : null,

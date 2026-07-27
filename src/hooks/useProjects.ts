@@ -33,11 +33,21 @@ import type {
 const PROJECTS_KEY = ['projects'] as const;
 const projectKey = (id: string) => ['projects', id] as const;
 
+/**
+ * The list is role-scoped server-side (admins see everything, managers
+ * only the projects they lead, engineers only what they're assigned).
+ * `refetchOnMount: 'always'` means opening /admin/projects or
+ * /manager/projects re-asks the API instead of painting whatever the
+ * previous visit — possibly under a different account — left behind.
+ * `placeholderData` still keeps the old page visible while the refetch
+ * is in flight, so paging doesn't flash.
+ */
 export function useProjectsList(params: ProjectListParams = {}) {
   return useQuery({
     queryKey: [...PROJECTS_KEY, 'list', params],
     queryFn: () => getProjects(params),
-    staleTime: 60 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
     placeholderData: previous => previous, // smooth pagination
   });
 }

@@ -8,6 +8,8 @@
 
 import { laravelGet } from '@/integrations/laravel/client';
 import type {
+  InvoicingReportDetails,
+  InvoicingReportDetailsFilters,
   InvoicingReport,
   InvoicingReportFilters,
   TimeTrackingReport,
@@ -144,4 +146,105 @@ export async function getInvoicingReport(
   const raw = await laravelGet<InvoicingReport>(path);
 
   return coerceInvoicing(raw);
+}
+
+function appendInvoicingFilters(search: URLSearchParams, filters: InvoicingReportFilters): void {
+  search.set('from', filters.from);
+  search.set('to', filters.to);
+
+  if (filters.currency_id) {
+    search.set('currency_id', filters.currency_id);
+  }
+
+  const arrayFilters: Array<[string, string[] | undefined]> = [
+    ['client_ids', filters.client_ids],
+    ['project_ids', filters.project_ids],
+    ['country_ids', filters.country_ids],
+    ['service_ids', filters.service_ids],
+    ['project_kind_ids', filters.project_kind_ids],
+  ];
+
+  for (const [key, values] of arrayFilters) {
+    if (values && values.length > 0) {
+      values.forEach(v => search.append(`${key}[]`, v));
+    }
+  }
+}
+
+function coerceInvoicingDetails(raw: InvoicingReportDetails): InvoicingReportDetails {
+  return {
+    ...raw,
+    currency: raw.currency
+      ? { ...raw.currency, decimals: Number(raw.currency.decimals) || 0 }
+      : null,
+    summary: {
+      total_amount: Number(raw.summary.total_amount) || 0,
+      records_count: Number(raw.summary.records_count) || 0,
+      unique_clients:
+        raw.summary.unique_clients === null || raw.summary.unique_clients === undefined
+          ? null
+          : Number(raw.summary.unique_clients) || 0,
+      project_records:
+        raw.summary.project_records === null || raw.summary.project_records === undefined
+          ? null
+          : Number(raw.summary.project_records) || 0,
+    },
+    records: (raw.records ?? []).map(record => ({
+      ...record,
+      invoice: record.invoice
+        ? {
+            ...record.invoice,
+            amount: Number(record.invoice.amount) || 0,
+            collected_amount: Number(record.invoice.collected_amount) || 0,
+            remaining_amount: Number(record.invoice.remaining_amount) || 0,
+          }
+        : null,
+      amounts: {
+        invoice_amount: Number(record.amounts.invoice_amount) || 0,
+        collected_amount: Number(record.amounts.collected_amount) || 0,
+        remaining_amount: Number(record.amounts.remaining_amount) || 0,
+      },
+      financials: {
+        contract_value: Number(record.financials?.contract_value) || 0,
+        total_invoiced: Number(record.financials?.total_invoiced) || 0,
+        total_collected: Number(record.financials?.total_collected) || 0,
+        total_remaining: Number(record.financials?.total_remaining) || 0,
+        draft_invoice_total: Number(record.financials?.draft_invoice_total) || 0,
+        invoice_count: Number(record.financials?.invoice_count) || 0,
+        payment_count: Number(record.financials?.payment_count) || 0,
+      },
+    })),
+    pagination: {
+      current_page: Number(raw.pagination.current_page) || 1,
+      last_page: Number(raw.pagination.last_page) || 1,
+      per_page: Number(raw.pagination.per_page) || 25,
+      total: Number(raw.pagination.total) || 0,
+    },
+  };
+}
+
+export async function getInvoicingReportDetails(
+  filters: InvoicingReportDetailsFilters,
+): Promise<InvoicingReportDetails> {
+  const search = new URLSearchParams();
+  appendInvoicingFilters(search, filters);
+  search.set('metric', filters.metric);
+  search.set('page', String(filters.page ?? 1));
+  search.set('per_page', String(filters.per_page ?? 25));
+
+  if (filters.sort_by) {
+    search.set('sort_by', filters.sort_by);
+  }
+  if (filters.sort_direction) {
+    search.set('sort_direction', filters.sort_direction);
+  }
+  if (filters.search?.trim()) {
+    search.set('search', filters.search.trim());
+  }
+
+  const raw = await laravelGet<InvoicingReportDetails>(
+    `/reports/invoicing/details?${search.toString()}`,
+  );
+
+  return coerceInvoicingDetails(raw);
 }

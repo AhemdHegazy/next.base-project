@@ -52,6 +52,12 @@ export function DatePickerInput({
           mode="single"
           selected={value || undefined}
           onSelect={onChange}
+          defaultMonth={value ?? undefined}
+          // Clickable month + year dropdowns so picking an older year
+          // doesn't require clicking the prev arrow dozens of times.
+          captionLayout="dropdown-buttons"
+          fromYear={minDate ? minDate.getFullYear() : new Date().getFullYear() - 70}
+          toYear={maxDate ? maxDate.getFullYear() : new Date().getFullYear() + 5}
           disabled={(date) => {
             if (disabled) return true;
             if (minDate) {

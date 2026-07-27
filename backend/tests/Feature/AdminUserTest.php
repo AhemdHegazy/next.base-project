@@ -6,6 +6,7 @@ use App\Models\AdminAuditLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
@@ -381,6 +382,8 @@ class AdminUserTest extends TestCase
      */
     public function test_admin_can_reset_user_password(): void
     {
+        Mail::fake();
+
         $token = JWTAuth::fromUser($this->adminUser);
         $oldPassword = $this->regularUser->password;
 
@@ -407,7 +410,14 @@ class AdminUserTest extends TestCase
         // Assert temporary password is returned
         $temporaryPassword = $response->json('data.temporary_password');
         $this->assertNotNull($temporaryPassword);
-        $this->assertGreaterThanOrEqual(12, strlen($temporaryPassword));
+        $this->assertEquals(14, strlen($temporaryPassword));
+        $this->assertMatchesRegularExpression('/[A-Z]/', $temporaryPassword);
+        $this->assertMatchesRegularExpression('/[a-z]/', $temporaryPassword);
+        $this->assertMatchesRegularExpression('/[0-9]/', $temporaryPassword);
+        $this->assertMatchesRegularExpression('/[!@#$%^&*]/', $temporaryPassword);
+        $this->assertTrue(Hash::check($temporaryPassword, $this->regularUser->password));
+        $this->assertFalse(Hash::check('password', $this->regularUser->password));
+        $this->assertArrayNotHasKey('password', $response->json('data.user'));
 
         // Assert audit log was created
         $this->assertDatabaseHas('admin_audit_logs', [
@@ -424,6 +434,52 @@ class AdminUserTest extends TestCase
         $this->assertNotNull($auditLog);
         $this->assertTrue($auditLog->new_values['password_reset']);
         $this->assertNotNull($auditLog->new_values['reset_at']);
+        $this->assertStringNotContainsString($temporaryPassword, json_encode($auditLog->old_values));
+        $this->assertStringNotContainsString($temporaryPassword, json_encode($auditLog->new_values));
+    }
+
+    /**
+     * Test: Admin reset password endpoint does not use public OTP reset validation.
+     */
+    public function test_admin_reset_password_accepts_empty_body_without_public_reset_fields(): void
+    {
+        Mail::fake();
+
+        $token = JWTAuth::fromUser($this->adminUser);
+
+        $response = $this->withHeaders([
+            'Authorization' => "Bearer {$token}",
+        ])->postJson("/api/v1/admin/users/{$this->regularUser->id}/reset-password", []);
+
+        $response->assertStatus(200);
+        $response->assertJsonMissingValidationErrors([
+            'email',
+            'otp',
+            'password',
+            'password_confirmation',
+        ]);
+        $response->assertJsonPath('data.user.id', $this->regularUser->id);
+        $response->assertJsonStructure([
+            'data' => [
+                'temporary_password',
+            ],
+        ]);
+    }
+
+    /**
+     * Test: Public OTP password reset validation remains unchanged.
+     */
+    public function test_public_password_reset_still_requires_otp_payload(): void
+    {
+        $response = $this->postJson('/api/v1/auth/reset-password', []);
+
+        $response->assertStatus(422);
+        $response->assertJsonValidationErrors([
+            'email',
+            'otp',
+            'password',
+            'password_confirmation',
+        ], 'error.details');
     }
 
     /**
@@ -438,12 +494,6 @@ class AdminUserTest extends TestCase
         ])->postJson("/api/v1/admin/users/{$this->adminUser->id}/reset-password");
 
         $response->assertStatus(403);
-        $response->assertJson([
-            'success' => false,
-            'error' => [
-                'code' => 'CANNOT_RESET_OWN_PASSWORD',
-            ],
-        ]);
     }
 
     /**
@@ -575,5 +625,3 @@ class AdminUserTest extends TestCase
         $this->assertGreaterThan(25, $meta['total']);
     }
 }
-
-

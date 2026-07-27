@@ -4,14 +4,16 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SuspendUserRequest;
-use App\Http\Requests\ResetPasswordRequest;
+use App\Http\Requests\Admin\ResetUserPasswordRequest;
 use App\Http\Requests\CreateUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Models\AdminAuditLog;
 use App\Models\User;
 use App\Mail\TemporaryPasswordMail;
+use App\Services\EmployeeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -20,6 +22,11 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 
 class UserController extends Controller
 {
+    public function __construct(
+        private readonly EmployeeService $employees,
+    ) {
+    }
+
     /**
      * @OA\Get(
      *   path="/api/v1/admin/users",
@@ -206,6 +213,8 @@ class UserController extends Controller
     public function show(User $user): JsonResponse
     {
         $this->authorize('view', $user);
+
+        $user->load(['employee', 'employee.position']);
 
         return $this->success(
             data: ['user' => $user],
@@ -448,7 +457,7 @@ class UserController extends Controller
      *   )
      * )
      */
-    public function resetPassword(ResetPasswordRequest $request, User $user): JsonResponse
+    public function resetPassword(ResetUserPasswordRequest $request, User $user): JsonResponse
     {
         $this->authorize('resetPassword', $user);
 
@@ -461,21 +470,18 @@ class UserController extends Controller
             );
         }
 
-        // Generate temporary password (12 characters, alphanumeric + special chars)
-        // Use a mix of letters, numbers, and special characters for security
-        $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
-        $temporaryPassword = '';
-        for ($i = 0; $i < 12; $i++) {
-            $temporaryPassword .= $chars[random_int(0, strlen($chars) - 1)];
-        }
+        $temporaryPassword = $this->generateTemporaryPassword();
 
         $user->update([
             'password' => Hash::make($temporaryPassword),
         ]);
 
+        $sentViaEmail = false;
+
         // Send temporary password via email (secure channel)
         try {
             Mail::to($user->email)->send(new TemporaryPasswordMail($temporaryPassword, $user->name));
+            $sentViaEmail = true;
             Log::info('Temporary password email sent to user: ' . $user->email);
         } catch (\Exception $e) {
             Log::error('Failed to send temporary password email', [
@@ -491,14 +497,44 @@ class UserController extends Controller
             'User',
             $user->id,
             ['password' => '***'], // Never log actual passwords
-            ['password_reset' => true, 'reset_at' => now()->toIso8601String(), 'sent_via_email' => true],
+            ['password_reset' => true, 'reset_at' => now()->toIso8601String(), 'sent_via_email' => $sentViaEmail],
             "Password reset for user '{$user->name}' (ID: {$user->id})"
         );
 
         return $this->success(
-            data: ['user' => $user->fresh()],
-            message: 'Password reset successfully. Temporary password has been sent to the user\'s email.',
+            data: [
+                'user' => $user->fresh(),
+                'temporary_password' => $temporaryPassword,
+            ],
+            message: 'Password reset successfully. Share the temporary password with the user via a secure channel.',
         );
+    }
+
+    private function generateTemporaryPassword(): string
+    {
+        $groups = [
+            'ABCDEFGHJKLMNPQRSTUVWXYZ',
+            'abcdefghijkmnopqrstuvwxyz',
+            '23456789',
+            '!@#$%^&*',
+        ];
+
+        $characters = [];
+        foreach ($groups as $group) {
+            $characters[] = $group[random_int(0, strlen($group) - 1)];
+        }
+
+        $pool = implode('', $groups);
+        while (count($characters) < 14) {
+            $characters[] = $pool[random_int(0, strlen($pool) - 1)];
+        }
+
+        for ($i = count($characters) - 1; $i > 0; $i--) {
+            $j = random_int(0, $i);
+            [$characters[$i], $characters[$j]] = [$characters[$j], $characters[$i]];
+        }
+
+        return implode('', $characters);
     }
 
     /**
@@ -538,15 +574,31 @@ class UserController extends Controller
      */
     public function store(CreateUserRequest $request): JsonResponse
     {
-        $user = User::create([
-            'id' => Str::uuid()->toString(),
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'role' => $request->role,
-            'phone' => $request->phone ?? null,
-            'email_verified_at' => now(), // Admin-created users are pre-verified
-        ]);
+        $data = $request->validated();
+
+        // Optional "also create an employee record" block. Accountants have
+        // no employee record by design, so the block is ignored for them
+        // even if the client sends it.
+        $employeeData = ($data['role'] !== 'accountant') ? ($data['employee'] ?? null) : null;
+
+        // User + employee create together (or not at all).
+        $user = DB::transaction(function () use ($data, $employeeData): User {
+            $user = User::create([
+                'id' => Str::uuid()->toString(),
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => Hash::make($data['password']),
+                'role' => $data['role'],
+                'phone' => $data['phone'] ?? null,
+                'email_verified_at' => now(), // Admin-created users are pre-verified
+            ]);
+
+            if ($employeeData !== null) {
+                $this->employees->createForUser($user, $employeeData);
+            }
+
+            return $user;
+        });
 
         // Audit log
         AdminAuditLog::log(
@@ -558,12 +610,13 @@ class UserController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
+                'employee_created' => $employeeData !== null,
             ],
             "User '{$user->name}' created by admin"
         );
 
         return $this->created(
-            data: ['user' => $user],
+            data: ['user' => $user->fresh(['employee'])],
             message: 'User created successfully',
         );
     }
@@ -616,9 +669,26 @@ class UserController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'phone' => $user->phone,
+            'role' => $user->role,
         ];
 
-        $user->update($request->validated());
+        $validated = $request->validated();
+        $user->update($validated);
+
+        // Sync linked employee name/phone when those fields change.
+        $employee = $user->employee;
+        if ($employee) {
+            $syncData = [];
+            if (isset($validated['name'])) {
+                $syncData['full_name_en'] = $validated['name'];
+            }
+            if (array_key_exists('phone', $validated)) {
+                $syncData['phone'] = $validated['phone'];
+            }
+            if (! empty($syncData)) {
+                $employee->update($syncData);
+            }
+        }
 
         // Audit log
         AdminAuditLog::log(
@@ -626,12 +696,12 @@ class UserController extends Controller
             'User',
             $user->id,
             $oldValues,
-            $request->validated(),
+            $validated,
             "User '{$user->name}' updated by admin"
         );
 
         return $this->success(
-            data: ['user' => $user->fresh()],
+            data: ['user' => $user->fresh(['employee', 'employee.position'])],
             message: 'User updated successfully',
         );
     }
@@ -684,8 +754,20 @@ class UserController extends Controller
         $userName = $user->name;
         $userId = $user->id;
 
-        // Soft delete
-        $user->delete();
+        DB::transaction(function () use ($user): void {
+            // Detach any linked employee first. Deleting the user is a SOFT
+            // delete, so the FK's nullOnDelete never fires — without this the
+            // employee keeps pointing at the deleted user, and because
+            // `employees.user_id` is UNIQUE that stale link blocks ever
+            // giving the employee a new login. Unlinking keeps the HR record
+            // in the directory while freeing it to be re-provisioned.
+            $employee = $user->employee;
+            if ($employee) {
+                $employee->update(['user_id' => null]);
+            }
+
+            $user->delete();
+        });
 
         // Audit log
         AdminAuditLog::log(
@@ -780,4 +862,3 @@ class UserController extends Controller
         );
     }
 }
-

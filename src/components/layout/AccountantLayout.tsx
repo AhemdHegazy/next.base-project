@@ -9,6 +9,7 @@ import {
   ChevronRight,
   User as UserIcon,
   Building2,
+  CalendarOff,
   FileBarChart,
   Wallet,
   Receipt,
@@ -36,6 +37,7 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useTheme } from '@/contexts/ThemeContext';
+import { LEAVE_ENABLED } from '@/config/comingSoon';
 import { cn } from '@/lib/utils';
 import type { FeatureKey } from '@/types/featureFlags';
 
@@ -52,6 +54,8 @@ type NavLeaf = {
   flag?: FeatureKey;
   /** Visible only to admins — hidden for accountant and manager roles. */
   adminOnly?: boolean;
+  /** Render greyed-out with a "Soon" badge (env kill switch). */
+  soon?: boolean;
 };
 
 const navItems: NavLeaf[] = [
@@ -62,8 +66,14 @@ const navItems: NavLeaf[] = [
   // backend-scoped to their projects (FEAT-011). Gated by `reports` (the
   // route's own flag), NOT `invoicing` (a different module).
   { icon: Receipt, label: 'Invoicing Reporting', path: '/admin/reports/invoicing', flag: 'reports' },
+  // Leave isn't an accountant surface, but while the module is in "coming
+  // soon" mode (VITE_LEAVE_ENABLED=false) we show a disabled placeholder
+  // for cross-role consistency. It disappears once Leave ships.
+  ...(LEAVE_ENABLED ? [] : [{ icon: CalendarOff, label: 'Leave', path: '/leave', soon: true } as NavLeaf]),
   { icon: Building2, label: 'Bank accounts', path: '/admin/settings/bank-accounts', flag: 'invoicing', adminOnly: true },
   { icon: FileBarChart, label: 'Invoice branding', path: '/admin/settings/invoice-branding', flag: 'invoicing', adminOnly: true },
+  // In-app docs — hidden from the sidebar for now (routes stay live).
+  // { icon: BookOpen, label: 'Docs', path: '/docs' },
 ];
 
 function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
@@ -103,16 +113,27 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
       {/* Nav — brand pinned above, footer below; this region scrolls. */}
       <nav className={cn('flex-1 overflow-y-auto py-3 scrollbar-thin', collapsed ? 'px-2' : 'px-3')}>
         <div className="space-y-1">
-          {visibleItems.map(leaf => (
-            <SidebarItem
-              key={leaf.path}
-              icon={leaf.icon}
-              label={leaf.label}
-              active={isActive(leaf)}
-              collapsed={collapsed}
-              onClick={() => handleNavigate(leaf.path)}
-            />
-          ))}
+          {visibleItems.map(leaf =>
+            leaf.soon ? (
+              <SidebarItem
+                key={leaf.path}
+                icon={leaf.icon}
+                label={leaf.label}
+                collapsed={collapsed}
+                disabled
+                badge="Soon"
+              />
+            ) : (
+              <SidebarItem
+                key={leaf.path}
+                icon={leaf.icon}
+                label={leaf.label}
+                active={isActive(leaf)}
+                collapsed={collapsed}
+                onClick={() => handleNavigate(leaf.path)}
+              />
+            ),
+          )}
         </div>
       </nav>
 
@@ -268,7 +289,7 @@ export function AccountantLayout({ children, title }: AccountantLayoutProps) {
                     </span>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => navigate('/me')}>
+                  <DropdownMenuItem onClick={() => navigate('/accountant/me')}>
                     <UserIcon className="mr-2 h-4 w-4" />
                     My profile
                   </DropdownMenuItem>

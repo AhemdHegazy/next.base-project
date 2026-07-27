@@ -753,7 +753,11 @@ export function PaymentsTab({
       </AlertDialog>
 
       {/* Delete Confirmation */}
-      <AlertDialog open={!!deletePaymentId} onOpenChange={() => setDeletePaymentId(null)}>
+      <AlertDialog
+        open={!!deletePaymentId}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={() => setDeletePaymentId(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Payment</AlertDialogTitle>

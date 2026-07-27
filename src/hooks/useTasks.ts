@@ -17,7 +17,7 @@ import {
   updateTask,
   uploadTaskAttachment,
 } from '@/services/tasksGateway';
-import type { TaskListParams } from '@/types/task';
+import type { Task, TaskListParams, TaskListResponse } from '@/types/task';
 
 const TASKS_KEY = ['tasks'] as const;
 const taskKey = (id: string) => ['tasks', id] as const;
@@ -103,8 +103,59 @@ export function useDeleteTask() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: deleteTask,
-    onSuccess: () => qc.invalidateQueries({ queryKey: TASKS_KEY }),
+    onSuccess: (_data, deletedTaskId) => {
+      qc.removeQueries({ queryKey: taskKey(deletedTaskId) });
+      qc.setQueriesData({ queryKey: TASKS_KEY }, (old: unknown) =>
+        removeTaskFromCachedData(old, deletedTaskId),
+      );
+      qc.invalidateQueries({ queryKey: TASKS_KEY });
+    },
   });
+}
+
+function removeTaskFromCachedData(old: unknown, deletedTaskId: string): unknown {
+  if (Array.isArray(old)) {
+    return old.filter((task): task is Task => isTask(task) && task.id !== deletedTaskId);
+  }
+
+  if (!isTaskListResponse(old)) {
+    return old;
+  }
+
+  const nextData = old.data.filter(task => task.id !== deletedTaskId);
+  if (nextData.length === old.data.length) {
+    return old;
+  }
+
+  const nextTotal = Math.max(0, old.meta.total - 1);
+  const nextLastPage = Math.max(1, Math.ceil(nextTotal / Math.max(old.meta.per_page, 1)));
+
+  return {
+    ...old,
+    data: nextData,
+    meta: {
+      ...old.meta,
+      total: nextTotal,
+      last_page: nextLastPage,
+      page: Math.min(old.meta.page, nextLastPage),
+    },
+  };
+}
+
+function isTask(value: unknown): value is Task {
+  return typeof value === 'object'
+    && value !== null
+    && 'id' in value
+    && typeof (value as { id?: unknown }).id === 'string';
+}
+
+function isTaskListResponse(value: unknown): value is TaskListResponse {
+  return typeof value === 'object'
+    && value !== null
+    && Array.isArray((value as { data?: unknown }).data)
+    && typeof (value as { meta?: { total?: unknown } }).meta?.total === 'number'
+    && typeof (value as { meta?: { per_page?: unknown } }).meta?.per_page === 'number'
+    && typeof (value as { meta?: { page?: unknown } }).meta?.page === 'number';
 }
 
 export function useChangeTaskStatus() {

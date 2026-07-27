@@ -13,6 +13,7 @@
 
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/hooks/use-toast';
 import {
   register as authRegister,
@@ -110,6 +111,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  // Every server query is scoped to the signed-in account, so the cache
+  // has to be dropped whenever the identity changes — see signIn/signOut.
+  const queryClient = useQueryClient();
 
   // Impersonation state
   const impersonationState = getImpersonation();
@@ -434,6 +438,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const userObj = laravelUserToUser(laravelUser);
       const profileObj = laravelUserToProfile(laravelUser);
 
+      // Drop every cached query from the previous session before the new
+      // user's pages mount. Sign-out is a client-side navigation, not a
+      // reload, so without this the incoming account renders the outgoing
+      // account's rows until each query refetches — that's how an admin's
+      // full project list showed up under a manager's Projects page.
+      queryClient.clear();
+
       setUser(userObj);
       setProfile(profileObj);
 
@@ -500,7 +511,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Clear tokens
       const { clearAccessToken } = await import('@/services/authService');
       clearAccessToken();
-      
+
+      // Drop cached server data so it can't be rendered to the next
+      // account that signs in from this tab.
+      queryClient.clear();
+
       navigate('/auth');
     }
   };

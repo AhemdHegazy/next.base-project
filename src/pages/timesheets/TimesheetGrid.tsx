@@ -110,6 +110,7 @@ import type {
   TimesheetSalary,
 } from '@/types/timesheet';
 import { budgetLabel } from '@/utils/projectBudgetLabels';
+import { allocationSum, cellValueFromAllocations } from '@/utils/timesheetAllocations';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -270,9 +271,21 @@ function TimesheetGridBase({
   // allocations) while any previously-stored allocations still render.
   const tasksEnabled = useFeature('tasks');
 
-  // Hydrate state once the timesheet loads.
+  // Hydrate state once the timesheet loads — and only once per sheet.
+  //
+  // Every save invalidates the detail query, so this effect re-runs on
+  // the refetched object a beat later. Re-seeding from that response
+  // would throw away anything typed or picked in the meantime: a task
+  // added to a still-0h cell is dropped from the payload (the backend
+  // only stores entries that have hours), comes back missing, and the
+  // grid would wipe it ~2s after the click. While the grid is open the
+  // grid is the source of truth; the server round-trip is not.
+  const hydratedIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!timesheet) return;
+    if (hydratedIdRef.current === timesheet.id) return;
+    hydratedIdRef.current = timesheet.id;
 
     const projectIds = new Set<string>();
     const nonBillable = new Set<NonBillableCategory>();
@@ -446,7 +459,7 @@ function TimesheetGridBase({
           row.kind === 'project' && tasksEnabled ? allocCells[key] ?? [] : [];
         const hours =
           allocs.length > 0
-            ? allocs.reduce((sum, a) => sum + (Number(a.hours) || 0), 0)
+            ? allocationSum(allocs)
             : parseFloat(cells[key] || '0') || 0;
 
         // Emit entry if it has hours or a note worth preserving. The
@@ -546,10 +559,7 @@ function TimesheetGridBase({
       else copy[key] = next;
       return copy;
     });
-    if (next.length > 0) {
-      const sum = next.reduce((s, a) => s + (Number(a.hours) || 0), 0);
-      setCells(prev => ({ ...prev, [key]: sum > 0 ? String(sum) : '' }));
-    }
+    setCells(prev => ({ ...prev, [key]: cellValueFromAllocations(prev[key] ?? '', next) }));
     setDirty(true);
   };
 
@@ -980,6 +990,7 @@ function TimesheetGridBase({
                                 date={date}
                                 rowLabel={rowLabel}
                                 currentEmployeeId={timesheet.employee_id}
+                                cellHours={value}
                                 allocations={allocations}
                                 note={notesCells[key] ?? ''}
                                 disabled={false}

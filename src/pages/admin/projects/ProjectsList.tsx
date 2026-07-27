@@ -207,7 +207,7 @@ export default function ProjectsListPage() {
       { header: 'Code', value: p => p.code },
       { header: 'Name', value: p => p.name },
       { header: 'Client', value: p => p.client?.name_en ?? '' },
-      { header: 'Service', value: p => p.service?.name_en ?? '' },
+      { header: 'Services', value: p => projectServicesText(p) },
       { header: 'Sector', value: p => p.project_kind?.name ?? '' },
       { header: 'Status', value: p => p.project_status?.name ?? '' },
       { header: 'Created', value: p => p.created_at },
@@ -231,7 +231,7 @@ export default function ProjectsListPage() {
               Export
             </Button>
             <Button asChild>
-              <Link to="/admin/projects/new">
+              <Link to={area('/projects/new')}>
                 <Plus className="mr-2 h-4 w-4" />
                 Add project
               </Link>
@@ -378,7 +378,7 @@ export default function ProjectsListPage() {
                         onSort={handleSort}
                       />
                       <TableHead>Client</TableHead>
-                      <TableHead>Service</TableHead>
+                      <TableHead>Services</TableHead>
                       <TableHead>Sector</TableHead>
                       <SortableHead
                         label="Status"
@@ -445,7 +445,7 @@ export default function ProjectsListPage() {
                           {project.client?.name_en ?? '—'}
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {project.service?.name_en ?? '—'}
+                          {projectServicesText(project)}
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline">
@@ -499,7 +499,7 @@ export default function ProjectsListPage() {
                       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         <span>{project.client?.name_en ?? '—'}</span>
                         <span>·</span>
-                        <span>{project.service?.name_en ?? '—'}</span>
+                        <span>{projectServicesText(project)}</span>
                         <span>·</span>
                         <span>{project.project_kind?.name ?? '—'}</span>
                       </div>
@@ -525,6 +525,7 @@ export default function ProjectsListPage() {
 
       <AlertDialog
         open={pendingDelete !== null}
+        dismissible={!deleteMutation.isPending}
         onOpenChange={open => !open && setPendingDelete(null)}
       >
         <AlertDialogContent>
@@ -553,6 +554,14 @@ export default function ProjectsListPage() {
       </AlertDialog>
     </AdminLayout>
   );
+}
+
+function projectServicesText(project: Project): string {
+  const services = project.services?.length ? project.services : (project.service ? [project.service] : []);
+  if (services.length === 0) return '—';
+  if (services.length <= 2) return services.map(service => service.name_en).join(', ');
+
+  return `${services.slice(0, 2).map(service => service.name_en).join(', ')} +${services.length - 2} more`;
 }
 
 function SortableHead({
@@ -598,6 +607,8 @@ function RowActions({
   onChangeStatus: (statusId: string) => void;
   onDelete: () => void;
 }) {
+  const { area } = useAreaPath();
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -607,13 +618,13 @@ function RowActions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem asChild>
-          <Link to={`/admin/projects/${project.id}`}>
+          <Link to={area(`/projects/${project.id}`)}>
             <Eye className="mr-2 h-4 w-4" />
             View
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
-          <Link to={`/admin/projects/${project.id}/edit`}>
+          <Link to={area(`/projects/${project.id}/edit`)}>
             <Pencil className="mr-2 h-4 w-4" />
             Edit
           </Link>
@@ -686,6 +697,8 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
 }
 
 function EmptyState({ filtered }: { filtered: boolean }) {
+  const { area } = useAreaPath();
+
   return (
     <div className="flex flex-col items-center gap-4 py-12 text-center">
       <div className="rounded-full bg-muted p-4">
@@ -703,7 +716,7 @@ function EmptyState({ filtered }: { filtered: boolean }) {
       </div>
       {!filtered && (
         <Button asChild>
-          <Link to="/admin/projects/new">
+          <Link to={area('/projects/new')}>
             <Plus className="mr-2 h-4 w-4" />
             Add first project
           </Link>

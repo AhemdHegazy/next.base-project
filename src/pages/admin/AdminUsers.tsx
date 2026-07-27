@@ -464,7 +464,15 @@ export default function AdminUsersPage() {
       </Dialog>
 
       {/* Delete Dialog */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog
+        open={deleteDialogOpen}
+        dismissible={!actionLoading}
+        onOpenChange={open => {
+          if (actionLoading) return;
+          setDeleteDialogOpen(open);
+          if (!open) setSelectedUser(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Admin User</AlertDialogTitle>

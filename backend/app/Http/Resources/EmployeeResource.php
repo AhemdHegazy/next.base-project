@@ -13,6 +13,13 @@ class EmployeeResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // Compensation is admin-only. Salary + hourly rate are sensitive HR
+        // data, so we only serialize them for an admin requester; managers,
+        // accountants, and engineers get a response with these keys omitted
+        // entirely — including on their own `/employees/me` record. Fail
+        // closed: a missing user hides them too.
+        $canSeeSalary = $request->user()?->hasRole('admin') ?? false;
+
         return [
             'id' => $this->id,
             'employee_code' => $this->employee_code,
@@ -34,18 +41,19 @@ class EmployeeResource extends JsonResource
             'hire_date' => $this->hire_date?->toDateString(),
             'graduation_date' => $this->graduation_date?->toDateString(),
 
-            // Money is exchanged as integer piasters; we also expose
-            // the EGP float for read-only displays so the frontend
-            // doesn't have to know the conversion factor.
-            'basic_salary_piasters' => (int) $this->basic_salary,
-            'basic_salary_egp' => $this->basic_salary_egp,
-
-            // Per-employee hourly rate, stored directly (Option B — HR
-            // edits it explicitly, it is not derived from basic_salary).
-            // Feeds the Phase 5 payroll OT formula:
+            // Money is exchanged as integer piasters; we also expose the EGP
+            // float for read-only displays so the frontend doesn't have to
+            // know the conversion factor. Per-employee hourly rate is stored
+            // directly (Option B — HR edits it explicitly, it is not derived
+            // from basic_salary) and feeds the Phase 5 payroll OT formula:
             //   overtime_amount = hourly_rate × overtime_hours × work_rules.overtime_multiplier
-            'hourly_rate_piasters' => (int) $this->hourly_rate_piasters,
-            'hourly_rate_egp' => $this->hourly_rate_egp,
+            // All four are gated to admins (see $canSeeSalary above).
+            $this->mergeWhen($canSeeSalary, [
+                'basic_salary_piasters' => (int) $this->basic_salary,
+                'basic_salary_egp' => $this->basic_salary_egp,
+                'hourly_rate_piasters' => (int) $this->hourly_rate_piasters,
+                'hourly_rate_egp' => $this->hourly_rate_egp,
+            ]),
 
             // Profile picture — null when no upload; the frontend
             // shows generated initials as a fallback. `avatar_path` is

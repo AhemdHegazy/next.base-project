@@ -130,6 +130,13 @@ export default {
         lg: "var(--shadow-lg)",
         glow: "var(--shadow-glow)",
       },
+      zIndex: {
+        dropdown: "30",
+        popover: "40",
+        sheet: "50",
+        modal: "60",
+        toast: "70",
+      },
       keyframes: {
         "accordion-down": {
           from: { height: "0" },

@@ -119,7 +119,9 @@ export default function AccountantProjectDetail() {
               <CardContent className="pt-6">
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
                   <DetailRow label="Client">{project.client?.name_en ?? '—'}</DetailRow>
-                  <DetailRow label="Service">{project.service?.name_en ?? '—'}</DetailRow>
+                  <DetailRow label="Services">
+                    <ProjectServices services={project.services?.length ? project.services : (project.service ? [project.service] : [])} />
+                  </DetailRow>
                   <DetailRow label="Contract value">
                     {project.contract_price_piasters
                       ? new Intl.NumberFormat('en-EG', {
@@ -130,10 +132,12 @@ export default function AccountantProjectDetail() {
                       : '—'}
                   </DetailRow>
                   <DetailRow label="Created">{format(parseISO(project.created_at), 'MMM d, yyyy')}</DetailRow>
-                  <DetailRow label="Project Manager">
-                    {project.project_manager
-                      ? `${project.project_manager.display_name} (${project.project_manager.employee_code})`
-                      : '—'}
+                  <DetailRow label="Project Managers">
+                    {(project.managers && project.managers.length > 0
+                      ? project.managers.map(manager => `${manager.display_name} (${manager.employee_code})`).join(', ')
+                      : project.project_manager
+                        ? `${project.project_manager.display_name} (${project.project_manager.employee_code})`
+                        : '—')}
                   </DetailRow>
                   <DetailRow label="Country">
                     {project.country ? `${project.country.name_en} (${project.country.code})` : '—'}
@@ -174,6 +178,26 @@ export default function AccountantProjectDetail() {
         </Tabs>
       </div>
     </AccountantLayout>
+  );
+}
+
+function ProjectServices({
+  services,
+}: {
+  services: Array<{ id: string; name_en: string }>;
+}) {
+  if (services.length === 0) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {services.map(service => (
+        <Badge key={service.id} variant="secondary">
+          {service.name_en}
+        </Badge>
+      ))}
+    </div>
   );
 }
 

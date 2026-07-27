@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Reporting\InvoicingReportDetailsRequest;
 use App\Http\Requests\Reporting\InvoicingReportRequest;
 use App\Http\Requests\Reporting\TimeTrackingReportRequest;
 use App\Models\Project;
@@ -91,37 +92,7 @@ class ReportingController extends Controller
     public function invoicing(InvoicingReportRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $user      = $request->user();
-
-        $projectIds = $validated['project_ids'] ?? [];
-        $clientIds  = $validated['client_ids'] ?? [];
-
-        // An accountant may only ever see invoicing for their own assigned
-        // projects (FEAT-011). Force-intersect any requested project_ids with
-        // their allowed set; an empty result (no projects, or only out-of-scope
-        // ids requested) resolves to a sentinel that matches nothing — never
-        // "no filter = the whole company".
-        if ($user->isAccountant()) {
-            $allowedProjects = $this->accountantScope->scopedProjectIds($user);
-
-            $projectIds = empty($projectIds)
-                ? $allowedProjects
-                : array_values(array_intersect($projectIds, $allowedProjects));
-            if (empty($projectIds)) {
-                $projectIds = [self::NONE];
-            }
-
-            // Keep the Clients filter within the accountant's own clients so it
-            // can't be used to aggregate unrelated clients.
-            if (! empty($clientIds)) {
-                $allowedClients = Project::whereIn('id', $allowedProjects)
-                    ->pluck('client_id')->filter()->unique()->values()->all();
-                $clientIds = array_values(array_intersect($clientIds, $allowedClients));
-                if (empty($clientIds)) {
-                    $clientIds = [self::NONE];
-                }
-            }
-        }
+        [$projectIds, $clientIds] = $this->scopeInvoicingFilters($request, $validated);
 
         $report = $this->reporting->invoicingReport(
             Carbon::parse($validated['from']),
@@ -137,5 +108,73 @@ class ReportingController extends Controller
         );
 
         return $this->success(data: $report);
+    }
+
+    /**
+     * GET /api/v1/reports/invoicing/details
+     *
+     * Paginated drill-down rows for one invoicing KPI. Uses the same scoped
+     * project id set and metric rules as the summary endpoint.
+     */
+    public function invoicingDetails(InvoicingReportDetailsRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        [$projectIds, $clientIds] = $this->scopeInvoicingFilters($request, $validated);
+
+        $details = $this->reporting->invoicingReportDetails(
+            Carbon::parse($validated['from']),
+            Carbon::parse($validated['to']),
+            [
+                'client_ids' => $clientIds,
+                'project_ids' => $projectIds,
+                'country_ids' => $validated['country_ids'] ?? [],
+                'service_ids' => $validated['service_ids'] ?? [],
+                'project_kind_ids' => $validated['project_kind_ids'] ?? [],
+                'currency_id' => $validated['currency_id'] ?? null,
+            ],
+            $validated['metric'],
+            min(max((int) ($validated['per_page'] ?? 25), 1), 100),
+            max((int) ($validated['page'] ?? 1), 1),
+            $validated['search'] ?? null,
+            $validated['sort_by'] ?? null,
+            $validated['sort_direction'] ?? 'desc',
+        );
+
+        return $this->success(data: $details);
+    }
+
+    /**
+     * Applies the accountant project/client visibility rule shared by the
+     * summary and details endpoints.
+     *
+     * @return array{0: array<string>, 1: array<string>}
+     */
+    private function scopeInvoicingFilters($request, array $validated): array
+    {
+        $user = $request->user();
+        $projectIds = $validated['project_ids'] ?? [];
+        $clientIds = $validated['client_ids'] ?? [];
+
+        if ($user->isAccountant()) {
+            $allowedProjects = $this->accountantScope->scopedProjectIds($user);
+
+            $projectIds = empty($projectIds)
+                ? $allowedProjects
+                : array_values(array_intersect($projectIds, $allowedProjects));
+            if (empty($projectIds)) {
+                $projectIds = [self::NONE];
+            }
+
+            if (! empty($clientIds)) {
+                $allowedClients = Project::whereIn('id', $allowedProjects)
+                    ->pluck('client_id')->filter()->unique()->values()->all();
+                $clientIds = array_values(array_intersect($clientIds, $allowedClients));
+                if (empty($clientIds)) {
+                    $clientIds = [self::NONE];
+                }
+            }
+        }
+
+        return [$projectIds, $clientIds];
     }
 }

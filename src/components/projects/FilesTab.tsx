@@ -235,7 +235,11 @@ export function FilesTab({ projectId, mode }: FilesTabProps) {
       </Card>
 
       {/* Delete Confirmation Dialog (Admin) */}
-      <AlertDialog open={!!deleteAttachmentId} onOpenChange={() => setDeleteAttachmentId(null)}>
+      <AlertDialog
+        open={!!deleteAttachmentId}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={() => setDeleteAttachmentId(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete File</AlertDialogTitle>
@@ -257,7 +261,11 @@ export function FilesTab({ projectId, mode }: FilesTabProps) {
       </AlertDialog>
 
       {/* Request Deletion Dialog (Accountant) */}
-      <AlertDialog open={!!requestDeletionAttachment} onOpenChange={() => setRequestDeletionAttachment(null)}>
+      <AlertDialog
+        open={!!requestDeletionAttachment}
+        dismissible={false}
+        onOpenChange={() => setRequestDeletionAttachment(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Request Deletion</AlertDialogTitle>

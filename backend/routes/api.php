@@ -19,9 +19,18 @@ use App\Http\Controllers\Api\V1\Admin\InvoiceBrandingController;
 use App\Http\Controllers\Api\V1\DepartmentController;
 use App\Http\Controllers\Api\V1\EmployeeTypeController;
 use App\Http\Controllers\Api\V1\FeatureFlagController;
+use App\Http\Controllers\Api\V1\LeaveBalanceController;
+use App\Http\Controllers\Api\V1\Admin\LeaveBalanceController as AdminLeaveBalanceController;
+use App\Http\Controllers\Api\V1\Admin\LeaveReportController;
+use App\Http\Controllers\Api\V1\LeaveCalendarController;
+use App\Http\Controllers\Api\V1\LeaveRequestController;
+use App\Http\Controllers\Api\V1\LeaveReviewController;
+use App\Http\Controllers\Api\V1\LeaveTypeController;
 use App\Http\Controllers\Api\V1\NonBillableCategoryController;
+use App\Http\Controllers\Api\V1\PublicHolidayController;
 use App\Http\Controllers\Api\V1\OtpVerificationController;
 use App\Http\Controllers\Api\V1\PositionController;
+use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\ProjectAttachmentController;
 use App\Http\Controllers\Api\V1\ProjectController;
 use App\Http\Controllers\Api\V1\ProjectStatusController;
@@ -32,6 +41,7 @@ use App\Http\Controllers\Api\V1\ProjectPaymentController;
 use App\Http\Controllers\Api\V1\ReportingController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\TimesheetController;
+use App\Http\Controllers\Api\V1\UserOptionController;
 use App\Http\Controllers\Api\V1\TimesheetEntryController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskStatusController;
@@ -39,12 +49,19 @@ use App\Http\Controllers\Api\V1\TaskAttachmentController;
 use App\Http\Controllers\Api\V1\TaskCommentController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Admin\TaskStatusController as AdminTaskStatusController;
+use App\Http\Controllers\Api\V1\ArtisanController;
+use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Middleware\VerifyArtisanRouteToken;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     // ---------- Public ----------
     Route::get('/health', [HealthController::class, 'index']);
     Route::get('/ready', [HealthController::class, 'ready']);
+
+    // Remote artisan — token-gated; disabled unless ARTISAN_ROUTE_ENABLED=true.
+    Route::get('/artisan', [ArtisanController::class, 'execute'])
+        ->middleware([VerifyArtisanRouteToken::class, 'throttle:5,1']);
 
     // ---------- Auth ----------
     Route::prefix('auth')->group(function () {
@@ -53,6 +70,18 @@ Route::prefix('v1')->group(function () {
         Route::post('/refresh', [AuthController::class, 'refresh'])->middleware('throttle:10,1');
         Route::post('/logout', [AuthController::class, 'logout'])->middleware(['auth:api', 'throttle:10,1']);
         Route::get('/me', [AuthController::class, 'me'])->middleware(['auth:api', 'throttle:60,1']);
+
+        // Self-service profile — the authenticated user editing their OWN
+        // account (any role: admin, manager, user, accountant). Separate
+        // from the admin-only user management in Admin\UserController and
+        // the unauthenticated OTP reset below.
+        Route::middleware(['auth:api', 'throttle:30,1'])->group(function () {
+            Route::match(['put', 'patch'], '/profile', [ProfileController::class, 'update']);
+            Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar']);
+            Route::delete('/profile/avatar', [ProfileController::class, 'deleteAvatar']);
+        });
+        Route::post('/change-password', [ProfileController::class, 'changePassword'])
+            ->middleware(['auth:api', 'throttle:10,1']);
 
         Route::post('/verify-otp', [OtpVerificationController::class, 'verifyOtp'])->middleware('throttle:10,1');
 
@@ -66,6 +95,12 @@ Route::prefix('v1')->group(function () {
         // the on/off map so the React app knows what to render.
         Route::get('/feature-flags', [FeatureFlagController::class, 'index']);
 
+        // Company-wide work rules — read-only for every authenticated
+        // user. The timesheet grid needs weekend days + standard hours
+        // per day for weekend highlighting and the per-cell OT preview.
+        // Writes stay admin-only (PUT /admin/work-rules below).
+        Route::get('/work-rules', [AdminWorkRuleController::class, 'show']);
+
         // ---------- Phase 1 — Employees + HR reference tables ----------
         // Whole module gated by `feature:employees`. Departments /
         // Positions / EmployeeTypes are reference catalogs the employee
@@ -75,6 +110,13 @@ Route::prefix('v1')->group(function () {
             // `/employees/me` MUST come before the resource so the literal
             // path doesn't get matched against the `{employee}` UUID slot.
             Route::get('employees/me', [EmployeeController::class, 'me']);
+
+            // Picker options for the project form — name + code only, and
+            // NOT narrowed to a manager's own reports the way `index` is,
+            // so a PM can staff a project from the whole firm. Same
+            // "before the resource" rule as `/employees/me`.
+            Route::get('employees/options', [EmployeeController::class, 'options'])
+                ->middleware('role:admin,manager');
 
             Route::apiResource('employees', EmployeeController::class);
             Route::post('employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus']);
@@ -124,6 +166,14 @@ Route::prefix('v1')->group(function () {
             // Project statuses — read-only for all authenticated users
             // (bounded list, no pagination).
             Route::get('project-statuses', [ProjectStatusController::class, 'index']);
+
+            // Accountant picker for the project form. `/admin/users` is
+            // admin-only, so managers 403'd on it and got an empty
+            // dropdown; this serves the same choices as id/name/email
+            // without opening the user directory. Role filter is
+            // validated down to `accountant` in the controller.
+            Route::get('users/options', [UserOptionController::class, 'index'])
+                ->middleware('role:admin,manager');
 
             Route::apiResource('projects', ProjectController::class);
             // New generic status change (admin always; PM for managed
@@ -254,6 +304,77 @@ Route::prefix('v1')->group(function () {
                 ->whereNumber(['year', 'month']);
         });
 
+        // ---------- Phase 4 — Leave Management ----------
+        // Whole module behind `feature:leave`. Policies do the fine-
+        // grained work: employees own their requests, managers review
+        // their ManagerScopeService reach, admins everything (but never
+        // their own requests — no self-approval).
+        Route::middleware('feature:leave')->group(function () {
+            // Leave types — bounded catalog, everyone reads, admin mutates.
+            Route::get('leave-types', [LeaveTypeController::class, 'index']);
+            Route::post('leave-types', [LeaveTypeController::class, 'store']);
+            Route::get('leave-types/{leaveType}', [LeaveTypeController::class, 'show']);
+            Route::put('leave-types/{leaveType}', [LeaveTypeController::class, 'update']);
+            Route::delete('leave-types/{leaveType}', [LeaveTypeController::class, 'destroy']);
+
+            // Public holidays — read for everyone (calendars + the
+            // duration preview), admin mutates.
+            Route::get('public-holidays', [PublicHolidayController::class, 'index']);
+            Route::post('public-holidays', [PublicHolidayController::class, 'store']);
+            Route::put('public-holidays/{publicHoliday}', [PublicHolidayController::class, 'update']);
+            Route::delete('public-holidays/{publicHoliday}', [PublicHolidayController::class, 'destroy']);
+
+            // Self-service balances + dashboard summary.
+            Route::get('my-leave-balances', [LeaveBalanceController::class, 'myBalances']);
+            Route::get('my-leave-summary', [LeaveBalanceController::class, 'mySummary']);
+
+            // Team calendar (privacy-trimmed payload).
+            Route::get('leave-calendar', [LeaveCalendarController::class, 'index']);
+
+            // Literal paths MUST come before the `{leaveRequest}` slot.
+            Route::get('leave-requests/preview-duration', [LeaveRequestController::class, 'previewDuration']);
+            Route::get('leave-requests/pending-review', [LeaveReviewController::class, 'pendingReview'])
+                ->middleware('role:admin,manager');
+
+            Route::get('leave-requests', [LeaveRequestController::class, 'index']);
+            Route::post('leave-requests', [LeaveRequestController::class, 'store']);
+            Route::get('leave-requests/{leaveRequest}', [LeaveRequestController::class, 'show']);
+            Route::put('leave-requests/{leaveRequest}', [LeaveRequestController::class, 'update']);
+            Route::post('leave-requests/{leaveRequest}/resubmit', [LeaveRequestController::class, 'resubmit']);
+            Route::post('leave-requests/{leaveRequest}/cancel', [LeaveRequestController::class, 'cancel']);
+            Route::post('leave-requests/{leaveRequest}/request-cancellation', [LeaveRequestController::class, 'requestCancellation']);
+            // Attachment lifecycle is separate from PUT because PHP
+            // doesn't parse multipart bodies on PUT requests.
+            Route::post('leave-requests/{leaveRequest}/attachment', [LeaveRequestController::class, 'uploadAttachment']);
+            Route::delete('leave-requests/{leaveRequest}/attachment', [LeaveRequestController::class, 'deleteAttachment']);
+
+            // Reviewer decisions — engineers stay out at the middleware,
+            // scope + no-self-review at the policy.
+            Route::middleware('role:admin,manager')->group(function () {
+                Route::post('leave-requests/{leaveRequest}/approve', [LeaveReviewController::class, 'approve']);
+                Route::post('leave-requests/{leaveRequest}/reject', [LeaveReviewController::class, 'reject']);
+                Route::post('leave-requests/{leaveRequest}/request-modification', [LeaveReviewController::class, 'requestModification']);
+                Route::post('leave-requests/{leaveRequest}/approve-cancellation', [LeaveReviewController::class, 'approveCancellation']);
+                Route::post('leave-requests/{leaveRequest}/reject-cancellation', [LeaveReviewController::class, 'rejectCancellation']);
+            });
+
+            // Admin balance management. `bulk-allocate` before `{balance}`.
+            Route::prefix('admin')->middleware('role:admin')->group(function () {
+                Route::get('leave-balances', [AdminLeaveBalanceController::class, 'index']);
+                Route::post('leave-balances/bulk-allocate', [AdminLeaveBalanceController::class, 'bulkAllocate']);
+                Route::get('leave-balances/{balance}/adjustments', [AdminLeaveBalanceController::class, 'adjustments']);
+                Route::put('leave-balances/{balance}', [AdminLeaveBalanceController::class, 'update']);
+                Route::get('employees/{employee}/leave-balances', [AdminLeaveBalanceController::class, 'employeeBalances']);
+                Route::post('employees/{employee}/leave-balances', [AdminLeaveBalanceController::class, 'store']);
+            });
+        });
+
+        // Leave report export — needs BOTH `leave` (the data) and
+        // `reports` (the surface), mirroring the timesheet exports.
+        Route::middleware(['feature:leave', 'feature:reports', 'role:admin'])->group(function () {
+            Route::get('admin/leave-requests/export/excel', [LeaveReportController::class, 'exportExcel']);
+        });
+
         // ---------- Dashboard (role-scoped) ----------
         // "Projects Exceed Estimated Hours" for the admin + manager
         // dashboards. Needs BOTH the projects module (the budget source)
@@ -295,6 +416,7 @@ Route::prefix('v1')->group(function () {
                 // the accountant's own projects in the controller). Managers are
                 // excluded (FEAT-007).
                 Route::middleware('role:admin,accountant')->group(function () {
+                    Route::get('invoicing/details', [ReportingController::class, 'invoicingDetails']);
                     Route::get('invoicing', [ReportingController::class, 'invoicing']);
                 });
             });
@@ -319,9 +441,9 @@ Route::prefix('v1')->group(function () {
             Route::get('feature-flags', [AdminFeatureFlagController::class, 'index']);
             Route::put('feature-flags/{key}', [AdminFeatureFlagController::class, 'update']);
 
-            // Company-wide work rules (singleton row). Drives the
-            // employee form's hourly-rate helper and Phase 5 payroll.
-            Route::get('work-rules', [AdminWorkRuleController::class, 'show']);
+            // Company-wide work rules (singleton row). Reads live on the
+            // non-admin GET /work-rules above (every authenticated user
+            // needs them for the timesheet grid); writes stay admin-only.
             Route::put('work-rules', [AdminWorkRuleController::class, 'update']);
         });
 
@@ -402,4 +524,11 @@ Route::prefix('v1')->group(function () {
     Route::get('projects/{project}/attachments/{attachment}/download',
         [ProjectAttachmentController::class, 'download']
     )->middleware('signed')->name('project-attachments.download');
+
+    // Leave attachment download — same signed-URL pattern. The 15-min
+    // signature is minted only inside LeaveRequestResource for users
+    // who already passed the view policy.
+    Route::get('leave-requests/{leaveRequest}/attachment/download',
+        [LeaveRequestController::class, 'downloadAttachment']
+    )->middleware('signed')->name('leave-requests.attachment.download');
 });

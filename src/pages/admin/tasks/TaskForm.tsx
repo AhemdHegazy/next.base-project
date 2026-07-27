@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseISO } from 'date-fns';
@@ -24,8 +24,7 @@ import {
 import { TaskRaciSection } from '@/components/tasks/TaskRaciSection';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useCreateTask, useUpdateTask } from '@/hooks/useTasks';
-import { useProjectsList } from '@/hooks/useProjects';
-import { useProjectMembers } from '@/hooks/useProjects';
+import { useProject, useProjectMembers, useProjectsList } from '@/hooks/useProjects';
 import { useClientsList } from '@/hooks/useClients';
 import { taskFormSchema, formValuesToPayload, type TaskFormValues } from './taskFormSchema';
 import type { Task, TaskAssignment } from '@/types/task';
@@ -35,27 +34,17 @@ interface TaskFormProps {
   onOpenChange: (open: boolean) => void;
   task?: Task;
   defaultProjectId?: string;
-  /** When true, the project field is hidden — used when creating tasks from inside a project page. */
+  /** When true, the project field is hidden; used when creating tasks from inside a project page. */
   lockProject?: boolean;
 }
 
 export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProject }: TaskFormProps) {
   const isEdit = !!task;
 
-  // Client filter state — only relevant when project is not locked and not editing
-  const [clientId, setClientId] = useState<string>('');
-
   const { data: statuses } = useTaskStatuses();
   const { data: clients } = useClientsList({ per_page: 100, status: 'active' });
-
-  // When project is locked we don't need a project list at all.
-  // When editing, show all projects (disabled — user can't change it).
-  // Otherwise filter by selected client when one is chosen.
-  const { data: projects } = useProjectsList({
-    per_page: 100,
-    status: 'active',
-    ...(clientId ? { client_id: clientId } : {}),
-  });
+  const { data: lockedProject } = useProject(lockProject ? defaultProjectId : undefined);
+  const { data: projects } = useProjectsList({ per_page: 100, status: 'active' });
 
   const createMutation = useCreateTask();
   const updateMutation = useUpdateTask();
@@ -71,6 +60,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
   } = useForm<TaskFormValues>({
     resolver: zodResolver(taskFormSchema),
     defaultValues: {
+      client_id: lockedProject?.client_id ?? lockedProject?.client?.id ?? '',
       project_id: defaultProjectId ?? '',
       title: '',
       description: '',
@@ -80,8 +70,13 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
     },
   });
 
+  const watchedClientId = watch('client_id');
   const watchedProjectId = watch('project_id');
   const watchedAssignments = watch('assignments');
+  const visibleProjects = projects?.data.filter((project) => {
+    if (isEdit || lockProject || !watchedClientId) return true;
+    return project.client_id === watchedClientId;
+  }) ?? [];
 
   const { data: membersData } = useProjectMembers(watchedProjectId || undefined, { per_page: 100 });
   const projectMembers = membersData?.data ?? [];
@@ -90,6 +85,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
     if (!open) return;
     if (task) {
       reset({
+        client_id: task.project?.client?.id ?? '',
         project_id: task.project_id,
         title: task.title,
         description: task.description ?? '',
@@ -101,8 +97,8 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
         })),
       });
     } else {
-      setClientId('');
       reset({
+        client_id: lockedProject?.client_id ?? lockedProject?.client?.id ?? '',
         project_id: defaultProjectId ?? '',
         title: '',
         description: '',
@@ -111,12 +107,18 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
         assignments: [],
       });
     }
-  }, [task, defaultProjectId, open]);
+  }, [task, defaultProjectId, lockedProject, open, reset]);
 
   function handleClientChange(value: string) {
-    const next = value === '__all__' ? '' : value;
-    setClientId(next);
-    setValue('project_id', '');
+    const next = value === '__none__' ? '' : value;
+    setValue('client_id', next, { shouldDirty: true, shouldValidate: true });
+    setValue('project_id', '', { shouldDirty: true, shouldValidate: true });
+    setValue('assignments', [], { shouldDirty: true, shouldValidate: true });
+  }
+
+  function handleProjectChange(value: string, onChange: (value: string) => void) {
+    onChange(value);
+    setValue('assignments', [], { shouldDirty: true, shouldValidate: true });
   }
 
   async function onSubmit(values: TaskFormValues) {
@@ -144,47 +146,57 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 mt-2">
-          {/* Project selection — hidden when locked (project page context) */}
           {!lockProject && (
             <>
-              {/* Client filter — only shown when creating (not editing) */}
               {!isEdit && (
                 <div className="space-y-1.5">
-                  <Label>Client</Label>
-                  <Select
-                    value={clientId || '__all__'}
-                    onValueChange={handleClientChange}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="All clients" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">All clients</SelectItem>
-                      {clients?.data.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name_en}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label>Client *</Label>
+                  <Controller
+                    name="client_id"
+                    control={control}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || '__none__'}
+                        onValueChange={handleClientChange}
+                      >
+                        <SelectTrigger className={errors.client_id ? 'border-destructive' : ''}>
+                          <SelectValue placeholder="Select client..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">Select client...</SelectItem>
+                          {clients?.data.map((client) => (
+                            <SelectItem key={client.id} value={client.id}>
+                              {client.name_en}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.client_id && (
+                    <p className="text-xs text-destructive">{errors.client_id.message}</p>
+                  )}
                 </div>
               )}
 
-              {/* Project */}
               <div className="space-y-1.5">
                 <Label htmlFor="project_id">Project *</Label>
                 <Controller
                   name="project_id"
                   control={control}
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange} disabled={isEdit}>
+                    <Select
+                      value={field.value}
+                      onValueChange={(value) => handleProjectChange(value, field.onChange)}
+                      disabled={isEdit || (!lockProject && !isEdit && !watchedClientId)}
+                    >
                       <SelectTrigger id="project_id" className={errors.project_id ? 'border-destructive' : ''}>
                         <SelectValue placeholder="Select project..." />
                       </SelectTrigger>
                       <SelectContent>
-                        {projects?.data.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.code} — {p.name}
+                        {visibleProjects.map((project) => (
+                          <SelectItem key={project.id} value={project.id}>
+                            {project.code} - {project.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -198,7 +210,6 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
             </>
           )}
 
-          {/* Title */}
           <div className="space-y-1.5">
             <Label htmlFor="title">Title *</Label>
             <Input
@@ -212,7 +223,6 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
             )}
           </div>
 
-          {/* Description */}
           <div className="space-y-1.5">
             <Label htmlFor="description">Description</Label>
             <Textarea
@@ -223,7 +233,6 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
             />
           </div>
 
-          {/* Status + Due Dates row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label>Status</Label>
@@ -233,16 +242,16 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
                 render={({ field }) => (
                   <Select
                     value={field.value || '__none__'}
-                    onValueChange={(v) => field.onChange(v === '__none__' ? '' : v)}
+                    onValueChange={(value) => field.onChange(value === '__none__' ? '' : value)}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Default" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none__">Default</SelectItem>
-                      {statuses?.map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.name}
+                      {statuses?.map((status) => (
+                        <SelectItem key={status.id} value={status.id}>
+                          {status.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -268,7 +277,6 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
             </div>
           </div>
 
-          {/* RACI */}
           {watchedProjectId && (
             <div className="space-y-1.5 border rounded-md p-3">
               <Label className="text-sm font-semibold">RACI Assignments</Label>
@@ -276,9 +284,15 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
                 assignments={watchedAssignments as Omit<TaskAssignment, 'id'>[]}
                 projectMembers={projectMembers}
                 onChange={(updated) =>
-                  setValue('assignments', updated as TaskFormValues['assignments'])
+                  setValue('assignments', updated as TaskFormValues['assignments'], {
+                    shouldDirty: true,
+                    shouldValidate: true,
+                  })
                 }
               />
+              {errors.assignments && (
+                <p className="text-xs text-destructive">{errors.assignments.message}</p>
+              )}
             </div>
           )}
 

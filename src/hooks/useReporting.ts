@@ -7,8 +7,16 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { getInvoicingReport, getTimeTrackingReport } from '@/services/reportingGateway';
-import type { InvoicingReportFilters, TimeTrackingReportFilters } from '@/types/reporting';
+import {
+  getInvoicingReport,
+  getInvoicingReportDetails,
+  getTimeTrackingReport,
+} from '@/services/reportingGateway';
+import type {
+  InvoicingReportDetailsFilters,
+  InvoicingReportFilters,
+  TimeTrackingReportFilters,
+} from '@/types/reporting';
 
 const REPORTS_KEY = ['reports'] as const;
 
@@ -28,6 +36,19 @@ export function useInvoicingReport(filters: InvoicingReportFilters) {
     queryFn: () => getInvoicingReport(filters),
     enabled: !!filters.from && !!filters.to,
     staleTime: 60 * 1000,
+    placeholderData: previous => previous,
+  });
+}
+
+export function useInvoicingReportDetails(
+  filters: InvoicingReportDetailsFilters | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...REPORTS_KEY, 'invoicing-details', filters],
+    queryFn: () => getInvoicingReportDetails(filters as InvoicingReportDetailsFilters),
+    enabled: enabled && !!filters?.from && !!filters?.to && !!filters?.metric,
+    staleTime: 30 * 1000,
     placeholderData: previous => previous,
   });
 }

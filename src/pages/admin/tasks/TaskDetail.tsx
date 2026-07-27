@@ -35,6 +35,7 @@ import { TaskLoggedHours } from '@/components/tasks/TaskLoggedHours';
 import { useTask, useChangeTaskStatus, useDeleteTask } from '@/hooks/useTasks';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useProjectMembers } from '@/hooks/useProjects';
+import { apiErrorMessage } from '@/integrations/laravel/client';
 import { TaskForm } from './TaskForm';
 import { format, parseISO } from 'date-fns';
 
@@ -99,10 +100,11 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
     if (!task) return;
     try {
       await deleteMutation.mutateAsync(task.id);
-      toast.success('Task deleted');
+      toast.success('Task deleted successfully.');
+      setDeleteOpen(false);
       onClose();
-    } catch {
-      toast.error('Failed to delete task');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Unable to delete the task. Please try again.'));
     }
   }
 
@@ -234,7 +236,13 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
         <TaskForm open={editOpen} onOpenChange={setEditOpen} task={task} />
       )}
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <AlertDialog
+        open={deleteOpen}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={open => {
+          if (!deleteMutation.isPending) setDeleteOpen(open);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete task?</AlertDialogTitle>
@@ -243,9 +251,13 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-destructive hover:bg-destructive/90">
-              Delete
+            <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDelete}
+              disabled={deleteMutation.isPending}
+              className="bg-destructive hover:bg-destructive/90"
+            >
+              {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

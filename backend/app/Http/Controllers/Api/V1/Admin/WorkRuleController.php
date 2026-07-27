@@ -9,11 +9,14 @@ use App\Services\WorkRuleService;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Admin-only work rules management.
+ * Work rules management.
  *
- * - GET /api/v1/admin/work-rules — current settings row
+ * - GET /api/v1/work-rules       — current settings row. Read-only and
+ *                                  open to every authenticated user; the
+ *                                  timesheet grid needs weekend days and
+ *                                  standard hours/day for OT preview.
  * - PUT /api/v1/admin/work-rules — update hours-per-day, days-per-month,
- *                                  and/or overtime multiplier
+ *                                  and/or overtime multiplier. Admin only.
  *
  * The `work_rules` table is a singleton; there's no routing by id.
  * Updating flushes the 60 s `work_rules:current` cache so the employee

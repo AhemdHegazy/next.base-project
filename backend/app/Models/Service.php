@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
@@ -51,9 +52,15 @@ class Service extends Model
 
     // ---------- Relationships ----------
 
-    public function projects(): HasMany
+    public function legacyProjects(): HasMany
     {
         return $this->hasMany(Project::class);
+    }
+
+    public function projects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'project_service')
+            ->withTimestamps();
     }
 
     // ---------- Scopes ----------

@@ -106,16 +106,25 @@ class TimesheetReviewListTest extends TestCase
             ->getJson('/api/v1/timesheets?'.http_build_query($params));
     }
 
-    public function test_manager_only_sees_their_team_timesheets(): void
+    /**
+     * Managers are admin-equivalent, so the review list spans every employee.
+     * This is the list half of the bug that made a manager see a row and then
+     * get a 403 opening it — list and policy now agree.
+     */
+    public function test_manager_sees_every_employees_timesheets(): void
     {
         $mine = $this->timesheet($this->teamMember, '2026-04-05', $this->managedProject);
-        $this->timesheet($this->outsider, '2026-04-05', $this->otherProject);
+        $theirs = $this->timesheet($this->outsider, '2026-04-05', $this->otherProject);
 
         $response = $this->listAs($this->managerUser)->assertStatus(200);
 
         $ids = collect($response->json('data'))->pluck('id')->all();
         $this->assertContains($mine->id, $ids);
-        $this->assertNotContains($this->outsider->id, collect($response->json('data'))->pluck('employee_id')->all());
+        $this->assertContains($theirs->id, $ids);
+        $this->assertContains(
+            $this->outsider->id,
+            collect($response->json('data'))->pluck('employee_id')->all(),
+        );
     }
 
     public function test_project_filter_narrows_to_timesheets_on_that_project(): void

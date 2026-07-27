@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { TaskStatusBadge } from './TaskStatusBadge';
-import { assigneeNames, isAssignedToMe, myRaciLabel } from './raci';
+import { hasIncompleteTaskData, isAssignedToMe, myRaciLabel, projectManagerNames, responsibleNames } from './raci';
 import type { Task } from '@/types/task';
 import { format, parseISO } from 'date-fns';
 
@@ -15,7 +15,8 @@ interface TaskCardProps {
 
 export function TaskCard({ task, onClick }: TaskCardProps) {
   const { user } = useAuth();
-  const { shown: assignees, extra: assigneesExtra } = assigneeNames(task);
+  const managers = projectManagerNames(task, 1);
+  const responsible = responsibleNames(task, 1);
   const commentCount  = task.comments_count ?? task.comments?.length ?? 0;
   const attachCount   = task.attachments_count ?? task.attachments?.length ?? 0;
 
@@ -41,6 +42,11 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
           >
             <UserCog className="h-3 w-3" />
             Assigned to you{myRoles && ` · ${myRoles}`}
+          </Badge>
+        )}
+        {hasIncompleteTaskData(task) && (
+          <Badge variant="destructive" className="text-[10px] font-medium px-1.5 py-0 h-5">
+            Incomplete task data
           </Badge>
         )}
         <div className="flex items-start justify-between gap-2">
@@ -74,19 +80,18 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
           </div>
         )}
 
-        {task.project?.project_manager && (
+        {managers.shown.length > 0 && (
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <UserCog className="h-3 w-3" />
-            <span className="truncate">PM: {task.project.project_manager.display_name}</span>
+            <span className="truncate">PM: {managers.label}</span>
           </div>
         )}
 
-        {assignees.length > 0 && (
+        {responsible.shown.length > 0 && (
           <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <Users className="mt-0.5 h-3 w-3 flex-shrink-0" />
             <span className="line-clamp-1">
-              {assignees.join(', ')}
-              {assigneesExtra > 0 && ` +${assigneesExtra} more`}
+              Responsible: {responsible.label}
             </span>
           </div>
         )}

@@ -93,7 +93,34 @@ class ProjectController extends Controller
 
     public function store(StoreProjectRequest $request): JsonResponse
     {
-        $project = $this->projects->createProject($request->validated());
+        $data = $request->validated();
+        $user = $request->user();
+
+        // Managers always become the PM on projects they create — strip
+        // admin-only finance fields they must not set via the API.
+        //
+        // `accountant_id` is NOT stripped: a manager picks the accountant
+        // when they create the project (the value is role-checked in
+        // StoreProjectRequest). Reassigning it afterwards stays admin-only
+        // — UpdateProjectRequest still rejects the field for non-admins,
+        // so a PM can't quietly swap the finance owner later.
+        if ($user->isManager()) {
+            $employeeId = $user->employee?->id;
+            abort_if(
+                $employeeId === null,
+                422,
+                'Your account is not linked to an employee record.',
+            );
+            $data['manager_ids'] = [$employeeId];
+            $data['project_manager_id'] = $employeeId;
+            unset(
+                $data['estimated_hours_admin'],
+                $data['contract_price_piasters'],
+                $data['margin_price_piasters'],
+            );
+        }
+
+        $project = $this->projects->createProject($data);
 
         return $this->created(
             data: new ProjectResource($project),
@@ -105,7 +132,7 @@ class ProjectController extends Controller
     {
         $this->authorize('view', $project);
 
-        $project->load(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
         $this->hoursBudget->hydrate([$project]);
 
         return $this->success(
@@ -301,7 +328,7 @@ class ProjectController extends Controller
             Storage::disk('public')->delete($oldPath);
         }
 
-        $project->load(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
 
         return $this->success(
             data: new ProjectResource($project),
@@ -324,7 +351,7 @@ class ProjectController extends Controller
             $project->update(['image_path' => null]);
         }
 
-        $project->load(['client', 'service', 'projectKind', 'country', 'projectManager', 'accountant', 'employees', 'projectStatus']);
+        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
 
         return $this->success(
             data: new ProjectResource($project),

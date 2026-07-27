@@ -1,8 +1,10 @@
 /**
  * TanStack Query hooks for the work rules singleton.
  *
- * Admin-only — calling these as a non-admin user produces a 403 which
- * the gateway surfaces as `LaravelApiError`.
+ * Reads (`useWorkRules`) are open to every authenticated user so the
+ * timesheet grid can highlight weekends and preview OT. Writes
+ * (`useUpdateWorkRules`) are admin-only — a non-admin PUT produces a
+ * 403 which the gateway surfaces as `LaravelApiError`.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

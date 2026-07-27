@@ -1,6 +1,25 @@
 import type { Task, TaskAssignment, TaskRaciRole } from '@/types/task';
 import { RACI_ROLE_LABELS } from '@/types/task';
 
+export function employeeDisplayName(
+  employee?: { display_name?: string | null; name?: string | null; employee_code?: string | null } | null,
+): string {
+  const name = employee?.display_name ?? employee?.name;
+  if (!name) return 'Unknown employee';
+  return employee?.employee_code ? `${name} (${employee.employee_code})` : name;
+}
+
+export function compactPeople(names: string[], limit = 2): { shown: string[]; extra: number; label: string } {
+  const unique = Array.from(new Set(names.filter(Boolean)));
+  const shown = unique.slice(0, limit);
+  const extra = Math.max(0, unique.length - limit);
+  return {
+    shown,
+    extra,
+    label: `${shown.join(', ')}${extra > 0 ? ` +${extra} more` : ''}`,
+  };
+}
+
 /**
  * Shared "is this task mine?" detection for the RACI needs-action
  * highlight. A task counts as needing the current user's attention when
@@ -53,9 +72,35 @@ export function assigneeNames(
   const seen = new Map<string, string>();
   for (const a of task.assignments ?? []) {
     const id = a.employee?.id ?? a.employee_id;
-    const name = a.employee?.display_name;
+    const name = a.employee ? employeeDisplayName(a.employee) : null;
     if (id && name && !seen.has(id)) seen.set(id, name);
   }
   const all = Array.from(seen.values());
   return { shown: all.slice(0, limit), extra: Math.max(0, all.length - limit) };
+}
+
+export function roleNames(task: Pick<Task, 'assignments'>, role: TaskRaciRole, limit = 2) {
+  const names = (task.assignments ?? [])
+    .filter(assignment => assignment.raci_role === role)
+    .map(assignment => employeeDisplayName(assignment.employee));
+
+  return compactPeople(names, limit);
+}
+
+export function responsibleNames(task: Pick<Task, 'assignments'>, limit = 2) {
+  return roleNames(task, 'responsible', limit);
+}
+
+export function projectManagerNames(task: Pick<Task, 'project'>, limit = 2) {
+  const managers = task.project?.managers?.length
+    ? task.project.managers
+    : task.project?.project_manager
+      ? [task.project.project_manager]
+      : [];
+
+  return compactPeople(managers.map(manager => employeeDisplayName(manager)), limit);
+}
+
+export function hasIncompleteTaskData(task: Pick<Task, 'project' | 'assignments'>): boolean {
+  return !task.project || !task.project.client || responsibleNames(task, 1).shown.length === 0;
 }

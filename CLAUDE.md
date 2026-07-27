@@ -95,8 +95,26 @@ The system has **exactly three** roles. The legacy six-role list in the original
 | Role      | Purpose | Sees |
 | --------- | ------- | ---- |
 | `admin`   | Owner / HR. Full access to every module and every record. | Everything. |
-| `manager` | Project lead. Approves timesheets and leave for direct reports, manages assigned projects. | Own data + direct reports + projects they manage. |
+| `manager` | Project lead. **Admin-equivalent** — same access as `admin` across every module. | Everything. |
 | `user`    | Engineer. Logs own time, requests own leave, sees own profile + assigned projects. | Own data only. |
+
+**Managers are admin-equivalent.** `User::hasRole('admin')` returns `true` for a
+manager, so a single check point grants them everything: all policies, every
+`role:admin` route group, and all query-scoping branches. Do **not** re-introduce
+manager scoping — the old "direct reports + managed projects" narrowing was
+removed deliberately. Two consequences to keep in mind when writing new code:
+
+- Guards that key off **ownership or record state** are not role checks and must
+  keep applying to managers: no self-approval of timesheets or leave, only
+  editable timesheets can change, only drafts can be deleted, a paid payroll
+  period is frozen. Put such rules outside the role branch so they still bind.
+- Use `User::hasExactRole('admin')` only where the **literal stored role** drives
+  behaviour rather than the privilege level (e.g. managers still auto-become the
+  PM on projects they create, so `manager_ids` is required for literal admins only).
+
+`ManagerScopeService` is still live for the narrower jobs that genuinely need a
+team set, and the dormant `! $user->isAdmin() && $user->isManager()` branches are
+kept so the scoping returns intact if this grant is ever revoked.
 
 The `users.role` enum currently only has `admin` and `user`. Adding `manager` is **Task 00-01** in [`specs/phases/00-foundation.md`](specs/phases/00-foundation.md) and is the first thing to ship.
 
@@ -112,6 +130,27 @@ Every module from Phase 1 onward is gated by a **feature flag** that an admin ca
 - **Core flags** (`is_core = true`) cannot be disabled — currently only `employees`.
 
 The full infrastructure ships in **Phase 0 Task 00-04**. Every subsequent phase doc starts with a "Feature gate" section that lists the module's flag key.
+
+---
+
+## Documentation (`/docs`)
+
+The app ships an in-app, **bilingual (Arabic default / English), role-aware, theme-aware (light + dark)** end-user documentation area at `/docs`, built from Markdown. It documents every module for every role. It reuses the app's `ThemeContext` and is styled with semantic Tailwind tokens (no hard-coded colors) so it follows light/dark automatically.
+
+- **Content lives in `src/docs/content/`** — one Markdown file per page, grouped `general/`, `features/`, `roles/`. Each file carries YAML front-matter (`slug, group, order, icon, title_ar, title_en, feature_flag?, roles[]`) and **both languages in one file**, split by `<!-- LANG:AR -->` and `<!-- LANG:EN -->`. Screenshots live in `public/docs-assets/screenshots/`.
+- **Nav, per-role scoping, and search are generated from front-matter** — there is no page registry to maintain. Adding a page = adding one `.md` file (+ screenshots), nothing else.
+- The four roles are **admin, manager, accountant, user (engineer)** — note this supersedes the older "three roles" line above; the docs cover all four.
+
+### Docs are part of Definition of done
+
+When you add or change a feature, the task is **not done** until:
+
+- The matching `src/docs/content/features/<feature>.md` page is added/updated in **both** AR and EN blocks, covering any new screens.
+- New screenshots are added under `public/docs-assets/screenshots/<role>/…` (and listed in the screenshot manifest).
+- The page's `roles[]` and `feature_flag` front-matter are correct, so it shows for the right roles and hides when the module flag is off.
+- A brand-new module also gets linked from the relevant `roles/*.md` guide(s). Keep Arabic primary and mirror it in English.
+
+> The full authoring rules, front-matter schema, and the original content + screenshot kit live in `docs-kit/` (see `docs-kit/README.md` and `docs-kit/BUILD_DOCS_PROMPT.md`).
 
 ---
 

@@ -6,7 +6,7 @@
  *   /admin/projects/:id/edit   — edit mode
  *
  * Six fields on one card:
- *   code, name, client_id, service_id, project_kind_id, status
+ *   code, name, client_id, service_ids, project_kind_id, status
  *
  * Client / service / project_kind are UUID FKs populated from
  * dedicated reference-table endpoints. The dropdowns cache for 5 min
@@ -62,7 +62,7 @@ import {
   useUpdateProject,
   useUploadProjectImage,
 } from '@/hooks/useProjects';
-import { useEmployeesList, useManagerCandidates } from '@/hooks/useEmployees';
+import { useEmployeeOptions, useManagerCandidates } from '@/hooks/useEmployees';
 import { useAccountantUsers } from '@/hooks/useAccountantUsers';
 import { useActiveClientsOptions } from '@/hooks/useClients';
 import { useActiveServicesOptions } from '@/hooks/useServices';
@@ -70,8 +70,10 @@ import { useActiveProjectKindsOptions } from '@/hooks/useProjectKinds';
 import { useActiveCountriesOptions } from '@/hooks/useCountries';
 import { useProjectStatuses } from '@/hooks/useProjectStatuses';
 import { useAuth } from '@/contexts/AuthContext';
+import { useAreaPath } from '@/hooks/useAreaPath';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { LaravelApiError } from '@/integrations/laravel/client';
+import { buildProjectCode } from './projectCode';
 import {
   formValuesToCreatePayload,
   formValuesToUpdatePayload,
@@ -90,7 +92,15 @@ export default function ProjectFormPage() {
   const isEditMode = Boolean(id);
 
   const { user } = useAuth();
+  const { area } = useAreaPath();
   const isAdmin = user?.role === 'admin';
+  const isManager = user?.role === 'manager';
+
+  // Managers choose the accountant when they create a project, but
+  // reassigning one afterwards stays admin-only — UpdateProjectRequest
+  // rejects `accountant_id` from a non-admin, so showing an editable
+  // picker on the edit screen would just produce a 422 on save.
+  const canPickAccountant = isAdmin || (isManager && !isEditMode);
 
   const { data: existing, isLoading } = useProject(id);
   const createMutation = useCreateProject();
@@ -106,19 +116,58 @@ export default function ProjectFormPage() {
   const kindsQuery = useActiveProjectKindsOptions();
   const countriesQuery = useActiveCountriesOptions();
 
-  // Manager dropdown (employees with role=manager) — exempt from
-  // pagination per CLAUDE.md (bounded list, hard-capped at per_page=100).
-  const managerCandidatesQuery = useManagerCandidates();
-  // Accountant dropdown (users with role=accountant) — same exemption
-  // (capped at per_page=100). Empty value → backend defaults to oldest
+  // Manager dropdown (employees with role=manager). Admin-only field, so
+  // the query is skipped entirely for managers. Exempt from pagination
+  // per CLAUDE.md (bounded picker list).
+  const managerCandidatesQuery = useManagerCandidates(isAdmin);
+  // Accountant dropdown (users with role=accountant) — same exemption.
+  // Only fetched when the picker is actually rendered (see
+  // `canPickAccountant`); empty value → backend defaults to the oldest
   // accountant on create.
-  const accountantUsersQuery = useAccountantUsers();
+  const accountantUsersQuery = useAccountantUsers(canPickAccountant);
   // Project statuses — drives the status dropdown (bounded list).
   const projectStatusesQuery = useProjectStatuses();
-  // Engineer multiselect — same exemption (capped at per_page=100).
-  const engineersQuery = useEmployeesList({ status: 'active', per_page: 100 });
+  // Engineer multiselect — engineers only: `role=user` restricts the list
+  // to employees whose linked user account has the engineer role, which
+  // also excludes employees with no login at all (the backend filter is a
+  // whereHas on the user relation). `/employees/options` is used rather
+  // than `/employees` because the latter narrows a manager to their own
+  // reports, which left the PM with an empty roster picker.
+  const engineersQuery = useEmployeeOptions('user');
   // Hydrate the picked engineer list from the project's current roster.
   const { data: existingMembers } = useProjectMembers(id);
+
+  const managerOptions = useMemo<ManagerOption[]>(() => {
+    const candidates = managerCandidatesQuery.data?.data ?? [];
+    const candidateIds = new Set(candidates.map(manager => manager.id));
+    const assignedButNotCandidates = (existing?.managers ?? [])
+      .filter(manager => !candidateIds.has(manager.id))
+      .map(manager => ({
+        id: manager.id,
+        display_name: manager.display_name,
+        employee_code: manager.employee_code,
+      }));
+
+    return [...candidates, ...assignedButNotCandidates];
+  }, [managerCandidatesQuery.data, existing]);
+
+  // Rosters saved before this filter existed can hold non-engineers (a PM
+  // marked as lead, say). Merge those rows into the options so their chips
+  // still render and stay removable — without this they'd vanish from the
+  // UI but silently survive the next roster sync.
+  const engineerOptions = useMemo<EngineerOption[]>(() => {
+    const toOption = (e: { id: string; display_name: string; employee_code: string }) => ({
+      id: e.id,
+      display_name: e.display_name,
+      employee_code: e.employee_code,
+    });
+    const candidates = (engineersQuery.data?.data ?? []).map(toOption);
+    const candidateIds = new Set(candidates.map(e => e.id));
+    const assignedButNotCandidates = (existingMembers?.data ?? [])
+      .filter(m => !candidateIds.has(m.id))
+      .map(toOption);
+    return [...candidates, ...assignedButNotCandidates];
+  }, [engineersQuery.data, existingMembers]);
 
   // Label the `:id` crumb in edit mode (no-op on the add route, where
   // `id` is undefined). `edit` resolves to a static label.
@@ -127,12 +176,15 @@ export default function ProjectFormPage() {
   const defaultValues = useMemo<ProjectFormValues>(
     () => ({
       code: '',
+      year: String(new Date().getFullYear()),
+      version: '1',
       name: '',
       client_id: '',
-      service_id: '',
+      service_ids: [],
       project_kind_id: '',
       country_id: '',
       project_manager_id: '',
+      manager_ids: [],
       accountant_id: '',
       assigned_employee_ids: [],
       description: '',
@@ -171,12 +223,18 @@ export default function ProjectFormPage() {
     if (!isEditMode || !existing) return;
     reset({
       code: existing.code,
+      year: existing.year ?? String(new Date().getFullYear()),
+      // Projects created before versioning shipped have no version. Leave
+      // the field blank rather than guessing — zod blocks the save until
+      // the admin picks the right one.
+      version: existing.version !== null ? String(existing.version) : '',
       name: existing.name,
       client_id: existing.client_id ?? '',
-      service_id: existing.service_id ?? '',
+      service_ids: existing.services?.map(service => service.id) ?? (existing.service_id ? [existing.service_id] : []),
       project_kind_id: existing.project_kind_id,
       country_id: existing.country_id ?? '',
       project_manager_id: existing.project_manager_id ?? '',
+      manager_ids: existing.managers?.map(manager => manager.id) ?? (existing.project_manager_id ? [existing.project_manager_id] : []),
       accountant_id: existing.accountant_id ?? '',
       assigned_employee_ids:
         existingMembers?.data.map(m => m.id) ?? [],
@@ -185,8 +243,6 @@ export default function ProjectFormPage() {
       contact_person_name: existing.contact_person_name ?? '',
       contact_person_email: existing.contact_person_email ?? '',
       contact_person_phone: existing.contact_person_phone ?? '',
-      // Hours come back as decimal strings; show as-is. Money comes
-      // back as integer piasters; convert to EGP for display.
       estimated_hours_admin: existing.estimated_hours_admin ?? '',
       estimated_hours_manager: existing.estimated_hours_manager ?? '',
       contract_price_egp:
@@ -213,6 +269,32 @@ export default function ProjectFormPage() {
       setValue('project_status_id', def.id, { shouldValidate: false });
     }
   }, [isEditMode, watchedStatusId, projectStatusesQuery.data, setValue]);
+
+  // Auto-generate the project code as YEAR-SECTORVERSION-NAME (see
+  // ./projectCode). The user can still freely edit the code afterwards.
+  const watchedYear = watch('year');
+  const watchedVersion = watch('version');
+  const watchedName = watch('name');
+  const watchedKindId = watch('project_kind_id');
+
+  useEffect(() => {
+    const code = buildProjectCode({
+      year: watchedYear ?? '',
+      sectorCode: kindsQuery.data?.data.find(k => k.id === watchedKindId)?.code ?? '',
+      version: watchedVersion ?? '',
+      name: watchedName ?? '',
+    });
+    if (code) {
+      setValue('code', code, { shouldValidate: false });
+    }
+  }, [
+    watchedYear,
+    watchedVersion,
+    watchedName,
+    watchedKindId,
+    kindsQuery.data,
+    setValue,
+  ]);
 
   // Image upload — only available in edit mode (we need an existing
   // project id to attach the file to). Handled via a dedicated
@@ -252,7 +334,8 @@ export default function ProjectFormPage() {
         const details = error.details as Record<string, string[]> | undefined;
         if (details) {
           for (const [field, messages] of Object.entries(details)) {
-            setError(field as keyof ProjectFormValues, {
+            const formField = field.startsWith('service_ids.') ? 'service_ids' : field;
+            setError(formField as keyof ProjectFormValues, {
               type: 'server',
               message: messages[0],
             });
@@ -263,6 +346,15 @@ export default function ProjectFormPage() {
       }
       toast.error(error instanceof Error ? error.message : 'Something went wrong.');
     };
+
+    if (isAdmin && values.manager_ids.length === 0) {
+      setError('manager_ids', {
+        type: 'manual',
+        message: 'At least one project manager is required.',
+      });
+      toast.error('Please select at least one project manager.');
+      return;
+    }
 
     try {
       let savedId: string;
@@ -292,14 +384,14 @@ export default function ProjectFormPage() {
         toast.error(
           'Project saved, but the engineer roster could not be updated. Open the project to retry.',
         );
-        navigate(`/admin/projects/${savedId}`);
+        navigate(area(`/projects/${savedId}`));
         // eslint-disable-next-line no-console
         console.error('Roster sync failed', rosterError);
         return;
       }
 
       toast.success(`${savedCode} ${isEditMode ? 'updated' : 'added'}.`);
-      navigate(`/admin/projects/${savedId}`);
+      navigate(area(`/projects/${savedId}`));
     } catch (error) {
       handleApiError(error);
     }
@@ -325,7 +417,7 @@ export default function ProjectFormPage() {
       <form onSubmit={onSubmit} className="mx-auto max-w-2xl space-y-6 pb-24">
         <div>
           <Button variant="ghost" size="sm" asChild>
-            <Link to={isEditMode && id ? `/admin/projects/${id}` : '/admin/projects'}>
+            <Link to={isEditMode && id ? area(`/projects/${id}`) : area('/projects')}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back
             </Link>
@@ -373,18 +465,43 @@ export default function ProjectFormPage() {
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
-              label="Project code"
+              label="Year"
               required
-              error={errors.code?.message}
-              hint="Short unique code (e.g. 25-BLD03, 23-M01)."
+              error={errors.year?.message}
+              hint="2 or 4 digits — 26 or 2026. Used in the project code."
             >
-              <Input placeholder="25-BLD03" autoComplete="off" {...register('code')} />
+              <Input
+                placeholder={String(new Date().getFullYear())}
+                maxLength={4}
+                inputMode="numeric"
+                autoComplete="off"
+                {...register('year')}
+              />
+            </FormField>
+
+            <FormField
+              label="Version"
+              required
+              error={errors.version?.message}
+              hint="1–99. Padded to two digits in the code (2 → 02)."
+            >
+              <Input
+                type="number"
+                min="1"
+                max="99"
+                step="1"
+                inputMode="numeric"
+                placeholder="1"
+                autoComplete="off"
+                {...register('version')}
+              />
             </FormField>
 
             <FormField
               label="Project sector"
               required
               error={errors.project_kind_id?.message}
+              className="sm:col-span-2"
             >
               <Controller
                 control={control}
@@ -416,7 +533,21 @@ export default function ProjectFormPage() {
               error={errors.name?.message}
               className="sm:col-span-2"
             >
-              <Input placeholder="BLD03 — ALDAU" autoComplete="off" {...register('name')} />
+              <Input placeholder="BOLD - ALDH" autoComplete="off" {...register('name')} />
+            </FormField>
+
+            <FormField
+              label="Project code"
+              required
+              error={errors.code?.message}
+              hint="Auto-generated as Year-SectorVersion-Name and verified again on save."
+              className="sm:col-span-2"
+            >
+              <Input
+                placeholder="2026-TLB02-MARASY AL BAHR"
+                autoComplete="off"
+                {...register('code')}
+              />
             </FormField>
 
             <FormField label="Client" error={errors.client_id?.message}>
@@ -445,28 +576,17 @@ export default function ProjectFormPage() {
               />
             </FormField>
 
-            <FormField label="Service" error={errors.service_id?.message}>
+            <FormField label="Services" error={errors.service_ids?.message}>
               <Controller
                 control={control}
-                name="service_id"
+                name="service_ids"
                 render={({ field }) => (
-                  <Select
-                    value={field.value || NONE_VALUE}
-                    onValueChange={value => field.onChange(value === NONE_VALUE ? '' : value)}
-                    disabled={optionsLoading}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="No service" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE_VALUE}>— No service —</SelectItem>
-                      {servicesQuery.data?.data.map(service => (
-                        <SelectItem key={service.id} value={service.id}>
-                          {service.name_en}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <ServiceMultiSelect
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={servicesQuery.data?.data ?? []}
+                    loading={optionsLoading}
+                  />
                 )}
               />
             </FormField>
@@ -572,35 +692,22 @@ export default function ProjectFormPage() {
             <CardHeader>
               <CardTitle className="text-base">Project manager</CardTitle>
               <CardDescription>
-                Optional. The lead PM scopes the manager dashboard and approval
-                queue. Only employees with role=manager appear here.
+                At least one project manager is required. These managers scope
+                the manager dashboard and approval queue.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <FormField label="Project manager" error={errors.project_manager_id?.message}>
+              <FormField label="Project managers" required error={errors.manager_ids?.message}>
                 <Controller
                   control={control}
-                  name="project_manager_id"
+                  name="manager_ids"
                   render={({ field }) => (
-                    <Select
-                      value={field.value || NONE_VALUE}
-                      onValueChange={value =>
-                        field.onChange(value === NONE_VALUE ? '' : value)
-                      }
-                      disabled={managerCandidatesQuery.isLoading}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="No manager" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE_VALUE}>— No manager —</SelectItem>
-                        {managerCandidatesQuery.data?.data.map(employee => (
-                          <SelectItem key={employee.id} value={employee.id}>
-                            {employee.display_name} ({employee.employee_code})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <ManagerMultiSelect
+                      value={field.value}
+                      onChange={field.onChange}
+                      options={managerOptions}
+                      loading={managerCandidatesQuery.isLoading}
+                    />
                   )}
                 />
               </FormField>
@@ -608,10 +715,48 @@ export default function ProjectFormPage() {
           </Card>
         )}
 
-        {/* Accountant — admin-only. Drives the accountant dashboard
-            scope and the finance views. Defaults to the oldest accountant
-            user on create when left blank; admin can reassign here. */}
-        {isAdmin && (
+        {isManager && !isEditMode && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Project manager</CardTitle>
+              <CardDescription>
+                You will be assigned automatically as the project manager.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        )}
+
+        {isManager && isEditMode && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Project managers</CardTitle>
+              <CardDescription>
+                Manager assignments are controlled by administrators.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                {(existing?.managers && existing.managers.length > 0
+                  ? existing.managers
+                  : existing?.project_manager
+                    ? [existing.project_manager]
+                    : []
+                ).map(manager => (
+                  <Badge key={manager.id} variant="secondary">
+                    {manager.display_name} ({manager.employee_code})
+                  </Badge>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+
+        {/* Accountant — admins always; managers on create only. Drives
+            the accountant dashboard scope and the finance views. Defaults
+            to the oldest accountant user on create when left blank; only
+            an admin can reassign it afterwards. */}
+        {canPickAccountant && (
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Accountant</CardTitle>
@@ -660,8 +805,9 @@ export default function ProjectFormPage() {
             <CardTitle className="text-base">Assigned engineers</CardTitle>
             <CardDescription>
               Engineers on this project's team. Only assigned engineers can log
-              hours against the project. PMs are auto-marked as the lead engineer
-              when also picked here.
+              hours against the project. The list shows active employees with an
+              engineer login account — managers, admins and accountants are not
+              listed.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -672,7 +818,7 @@ export default function ProjectFormPage() {
                 <EngineerMultiSelect
                   value={field.value}
                   onChange={field.onChange}
-                  options={engineersQuery.data?.data ?? []}
+                  options={engineerOptions}
                   loading={engineersQuery.isLoading}
                 />
               )}
@@ -829,7 +975,7 @@ export default function ProjectFormPage() {
               type="button"
               variant="outline"
               onClick={() =>
-                navigate(isEditMode && id ? `/admin/projects/${id}` : '/admin/projects')
+                navigate(isEditMode && id ? area(`/projects/${id}`) : area('/projects'))
               }
               disabled={isSubmitting}
             >
@@ -846,13 +992,219 @@ export default function ProjectFormPage() {
   );
 }
 
+type ServiceOption = {
+  id: string;
+  name_en: string;
+  name_ar?: string | null;
+};
+
+function ServiceMultiSelect({
+  value,
+  onChange,
+  options,
+  loading,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  options: ServiceOption[];
+  loading: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const selectedSet = new Set(value);
+  const selectedOptions = options.filter(option => selectedSet.has(option.id));
+
+  const toggle = (id: string) => {
+    onChange(selectedSet.has(id) ? value.filter(v => v !== id) : [...value, id]);
+  };
+
+  const remove = (id: string) => {
+    onChange(value.filter(v => v !== id));
+  };
+
+  return (
+    <div className="space-y-3">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between"
+            disabled={loading}
+          >
+            {value.length === 0
+              ? 'No services selected'
+              : `${value.length} service${value.length === 1 ? '' : 's'} selected`}
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+          <Command>
+            <CommandInput placeholder="Search services..." />
+            <CommandList>
+              <CommandEmpty>No services found.</CommandEmpty>
+              <CommandGroup>
+                {options.map(option => {
+                  const isSelected = selectedSet.has(option.id);
+                  return (
+                    <CommandItem
+                      key={option.id}
+                      value={option.name_en}
+                      onSelect={() => toggle(option.id)}
+                    >
+                      <Check
+                        className={cn(
+                          'mr-2 h-4 w-4',
+                          isSelected ? 'opacity-100' : 'opacity-0',
+                        )}
+                      />
+                      <span>{option.name_en}</span>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+
+      {selectedOptions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selectedOptions.map(option => (
+            <Badge key={option.id} variant="secondary" className="gap-1 pr-1">
+              {option.name_en}
+              <button
+                type="button"
+                aria-label={`Remove ${option.name_en}`}
+                onClick={() => remove(option.id)}
+                className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type ManagerOption = {
+  id: string;
+  display_name: string;
+  employee_code: string;
+};
+
+function ManagerMultiSelect({
+  value,
+  onChange,
+  options,
+  loading,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  options: ManagerOption[];
+  loading: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const selectedSet = new Set(value);
+  const selectedOptions = options.filter(option => selectedSet.has(option.id));
+
+  const toggle = (id: string) => {
+    onChange(selectedSet.has(id) ? value.filter(v => v !== id) : [...value, id]);
+  };
+
+  const remove = (id: string) => {
+    onChange(value.filter(v => v !== id));
+  };
+
+  return (
+    <div className="space-y-3">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between"
+            disabled={loading}
+          >
+            {value.length === 0
+              ? 'No managers selected'
+              : `${value.length} manager${value.length === 1 ? '' : 's'} selected`}
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+          <Command>
+            <CommandInput placeholder="Search managers..." />
+            <CommandList>
+              <CommandEmpty>No managers found.</CommandEmpty>
+              <CommandGroup>
+                {options.map(option => {
+                  const isSelected = selectedSet.has(option.id);
+                  return (
+                    <CommandItem
+                      key={option.id}
+                      value={`${option.display_name} ${option.employee_code}`}
+                      onSelect={() => toggle(option.id)}
+                    >
+                      <Check
+                        className={cn(
+                          'mr-2 h-4 w-4',
+                          isSelected ? 'opacity-100' : 'opacity-0',
+                        )}
+                      />
+                      <span className="flex-1">{option.display_name}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {option.employee_code}
+                      </span>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+
+      {selectedOptions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selectedOptions.map(option => (
+            <Badge key={option.id} variant="secondary" className="gap-1 pr-1">
+              {option.display_name}
+              <button
+                type="button"
+                aria-label={`Remove ${option.display_name}`}
+                onClick={() => remove(option.id)}
+                className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the roster picker needs to label and submit a choice. */
+type EngineerOption = {
+  id: string;
+  display_name: string;
+  employee_code: string;
+};
+
 /**
  * Multi-select picker for the engineer roster.
  *
- * Bounded list (the parent caps `per_page=100` on the backing query)
+ * Bounded list (the parent caps `per_page=200` on the backing query)
  * so this is intentionally NOT paginated — search-as-you-type filtering
  * is enough at the team scale we're targeting. If the candidate list
- * ever grows past ~100 we'd swap this for a paginated server-side
+ * ever grows past that we'd swap this for a paginated server-side
  * search; until then keeping everything client-side avoids a round-trip
  * on every keystroke.
  */
@@ -864,7 +1216,7 @@ function EngineerMultiSelect({
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
-  options: Array<{ id: string; display_name: string; employee_code: string }>;
+  options: EngineerOption[];
   loading: boolean;
 }) {
   const [open, setOpen] = useState(false);

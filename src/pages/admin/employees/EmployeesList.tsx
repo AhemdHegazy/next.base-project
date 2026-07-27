@@ -90,6 +90,7 @@ import {
   EMPLOYEE_DEPARTMENTS,
   type Employee,
   type EmployeeListParams,
+  type EmployeeRole,
   type EmployeeStatus,
   type EmploymentType,
 } from '@/types/employee';
@@ -131,6 +132,9 @@ export default function EmployeesListPage() {
   const [department, setDepartment] = useState<string>('all');
   const [status, setStatus] = useState<EmployeeStatus | 'all'>('all');
   const [employmentType, setEmploymentType] = useState<EmploymentType | 'all'>('all');
+  // Filters by the linked user account's role — employees without a login
+  // won't match any specific role (the backend scopes via whereHas('user')).
+  const [role, setRole] = useState<EmployeeRole | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('created_at');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
@@ -151,12 +155,13 @@ export default function EmployeesListPage() {
       department: department === 'all' ? undefined : department,
       status: status === 'all' ? undefined : status,
       employment_type: employmentType === 'all' ? undefined : employmentType,
+      role: role === 'all' ? undefined : role,
       sort,
       direction,
       page,
       per_page: perPage,
     }),
-    [debouncedSearch, department, status, employmentType, sort, direction, page, perPage],
+    [debouncedSearch, department, status, employmentType, role, sort, direction, page, perPage],
   );
 
   const { data, isLoading, isError, refetch, isFetching } = useEmployeesList(params);
@@ -258,7 +263,7 @@ export default function EmployeesListPage() {
 
         {/* Filters */}
         <Card>
-          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -319,6 +324,24 @@ export default function EmployeesListPage() {
                 <SelectItem value="contract">Contract</SelectItem>
               </SelectContent>
             </Select>
+
+            <Select
+              value={role}
+              onValueChange={value => {
+                setRole(value as EmployeeRole | 'all');
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Filter by role">
+                <SelectValue placeholder="All roles" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All roles</SelectItem>
+                <SelectItem value="user">Engineer</SelectItem>
+                <SelectItem value="manager">Manager</SelectItem>
+                <SelectItem value="admin">Admin</SelectItem>
+              </SelectContent>
+            </Select>
           </CardContent>
         </Card>
 
@@ -330,7 +353,7 @@ export default function EmployeesListPage() {
             ) : isError ? (
               <ErrorState onRetry={() => refetch()} />
             ) : employees.length === 0 ? (
-              <EmptyState filtered={Boolean(debouncedSearch || department !== 'all' || status !== 'all' || employmentType !== 'all')} />
+              <EmptyState filtered={Boolean(debouncedSearch || department !== 'all' || status !== 'all' || employmentType !== 'all' || role !== 'all')} />
             ) : (
               <div className={cn('overflow-x-auto', isFetching && 'opacity-70 transition-opacity')}>
                 {/* Desktop table */}
@@ -456,6 +479,7 @@ export default function EmployeesListPage() {
 
       <AlertDialog
         open={pendingDelete !== null}
+        dismissible={!deleteMutation.isPending}
         onOpenChange={open => !open && setPendingDelete(null)}
       >
         <AlertDialogContent>

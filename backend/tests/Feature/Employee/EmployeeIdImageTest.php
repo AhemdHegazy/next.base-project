@@ -117,9 +117,21 @@ class EmployeeIdImageTest extends TestCase
         Storage::disk('public')->assertMissing($path);
     }
 
-    public function test_non_admin_cannot_upload(): void
+    /** Managers are admin-equivalent, so the upload is open to them too. */
+    public function test_manager_can_upload(): void
     {
         $this->as($this->manager)
+            ->postJson("/api/v1/employees/{$this->employee->id}/id-image", [
+                'side' => 'front',
+                'image' => UploadedFile::fake()->image('front.jpg'),
+            ])
+            ->assertStatus(200);
+    }
+
+    /** The engineer role is still denied — the grant covers managers only. */
+    public function test_engineer_cannot_upload(): void
+    {
+        $this->as($this->user('user'))
             ->postJson("/api/v1/employees/{$this->employee->id}/id-image", [
                 'side' => 'front',
                 'image' => UploadedFile::fake()->image('front.jpg'),

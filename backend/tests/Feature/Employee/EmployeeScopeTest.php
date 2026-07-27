@@ -66,7 +66,12 @@ class EmployeeScopeTest extends TestCase
         return $this->withHeaders(['Authorization' => 'Bearer '.JWTAuth::fromUser($user)]);
     }
 
-    public function test_manager_index_only_returns_scoped_employees(): void
+    /**
+     * Managers are admin-equivalent, so the roster is no longer narrowed to
+     * their team — the list now agrees with EmployeePolicy, which lets them
+     * open any employee.
+     */
+    public function test_manager_index_returns_every_employee(): void
     {
         $response = $this->as($this->managerUser)
             ->getJson('/api/v1/employees?per_page=100')
@@ -74,13 +79,10 @@ class EmployeeScopeTest extends TestCase
 
         $ids = collect($response->json('data'))->pluck('id')->all();
 
-        // In scope: own row, the project member, the direct report.
         $this->assertContains($this->managerEmployee->id, $ids);
         $this->assertContains($this->projectMember->id, $ids);
         $this->assertContains($this->directReport->id, $ids);
-
-        // Out of scope: the unrelated employee must not leak.
-        $this->assertNotContains($this->outsider->id, $ids);
+        $this->assertContains($this->outsider->id, $ids);
     }
 
     public function test_admin_index_returns_every_employee(): void
@@ -105,11 +107,16 @@ class EmployeeScopeTest extends TestCase
             ->assertJsonPath('data.id', $this->projectMember->id);
     }
 
-    public function test_manager_cannot_view_out_of_scope_employee_detail(): void
+    /**
+     * Managers are admin-equivalent, so scope no longer gates the detail
+     * view — an out-of-scope employee opens the same as any other.
+     */
+    public function test_manager_can_view_out_of_scope_employee_detail(): void
     {
         $this->as($this->managerUser)
             ->getJson("/api/v1/employees/{$this->outsider->id}")
-            ->assertStatus(403);
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $this->outsider->id);
     }
 
     public function test_admin_can_view_any_employee_detail(): void
@@ -118,5 +125,58 @@ class EmployeeScopeTest extends TestCase
             ->getJson("/api/v1/employees/{$this->outsider->id}")
             ->assertStatus(200)
             ->assertJsonPath('data.id', $this->outsider->id);
+    }
+
+    /**
+     * Salary + hourly rate follow the admin privilege level, and managers
+     * now share it — the compensation fields serialize for them too.
+     */
+    public function test_manager_sees_salary_fields(): void
+    {
+        $this->as($this->managerUser)
+            ->getJson("/api/v1/employees/{$this->directReport->id}")
+            ->assertStatus(200)
+            ->assertJsonStructure([
+                'data' => [
+                    'basic_salary_egp',
+                    'basic_salary_piasters',
+                    'hourly_rate_egp',
+                    'hourly_rate_piasters',
+                ],
+            ]);
+    }
+
+    /**
+     * The engineer role is still excluded from compensation data — the
+     * manager grant did not widen the `user` role. Engineers may only open
+     * their own profile, so that is what this asserts against.
+     */
+    public function test_engineer_does_not_see_salary_fields_on_own_profile(): void
+    {
+        $engineerUser = $this->makeUser('user');
+        $engineer = Employee::factory()->create(['user_id' => $engineerUser->id]);
+
+        $this->as($engineerUser)
+            ->getJson("/api/v1/employees/{$engineer->id}")
+            ->assertStatus(200)
+            ->assertJsonMissingPath('data.basic_salary_egp')
+            ->assertJsonMissingPath('data.basic_salary_piasters')
+            ->assertJsonMissingPath('data.hourly_rate_egp')
+            ->assertJsonMissingPath('data.hourly_rate_piasters');
+    }
+
+    public function test_admin_sees_salary_fields(): void
+    {
+        $this->as($this->admin)
+            ->getJson("/api/v1/employees/{$this->outsider->id}")
+            ->assertStatus(200)
+            ->assertJsonStructure([
+                'data' => [
+                    'basic_salary_egp',
+                    'basic_salary_piasters',
+                    'hourly_rate_egp',
+                    'hourly_rate_piasters',
+                ],
+            ]);
     }
 }

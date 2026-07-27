@@ -120,6 +120,42 @@ export interface EmployeeListResponse {
 }
 
 /**
+ * Slim employee shape returned by `GET /api/v1/employees/options` —
+ * everything a picker needs to label and submit a choice, and nothing
+ * else. Personal data (phone, address, national id, ID-card images)
+ * stays on the scoped `/employees` endpoint.
+ */
+export interface EmployeeOption {
+  id: string;
+  employee_code: string;
+  display_name: string;
+  full_name_en: string;
+  full_name_ar: string;
+  status: EmployeeStatus | null;
+  /** Role of the linked user account; null when the employee has no login. */
+  role?: EmployeeRole | null;
+}
+
+/** Query string params accepted by `GET /api/v1/employees/options`. */
+export interface EmployeeOptionsParams {
+  role?: EmployeeRole;
+  status?: EmployeeStatus;
+  search?: string;
+  page?: number;
+  per_page?: number;
+}
+
+export interface EmployeeOptionListResponse {
+  data: EmployeeOption[];
+  meta: {
+    page: number;
+    per_page: number;
+    total: number;
+    last_page: number;
+  };
+}
+
+/**
  * Payload accepted by `POST /api/v1/employees`. The `account` block is
  * optional — when present it provisions a User row alongside the
  * employee in a single transaction.

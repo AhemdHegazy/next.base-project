@@ -42,7 +42,11 @@ class EmployeeService
         $query = Employee::query()
             ->with(['user', 'manager', 'position']);
 
-        if ($actor && $actor->isManager()) {
+        // Managers are admin-equivalent, so they skip scoping and read the
+        // full roster — otherwise the list would disagree with EmployeePolicy,
+        // which now lets them open any employee. The narrowing stays in place
+        // for the day the grant is revoked.
+        if ($actor && ! $actor->isAdmin() && $actor->isManager()) {
             $query->whereIn('id', $this->managerScope->scopedEmployeeIds($actor));
         }
 
@@ -69,6 +73,47 @@ class EmployeeService
         $query->orderBy($sort, $direction);
 
         $perPage = min(max((int) ($filters['per_page'] ?? 25), 1), 100);
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * Unscoped employee list for picker dropdowns — see
+     * `EmployeeController@options`.
+     *
+     * Deliberately takes no `$actor`: the project form's engineer and
+     * project-manager pickers must offer the whole company to admins and
+     * managers alike, because a PM staffs a project from anyone in the
+     * firm, not just their own direct reports. The manager scope that
+     * `list()` applies would leave them with an empty dropdown.
+     *
+     * Safe to leave unscoped only because the caller pairs it with
+     * `EmployeeOptionResource` (name + code, no personal data) and the
+     * route is limited to `role:admin,manager`. Keep both in place.
+     *
+     * `role` is matched against the linked user account, so employees
+     * with no login never appear — they can't be assigned work anyway.
+     *
+     * @param  array{role?: string, status?: string, search?: string, per_page?: int}  $filters
+     */
+    public function options(array $filters = []): LengthAwarePaginator
+    {
+        $query = Employee::query()->with('user');
+
+        $query->when($filters['search'] ?? null, fn (Builder $q, $term) => $q->search($term));
+        $query->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status));
+
+        $query->when(
+            $filters['role'] ?? null,
+            fn (Builder $q, string $role) => $q->whereHas(
+                'user',
+                fn (Builder $u) => $u->where('users.role', $role),
+            ),
+        );
+
+        $query->orderBy('full_name_en');
+
+        $perPage = min(max((int) ($filters['per_page'] ?? 100), 1), 200);
 
         return $query->paginate($perPage);
     }
@@ -109,6 +154,41 @@ class EmployeeService
 
             return $employee->fresh(['user', 'manager', 'position']);
         });
+    }
+
+    /**
+     * Create an employee row for an EXISTING user account — the reverse of
+     * `createEmployee`'s account provisioning. Used when an admin creates a
+     * user and opts to also create the linked employee in one step.
+     *
+     * The caller is responsible for the surrounding transaction (so the
+     * user + employee create together or not at all) and for enforcing the
+     * 1:1 link — `employees.user_id` is unique, so a duplicate throws.
+     */
+    public function createForUser(User $user, array $data): Employee
+    {
+        $employee = Employee::create([
+            'user_id' => $user->id,
+            'employee_code' => $data['employee_code'] ?? $this->generateEmployeeCode(),
+            'full_name_en' => $data['full_name_en'],
+            'full_name_ar' => $data['full_name_ar'],
+            'department' => $data['department'],
+            'position_id' => $data['position_id'] ?? null,
+            'employment_type' => $data['employment_type'],
+            'hire_date' => $data['hire_date'],
+            'graduation_date' => $data['graduation_date'] ?? null,
+            'basic_salary' => $data['basic_salary'],
+            // Fall back to the user's phone so the two records don't drift
+            // when the admin only entered it once.
+            'phone' => $data['phone'] ?? $user->phone,
+            'address' => $data['address'] ?? null,
+            'national_id' => $data['national_id'] ?? null,
+            'status' => $data['status'] ?? EmployeeStatus::Active->value,
+            'manager_id' => $data['manager_id'] ?? null,
+            'notes' => $data['notes'] ?? null,
+        ]);
+
+        return $employee->fresh(['user', 'manager', 'position']);
     }
 
     public function updateEmployee(Employee $employee, array $data): Employee

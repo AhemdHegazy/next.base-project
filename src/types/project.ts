@@ -86,6 +86,10 @@ export interface ProjectAssignedEmployee {
 export interface Project {
   id: string;
   code: string;
+  /** Two- or four-digit year, e.g. "26" or "2026". */
+  year: string | null;
+  /** 1–99. Null on projects created before versioning shipped. */
+  version: number | null;
   name: string;
 
   client_id: string | null;
@@ -94,15 +98,19 @@ export interface Project {
 
   country_id: string | null;
   project_manager_id: string | null;
+  manager_ids?: string[];
   /** Single nullable accountant user. Defaults to the oldest accountant at project create time. */
   accountant_id: string | null;
 
   client: ProjectClientSummary | null;
   service: ProjectServiceSummary | null;
+  services?: ProjectServiceSummary[];
   project_kind: ProjectKindSummary | null;
   country: ProjectCountrySummary | null;
   /** Lead PM (single Employee). Present once `projectManager` is eager-loaded. */
   project_manager?: ProjectManagerSummary | null;
+  /** Project managers assigned through the many-to-many manager pivot. */
+  managers?: ProjectManagerSummary[];
   /** Assigned accountant (single User). Present once `accountant` is eager-loaded. */
   accountant?: ProjectAccountantSummary | null;
   /** Engineers on the `project_employee` pivot. Present once `employees` is eager-loaded (show/store/update/syncMembers). */
@@ -198,11 +206,19 @@ export interface ProjectListResponse {
 
 export interface ProjectCreatePayload {
   code: string;
+  /** Two or four digits, e.g. "26" or "2026". */
+  year: string;
+  /** 1–99. Zero-padded to two digits inside the generated code. */
+  version: number;
   name: string;
   client_id?: string | null;
+  /** Deprecated compatibility field. New create/update forms send service_ids. */
   service_id?: string | null;
+  service_ids?: string[];
   project_kind_id: string;
   country_id?: string | null;
+  /** New multi-manager assignment. Admin-only; managers are assigned server-side on create. */
+  manager_ids?: string[];
   project_manager_id?: string | null;
   /** Assigned accountant user. Omit to default to the oldest accountant at create time. Admin-only on update. */
   accountant_id?: string | null;

@@ -113,7 +113,11 @@ export interface SidebarItemProps {
   indent?: boolean;
   /** Shown as a muted caption above the label in the collapsed tooltip. */
   groupLabel?: string;
-  onClick: () => void;
+  /** Non-interactive, greyed-out state (e.g. a "coming soon" module). */
+  disabled?: boolean;
+  /** Small trailing pill next to the label, e.g. "Soon". */
+  badge?: string;
+  onClick?: () => void;
 }
 
 export function SidebarItem({
@@ -123,24 +127,29 @@ export function SidebarItem({
   collapsed,
   indent,
   groupLabel,
+  disabled,
+  badge,
   onClick,
 }: SidebarItemProps) {
   const button = (
     <button
       type="button"
-      onClick={onClick}
-      aria-current={active ? 'page' : undefined}
+      onClick={disabled ? undefined : onClick}
+      aria-disabled={disabled || undefined}
+      aria-current={active && !disabled ? 'page' : undefined}
       className={cn(
         'group relative flex items-center rounded-lg text-sm font-medium outline-none transition-colors duration-200 motion-reduce:transition-none',
         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card',
         collapsed ? 'mx-auto h-10 w-10 justify-center' : 'h-10 w-full gap-3 px-3',
         indent && !collapsed && 'ps-9',
-        active
-          ? 'bg-primary/10 font-semibold text-primary'
-          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+        disabled
+          ? 'cursor-not-allowed text-muted-foreground/50'
+          : active
+            ? 'bg-primary/10 font-semibold text-primary'
+            : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
       )}
     >
-      {active && (
+      {active && !disabled && (
         <span
           aria-hidden
           className="absolute start-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-e-full bg-primary"
@@ -150,10 +159,19 @@ export function SidebarItem({
         className={cn(
           'shrink-0 transition-colors motion-reduce:transition-none',
           indent && !collapsed ? 'h-[18px] w-[18px]' : 'h-5 w-5',
-          active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground',
+          disabled
+            ? 'text-muted-foreground/50'
+            : active
+              ? 'text-primary'
+              : 'text-muted-foreground group-hover:text-foreground',
         )}
       />
       {!collapsed && <span className="truncate">{label}</span>}
+      {!collapsed && badge && (
+        <span className="ms-auto shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {badge}
+        </span>
+      )}
     </button>
   );
 
@@ -168,7 +186,10 @@ export function SidebarItem({
             {groupLabel}
           </span>
         )}
-        <span>{label}</span>
+        <span>
+          {label}
+          {badge ? ` · ${badge}` : ''}
+        </span>
       </TooltipContent>
     </Tooltip>
   );

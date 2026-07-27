@@ -122,13 +122,32 @@ class Employee extends Model
             ->withTimestamps();
     }
 
+    /** Projects this employee manages via the project_manager pivot. */
+    public function managedProjects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'project_manager')
+            ->withTimestamps();
+    }
+
     /** Phase 2 — weekly timesheets owned by this employee. */
     public function timesheets(): HasMany
     {
         return $this->hasMany(Timesheet::class);
     }
 
-    // Attendance / Leave / SalarySlip relationships will land in their
+    /** Phase 4 — leave requests submitted by this employee. */
+    public function leaveRequests(): HasMany
+    {
+        return $this->hasMany(LeaveRequest::class);
+    }
+
+    /** Phase 4 — per-(type, year) leave balance rows. */
+    public function leaveBalances(): HasMany
+    {
+        return $this->hasMany(EmployeeLeaveBalance::class);
+    }
+
+    // Attendance / SalarySlip relationships will land in their
     // respective phase modules.
 
     // ---------- Scopes ----------

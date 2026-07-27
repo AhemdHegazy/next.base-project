@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  *   - their own employee row,
  *   - their HR direct reports (transitive via `manager_id`),
  *   - engineers in the `project_employee` pivot for projects they are
- *     the `project_manager_id` of.
+         *     assigned to as a project manager.
  *
  * Centralised here so timesheets, tasks, and reporting all scope a
  * manager identically. Previously this lived privately inside
@@ -37,7 +37,7 @@ class ManagerScopeService
         $reportIds = $employee->directReports()->pluck('id');
 
         $managedProjectIds = Project::query()
-            ->where('project_manager_id', $employee->id)
+            ->managedBy($employee->id)
             ->pluck('id');
 
         $memberIds = $managedProjectIds->isEmpty()

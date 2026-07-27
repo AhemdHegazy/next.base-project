@@ -93,13 +93,17 @@ class ProjectChangeStatusTest extends TestCase
             ->assertJsonPath('data.project_status_id', $this->completed->id);
     }
 
-    public function test_manager_cannot_change_status_of_unmanaged_project(): void
+    /**
+     * Managers are admin-equivalent, so status changes are no longer limited
+     * to projects they manage.
+     */
+    public function test_manager_can_change_status_of_unmanaged_project(): void
     {
         $this->as($this->managerUser)
             ->patchJson("/api/v1/projects/{$this->otherProject->id}/status", [
                 'project_status_id' => $this->completed->id,
             ])
-            ->assertForbidden();
+            ->assertStatus(200);
     }
 
     public function test_engineer_cannot_change_project_status(): void

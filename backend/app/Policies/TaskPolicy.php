@@ -144,14 +144,16 @@ class TaskPolicy
     }
 
     /**
-     * The manager leads the task's project (project_manager_id === own employee id).
+     * The manager is assigned to the task's project.
      */
     private function managesProject(User $user, Task $task): bool
     {
         $employeeId = $user->employee?->id;
 
         return $employeeId !== null
-            && $task->project?->project_manager_id === $employeeId;
+            && ($task->project?->managers()
+                ->where('employees.id', $employeeId)
+                ->exists() ?? false);
     }
 
     /**

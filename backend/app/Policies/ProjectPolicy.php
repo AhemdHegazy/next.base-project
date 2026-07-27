@@ -11,7 +11,7 @@ use App\Models\User;
  *               | viewAny | view (scoped) | create | update             | delete
  *  -------------|---------|---------------|--------|--------------------|-------
  *  admin        | ✅      | ✅ (any)      | ✅     | ✅                 | ✅
- *  manager      | ✅      | ✅ if PM      | ❌     | ✅ if PM           | ❌
+ *  manager      | ✅      | ✅ if PM      | ✅     | ✅ if PM           | ❌
  *  user (eng.)  | ✅      | ✅ if member  | ❌     | ❌                 | ❌
  *
  * `viewAny` is `true` for everyone — the controller injects the
@@ -22,7 +22,8 @@ use App\Models\User;
  * they manage, an engineer only one they're assigned to.
  *
  * `update` lets the project's PM edit it (so managers can re-pick the
- * engineer roster) — but only an admin can `create` or `delete`.
+ * engineer roster). Managers may `create` projects (they become the PM
+ * server-side); only an admin can `delete`.
  */
 class ProjectPolicy
 {
@@ -51,7 +52,9 @@ class ProjectPolicy
         }
 
         if ($user->isManager()) {
-            return $project->project_manager_id === $employeeId;
+            return $project->managers()
+                ->where('employees.id', $employeeId)
+                ->exists();
         }
 
         return $project->employees()
@@ -61,7 +64,7 @@ class ProjectPolicy
 
     public function create(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->isAdmin() || $user->isManager();
     }
 
     public function update(User $user, Project $project): bool
@@ -74,7 +77,9 @@ class ProjectPolicy
             $employeeId = $user->employee?->id;
 
             return $employeeId !== null
-                && $project->project_manager_id === $employeeId;
+                && $project->managers()
+                    ->where('employees.id', $employeeId)
+                    ->exists();
         }
 
         return false;

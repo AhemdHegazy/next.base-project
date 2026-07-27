@@ -189,7 +189,11 @@ export default function ClientDetailPage() {
         </div>
       </div>
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <AlertDialog
+        open={deleteOpen}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={setDeleteOpen}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive client?</AlertDialogTitle>

@@ -1,0 +1,441 @@
+<?php
+
+namespace Tests\Feature\Project;
+
+use App\Models\Project;
+use App\Models\Client;
+use App\Models\ProjectKind;
+use App\Models\Service;
+use App\Models\User;
+use Database\Seeders\FeatureFlagSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+use Tymon\JWTAuth\Facades\JWTAuth;
+
+/**
+ * Covers the year + version fields on `PUT /api/v1/projects/{project}`.
+ *
+ * The version column is nullable so projects created before versioning
+ * shipped keep a blank value, but the update rule is `required` (not
+ * `nullable`) — once an admin opens such a project they must pick one.
+ */
+class ProjectUpdateTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private ProjectKind $kind;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(FeatureFlagSeeder::class);
+
+        $this->admin = User::create([
+            'name' => 'Admin',
+            'email' => 'admin@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'admin',
+        ]);
+
+        $this->kind = ProjectKind::factory()->create();
+    }
+
+    private function tokenFor(User $user): string
+    {
+        return 'Bearer '.JWTAuth::fromUser($user);
+    }
+
+    private function project(array $overrides = []): Project
+    {
+        return Project::create(array_merge([
+            'code' => '2026-TLB02-MARASY AL BAHR',
+            'year' => '2026',
+            'version' => 2,
+            'name' => 'Marasy Al bahr',
+            'project_kind_id' => $this->kind->id,
+        ], $overrides));
+    }
+
+    public function test_admin_can_update_year_and_version(): void
+    {
+        $project = $this->project();
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'year' => '26',
+                'version' => 3,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.year', '26')
+            ->assertJsonPath('data.version', 3);
+
+        $project->refresh();
+        $this->assertSame('26', $project->year);
+        $this->assertSame(3, $project->version);
+    }
+
+    public function test_editing_year_regenerates_project_code(): void
+    {
+        $this->kind->update(['code' => 'TLB']);
+        $project = $this->project();
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['year' => '26'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.code', '26-TLB02-MARASY AL BAHR');
+    }
+
+    public function test_show_returns_all_project_services(): void
+    {
+        $project = $this->project();
+        $services = Service::factory()->count(2)->create();
+        $project->services()->sync($services->pluck('id')->all());
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->getJson("/api/v1/projects/{$project->id}")
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data.services');
+    }
+
+    public function test_updating_project_services_adds_removes_and_preserves(): void
+    {
+        $project = $this->project();
+        $services = Service::factory()->count(3)->create();
+        $kept = $services[0];
+        $removed = $services[1];
+        $added = $services[2];
+        $project->services()->sync([$kept->id, $removed->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'service_ids' => [$kept->id, $added->id],
+            ])
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data.services');
+
+        $this->assertEqualsCanonicalizing(
+            [$kept->id, $added->id],
+            $project->refresh()->services()->pluck('services.id')->all(),
+        );
+    }
+
+    public function test_empty_service_ids_array_removes_all_services(): void
+    {
+        $project = $this->project();
+        $project->services()->sync(Service::factory()->count(2)->create()->pluck('id')->all());
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['service_ids' => []])
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data.services')
+            ->assertJsonPath('data.service_id', null);
+
+        $this->assertSame(0, $project->refresh()->services()->count());
+    }
+
+    public function test_omitted_service_ids_preserves_existing_services(): void
+    {
+        $project = $this->project();
+        $services = Service::factory()->count(2)->create();
+        $project->services()->sync($services->pluck('id')->all());
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['description' => 'Updated only'])
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data.services');
+
+        $this->assertEqualsCanonicalizing(
+            $services->pluck('id')->all(),
+            $project->refresh()->services()->pluck('services.id')->all(),
+        );
+    }
+
+    public function test_editing_version_regenerates_project_code(): void
+    {
+        $this->kind->update(['code' => 'TLB']);
+        $project = $this->project();
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['version' => 1])
+            ->assertStatus(200)
+            ->assertJsonPath('data.code', '2026-TLB01-MARASY AL BAHR');
+    }
+
+    public function test_editing_sector_regenerates_project_code(): void
+    {
+        $project = $this->project();
+        $newKind = ProjectKind::factory()->create(['code' => 'COMP']);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['project_kind_id' => $newKind->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.code', '2026-COMP02-MARASY AL BAHR');
+    }
+
+    public function test_editing_project_name_regenerates_project_code(): void
+    {
+        $this->kind->update(['code' => 'TLB']);
+        $project = $this->project();
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['name' => '  Plot   8 School  '])
+            ->assertStatus(200)
+            ->assertJsonPath('data.code', '2026-TLB02-PLOT 8 SCHOOL');
+    }
+
+    public function test_updating_without_changing_protected_combination_is_allowed(): void
+    {
+        $client = Client::factory()->create();
+        $project = $this->project(['client_id' => $client->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['description' => 'Updated'])
+            ->assertStatus(200);
+    }
+
+    public function test_updating_to_another_projects_protected_combination_is_rejected(): void
+    {
+        $client = Client::factory()->create();
+        $otherKind = ProjectKind::factory()->create(['code' => 'COMP']);
+
+        Project::factory()->create([
+            'code' => '2026-COMP05-OTHER',
+            'year' => '2026',
+            'version' => 5,
+            'client_id' => $client->id,
+            'project_kind_id' => $otherKind->id,
+        ]);
+
+        $project = $this->project(['client_id' => $client->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'version' => 5,
+                'project_kind_id' => $otherKind->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('version');
+    }
+
+    public function test_duplicate_generated_project_code_is_rejected_on_update(): void
+    {
+        $this->kind->update(['code' => 'TLB']);
+
+        Project::factory()->create([
+            'code' => '2026-TLB03-DUPLICATE',
+            'year' => '2026',
+            'version' => 3,
+            'name' => 'Duplicate',
+            'client_id' => Client::factory()->create()->id,
+            'project_kind_id' => $this->kind->id,
+        ]);
+
+        $project = $this->project([
+            'client_id' => Client::factory()->create()->id,
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'version' => 3,
+                'name' => 'Duplicate',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('code');
+    }
+
+    public function test_pre_versioning_project_can_be_given_a_version(): void
+    {
+        $project = $this->project(['version' => null]);
+        $this->assertNull($project->version);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['version' => 1])
+            ->assertStatus(200)
+            ->assertJsonPath('data.version', 1);
+
+        $this->assertSame(1, $project->refresh()->version);
+    }
+
+    public function test_version_cannot_be_cleared_back_to_null(): void
+    {
+        $project = $this->project();
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['version' => null])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('version');
+
+        $this->assertSame(2, $project->refresh()->version);
+    }
+
+    public function test_out_of_range_version_is_rejected(): void
+    {
+        $project = $this->project();
+
+        foreach ([0, 100] as $version) {
+            $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+                ->putJson("/api/v1/projects/{$project->id}", ['version' => $version])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('version');
+        }
+
+        $this->assertSame(2, $project->refresh()->version);
+    }
+
+    public function test_omitting_version_leaves_it_untouched(): void
+    {
+        $project = $this->project();
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['name' => 'Renamed'])
+            ->assertStatus(200);
+
+        $project->refresh();
+        $this->assertSame('Renamed', $project->name);
+        $this->assertSame(2, $project->version);
+    }
+
+    /**
+     * A manager may pick the accountant when they create a project, but
+     * not swap the finance owner afterwards — that stays admin-only. The
+     * project form hides the picker on edit for managers; this is the
+     * server-side half of the same rule.
+     */
+    /**
+     * `accountant_id` used to be an admin-only field. Managers are now
+     * admin-equivalent, so the reassignment goes through for them too.
+     */
+    public function test_manager_can_reassign_the_accountant(): void
+    {
+        $managerUser = User::create([
+            'name' => 'Manager',
+            'email' => 'pm@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'manager',
+        ]);
+        $managerEmployee = \App\Models\Employee::factory()->create([
+            'user_id' => $managerUser->id,
+        ]);
+
+        $original = User::create([
+            'name' => 'Accountant one',
+            'email' => 'acc1@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $replacement = User::create([
+            'name' => 'Accountant two',
+            'email' => 'acc2@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $project = $this->project([
+            'project_manager_id' => $managerEmployee->id,
+            'accountant_id' => $original->id,
+        ]);
+        $project->managers()->sync([$managerEmployee->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($managerUser)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'accountant_id' => $replacement->id,
+            ])
+            ->assertStatus(200);
+
+        $this->assertSame($replacement->id, $project->refresh()->accountant_id);
+    }
+
+    public function test_admin_can_add_and_remove_project_managers(): void
+    {
+        $managerOne = $this->managerEmployee('pm1@regd.test');
+        $managerTwo = $this->managerEmployee('pm2@regd.test');
+        $managerThree = $this->managerEmployee('pm3@regd.test');
+        $project = $this->project(['project_manager_id' => $managerOne->id]);
+        $project->managers()->sync([$managerOne->id, $managerTwo->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'manager_ids' => [$managerTwo->id, $managerThree->id],
+            ])
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data.managers')
+            ->assertJsonPath('data.project_manager_id', $managerTwo->id);
+
+        $this->assertEqualsCanonicalizing(
+            [$managerTwo->id, $managerThree->id],
+            $project->refresh()->managers()->pluck('employees.id')->all(),
+        );
+    }
+
+    public function test_omitted_manager_ids_preserves_existing_managers(): void
+    {
+        $managerOne = $this->managerEmployee('preserve1@regd.test');
+        $managerTwo = $this->managerEmployee('preserve2@regd.test');
+        $project = $this->project(['project_manager_id' => $managerOne->id]);
+        $project->managers()->sync([$managerOne->id, $managerTwo->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['description' => 'Managers untouched'])
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data.managers');
+
+        $this->assertEqualsCanonicalizing(
+            [$managerOne->id, $managerTwo->id],
+            $project->refresh()->managers()->pluck('employees.id')->all(),
+        );
+    }
+
+    public function test_admin_cannot_remove_every_project_manager(): void
+    {
+        $managerOne = $this->managerEmployee('required-pm@regd.test');
+        $project = $this->project(['project_manager_id' => $managerOne->id]);
+        $project->managers()->sync([$managerOne->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'manager_ids' => [],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('manager_ids');
+
+        $this->assertEquals([$managerOne->id], $project->refresh()->managers()->pluck('employees.id')->all());
+    }
+
+    /**
+     * `manager_ids` used to be an admin-only field on update. Managers are
+     * now admin-equivalent, so they can hand a project to another manager.
+     */
+    public function test_manager_can_modify_manager_assignments(): void
+    {
+        $manager = $this->managerEmployee('locked-pm@regd.test');
+        $otherManager = $this->managerEmployee('locked-other@regd.test');
+        $project = $this->project(['project_manager_id' => $manager->id]);
+        $project->managers()->sync([$manager->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($manager->user)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'manager_ids' => [$otherManager->id],
+            ])
+            ->assertStatus(200);
+
+        $this->assertEquals([$otherManager->id], $project->refresh()->managers()->pluck('employees.id')->all());
+    }
+
+    private function managerEmployee(string $email): \App\Models\Employee
+    {
+        $user = User::create([
+            'name' => $email,
+            'email' => $email,
+            'password' => Hash::make('password'),
+            'role' => 'manager',
+        ]);
+
+        return \App\Models\Employee::factory()->create([
+            'user_id' => $user->id,
+        ]);
+    }
+}

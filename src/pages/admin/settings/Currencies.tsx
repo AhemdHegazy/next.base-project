@@ -318,7 +318,11 @@ export default function CurrenciesSettingsPage() {
           </DialogContent>
         </Dialog>
 
-        <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
+        <AlertDialog
+          open={!!deleteId}
+          dismissible={!deleteMutation.isPending}
+          onOpenChange={(o) => !o && setDeleteId(null)}
+        >
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete currency?</AlertDialogTitle>

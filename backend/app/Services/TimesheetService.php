@@ -254,7 +254,7 @@ class TimesheetService
         }
 
         $projects = Project::query()
-            ->with('projectManager.user')
+            ->with(['projectManager.user', 'managers.user'])
             ->whereIn('id', $affectedIds)
             ->get();
 
@@ -289,9 +289,18 @@ class TimesheetService
                     if ($actor !== null) {
                         $recipients->put($actor->id, $actor);
                     }
-                    $pmUser = $project->projectManager?->user;
-                    if ($pmUser !== null) {
-                        $recipients->put($pmUser->id, $pmUser);
+                    foreach ($project->managers as $manager) {
+                        $pmUser = $manager->user;
+                        if ($pmUser !== null) {
+                            $recipients->put($pmUser->id, $pmUser);
+                        }
+                    }
+
+                    if ($recipients->count() === ($actor !== null ? 1 : 0)) {
+                        $pmUser = $project->projectManager?->user;
+                        if ($pmUser !== null) {
+                            $recipients->put($pmUser->id, $pmUser);
+                        }
                     }
 
                     if ($recipients->isNotEmpty()) {

@@ -20,13 +20,23 @@ class ProjectResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $primaryService = $this->relationLoaded('services') && $this->services->isNotEmpty()
+            ? $this->services->first()
+            : ($this->relationLoaded('service') ? $this->service : null);
+
         return [
             'id' => $this->id,
             'code' => $this->code,
+            'year' => $this->year,
+            // Null on projects created before versioning shipped; the
+            // admin sets it on the next edit.
+            'version' => $this->version,
             'name' => $this->name,
 
             'client_id' => $this->client_id,
-            'service_id' => $this->service_id,
+            // Deprecated compatibility field: new code should read
+            // `services`; this mirrors the first selected service.
+            'service_id' => $primaryService ? $primaryService->id : $this->service_id,
             'project_kind_id' => $this->project_kind_id,
 
             'client' => $this->whenLoaded('client', fn () => $this->client ? [
@@ -35,11 +45,17 @@ class ProjectResource extends JsonResource
                 'name_ar' => $this->client->name_ar,
             ] : null),
 
-            'service' => $this->whenLoaded('service', fn () => $this->service ? [
-                'id' => $this->service->id,
-                'name_en' => $this->service->name_en,
-                'name_ar' => $this->service->name_ar,
-            ] : null),
+            'service' => $primaryService ? [
+                'id' => $primaryService->id,
+                'name_en' => $primaryService->name_en,
+                'name_ar' => $primaryService->name_ar,
+            ] : null,
+
+            'services' => $this->whenLoaded('services', fn () => $this->services->map(fn ($service) => [
+                'id' => $service->id,
+                'name_en' => $service->name_en,
+                'name_ar' => $service->name_ar,
+            ])->values()->all()),
 
             'project_kind' => $this->whenLoaded('projectKind', fn () => $this->projectKind ? [
                 'id' => $this->projectKind->id,
@@ -61,6 +77,11 @@ class ProjectResource extends JsonResource
                 'employee_code' => $this->projectManager->employee_code,
                 'display_name' => $this->projectManager->display_name,
             ] : null),
+            'managers' => $this->whenLoaded('managers', fn () => $this->managers->map(fn (Employee $manager) => [
+                'id' => $manager->id,
+                'employee_code' => $manager->employee_code,
+                'display_name' => $manager->display_name,
+            ])->values()->all()),
 
             // Accountant — finance role assigned to this project. One per
             // project; defaulted to the oldest accountant user at create

@@ -194,7 +194,11 @@ class TimeTrackingReportTest extends TestCase
         $this->assertEquals(1, $kpis['distinct_projects']);
     }
 
-    public function test_manager_report_is_scoped_to_their_team(): void
+    /**
+     * Managers are admin-equivalent, so the report covers the whole company —
+     * their own team's hours plus everyone else's.
+     */
+    public function test_manager_report_covers_the_whole_company(): void
     {
         $managerUser     = $this->makeUser('manager');
         $managerEmployee = Employee::factory()->create(['user_id' => $managerUser->id]);
@@ -214,19 +218,23 @@ class TimeTrackingReportTest extends TestCase
             ['project' => $managedProject, 'date' => '2026-04-06', 'hours' => 5.0, 'overtime' => 0.0],
         ]);
 
-        // The setUp() employees (25.5h on alpha/beta) are NOT in this
-        // manager's scope and must be excluded from their report.
+        // The setUp() employees (25.5h on alpha/beta) are outside this
+        // manager's team but still counted — 25.5 + the 5.0 logged above.
         $response = $this->getReport($managerUser, [
             'from' => '2026-04-01',
             'to'   => '2026-04-30',
         ]);
 
         $response->assertStatus(200);
-        $this->assertEquals(5.0, $response->json('data.kpis.total_hours'));
-        $this->assertEquals(1, $response->json('data.kpis.distinct_employees'));
+        $this->assertEquals(30.5, $response->json('data.kpis.total_hours'));
+        $this->assertEquals(3, $response->json('data.kpis.distinct_employees'));
     }
 
-    public function test_manager_cannot_read_out_of_scope_employee_via_filter(): void
+    /**
+     * Managers are admin-equivalent, so an explicit `employee_ids` filter is
+     * honoured for anyone — there is no team intersection narrowing it.
+     */
+    public function test_manager_can_read_out_of_scope_employee_via_filter(): void
     {
         $managerUser     = $this->makeUser('manager');
         $managerEmployee = Employee::factory()->create(['user_id' => $managerUser->id]);
@@ -239,9 +247,8 @@ class TimeTrackingReportTest extends TestCase
             ['project' => $this->alphaProject, 'date' => '2026-04-06', 'hours' => 9.0, 'overtime' => 0.0],
         ]);
 
-        // Explicitly requesting the outsider must yield nothing — the
-        // intersection with the manager's empty team is forced to a
-        // non-matching set, never "all employees".
+        // Explicitly requesting the outsider returns their hours — the
+        // manager reads the company-wide set an admin would.
         $response = $this->getReport($managerUser, [
             'from'         => '2026-04-01',
             'to'           => '2026-04-30',
@@ -249,7 +256,7 @@ class TimeTrackingReportTest extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $this->assertEquals(0.0, $response->json('data.kpis.total_hours'));
+        $this->assertEquals(9.0, $response->json('data.kpis.total_hours'));
     }
 
     // -----------------------------------------------------------------

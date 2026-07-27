@@ -116,6 +116,45 @@ class SalaryPreviewTest extends TestCase
         $response->assertStatus(403);
     }
 
+    /**
+     * Regression: a manager opening an unrelated employee's timesheet used to
+     * 403 on both the detail and the salary endpoint, because TimesheetPolicy
+     * only admitted their HR reporting tree while the list showed a wider set.
+     * Managers are admin-equivalent now, so both open.
+     */
+    public function test_manager_can_read_detail_and_salary_for_an_unrelated_employee(): void
+    {
+        $managerUser = User::create([
+            'name' => 'PM', 'email' => 'pm@regd.test',
+            'password' => Hash::make('password'), 'role' => 'manager',
+        ]);
+        // The manager has an employee row, but the target reports to nobody —
+        // squarely outside their reporting tree and their managed projects.
+        Employee::factory()->create(['user_id' => $managerUser->id]);
+
+        $outsider = Employee::factory()->create(['hourly_rate_piasters' => 7_000]);
+        $timesheet = Timesheet::create([
+            'employee_id' => $outsider->id,
+            'week_start_date' => '2026-04-05',
+            'week_end_date' => '2026-04-11',
+            'month' => 4, 'year' => 2026,
+            'status' => TimesheetStatus::Draft->value,
+            'total_hours' => 8, 'total_overtime' => 0,
+        ]);
+
+        $token = JWTAuth::fromUser($managerUser);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $timesheet->id);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}/salary")
+            ->assertStatus(200)
+            ->assertJsonPath('data.hourly_rate_piasters', 7_000);
+    }
+
     public function test_monthly_salaries_aggregates_only_approved(): void
     {
         // Approved week — counted.

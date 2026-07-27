@@ -12,13 +12,13 @@ use App\Services\ManagerScopeService;
  *               | viewAny | view              | create / update / delete | toggleStatus | createAccount
  *  -------------|---------|-------------------|--------------------------|--------------|---------------
  *  admin        | ✅      | ✅                | ✅                       | ✅           | ✅
- *  manager      | ✅      | own scope         | ❌                       | ❌           | ❌
+ *  manager      | ✅      | ✅                | ✅                       | ✅           | ✅
  *  user (eng.)  | ❌      | self only         | ❌                       | ❌           | ❌
  *
- * A manager's "own scope" is resolved by `ManagerScopeService` — own row +
- * direct reports + members of projects they manage — the SAME definition the
- * employees list, timesheets, tasks, and reporting all use, so the list and
- * the detail view can never disagree on who a manager's team is.
+ * Managers are admin-equivalent — `User::hasRole('admin')` accepts them — so
+ * the `isAdmin()` branch below answers first and `ManagerScopeService` no
+ * longer narrows what they may open. The scope service is still used by the
+ * list endpoint's manager branch and by leave reviewing.
  */
 class EmployeePolicy
 {

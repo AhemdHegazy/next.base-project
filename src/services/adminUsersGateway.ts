@@ -21,6 +21,19 @@ import {
  * reviews, savedItems) and the `interests`/`provider` role were removed
  * alongside the `drop_legacy_user_columns` migration.
  */
+export interface AdminUserEmployee {
+  id: string;
+  employee_code: string;
+  full_name_ar: string | null;
+  full_name_en: string | null;
+  department: string | null;
+  employment_type: string | null;
+  hire_date: string | null;
+  status: string | null;
+  phone: string | null;
+  position?: { id: string; name: string } | null;
+}
+
 export interface AdminUser {
   id: string;
   name: string;
@@ -31,6 +44,7 @@ export interface AdminUser {
   suspended_at?: string | null;
   created_at: string;
   updated_at: string;
+  employee?: AdminUserEmployee | null;
 }
 
 /**
@@ -188,11 +202,22 @@ export async function updateAdminUser(
   data: {
     name?: string;
     email?: string;
-    phone?: string;
+    phone?: string | null;
+    role?: 'user' | 'manager' | 'admin' | 'accountant';
   }
 ): Promise<UserResponse> {
   const response = await laravelPut<UserResponse>(`/admin/users/${userId}`, data);
   return response;
+}
+
+/**
+ * Get user details including employee data.
+ *
+ * GET /api/v1/admin/users/{id}
+ */
+export async function getUserDetails(userId: string): Promise<AdminUser> {
+  const response = await laravelGet<{ user: AdminUser }>(`/admin/users/${userId}`);
+  return response.user;
 }
 
 /**

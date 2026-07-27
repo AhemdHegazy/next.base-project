@@ -115,3 +115,97 @@ export interface InvoicingReport {
   exceeds_margin: InvoicingProjectExceedRow[];
   exceeds_contract: InvoicingProjectExceedRow[];
 }
+
+export type InvoicingMetricKey =
+  | 'projects_value'
+  | 'wip_projects'
+  | 'wip_clients'
+  | 'total_collected'
+  | 'total_remaining'
+  | 'drafts_not_collected'
+  | 'total_invoicing';
+
+export interface InvoicingReportDetailsFilters extends InvoicingReportFilters {
+  metric: InvoicingMetricKey;
+  page?: number;
+  per_page?: number;
+  sort_by?:
+    | 'invoice_date'
+    | 'invoice_number'
+    | 'client_name'
+    | 'project_name'
+    | 'invoice_amount'
+    | 'collected_amount'
+    | 'remaining_amount'
+    | 'status';
+  sort_direction?: 'asc' | 'desc';
+  search?: string;
+}
+
+export interface InvoicingReportDetailRecord {
+  record_type: 'invoice' | 'payment' | 'project' | 'client';
+  invoice: {
+    id: string;
+    uuid: string;
+    number: string | null;
+    subject: string | null;
+    status: string | null;
+    invoice_date: string | null;
+    amount: number;
+    collected_amount: number;
+    remaining_amount: number;
+    currency_id: string | null;
+  } | null;
+  client: {
+    id: string | null;
+    name: string | null;
+  };
+  project: {
+    id: string;
+    uuid: string;
+    name: string;
+    code: string | null;
+    status: string | null;
+  } | null;
+  sector: {
+    id: string;
+    name: string;
+  } | null;
+  financials: {
+    contract_value: number;
+    total_invoiced: number;
+    total_collected: number;
+    total_remaining: number;
+    draft_invoice_total: number;
+    invoice_count: number;
+    payment_count: number;
+  };
+  invoice_state: 'no_invoices' | 'has_invoices';
+  amounts: {
+    invoice_amount: number;
+    collected_amount: number;
+    remaining_amount: number;
+  };
+}
+
+export interface InvoicingReportDetails {
+  metric: InvoicingMetricKey;
+  label: string;
+  currency: InvoicingReportCurrency | null;
+  summary: {
+    total_amount: number;
+    records_count: number;
+    // WIP clients only: the card total is a DISTINCT client count while the
+    // rows are projects, so both are surfaced. Null for every other metric,
+    // where row count and card total share the same grain.
+    unique_clients: number | null;
+    project_records: number | null;
+  };
+  records: InvoicingReportDetailRecord[];
+  pagination: {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+  };
+}

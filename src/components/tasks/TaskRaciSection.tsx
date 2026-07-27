@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { RACI_ROLE_LABELS, type TaskAssignment, type TaskRaciRole } from '@/types/task';
 import type { Employee } from '@/types/employee';
+import { employeeDisplayName } from './raci';
 
 interface TaskRaciSectionProps {
   assignments: Omit<TaskAssignment, 'id'>[];
@@ -62,7 +63,9 @@ export function TaskRaciSection({
           </p>
           <div className="flex flex-wrap gap-2 min-h-[28px]">
             {grouped[role].length === 0 ? (
-              <span className="text-xs text-muted-foreground italic">None</span>
+              <span className="text-xs text-muted-foreground italic">
+                {role === 'responsible' ? 'Missing required assignment' : 'None'}
+              </span>
             ) : (
               grouped[role].map((a) => {
                 // Prefer the name embedded on the assignment payload (always
@@ -70,7 +73,11 @@ export function TaskRaciSection({
                 // fallback for in-progress edits where the new assignment has
                 // no embedded employee yet; the raw UUID is a last-ditch guard.
                 const emp = projectMembers.find((e) => e.id === a.employee_id);
-                const displayName = a.employee?.display_name ?? emp?.display_name ?? a.employee_id;
+                const displayName = a.employee
+                  ? employeeDisplayName(a.employee)
+                  : emp
+                    ? employeeDisplayName(emp)
+                    : 'Unknown employee';
                 const avatarUrl = a.employee?.avatar_url ?? undefined;
                 return (
                   <Badge key={`${a.employee_id}-${a.raci_role}`} variant="secondary" className="gap-1">

@@ -29,6 +29,16 @@ export interface TaskAssignment {
   } | null;
 }
 
+export interface TaskEmployeeSummary {
+  id: string;
+  name?: string;
+  display_name: string;
+  employee_code: string | null;
+  avatar_url?: string | null;
+}
+
+export type TaskRaciSummary = Record<TaskRaciRole, TaskEmployeeSummary[]>;
+
 export interface TaskAttachment {
   id: string;
   task_id: string;
@@ -59,7 +69,8 @@ export interface Task {
     name: string;
     code: string;
     client?: { id: string; name_en: string; name_ar: string | null } | null;
-    project_manager?: { id: string; display_name: string } | null;
+    project_manager?: { id: string; display_name: string; employee_code?: string | null } | null;
+    managers?: TaskEmployeeSummary[];
   } | null;
   title: string;
   description: string | null;
@@ -70,6 +81,7 @@ export interface Task {
   reporter?: { id: string; name: string } | null;
   order: number;
   assignments?: TaskAssignment[];
+  raci?: TaskRaciSummary;
   attachments?: TaskAttachment[];
   attachments_count?: number;
   comments?: TaskComment[];
@@ -145,6 +157,7 @@ export interface TaskListResponse {
 }
 
 export interface TaskCreatePayload {
+  client_id: string;
   project_id: string;
   title: string;
   description?: string | null;
@@ -174,6 +187,24 @@ export interface AppNotification {
     estimated_hours?: number;
     actual_hours?: number;
     over_by?: number;
+    // leave_* payloads (kinds: leave_request_submitted / approved /
+    // rejected / modification_requested / resubmitted / cancelled /
+    // cancellation_requested / cancellation_rejected /
+    // leave_balance_adjusted).
+    leave_request_id?: string;
+    request_number?: string;
+    employee_name?: string;
+    leave_type?: string;
+    start_date?: string;
+    end_date?: string;
+    total_days?: number;
+    status?: string;
+    rejection_reason?: string;
+    modification_message?: string;
+    cancellation_reason?: string;
+    reason?: string;
+    year?: number;
+    available_days?: number;
   };
   read_at: string | null;
   created_at: string;

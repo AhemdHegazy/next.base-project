@@ -63,19 +63,26 @@ class ProjectManagerScopingTest extends TestCase
         return 'Bearer '.JWTAuth::fromUser($user);
     }
 
-    public function test_manager_only_sees_projects_they_manage(): void
+    /**
+     * Managers are admin-equivalent, so the project list is company-wide for
+     * them rather than limited to the ones they lead.
+     */
+    public function test_manager_sees_every_project(): void
     {
         $managed = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
-        Project::factory()->count(3)->create();
+        $others = Project::factory()->count(3)->create();
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
-            ->getJson('/api/v1/projects');
+            ->getJson('/api/v1/projects?per_page=100');
 
         $response->assertStatus(200);
         $ids = collect($response->json('data'))->pluck('id')->all();
-        $this->assertSame([$managed->id], $ids);
+        $this->assertContains($managed->id, $ids);
+        foreach ($others as $other) {
+            $this->assertContains($other->id, $ids);
+        }
     }
 
     public function test_engineer_only_sees_projects_they_are_assigned_to(): void
@@ -148,14 +155,19 @@ class ProjectManagerScopingTest extends TestCase
         $this->assertContains($this->engineerEmployee->id, $assignedIds);
     }
 
-    public function test_manager_cannot_view_someone_elses_project(): void
+    /**
+     * Managers are admin-equivalent, so a project they do not manage still
+     * opens for them.
+     */
+    public function test_manager_can_view_someone_elses_project(): void
     {
         $other = Project::factory()->create();
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
             ->getJson("/api/v1/projects/{$other->id}");
 
-        $response->assertStatus(403);
+        $response->assertStatus(200)
+            ->assertJsonPath('data.id', $other->id);
     }
 
     public function test_engineer_cannot_view_unassigned_project(): void

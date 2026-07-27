@@ -82,6 +82,25 @@ class UpdateWorkRuleTest extends TestCase
         $response->assertStatus(403);
     }
 
+    public function test_engineer_can_read_work_rules(): void
+    {
+        // The timesheet grid reads work rules for weekend highlighting and
+        // the per-cell OT preview, so reads are open to every authenticated
+        // user (writes stay admin-only — see the test above).
+        $token = JWTAuth::fromUser($this->engineer);
+
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/work-rules');
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('data.weekend_days', WorkRule::DEFAULT_WEEKEND_DAYS);
+    }
+
+    public function test_reading_work_rules_requires_authentication(): void
+    {
+        $this->getJson('/api/v1/work-rules')->assertStatus(401);
+    }
+
     public function test_resource_returns_default_when_column_is_null(): void
     {
         // Force a row with NULL weekend_days (simulates pre-migration backfill).
@@ -93,7 +112,7 @@ class UpdateWorkRuleTest extends TestCase
             'weekend_days' => null,
         ]);
 
-        $response = $this->asAdmin()->getJson('/api/v1/admin/work-rules');
+        $response = $this->asAdmin()->getJson('/api/v1/work-rules');
 
         $response->assertStatus(200);
         $response->assertJsonPath('data.weekend_days', WorkRule::DEFAULT_WEEKEND_DAYS);

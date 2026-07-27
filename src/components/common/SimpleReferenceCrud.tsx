@@ -614,6 +614,7 @@ export function SimpleReferenceCrud({
 
         <AlertDialog
           open={pendingDelete !== null}
+          dismissible={!deleteMutation.isPending}
           onOpenChange={open => !open && setPendingDelete(null)}
         >
           <AlertDialogContent>

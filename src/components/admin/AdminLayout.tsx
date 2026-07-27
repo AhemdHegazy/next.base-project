@@ -32,6 +32,13 @@ import {
   Receipt,
   Wallet,
   CalendarClock,
+  CalendarCheck,
+  CalendarDays,
+  CalendarOff,
+  CalendarRange,
+  Scale,
+  SlidersHorizontal,
+  Sun,
   UsersRound,
   FolderCog,
   Banknote,
@@ -39,6 +46,7 @@ import {
 import { ManagementShell, type MainNavEntry } from '@/components/layout/ManagementShell';
 import { ManagerLayout } from '@/components/layout/ManagerLayout';
 import { useAuth } from '@/contexts/AuthContext';
+import { LEAVE_ENABLED } from '@/config/comingSoon';
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -123,6 +131,28 @@ const mainNavItems: MainNavEntry[] = [
     ],
   },
 
+  // Phase 4 — Leave Management: managers review their team's requests
+  // (server-scoped via ManagerScopeService); the configuration screens
+  // (types / balances / holidays) stay admin-only.
+  {
+    kind: 'group',
+    icon: CalendarOff,
+    label: 'Leave',
+    key: 'leave',
+    section: 'people',
+    flags: ['leave'],
+    // Env kill switch: greys the whole group out to a "Soon" placeholder.
+    soon: !LEAVE_ENABLED,
+    children: [
+      { kind: 'leaf', icon: CalendarDays, label: 'Leave requests', path: '/admin/leave', section: 'people', flags: ['leave'] },
+      { kind: 'leaf', icon: CalendarCheck, label: 'Approvals', path: '/admin/leave/approvals', section: 'people', flags: ['leave'] },
+      { kind: 'leaf', icon: CalendarRange, label: 'Leave calendar', path: '/admin/leave/calendar', section: 'people', flags: ['leave'] },
+      { kind: 'leaf', icon: SlidersHorizontal, label: 'Leave types', path: '/admin/leave/types', section: 'people', flags: ['leave'], roles: ['admin'] },
+      { kind: 'leaf', icon: Scale, label: 'Leave balances', path: '/admin/leave/balances', section: 'people', flags: ['leave'], roles: ['admin'] },
+      { kind: 'leaf', icon: Sun, label: 'Public holidays', path: '/admin/leave/holidays', section: 'people', flags: ['leave'], roles: ['admin'] },
+    ],
+  },
+
   // Payroll — admin-only
   {
     kind: 'leaf',
@@ -184,6 +214,8 @@ const mainNavItems: MainNavEntry[] = [
   // System-level — admin only.
   { kind: 'leaf', icon: Shield, label: 'Admins', path: '/admin/admin-users', section: 'system', roles: ['admin'] },
   { kind: 'leaf', icon: ToggleLeft, label: 'Modules', path: '/admin/settings/modules', section: 'system', roles: ['admin'] },
+  // In-app docs — hidden from the sidebar for now (routes stay live).
+  // { kind: 'leaf', icon: BookOpen, label: 'Docs', path: '/docs', section: 'system' },
 ];
 
 export function AdminLayout({ children, title }: AdminLayoutProps) {

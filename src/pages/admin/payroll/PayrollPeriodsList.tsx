@@ -225,7 +225,11 @@ export default function PayrollPeriodsList() {
 
       <GeneratePayrollDialog open={generateOpen} onOpenChange={setGenerateOpen} />
 
-      <AlertDialog open={!!deletingId} onOpenChange={open => !open && setDeletingId(null)}>
+      <AlertDialog
+        open={!!deletingId}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={open => !open && setDeletingId(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete payroll period?</AlertDialogTitle>

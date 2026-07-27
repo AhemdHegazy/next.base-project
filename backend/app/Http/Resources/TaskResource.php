@@ -10,6 +10,16 @@ class TaskResource extends JsonResource
     public function toArray(Request $request): array
     {
         $user = $request->user();
+        $assignments = $this->whenLoaded('assignments', fn () =>
+            $this->assignments->map(fn ($a) => [
+                'id'          => $a->id,
+                'employee_id' => $a->employee_id,
+                'raci_role'   => $a->raci_role->value,
+                'employee'    => $a->relationLoaded('employee') && $a->employee
+                    ? $this->employeeSummary($a->employee)
+                    : null,
+            ])->all()
+        );
 
         return [
             'id'                => $this->id,
@@ -33,19 +43,8 @@ class TaskResource extends JsonResource
             'logged_hours'      => (float) ($this->logged_hours
                 ?? $this->timeAllocations()->sum('hours')),
 
-            'assignments'       => $this->whenLoaded('assignments', fn () =>
-                $this->assignments->map(fn ($a) => [
-                    'id'          => $a->id,
-                    'employee_id' => $a->employee_id,
-                    'raci_role'   => $a->raci_role->value,
-                    'employee'    => $a->relationLoaded('employee') ? [
-                        'id'            => $a->employee->id,
-                        'display_name'  => $a->employee->display_name,
-                        'employee_code' => $a->employee->employee_code,
-                        'avatar_url'    => $a->employee->avatar_url ?? null,
-                    ] : null,
-                ])->all()
-            ),
+            'assignments'       => $assignments,
+            'raci'              => $this->whenLoaded('assignments', fn () => $this->groupedRaci()),
             'attachments_count' => $this->whenCounted('attachments'),
             'comments_count'    => $this->whenCounted('comments'),
             'attachments'       => TaskAttachmentResource::collection($this->whenLoaded('attachments')),
@@ -63,6 +62,9 @@ class TaskResource extends JsonResource
                     'id'           => $this->project->projectManager->id,
                     'display_name' => $this->project->projectManager->display_name,
                 ] : null,
+                'managers' => $this->project->relationLoaded('managers')
+                    ? $this->project->managers->map(fn ($manager) => $this->employeeSummary($manager))->values()->all()
+                    : [],
             ]),
             'created_at'        => $this->created_at?->toIso8601String(),
             'updated_at'        => $this->updated_at?->toIso8601String(),
@@ -74,6 +76,38 @@ class TaskResource extends JsonResource
             'can_delete'           => $user?->can('delete', $this->resource) ?? false,
             'can_change_status'    => $user?->can('changeStatus', $this->resource) ?? false,
             'can_edit_assignments' => $user?->can('editAssignments', $this->resource) ?? false,
+        ];
+    }
+
+    private function groupedRaci(): array
+    {
+        $roles = ['responsible', 'accountable', 'consulted', 'informed'];
+
+        return collect($roles)->mapWithKeys(fn (string $role) => [
+            $role => $this->assignments
+                ->filter(fn ($assignment) => $assignment->raci_role->value === $role)
+                ->map(fn ($assignment) => $assignment->relationLoaded('employee') && $assignment->employee
+                    ? $this->employeeSummary($assignment->employee)
+                    : [
+                        'id' => $assignment->employee_id,
+                        'name' => 'Unknown employee',
+                        'display_name' => 'Unknown employee',
+                        'employee_code' => null,
+                        'avatar_url' => null,
+                    ])
+                ->values()
+                ->all(),
+        ])->all();
+    }
+
+    private function employeeSummary($employee): array
+    {
+        return [
+            'id' => $employee->id,
+            'name' => $employee->display_name,
+            'display_name' => $employee->display_name,
+            'employee_code' => $employee->employee_code,
+            'avatar_url' => $employee->avatar_url ?? null,
         ];
     }
 }

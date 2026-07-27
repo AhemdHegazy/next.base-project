@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { isModuleComingSoon } from '@/config/comingSoon';
 import { useFeature, useFeatureFlags } from '@/hooks/useFeatureFlags';
 import type { FeatureKey } from '@/types/featureFlags';
 
@@ -35,6 +36,18 @@ export function FeatureRoute({ flag, children }: FeatureRouteProps) {
   const { isLoading, isError } = useFeatureFlags();
   const enabled = useFeature(flag);
   const location = useLocation();
+
+  // Build-time "coming soon" kill switch (env). Resolves synchronously and
+  // overrides the backend flag, so redirect before we even wait on the
+  // flags fetch — a `soon=1` hint lets the target page adjust its copy.
+  if (isModuleComingSoon(flag)) {
+    return (
+      <Navigate
+        to={`/disabled-module?flag=${flag}&from=${encodeURIComponent(location.pathname)}&soon=1`}
+        replace
+      />
+    );
+  }
 
   if (isLoading) {
     return (

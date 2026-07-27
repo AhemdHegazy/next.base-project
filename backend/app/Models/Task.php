@@ -86,7 +86,7 @@ class Task extends Model
 
         if ($user->isManager() && $employeeId) {
             return $query->whereHas('project', function (Builder $q) use ($employeeId): void {
-                $q->where('project_manager_id', $employeeId);
+                $q->managedBy($employeeId);
             });
         }
 

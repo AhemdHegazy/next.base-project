@@ -35,7 +35,9 @@ class ProjectPaymentPolicy
             $employeeId = $user->employee?->id;
 
             return $employeeId !== null
-                && $project->project_manager_id === $employeeId;
+                && $project->managers()
+                    ->where('employees.id', $employeeId)
+                    ->exists();
         }
 
         return false;

@@ -186,7 +186,7 @@ class ProjectHoursBudgetService
             });
 
         if ($managerEmployeeId !== null) {
-            $query->where('project_manager_id', $managerEmployeeId);
+            $query->managedBy($managerEmployeeId);
         }
 
         $projects = $query->get();

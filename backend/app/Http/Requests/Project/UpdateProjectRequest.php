@@ -2,10 +2,14 @@
 
 namespace App\Http\Requests\Project;
 
+use App\Models\Project;
+use App\Models\ProjectKind;
+use App\Models\Employee;
 use App\Models\User;
+use App\Services\ProjectCodeGenerator;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Validates the request body for `PUT /api/v1/projects/{project}`.
@@ -24,26 +28,45 @@ class UpdateProjectRequest extends FormRequest
 
     public function rules(): array
     {
-        $projectId = $this->route('project')?->id;
-
         return [
             'code' => [
                 'sometimes',
-                'required',
+                'nullable',
                 'string',
-                'max:32',
-                Rule::unique('projects', 'code')->ignore($projectId),
+                'max:64',
             ],
+            'year' => ['sometimes', 'nullable', 'string', 'regex:/^(\d{2}|\d{4})$/'],
+
+            // `required` (not `nullable`) so a project that predates
+            // versioning can't be saved back with a blank version — once
+            // an admin opens the edit form they must pick one.
+            'version' => ['sometimes', 'required', 'integer', 'min:1', 'max:99'],
 
             'name' => ['sometimes', 'required', 'string', 'max:255'],
 
             'client_id' => ['sometimes', 'nullable', 'uuid', 'exists:clients,id'],
             'service_id' => ['sometimes', 'nullable', 'uuid', 'exists:services,id'],
+            'service_ids' => ['sometimes', 'array'],
+            'service_ids.*' => ['required', 'uuid', 'distinct', 'exists:services,id'],
             'project_kind_id' => ['sometimes', 'required', 'uuid', 'exists:project_kinds,id'],
 
             'country_id' => ['sometimes', 'nullable', 'uuid', 'exists:countries,id'],
 
-            'project_manager_id' => ['sometimes', 'nullable', 'uuid', 'exists:employees,id'],
+            'project_manager_id' => [
+                'sometimes',
+                'nullable',
+                'uuid',
+                'exists:employees,id',
+                $this->adminOnlyFieldRule('project_manager_id'),
+                $this->managerEmployeeRule(),
+            ],
+            'manager_ids' => [
+                'sometimes',
+                'array',
+                'min:1',
+                $this->adminOnlyFieldRule('manager_ids'),
+            ],
+            'manager_ids.*' => ['required', 'uuid', 'distinct', 'exists:employees,id', $this->managerEmployeeRule()],
 
             // Reassigning the accountant is admin-only — the assigned
             // PM (only non-admin who can update a project) must not be
@@ -120,6 +143,48 @@ class UpdateProjectRequest extends FormRequest
         ];
     }
 
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                /** @var Project|null $project */
+                $project = $this->route('project');
+                if (! $project) {
+                    return;
+                }
+
+                $data = $validator->validated();
+                if (array_key_exists('manager_ids', $data) && empty($data['manager_ids'])) {
+                    $validator->errors()->add('manager_ids', 'At least one project manager is required.');
+                    return;
+                }
+                if (
+                    array_key_exists('project_manager_id', $data)
+                    && empty($data['project_manager_id'])
+                    && ! array_key_exists('manager_ids', $data)
+                    && $project->managers()->count() <= 1
+                ) {
+                    $validator->errors()->add('project_manager_id', 'At least one project manager is required.');
+                    return;
+                }
+                $next = array_merge($project->only([
+                    'year',
+                    'version',
+                    'name',
+                    'client_id',
+                    'project_kind_id',
+                ]), $data);
+
+                $this->validateGeneratedProjectCode($validator, $project, $next);
+                $this->validateClientSectorVersion($validator, $project, $next);
+            },
+        ];
+    }
+
     /**
      * Build a closure rule that rejects the field when a non-admin actor
      * tries to set it. We use a closure (rather than `prohibited_unless`)
@@ -132,5 +197,74 @@ class UpdateProjectRequest extends FormRequest
                 $fail("The {$field} field can only be set by an administrator.");
             }
         };
+    }
+
+    private function managerEmployeeRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+
+            $employee = Employee::query()->with('user')->find($value);
+            if (! $employee || ! $employee->user || $employee->user->role !== 'manager') {
+                $fail('One or more selected users are not managers.');
+                return;
+            }
+
+            if ($employee->status?->value !== 'active' || $employee->user->suspended_at !== null) {
+                $fail('Inactive managers cannot be assigned to a project.');
+            }
+        };
+    }
+
+    /**
+     * Null-client projects are treated as one explicit bucket so SQL NULL
+     * semantics cannot accidentally allow duplicate draft projects.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function validateClientSectorVersion(Validator $validator, Project $project, array $data): void
+    {
+        if (($data['version'] ?? null) === null) {
+            return;
+        }
+
+        $query = Project::withTrashed()
+            ->whereKeyNot($project->id)
+            ->where('project_kind_id', $data['project_kind_id'])
+            ->where('version', $data['version']);
+
+        $clientId = $data['client_id'] ?? null;
+        $clientId === null
+            ? $query->whereNull('client_id')
+            : $query->where('client_id', $clientId);
+
+        if ($query->exists()) {
+            $validator->errors()->add(
+                'version',
+                'A project with this sector and version already exists for the selected client.',
+            );
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function validateGeneratedProjectCode(Validator $validator, Project $project, array $data): void
+    {
+        $kind = ProjectKind::query()->find($data['project_kind_id']);
+        if (! $kind) {
+            return;
+        }
+
+        $code = app(ProjectCodeGenerator::class)->build(
+            $data['year'] ?? null,
+            $kind->code,
+            $data['version'] ?? null,
+            $data['name'] ?? null,
+        );
+
+        if (Project::withTrashed()->whereKeyNot($project->id)->where('code', $code)->exists()) {
+            $validator->errors()->add('code', 'This project code is already in use.');
+        }
     }
 }

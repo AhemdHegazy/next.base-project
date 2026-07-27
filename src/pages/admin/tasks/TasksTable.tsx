@@ -39,10 +39,11 @@ import {
 } from '@/components/ui/alert-dialog';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { TaskStatusBadge } from '@/components/tasks/TaskStatusBadge';
-import { assigneeNames, isAssignedToMe, myRaciLabel } from '@/components/tasks/raci';
+import { hasIncompleteTaskData, isAssignedToMe, myRaciLabel, projectManagerNames, responsibleNames } from '@/components/tasks/raci';
 import { useTasksList, useChangeTaskStatus, useDeleteTask } from '@/hooks/useTasks';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useAuth } from '@/contexts/AuthContext';
+import { apiErrorMessage } from '@/integrations/laravel/client';
 import { cn } from '@/lib/utils';
 import type { TaskListParams, Task } from '@/types/task';
 
@@ -97,12 +98,16 @@ export function TasksTable({
 
   async function handleDelete() {
     if (!deleteTask) return;
+    const deletingTask = deleteTask;
     try {
-      await deleteMutation.mutateAsync(deleteTask.id);
-      toast.success('Task deleted');
+      await deleteMutation.mutateAsync(deletingTask.id);
+      toast.success('Task deleted successfully.');
       setDeleteTask(null);
-    } catch {
-      toast.error('Failed to delete task');
+      if ((data?.data.length ?? 0) <= 1 && page > 1) {
+        onPageChange(page - 1);
+      }
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Unable to delete the task. Please try again.'));
     }
   }
 
@@ -138,7 +143,7 @@ export function TasksTable({
               >
                 Due <SortIcon col="due_date" />
               </TableHead>
-              <TableHead>Assignees</TableHead>
+              <TableHead>Responsible</TableHead>
               <TableHead>PM</TableHead>
               <TableHead className="w-[60px]" />
             </TableRow>
@@ -182,6 +187,11 @@ export function TasksTable({
                         />
                       )}
                       {task.title}
+                      {hasIncompleteTaskData(task) && (
+                        <Badge variant="destructive" className="text-[10px]">
+                          Incomplete
+                        </Badge>
+                      )}
                     </span>
                   </TableCell>
                   <TableCell>
@@ -219,18 +229,18 @@ export function TasksTable({
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {(() => {
-                      const { shown, extra } = assigneeNames(task, 2);
-                      if (shown.length === 0) return '—';
-                      return (
-                        <span className="line-clamp-1">
-                          {shown.join(', ')}
-                          {extra > 0 && ` +${extra} more`}
-                        </span>
-                      );
+                      const { shown, label } = responsibleNames(task, 2);
+                      if (shown.length === 0) {
+                        return <span className="text-destructive">Missing required assignment</span>;
+                      }
+                      return <span className="line-clamp-1">{label}</span>;
                     })()}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
-                    {task.project?.project_manager?.display_name ?? '—'}
+                    {(() => {
+                      const { shown, label } = projectManagerNames(task, 2);
+                      return shown.length > 0 ? <span className="line-clamp-1">{label}</span> : '—';
+                    })()}
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
@@ -286,19 +296,26 @@ export function TasksTable({
         disabled={isLoading || isFetching}
       />
 
-      <AlertDialog open={!!deleteTask} onOpenChange={(open) => { if (!open) setDeleteTask(null); }}>
+      <AlertDialog
+        open={!!deleteTask}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTask(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete task?</AlertDialogTitle>
             <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
+              disabled={deleteMutation.isPending}
               className="bg-destructive hover:bg-destructive/90"
             >
-              Delete
+              {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

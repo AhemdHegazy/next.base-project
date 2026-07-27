@@ -19,6 +19,7 @@ import {
   deleteEmployeeAvatar,
   deleteEmployeeIdImage,
   getEmployee,
+  getEmployeeOptions,
   getEmployeeProjects,
   getEmployeeTimesheets,
   getEmployees,
@@ -33,6 +34,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import type {
   EmployeeCreatePayload,
   EmployeeListParams,
+  EmployeeRole,
   EmployeeUpdatePayload,
 } from '@/types/employee';
 
@@ -50,16 +52,33 @@ export function useEmployeesList(params: EmployeeListParams = {}) {
 }
 
 /**
- * Employees with role=manager — populates the project-form's
- * "Project manager" dropdown. Pagination is exempt here per
- * CLAUDE.md (bounded list, hard-capped at per_page=100).
+ * Employees with a login of the given role, for picker dropdowns.
+ *
+ * Backed by `/employees/options`, NOT `/employees` — the list endpoint
+ * narrows managers to their own reports, which left a PM staffing a
+ * project from an empty dropdown. Options is company-wide for admins
+ * and managers alike and returns name + code only.
+ *
+ * Pagination is exempt here per CLAUDE.md (bounded picker list,
+ * hard-capped at per_page=200 server-side).
  */
-export function useManagerCandidates() {
+export function useEmployeeOptions(role: EmployeeRole, enabled = true) {
+  const params = { role, status: 'active' as const, per_page: 200 };
+
   return useQuery({
-    queryKey: [...EMPLOYEES_KEY, 'list', { role: 'manager', per_page: 100 }],
-    queryFn: () => getEmployees({ role: 'manager', per_page: 100 }),
+    queryKey: [...EMPLOYEES_KEY, 'options', params],
+    queryFn: () => getEmployeeOptions(params),
     staleTime: 5 * 60 * 1000,
+    enabled,
   });
+}
+
+/**
+ * Employees with role=manager — populates the project-form's
+ * "Project manager" dropdown.
+ */
+export function useManagerCandidates(enabled = true) {
+  return useEmployeeOptions('manager', enabled);
 }
 
 export function useEmployee(id: string | undefined) {

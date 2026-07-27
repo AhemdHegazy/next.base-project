@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Employee\StoreEmployeeRequest;
 use App\Http\Requests\Employee\UpdateEmployeeRequest;
 use App\Http\Requests\Employee\UploadIdImageRequest;
+use App\Http\Resources\EmployeeOptionResource;
 use App\Http\Resources\EmployeeResource;
 use App\Http\Resources\ProjectResource;
 use App\Http\Resources\TimesheetResource;
@@ -41,6 +42,34 @@ class EmployeeController extends Controller
         ]), $request->user());
 
         return $this->paginated($paginator, EmployeeResource::class);
+    }
+
+    /**
+     * GET /api/v1/employees/options — picker list for the project form.
+     *
+     * Unscoped on purpose: a manager staffs a project from the whole
+     * firm, so narrowing this to their direct reports (what `index`
+     * does) would hand them an empty engineer dropdown. The trade is
+     * paid for by the response shape — `EmployeeOptionResource` is name
+     * + code only — and by the `role:admin,manager` route middleware.
+     * Engineers never reach it.
+     *
+     * Must be registered BEFORE the `apiResource` route in api.php so
+     * `/employees/options` isn't matched against `{employee}`.
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'role' => ['nullable', 'string', 'in:user,manager,admin,accountant'],
+            'status' => ['nullable', 'string', 'in:active,inactive,terminated'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+        ]);
+
+        return $this->paginated(
+            $this->employees->options($filters),
+            EmployeeOptionResource::class,
+        );
     }
 
     /**

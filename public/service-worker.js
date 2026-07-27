@@ -9,8 +9,9 @@
 
 const CACHE_VERSION = '%BUILD_VERSION%';
 const APP_SHELL_CACHE = `app-shell-${CACHE_VERSION}`;
-const LISTINGS_CACHE = `listings-${CACHE_VERSION}`;
-const API_CACHE = `api-${CACHE_VERSION}`;
+// Runtime cache for same-origin, non-API GETs. API responses are never
+// cached — see the fetch handler for why.
+const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
 
 // App shell assets to precache
 const APP_SHELL_ASSETS = [
@@ -52,15 +53,18 @@ self.addEventListener('activate', (event) => {
         return Promise.all(
           cacheNames
             .filter((name) => {
-              // Remove old caches
-              return name.startsWith('app-shell-') ||
-                     name.startsWith('listings-') ||
-                     name.startsWith('api-');
+              // Remove old caches. `listings-*` and `api-*` were written
+              // by earlier versions that cached JWT-protected responses —
+              // they are dropped unconditionally, whatever their version
+              // suffix, so no stale per-user data survives this update.
+              return name.startsWith('listings-') ||
+                     name.startsWith('api-') ||
+                     name.startsWith('app-shell-') ||
+                     name.startsWith('runtime-');
             })
             .filter((name) => {
               return name !== APP_SHELL_CACHE &&
-                     name !== LISTINGS_CACHE &&
-                     name !== API_CACHE;
+                     name !== RUNTIME_CACHE;
             })
             .map((name) => {
               console.log('[SW] Deleting old cache:', name);
@@ -97,46 +101,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Listings API: Stale-while-revalidate
-  if (url.pathname.includes('/api/v1/listings') && request.method === 'GET') {
-    event.respondWith(staleWhileRevalidate(request, LISTINGS_CACHE));
-    return;
-  }
-
-  // Other API: Network-first (but don't cache auth-protected unless safe)
+  // API: network-only, never cached.
+  //
+  // Every /api/v1/ endpoint is JWT-protected and role-scoped — a manager
+  // sees only projects they lead, an engineer only their own rows. The
+  // Cache API keys entries by URL and ignores the Authorization header,
+  // so caching these responses hands one account's data to whoever
+  // requests the same URL next. That is exactly how an admin's full
+  // project list ended up rendering for a manager: the network-first
+  // fetch tripped its 5 s timeout and the admin's cached response was
+  // served instead. Do not reintroduce caching here without keying the
+  // cache by user id.
   if (url.pathname.startsWith('/api/v1/')) {
-    // HARD BLOCK: Never intercept or cache these endpoints
-    // These are bootstrap endpoints that must be fetched fresh every time
-    const blockedEndpoints = [
-      '/auth/me',
-      '/auth/login',
-      '/auth/logout',
-      '/auth/register',
-      '/onboarding/status',
-      '/status',
-    ];
-    
-    const isBlocked = blockedEndpoints.some(endpoint => url.pathname.includes(endpoint));
-    
-    if (isBlocked) {
-      // Network-only, no caching, no service worker interception
-      event.respondWith(networkOnly(request));
-      return;
-    }
-    
-    // Don't cache other auth endpoints
-    if (url.pathname.includes('/auth') || url.pathname.includes('/login') || url.pathname.includes('/logout')) {
-      event.respondWith(networkOnly(request));
-      return;
-    }
-    
-    // Network-first for other API
-    event.respondWith(networkFirst(request, API_CACHE));
+    event.respondWith(networkOnly(request));
     return;
   }
 
   // Default: Network-first
-  event.respondWith(networkFirst(request, API_CACHE));
+  event.respondWith(networkFirst(request, RUNTIME_CACHE));
 });
 
 /**
@@ -160,36 +142,6 @@ async function cacheFirst(request, cacheName) {
     console.error('[SW] Cache-first fetch failed:', error);
     throw error;
   }
-}
-
-/**
- * Stale-while-revalidate: Return cached immediately, update in background
- */
-async function staleWhileRevalidate(request, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
-  
-  // Fetch fresh data in background
-  const fetchPromise = fetch(request)
-    .then((response) => {
-      if (response.ok) {
-        cache.put(request, response.clone());
-      }
-      return response;
-    })
-    .catch((error) => {
-      console.error('[SW] Stale-while-revalidate fetch failed:', error);
-    });
-  
-  // Return cached immediately if available
-  if (cached) {
-    // Don't await fetchPromise, let it update in background
-    fetchPromise.catch(() => {}); // Suppress errors
-    return cached;
-  }
-  
-  // No cache, wait for network
-  return fetchPromise;
 }
 
 /**

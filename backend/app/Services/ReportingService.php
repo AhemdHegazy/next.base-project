@@ -83,7 +83,16 @@ class ReportingService
                 $q->whereIn('p.project_kind_id', $filters['project_kind_ids']);
             }
             if (! empty($filters['service_ids']) && $hasServices) {
-                $q->whereIn('p.service_id', $filters['service_ids']);
+                $serviceIds = $filters['service_ids'];
+                $q->where(function ($inner) use ($serviceIds): void {
+                    $inner->whereIn('p.service_id', $serviceIds)
+                        ->orWhereExists(function ($exists) use ($serviceIds): void {
+                            $exists->selectRaw('1')
+                                ->from('project_service as ps')
+                                ->whereColumn('ps.project_id', 'p.id')
+                                ->whereIn('ps.service_id', $serviceIds);
+                        });
+                });
             }
 
             return $q;
@@ -280,6 +289,413 @@ class ReportingService
     }
 
     /**
+     * Paginated drill-down records for one invoicing KPI.
+     *
+     * The same filtered project id set and KPI calculator used by
+     * `invoicingReport()` are reused here so card totals and detail rows
+     * cannot drift when filters change.
+     */
+    public function invoicingReportDetails(
+        Carbon $from,
+        Carbon $to,
+        array $filters,
+        string $metric,
+        int $perPage = 25,
+        int $page = 1,
+        ?string $search = null,
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+    ): array {
+        $fromDate = $from->copy()->startOfDay()->toDateString();
+        $toDate = $to->copy()->endOfDay()->toDateString();
+        $currency = $this->resolveCurrency($filters['currency_id'] ?? null);
+        $projectIds = $this->filteredProjectIds($filters);
+        $kpis = $this->invoicingKpis($projectIds, $currency?->id, $fromDate, $toDate);
+
+        $query = $this->invoicingMetricDetailsQuery($metric, $projectIds, $currency?->id, $fromDate, $toDate);
+        if ($search !== null && trim($search) !== '') {
+            $this->applyInvoicingDetailsSearch($query, $metric, trim($search));
+        }
+        $this->applyInvoicingDetailsSort($query, $metric, $sortBy, $sortDirection);
+
+        $paginator = $query->paginate($perPage, ['*'], 'page', $page);
+
+        return [
+            'metric' => $metric,
+            'label' => $this->invoicingMetricLabel($metric),
+            'currency' => $currency !== null ? [
+                'id' => $currency->id,
+                'code' => $currency->code,
+                'symbol' => $currency->symbol,
+                'decimals' => (int) $currency->decimals,
+            ] : null,
+            'summary' => [
+                'total_amount' => $this->invoicingMetricTotal($metric, $kpis),
+                'records_count' => $paginator->total(),
+                // WIP clients has a client-grained card total but project-grained
+                // rows, so surface both counts explicitly. The modal shows
+                // "Selected clients" vs "Matching projects" so the row count is
+                // never mislabelled as the client count. Null for other metrics
+                // where row count and card total share the same grain.
+                'unique_clients' => $metric === 'wip_clients' ? (int) $kpis['wip_clients_count'] : null,
+                'project_records' => $metric === 'wip_clients' ? $paginator->total() : null,
+            ],
+            'records' => collect($paginator->items())
+                ->map(fn ($row) => $this->shapeInvoicingDetailRecord($row))
+                ->values()
+                ->all(),
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string>  $projectIds
+     */
+    private function invoicingMetricDetailsQuery(
+        string $metric,
+        array $projectIds,
+        ?string $currencyId,
+        string $fromDate,
+        string $toDate,
+    ) {
+        return match ($metric) {
+            'projects_value' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false),
+            'wip_projects' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, true),
+            'wip_clients' => $this->wipClientDetailsQuery($projectIds, $currencyId, $fromDate, $toDate),
+            'total_collected' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false),
+            'total_remaining' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false),
+            'drafts_not_collected' => $this->invoiceMetricDetailsQuery(
+                $projectIds,
+                $currencyId,
+                $fromDate,
+                $toDate,
+                [InvoiceStatus::Draft->value],
+            ),
+            'total_invoicing' => $this->invoiceMetricDetailsQuery(
+                $projectIds,
+                $currencyId,
+                $fromDate,
+                $toDate,
+                [InvoiceStatus::Draft->value, InvoiceStatus::Sent->value, InvoiceStatus::Paid->value],
+            ),
+        };
+    }
+
+    /**
+     * @param  array<string>  $projectIds
+     * @param  array<string>  $statuses
+     */
+    private function invoiceMetricDetailsQuery(
+        array $projectIds,
+        ?string $currencyId,
+        string $fromDate,
+        string $toDate,
+        array $statuses,
+    ) {
+        $paidSubquery = DB::table('project_payments')
+            ->where('collected', true)
+            ->whereNull('deleted_at')
+            ->whereNotNull('invoice_id')
+            ->selectRaw('invoice_id, COALESCE(SUM(amount_piasters), 0) as paid')
+            ->groupBy('invoice_id');
+
+        $q = DB::table('invoices as i')
+            ->join('projects as p', 'p.id', '=', 'i.project_id')
+            ->leftJoin('clients as c', 'c.id', '=', 'i.client_id')
+            ->leftJoin('project_kinds as pk', 'pk.id', '=', 'p.project_kind_id')
+            ->leftJoinSub($paidSubquery, 'paid', 'paid.invoice_id', '=', 'i.id')
+            ->whereIn('i.project_id', $projectIds)
+            ->whereIn('i.status', $statuses)
+            ->whereBetween('i.invoice_date', [$fromDate, $toDate])
+            ->whereNull('i.deleted_at')
+            ->whereNull('p.deleted_at')
+            ->select([
+                DB::raw("'invoice' as record_type"),
+                'i.id as invoice_id',
+                'i.invoice_number',
+                'i.subject as invoice_subject',
+                'i.status',
+                'i.invoice_date',
+                'i.total_minor_units as invoice_amount',
+                DB::raw('COALESCE(paid.paid, 0) as collected_amount'),
+                DB::raw('GREATEST(i.total_minor_units - COALESCE(paid.paid, 0), 0) as remaining_amount'),
+                'i.currency_id',
+                'c.id as client_id',
+                'c.name_en as client_name',
+                'p.id as project_id',
+                'p.code as project_code',
+                'p.name as project_name',
+                'pk.id as sector_id',
+                'pk.name as sector_name',
+            ]);
+
+        if ($currencyId !== null) {
+            $q->where('i.currency_id', $currencyId);
+        } else {
+            $q->whereRaw('1 = 0');
+        }
+
+        return $q;
+    }
+
+    /**
+     * @param  array<string>  $projectIds
+     */
+    private function projectFinancialDetailsQuery(
+        array $projectIds,
+        ?string $currencyId,
+        string $fromDate,
+        string $toDate,
+        bool $wipOnly,
+    )
+    {
+        $invoiceTotals = $this->invoiceTotalsByProjectSubquery($currencyId, $fromDate, $toDate);
+        $paymentTotals = $this->paymentTotalsByProjectSubquery($fromDate, $toDate);
+        $q = $this->projectBaseDetailsQuery($projectIds);
+
+        if ($wipOnly) {
+            $q->join('project_statuses as ps', 'ps.id', '=', 'p.project_status_id')
+                ->where('ps.is_terminal', false);
+        } else {
+            $q->leftJoin('project_statuses as ps', 'ps.id', '=', 'p.project_status_id');
+        }
+
+        return $q
+            ->leftJoinSub($invoiceTotals, 'inv', 'inv.project_id', '=', 'p.id')
+            ->leftJoinSub($paymentTotals, 'pay', 'pay.project_id', '=', 'p.id')
+            ->select([
+            DB::raw("'project' as record_type"),
+            DB::raw('NULL as invoice_id'),
+            DB::raw('NULL as invoice_number'),
+            DB::raw('NULL as invoice_subject'),
+            'ps.name as status',
+            DB::raw('NULL as invoice_date'),
+            DB::raw('COALESCE(p.contract_price_piasters, 0) as invoice_amount'),
+            DB::raw('COALESCE(pay.period_collected, 0) as collected_amount'),
+            DB::raw('GREATEST(COALESCE(p.contract_price_piasters, 0) - COALESCE(pay.lifetime_collected, 0), 0) as remaining_amount'),
+            DB::raw('NULL as currency_id'),
+            'c.id as client_id',
+            'c.name_en as client_name',
+            'p.id as project_id',
+            'p.code as project_code',
+            'p.name as project_name',
+            'pk.id as sector_id',
+            'pk.name as sector_name',
+            DB::raw('COALESCE(p.contract_price_piasters, 0) as contract_value'),
+            DB::raw('COALESCE(inv.total_invoiced, 0) as total_invoiced'),
+            DB::raw('COALESCE(inv.draft_invoice_total, 0) as draft_invoice_total'),
+            DB::raw('COALESCE(inv.invoice_count, 0) as invoice_count'),
+            DB::raw('COALESCE(pay.payment_count, 0) as payment_count'),
+            DB::raw("CASE WHEN COALESCE(inv.invoice_count, 0) = 0 THEN 'no_invoices' ELSE 'has_invoices' END as invoice_state"),
+        ]);
+    }
+
+    /**
+     * WIP clients drill-down — one row per qualifying WIP *project* that has
+     * a client, NOT one aggregated row per client.
+     *
+     * The KPI card ("WIP clients") stays a DISTINCT client count (see
+     * `invoicingKpis()`); the drill-down shows the projects behind that
+     * count, so a client with N WIP projects yields N rows here while still
+     * being counted once on the card. This reuses the exact project-grain
+     * query that powers "WIP projects" and simply narrows it to projects
+     * that have a client — "WIP clients" is definitionally "WIP projects
+     * with a client". Grouping by client (the old grain) forced
+     * project/code/sector to NULL, which rendered as "—" in the modal.
+     *
+     * @param  array<string>  $projectIds
+     */
+    private function wipClientDetailsQuery(array $projectIds, ?string $currencyId, string $fromDate, string $toDate)
+    {
+        return $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, true)
+            ->whereNotNull('p.client_id');
+    }
+
+    private function invoiceTotalsByProjectSubquery(?string $currencyId, string $fromDate, string $toDate)
+    {
+        $q = DB::table('invoices')
+            ->whereNull('deleted_at')
+            ->whereBetween('invoice_date', [$fromDate, $toDate])
+            ->selectRaw(
+                'project_id,
+                COALESCE(SUM(CASE WHEN status IN (?, ?, ?) THEN total_minor_units ELSE 0 END), 0) as total_invoiced,
+                COALESCE(SUM(CASE WHEN status = ? THEN total_minor_units ELSE 0 END), 0) as draft_invoice_total,
+                COALESCE(SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END), 0) as invoice_count',
+                [
+                    InvoiceStatus::Draft->value,
+                    InvoiceStatus::Sent->value,
+                    InvoiceStatus::Paid->value,
+                    InvoiceStatus::Draft->value,
+                    InvoiceStatus::Draft->value,
+                    InvoiceStatus::Sent->value,
+                    InvoiceStatus::Paid->value,
+                ],
+            )
+            ->groupBy('project_id');
+
+        if ($currencyId !== null) {
+            $q->where('currency_id', $currencyId);
+        }
+
+        return $q;
+    }
+
+    private function paymentTotalsByProjectSubquery(string $fromDate, string $toDate)
+    {
+        return DB::table('project_payments')
+            ->where('collected', true)
+            ->whereNull('deleted_at')
+            ->selectRaw(
+                'project_id,
+                COALESCE(SUM(CASE WHEN paid_on BETWEEN ? AND ? THEN amount_piasters ELSE 0 END), 0) as period_collected,
+                COALESCE(SUM(amount_piasters), 0) as lifetime_collected,
+                COALESCE(SUM(CASE WHEN paid_on BETWEEN ? AND ? THEN 1 ELSE 0 END), 0) as payment_count',
+                [$fromDate, $toDate, $fromDate, $toDate],
+            )
+            ->groupBy('project_id');
+    }
+
+    /**
+     * @param  array<string>  $projectIds
+     */
+    private function projectBaseDetailsQuery(array $projectIds)
+    {
+        return DB::table('projects as p')
+            ->leftJoin('clients as c', 'c.id', '=', 'p.client_id')
+            ->leftJoin('project_kinds as pk', 'pk.id', '=', 'p.project_kind_id')
+            ->whereIn('p.id', $projectIds)
+            ->whereNull('p.deleted_at');
+    }
+
+    private function applyInvoicingDetailsSearch($query, string $metric, string $search): void
+    {
+        $like = '%'.$search.'%';
+
+        // `wip_clients` is now project-grained (like `wip_projects`), so it
+        // falls through to the default client/project/code search below.
+        $query->where(function ($inner) use ($like, $metric): void {
+            if (in_array($metric, ['drafts_not_collected', 'total_invoicing'], true)) {
+                $inner->where('i.invoice_number', 'like', $like)
+                    ->orWhere('i.subject', 'like', $like)
+                    ->orWhere('c.name_en', 'like', $like)
+                    ->orWhere('p.name', 'like', $like)
+                    ->orWhere('p.code', 'like', $like);
+
+                return;
+            }
+
+            $inner->where('c.name_en', 'like', $like)
+                ->orWhere('p.name', 'like', $like)
+                ->orWhere('p.code', 'like', $like);
+        });
+    }
+
+    private function applyInvoicingDetailsSort($query, string $metric, ?string $sortBy, string $sortDirection): void
+    {
+        $direction = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
+        $columns = [
+            'invoice_date' => 'invoice_date',
+            'invoice_number' => 'invoice_number',
+            'client_name' => 'client_name',
+            'project_name' => 'project_name',
+            'invoice_amount' => 'invoice_amount',
+            'collected_amount' => 'collected_amount',
+            'remaining_amount' => 'remaining_amount',
+            'status' => 'status',
+        ];
+
+        $column = $columns[$sortBy ?? ''] ?? match ($metric) {
+            'projects_value', 'wip_projects', 'wip_clients', 'total_collected', 'total_remaining' => 'project_name',
+            default => 'invoice_date',
+        };
+
+        $query->orderBy($column, $direction);
+        if ($column !== 'project_name') {
+            $query->orderBy('project_name');
+        }
+    }
+
+    private function shapeInvoicingDetailRecord($row): array
+    {
+        return [
+            'record_type' => $row->record_type,
+            'invoice' => $row->invoice_id ? [
+                'id' => $row->invoice_id,
+                'uuid' => $row->invoice_id,
+                'number' => $row->invoice_number,
+                'subject' => $row->invoice_subject,
+                'status' => $row->status,
+                'invoice_date' => $row->invoice_date,
+                'amount' => (int) ($row->invoice_amount ?? 0),
+                'collected_amount' => (int) ($row->collected_amount ?? 0),
+                'remaining_amount' => (int) ($row->remaining_amount ?? 0),
+                'currency_id' => $row->currency_id,
+            ] : null,
+            'client' => [
+                'id' => $row->client_id,
+                'name' => $row->client_name,
+            ],
+            'project' => $row->project_id ? [
+                'id' => $row->project_id,
+                'uuid' => $row->project_id,
+                'name' => $row->project_name,
+                'code' => $row->project_code,
+                'status' => $row->status,
+            ] : null,
+            'sector' => $row->sector_id ? [
+                'id' => $row->sector_id,
+                'name' => $row->sector_name,
+            ] : null,
+            'financials' => [
+                'contract_value' => (int) ($row->contract_value ?? $row->invoice_amount ?? 0),
+                'total_invoiced' => (int) ($row->total_invoiced ?? $row->invoice_amount ?? 0),
+                'total_collected' => (int) ($row->collected_amount ?? 0),
+                'total_remaining' => (int) ($row->remaining_amount ?? 0),
+                'draft_invoice_total' => (int) ($row->draft_invoice_total ?? 0),
+                'invoice_count' => (int) ($row->invoice_count ?? ($row->invoice_id ? 1 : 0)),
+                'payment_count' => (int) ($row->payment_count ?? 0),
+            ],
+            'invoice_state' => $row->invoice_state ?? ($row->invoice_id ? 'has_invoices' : 'no_invoices'),
+            'amounts' => [
+                'invoice_amount' => (int) ($row->invoice_amount ?? 0),
+                'collected_amount' => (int) ($row->collected_amount ?? 0),
+                'remaining_amount' => (int) ($row->remaining_amount ?? 0),
+            ],
+        ];
+    }
+
+    private function invoicingMetricLabel(string $metric): string
+    {
+        return match ($metric) {
+            'projects_value' => 'Projects value',
+            'wip_projects' => 'WIP projects',
+            'wip_clients' => 'WIP clients',
+            'total_collected' => 'Total collected',
+            'total_remaining' => 'Total remaining',
+            'drafts_not_collected' => 'Drafts (not collected)',
+            'total_invoicing' => 'Total invoicing',
+        };
+    }
+
+    private function invoicingMetricTotal(string $metric, array $kpis): int
+    {
+        return (int) match ($metric) {
+            'projects_value' => $kpis['projects_value_total'],
+            'wip_projects' => $kpis['wip_projects_count'],
+            'wip_clients' => $kpis['wip_clients_count'],
+            'total_collected' => $kpis['total_collected'],
+            'total_remaining' => $kpis['total_remaining'],
+            'drafts_not_collected' => $kpis['total_not_collected_drafts'],
+            'total_invoicing' => $kpis['total_invoicing'],
+        };
+    }
+
+    /**
      * Resolves the currency for the report. Falls back to the system
      * default when the caller doesn't pass `currency_id` so invoice
      * amounts always carry an explicit currency in the response.
@@ -319,7 +735,16 @@ class ReportingService
             $q->whereIn('country_id', $filters['country_ids']);
         }
         if (! empty($filters['service_ids'])) {
-            $q->whereIn('service_id', $filters['service_ids']);
+            $serviceIds = $filters['service_ids'];
+            $q->where(function ($inner) use ($serviceIds): void {
+                $inner->whereIn('service_id', $serviceIds)
+                    ->orWhereExists(function ($exists) use ($serviceIds): void {
+                        $exists->selectRaw('1')
+                            ->from('project_service as ps')
+                            ->whereColumn('ps.project_id', 'projects.id')
+                            ->whereIn('ps.service_id', $serviceIds);
+                    });
+            });
         }
         if (! empty($filters['project_kind_ids'])) {
             $q->whereIn('project_kind_id', $filters['project_kind_ids']);

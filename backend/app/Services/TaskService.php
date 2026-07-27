@@ -20,7 +20,7 @@ class TaskService
         $perPage = min((int) ($filters['per_page'] ?? 25), 100);
 
         $query = Task::query()
-            ->with(['status', 'reporter', 'assignments.employee', 'project.client', 'project.projectManager'])
+            ->with(['status', 'reporter', 'assignments.employee', 'project.client', 'project.projectManager', 'project.managers'])
             ->withCount(['attachments', 'comments'])
             ->withSum('timeAllocations as logged_hours', 'hours');
 
@@ -132,16 +132,18 @@ class TaskService
                 $data['task_status_id'] = TaskStatus::where('is_default', true)->value('id');
             }
 
-            // Managers may only create tasks in projects they manage; engineers
-            // only on projects they belong to. Admins are unrestricted.
-            if ($reporter->isManager()) {
+            // Admins and managers are unrestricted (managers being
+            // admin-equivalent); engineers may only create tasks on projects
+            // they belong to. The manager branch stays for the day the
+            // admin-equivalence is revoked.
+            if (! $reporter->isAdmin() && $reporter->isManager()) {
                 $this->assertManagesProject($reporter, $data['project_id']);
             } elseif ($reporter->isUser()) {
                 $this->assertProjectMembership($reporter, $data['project_id']);
             }
 
             $task = Task::create(array_merge(
-                collect($data)->except(['assignments'])->toArray(),
+                collect($data)->except(['assignments', 'client_id'])->toArray(),
                 ['reporter_user_id' => $reporter->id],
             ));
 
@@ -151,14 +153,14 @@ class TaskService
 
             $this->notifyAssignees($task);
 
-            return $task->load(['status', 'assignments.employee', 'reporter', 'project.client', 'project.projectManager']);
+            return $task->load(['status', 'assignments.employee', 'reporter', 'project.client', 'project.projectManager', 'project.managers']);
         });
     }
 
     public function updateTask(Task $task, array $data, User $actor): Task
     {
         return DB::transaction(function () use ($task, $data, $actor): Task {
-            $task->update(collect($data)->except(['assignments'])->toArray());
+            $task->update(collect($data)->except(['assignments', 'client_id'])->toArray());
 
             if (array_key_exists('assignments', $data)) {
                 $assignments = $data['assignments'] ?? [];
@@ -166,7 +168,7 @@ class TaskService
                 $this->notifyAssignees($task);
             }
 
-            return $task->fresh(['status', 'assignments.employee', 'reporter', 'project.client', 'project.projectManager', 'attachments', 'comments.user']);
+            return $task->fresh(['status', 'assignments.employee', 'reporter', 'project.client', 'project.projectManager', 'project.managers', 'attachments', 'comments.user']);
         });
     }
 
@@ -215,7 +217,7 @@ class TaskService
         $manages = $employeeId !== null
             && Project::query()
                 ->whereKey($projectId)
-                ->where('project_manager_id', $employeeId)
+                ->managedBy($employeeId)
                 ->exists();
 
         if (!$manages) {
@@ -241,7 +243,7 @@ class TaskService
 
         if (!empty($invalidIds)) {
             throw ValidationException::withMessages([
-                'assignments' => ['The following employees are not assigned to this project: ' . implode(', ', $invalidIds)],
+                'assignments' => ['Every RACI employee must be assigned to the selected project.'],
             ]);
         }
 

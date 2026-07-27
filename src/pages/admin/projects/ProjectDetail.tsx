@@ -8,7 +8,7 @@
  * Includes tabs for Files and Payments (shared components).
  */
 
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import {
   ArrowLeft,
@@ -18,7 +18,7 @@ import {
   Trash2,
   Loader2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
@@ -73,12 +73,13 @@ import { formatEgp } from '@/utils/formatting';
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { area } = useAreaPath();
   const { user } = useAuth();
   // Managers don't see any financial data: no Finance Summary, no cost/price
   // metrics, no Payments or Invoices tabs, and no next-payment row.
   const isManager = user?.role === 'manager';
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') ?? 'overview');
 
   const { data: project, isLoading, isError, refetch } = useProject(id);
   const deleteMutation = useDeleteProject();
@@ -91,6 +92,26 @@ export default function ProjectDetailPage() {
   const showInvoices = invoicingEnabled && !isManager;
   // Overview + Files + Hours are always shown; the rest are conditional.
   const tabCount = 3 + (showPayments ? 1 : 0) + (tasksEnabled ? 1 : 0) + (showInvoices ? 1 : 0);
+
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab && tab !== activeTab) {
+      setActiveTab(tab);
+    }
+  }, [activeTab, searchParams]);
+
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (tab === 'overview') {
+        next.delete('tab');
+      } else {
+        next.set('tab', tab);
+      }
+      return next;
+    });
+  };
 
   useSetBreadcrumb([{ match: id, label: project?.code ?? project?.name }]);
 
@@ -204,7 +225,7 @@ export default function ProjectDetailPage() {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button asChild size="sm">
-              <Link to={`/admin/projects/${project.id}/edit`}>
+              <Link to={area(`/projects/${project.id}/edit`)}>
                 <Pencil className="mr-2 h-4 w-4" />
                 Edit
               </Link>
@@ -259,7 +280,7 @@ export default function ProjectDetailPage() {
         <ProjectMetricsCard projectId={project.id} />
 
         {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
           <TabsList className={`grid w-full ${
             tabCount === 6 ? 'grid-cols-6' :
             tabCount === 5 ? 'grid-cols-5' :
@@ -285,10 +306,18 @@ export default function ProjectDetailPage() {
                       </Link>
                     ) : '—'}
                   </DetailRow>
-                  <DetailRow label="Service">{project.service?.name_en ?? '—'}</DetailRow>
+                  <DetailRow label="Services">
+                    <ProjectServices services={project.services?.length ? project.services : (project.service ? [project.service] : [])} />
+                  </DetailRow>
                   <DetailRow label="Sector">
                     {project.project_kind
                       ? `${project.project_kind.name} (${project.project_kind.code})`
+                      : '—'}
+                  </DetailRow>
+                  <DetailRow label="Year">{project.year ?? '—'}</DetailRow>
+                  <DetailRow label="Version">
+                    {project.version !== null
+                      ? String(project.version).padStart(2, '0')
                       : '—'}
                   </DetailRow>
                   {!isManager && (
@@ -334,14 +363,27 @@ export default function ProjectDetailPage() {
               </CardHeader>
               <CardContent>
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm">
-                  <DetailRow label="Project manager">
-                    {project.project_manager ? (
-                      <Link
-                        to={`/admin/employees/${project.project_manager.id}`}
-                        className="text-primary underline"
-                      >
-                        {project.project_manager.display_name} ({project.project_manager.employee_code})
-                      </Link>
+                  <DetailRow label="Project managers">
+                    {(project.managers && project.managers.length > 0
+                      ? project.managers
+                      : project.project_manager
+                        ? [project.project_manager]
+                        : []
+                    ).length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {(project.managers && project.managers.length > 0
+                          ? project.managers
+                          : project.project_manager
+                            ? [project.project_manager]
+                            : []
+                        ).map(manager => (
+                          <Link key={manager.id} to={`/admin/employees/${manager.id}`}>
+                            <Badge variant="secondary" className="cursor-pointer">
+                              {manager.display_name} ({manager.employee_code})
+                            </Badge>
+                          </Link>
+                        ))}
+                      </div>
                     ) : '—'}
                   </DetailRow>
                   <DetailRow label={`Assigned engineers (${project.assigned_employees?.length ?? 0})`}>
@@ -449,7 +491,11 @@ export default function ProjectDetailPage() {
         </Tabs>
       </div>
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <AlertDialog
+        open={deleteOpen}
+        dismissible={!deleteMutation.isPending}
+        onOpenChange={setDeleteOpen}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive project?</AlertDialogTitle>
@@ -474,6 +520,26 @@ export default function ProjectDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
     </AdminLayout>
+  );
+}
+
+function ProjectServices({
+  services,
+}: {
+  services: Array<{ id: string; name_en: string }>;
+}) {
+  if (services.length === 0) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {services.map(service => (
+        <Badge key={service.id} variant="secondary">
+          {service.name_en}
+        </Badge>
+      ))}
+    </div>
   );
 }
 

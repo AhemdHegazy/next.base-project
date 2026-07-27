@@ -16,7 +16,7 @@ import ResetPassword from "./pages/ResetPassword";
 import VerifyPhone from "./pages/VerifyPhone";
 import NotFound from "./pages/NotFound";
 import DisabledModulePage from "./pages/DisabledModule";
-import MyProfilePage, { AdminMyProfilePage } from "./pages/MyProfile";
+import MyProfilePage, { AdminMyProfilePage, AccountantMyProfilePage } from "./pages/MyProfile";
 
 // Phase 1 — Projects reference tables (settings CRUD)
 import ClientsListPage from "./pages/admin/clients/ClientsList";
@@ -73,6 +73,18 @@ import TasksPage, { UserTasksPage } from "./pages/admin/tasks/index";
 import TaskStatusesPage from "./pages/admin/task-statuses/index";
 import ProjectStatusesPage from "./pages/admin/project-statuses/index";
 
+// Phase 4 — Leave Management
+import MyLeavePage from "./pages/leave/MyLeave";
+import LeaveRequestFormPage from "./pages/leave/LeaveRequestForm";
+import MyLeaveRequestsPage from "./pages/leave/MyLeaveRequests";
+import LeaveRequestDetailPage from "./pages/leave/LeaveRequestDetail";
+import LeaveCalendarPage from "./pages/leave/LeaveCalendarPage";
+import AdminLeaveRequestsPage from "./pages/admin/leave/AdminLeaveRequests";
+import LeaveApprovalsPage from "./pages/admin/leave/LeaveApprovals";
+import LeaveTypesAdminPage from "./pages/admin/leave/LeaveTypesAdmin";
+import LeaveBalancesAdminPage from "./pages/admin/leave/LeaveBalancesAdmin";
+import PublicHolidaysAdminPage from "./pages/admin/leave/PublicHolidaysAdmin";
+
 // Payroll module
 import PayrollPeriodsListPage from "./pages/admin/payroll/PayrollPeriodsList";
 import PayrollPeriodDetailPage from "./pages/admin/payroll/PayrollPeriodDetail";
@@ -91,6 +103,11 @@ import AccountantProjectDetail from "./pages/accountant/projects/AccountantProje
 // Admin deletion requests
 import DeletionRequestsListPage from "./pages/admin/deletion-requests/DeletionRequestsList";
 import DeletionRequestDetailPage from "./pages/admin/deletion-requests/DeletionRequestDetail";
+
+// In-app documentation (`/docs`) — bilingual, role-aware, theme-aware.
+import DocsHome from "./pages/docs/DocsHome";
+import DocsPageView from "./pages/docs/DocsPageView";
+import { DocsRouteGuard } from "@/components/docs/DocsRouteGuard";
 
 // Configure React Query with proper caching to prevent duplicate requests.
 //
@@ -192,9 +209,9 @@ const App = () => (
             {/* Phase 1 (extension) — Projects
                 Minimum CRUD on the 8-column projects table. Gated by
                 the `projects` feature flag so it can be hidden without
-                a deploy. Only admins can reach the form routes — the
-                list/detail routes are open to managers too so they can
-                look up project codes while reviewing timesheets. */}
+                a deploy. List/detail routes are open to managers; create/edit
+                form routes are admin-only at `/admin/...` but managers use
+                the mirrored `/manager/projects/new` and `/:id/edit` routes. */}
             <Route
               path="/admin/projects"
               element={
@@ -580,6 +597,135 @@ const App = () => (
               }
             />
 
+            {/* Phase 4 — Leave Management
+                /leave/* is the shared self-service area (every role with
+                an employee record; the pages pick UserLayout vs the
+                management shell themselves — mirrors /timesheets).
+                /admin/leave/* is the management area: requests + approvals
+                + calendar for admin & manager (manager data is scoped
+                server-side via ManagerScopeService), while types /
+                balances / holidays configuration stays admin-only. */}
+            <Route
+              path="/leave"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager', 'user']}>
+                  <FeatureRoute flag="leave">
+                    <MyLeavePage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/leave/new"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager', 'user']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveRequestFormPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/leave/requests"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager', 'user']}>
+                  <FeatureRoute flag="leave">
+                    <MyLeaveRequestsPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/leave/requests/:id"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager', 'user']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveRequestDetailPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/leave/calendar"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager', 'user']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveCalendarPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/leave"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                  <FeatureRoute flag="leave">
+                    <AdminLeaveRequestsPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/leave/approvals"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveApprovalsPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/leave/requests/:id"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveRequestDetailPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/leave/calendar"
+              element={
+                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveCalendarPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/leave/types"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveTypesAdminPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/leave/balances"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="leave">
+                    <LeaveBalancesAdminPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/admin/leave/holidays"
+              element={
+                <AdminRouteGuard allowedRoles={['admin']}>
+                  <FeatureRoute flag="leave">
+                    <PublicHolidaysAdminPage />
+                  </FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+
             {/* Phase 5 — Payroll */}
             <Route
               path="/admin/payroll"
@@ -705,6 +851,22 @@ const App = () => (
               }
             />
             <Route
+              path="/manager/projects/new"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="projects"><ProjectFormPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/projects/:id/edit"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="projects"><ProjectFormPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
               path="/manager/projects/:id"
               element={
                 <AdminRouteGuard allowedRoles={['manager']}>
@@ -787,6 +949,40 @@ const App = () => (
                 </AdminRouteGuard>
               }
             />
+            {/* Phase 4 — Leave: manager twins of the /admin/leave pages.
+                Data is scoped to the manager's team server-side. */}
+            <Route
+              path="/manager/leave"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="leave"><AdminLeaveRequestsPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/leave/approvals"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="leave"><LeaveApprovalsPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/leave/requests/:id"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="leave"><LeaveRequestDetailPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
+            <Route
+              path="/manager/leave/calendar"
+              element={
+                <AdminRouteGuard allowedRoles={['manager']}>
+                  <FeatureRoute flag="leave"><LeaveCalendarPage /></FeatureRoute>
+                </AdminRouteGuard>
+              }
+            />
 
             {/* Accountant Routes — finance role with its own shell.
                 Login is unified into /auth — redirect any bookmarked links. */}
@@ -796,6 +992,17 @@ const App = () => (
               element={
                 <AccountantRouteGuard>
                   <AccountantDashboard />
+                </AccountantRouteGuard>
+              }
+            />
+            {/* Self-service profile in the accountant shell. Accountants
+                have no employee record, so /me (AdminRouteGuard) would
+                bounce them — this is their own twin of the profile page. */}
+            <Route
+              path="/accountant/me"
+              element={
+                <AccountantRouteGuard>
+                  <AccountantMyProfilePage />
                 </AccountantRouteGuard>
               }
             />
@@ -861,6 +1068,27 @@ const App = () => (
 
             {/* Soft 404 for routes whose feature flag is off */}
             <Route path="/disabled-module" element={<DisabledModulePage />} />
+
+            {/* In-app documentation — reachable by every authenticated
+                role (admin, manager, accountant, engineer). Not behind a
+                feature flag; a page whose front-matter carries a
+                feature_flag hides itself when that module is OFF. */}
+            <Route
+              path="/docs"
+              element={
+                <DocsRouteGuard>
+                  <DocsHome />
+                </DocsRouteGuard>
+              }
+            />
+            <Route
+              path="/docs/:group/:slug"
+              element={
+                <DocsRouteGuard>
+                  <DocsPageView />
+                </DocsRouteGuard>
+              }
+            />
 
             {/* Catch-all route */}
             <Route path="*" element={<NotFound />} />

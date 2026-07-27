@@ -21,10 +21,15 @@ import {
   Building2,
   CalendarRange,
   Coins,
+  Download,
+  ExternalLink,
+  FileText,
   Filter,
   Globe,
+  Loader2,
   Receipt,
   RefreshCw,
+  Search,
   TrendingDown,
   Users,
   Wallet,
@@ -34,6 +39,7 @@ import {
 import { type DateRange } from 'react-day-picker';
 import { format } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -42,6 +48,15 @@ import { Button } from '@/components/ui/button';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { DataTablePagination } from '@/components/common/DataTablePagination';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import {
   Popover,
   PopoverContent,
@@ -66,7 +81,8 @@ import {
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
-import { useInvoicingReport } from '@/hooks/useReporting';
+import { useInvoicingReport, useInvoicingReportDetails } from '@/hooks/useReporting';
+import { invoicesGateway } from '@/services/invoicesGateway';
 import { getClients } from '@/services/clientsGateway';
 import { getCountries } from '@/services/countriesGateway';
 import { currenciesGateway } from '@/services/currenciesGateway';
@@ -74,6 +90,9 @@ import { getProjects } from '@/services/projectsGateway';
 import { getProjectKinds } from '@/services/projectKindsGateway';
 import { getServices } from '@/services/servicesGateway';
 import type {
+  InvoicingMetricKey,
+  InvoicingReportDetails,
+  InvoicingReportDetailRecord,
   InvoicingReportCurrency,
   InvoicingReportFilters,
 } from '@/types/reporting';
@@ -144,6 +163,65 @@ const PRESETS: PresetDef[] = [
 ];
 
 const toIsoDate = (d: Date) => format(d, 'yyyy-MM-dd');
+
+const METRIC_LABELS: Record<InvoicingMetricKey, { title: string; description: string; isCount?: boolean }> = {
+  projects_value: {
+    title: 'Projects value',
+    description: 'Projects contributing contract value under the selected filters.',
+  },
+  wip_projects: {
+    title: 'WIP projects',
+    description: 'Active, non-terminal projects under the selected filters.',
+    isCount: true,
+  },
+  wip_clients: {
+    title: 'WIP clients',
+    description:
+      'The active projects behind each work-in-progress client. A client with multiple active projects appears on multiple rows; the client count stays distinct.',
+    isCount: true,
+  },
+  total_collected: {
+    title: 'Total collected',
+    description: 'Collected project payments in the selected reporting period.',
+  },
+  total_remaining: {
+    title: 'Total remaining',
+    description: 'Outstanding project balances using lifetime collected payments.',
+  },
+  drafts_not_collected: {
+    title: 'Draft invoices — not collected',
+    description: 'Draft invoices included in the selected reporting period and filters.',
+  },
+  total_invoicing: {
+    title: 'Total invoicing',
+    description: 'Draft, sent, and paid invoices included in the selected reporting period and filters.',
+  },
+};
+
+const STATUS_BADGE: Record<string, { label: string; className: string }> = {
+  draft: { label: 'Draft', className: 'bg-slate-200 text-slate-800 hover:bg-slate-200' },
+  sent: { label: 'Sent', className: 'bg-blue-100 text-blue-800 hover:bg-blue-100' },
+  paid: { label: 'Paid', className: 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100' },
+  cancelled: { label: 'Cancelled', className: 'bg-rose-100 text-rose-800 hover:bg-rose-100' },
+};
+
+const PROJECT_ROW_METRICS = new Set<InvoicingMetricKey>([
+  'projects_value',
+  'wip_projects',
+  'wip_clients',
+  'total_collected',
+  'total_remaining',
+]);
+
+type InvoicingDetailsSortBy =
+  | 'invoice_date'
+  | 'invoice_number'
+  | 'client_name'
+  | 'project_name'
+  | 'invoice_amount'
+  | 'collected_amount'
+  | 'remaining_amount'
+  | 'status';
 
 // ----------------------- filter dropdown -------------------------------
 
@@ -248,6 +326,12 @@ export default function InvoicingReportPage() {
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [sectorIds, setSectorIds] = useState<string[]>([]);
   const [currencyId, setCurrencyId] = useState<string | undefined>(undefined);
+  const [selectedMetric, setSelectedMetric] = useState<InvoicingMetricKey | null>(null);
+  const [detailsPage, setDetailsPage] = useState(1);
+  const [detailsPerPage, setDetailsPerPage] = useState(25);
+  const [detailsSearch, setDetailsSearch] = useState('');
+  const [detailsSortBy, setDetailsSortBy] = useState<InvoicingDetailsSortBy>('invoice_date');
+  const [detailsSortDirection, setDetailsSortDirection] = useState<'asc' | 'desc'>('desc');
 
   const clientsQuery = useQuery({
     queryKey: ['clients', 'filter-options'],
@@ -334,6 +418,34 @@ export default function InvoicingReportPage() {
   );
 
   const reportQuery = useInvoicingReport(filters);
+  const detailsFilters = useMemo(
+    () =>
+      selectedMetric
+        ? {
+            ...filters,
+            metric: selectedMetric,
+            page: detailsPage,
+            per_page: detailsPerPage,
+            sort_by: detailsSortBy,
+            sort_direction: detailsSortDirection,
+            search: detailsSearch || undefined,
+          }
+        : null,
+    [
+      filters,
+      selectedMetric,
+      detailsPage,
+      detailsPerPage,
+      detailsSortBy,
+      detailsSortDirection,
+      detailsSearch,
+    ],
+  );
+  const detailsQuery = useInvoicingReportDetails(detailsFilters, selectedMetric !== null);
+
+  useEffect(() => {
+    setDetailsPage(1);
+  }, [selectedMetric, filters, detailsSearch, detailsSortBy, detailsSortDirection, detailsPerPage]);
 
   const applyPreset = (key: DatePresetKey) => {
     setPreset(key);
@@ -529,6 +641,9 @@ export default function InvoicingReportPage() {
             accent="text-primary"
             bg="bg-primary/10"
             loading={isLoading && !data}
+            onClick={() => setSelectedMetric('projects_value')}
+            active={selectedMetric === 'projects_value'}
+            fetchingDetails={selectedMetric === 'projects_value' && detailsQuery.isFetching}
           />
           <KpiCard
             label="WIP projects"
@@ -537,6 +652,9 @@ export default function InvoicingReportPage() {
             accent="text-info"
             bg="bg-info/10"
             loading={isLoading && !data}
+            onClick={() => setSelectedMetric('wip_projects')}
+            active={selectedMetric === 'wip_projects'}
+            fetchingDetails={selectedMetric === 'wip_projects' && detailsQuery.isFetching}
           />
           <KpiCard
             label="WIP clients"
@@ -545,6 +663,9 @@ export default function InvoicingReportPage() {
             accent="text-info"
             bg="bg-info/10"
             loading={isLoading && !data}
+            onClick={() => setSelectedMetric('wip_clients')}
+            active={selectedMetric === 'wip_clients'}
+            fetchingDetails={selectedMetric === 'wip_clients' && detailsQuery.isFetching}
           />
           <KpiCard
             label="Total collected"
@@ -553,6 +674,9 @@ export default function InvoicingReportPage() {
             accent="text-success"
             bg="bg-success/10"
             loading={isLoading && !data}
+            onClick={() => setSelectedMetric('total_collected')}
+            active={selectedMetric === 'total_collected'}
+            fetchingDetails={selectedMetric === 'total_collected' && detailsQuery.isFetching}
           />
           <KpiCard
             label="Total remaining"
@@ -561,6 +685,9 @@ export default function InvoicingReportPage() {
             accent="text-warning"
             bg="bg-warning/10"
             loading={isLoading && !data}
+            onClick={() => setSelectedMetric('total_remaining')}
+            active={selectedMetric === 'total_remaining'}
+            fetchingDetails={selectedMetric === 'total_remaining' && detailsQuery.isFetching}
           />
           <KpiCard
             label="Drafts (not collected)"
@@ -569,6 +696,9 @@ export default function InvoicingReportPage() {
             accent="text-warning"
             bg="bg-warning/10"
             loading={isLoading && !data}
+            onClick={() => setSelectedMetric('drafts_not_collected')}
+            active={selectedMetric === 'drafts_not_collected'}
+            fetchingDetails={selectedMetric === 'drafts_not_collected' && detailsQuery.isFetching}
           />
           <KpiCard
             label="Total invoicing"
@@ -577,6 +707,9 @@ export default function InvoicingReportPage() {
             accent="text-primary"
             bg="bg-primary/10"
             loading={isLoading && !data}
+            onClick={() => setSelectedMetric('total_invoicing')}
+            active={selectedMetric === 'total_invoicing'}
+            fetchingDetails={selectedMetric === 'total_invoicing' && detailsQuery.isFetching}
           />
         </section>
 
@@ -601,6 +734,40 @@ export default function InvoicingReportPage() {
             loading={isLoading && !data}
           />
         </section>
+
+        <InvoicingDetailsDialog
+          metric={selectedMetric}
+          open={selectedMetric !== null}
+          onOpenChange={open => {
+            if (!open) {
+              setSelectedMetric(null);
+              setDetailsSearch('');
+            }
+          }}
+          data={detailsQuery.data}
+          loading={detailsQuery.isLoading || detailsQuery.isFetching}
+          error={detailsQuery.isError}
+          page={detailsPage}
+          perPage={detailsPerPage}
+          onPageChange={setDetailsPage}
+          onPerPageChange={setDetailsPerPage}
+          search={detailsSearch}
+          onSearchChange={setDetailsSearch}
+          sortBy={detailsSortBy}
+          onSortByChange={setDetailsSortBy}
+          sortDirection={detailsSortDirection}
+          onSortDirectionChange={setDetailsSortDirection}
+          activeFilters={{
+            date: `${filters.from} to ${filters.to}`,
+            clients: clientIds.length,
+            projects: projectIds.length,
+            countries: countryIds.length,
+            services: serviceIds.length,
+            sectors: sectorIds.length,
+            currency: currency?.code ?? '—',
+          }}
+          formatMoney={formatMoney}
+        />
       </div>
     </AdminLayout>
   );
@@ -615,17 +782,46 @@ interface KpiCardProps {
   accent: string;
   bg: string;
   loading?: boolean;
+  active?: boolean;
+  fetchingDetails?: boolean;
+  onClick?: () => void;
 }
 
-function KpiCard({ label, value, icon: Icon, accent, bg, loading }: KpiCardProps) {
+function KpiCard({
+  label,
+  value,
+  icon: Icon,
+  accent,
+  bg,
+  loading,
+  active,
+  fetchingDetails,
+  onClick,
+}: KpiCardProps) {
   return (
-    <Card className="relative overflow-hidden">
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={loading || fetchingDetails}
+      aria-label={`Show records for ${label}`}
+      className="group text-left focus:outline-none disabled:cursor-wait"
+    >
+      <Card
+        className={cn(
+          'relative h-full overflow-hidden transition-colors group-hover:border-primary/60 group-hover:bg-muted/40 group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2',
+          active && 'border-primary/70 bg-muted/40',
+        )}
+      >
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-xs font-medium text-muted-foreground">
           {label}
         </CardTitle>
         <div className={cn('rounded-md p-1.5', bg)}>
-          <Icon className={cn('h-4 w-4', accent)} />
+          {fetchingDetails ? (
+            <Loader2 className={cn('h-4 w-4 animate-spin', accent)} />
+          ) : (
+            <Icon className={cn('h-4 w-4', accent)} />
+          )}
         </div>
       </CardHeader>
       <CardContent className="pt-0">
@@ -636,6 +832,401 @@ function KpiCard({ label, value, icon: Icon, accent, bg, loading }: KpiCardProps
         )}
       </CardContent>
     </Card>
+    </button>
+  );
+}
+
+interface InvoicingDetailsDialogProps {
+  metric: InvoicingMetricKey | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  data: InvoicingReportDetails | undefined;
+  loading: boolean;
+  error: boolean;
+  page: number;
+  perPage: number;
+  onPageChange: (page: number) => void;
+  onPerPageChange: (perPage: number) => void;
+  search: string;
+  onSearchChange: (search: string) => void;
+  sortBy: InvoicingDetailsSortBy;
+  onSortByChange: (sortBy: InvoicingDetailsSortBy) => void;
+  sortDirection: 'asc' | 'desc';
+  onSortDirectionChange: (direction: 'asc' | 'desc') => void;
+  activeFilters: {
+    date: string;
+    clients: number;
+    projects: number;
+    countries: number;
+    services: number;
+    sectors: number;
+    currency: string;
+  };
+  formatMoney: (minor: number | null | undefined) => string;
+}
+
+function InvoicingDetailsDialog({
+  metric,
+  open,
+  onOpenChange,
+  data,
+  loading,
+  error,
+  page,
+  perPage,
+  onPageChange,
+  onPerPageChange,
+  search,
+  onSearchChange,
+  sortBy,
+  onSortByChange,
+  sortDirection,
+  onSortDirectionChange,
+  activeFilters,
+  formatMoney,
+}: InvoicingDetailsDialogProps) {
+  const config = metric ? METRIC_LABELS[metric] : null;
+  const records = data?.records ?? [];
+  const pagination = data?.pagination;
+  const projectRows = metric ? PROJECT_ROW_METRICS.has(metric) : false;
+  const totalLabel = config?.isCount
+    ? String(data?.summary.total_amount ?? 0)
+    : formatMoney(data?.summary.total_amount);
+
+  // WIP clients: the card total is a distinct-client count while the rows
+  // are projects, so show both so the row count is never mistaken for the
+  // client count.
+  const isWipClients = metric === 'wip_clients';
+  const uniqueClients = data?.summary.unique_clients ?? data?.summary.total_amount ?? 0;
+  const projectRecords = data?.summary.project_records ?? pagination?.total ?? 0;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-hidden sm:max-w-6xl">
+        <DialogHeader>
+          <DialogTitle>{config?.title ?? 'Invoicing details'}</DialogTitle>
+          <DialogDescription>
+            {config?.description ?? 'Invoices included in the selected reporting period and filters.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 overflow-y-auto pr-1">
+          <div className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3 lg:flex-row lg:items-center lg:justify-between">
+            {isWipClients ? (
+              <div className="flex gap-6">
+                <div>
+                  <p className="text-xs text-muted-foreground">Selected clients</p>
+                  <p className="text-lg font-semibold">{uniqueClients}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Matching projects</p>
+                  <p className="text-lg font-semibold">{projectRecords}</p>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="text-xs text-muted-foreground">Selected total</p>
+                <p className="text-lg font-semibold">{totalLabel}</p>
+              </div>
+            )}
+            <ActiveReportFilters filters={activeFilters} />
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative sm:w-80">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={event => onSearchChange(event.target.value)}
+                className="pl-8"
+                placeholder="Search invoices, clients, projects"
+                aria-label="Search invoicing details"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Select value={sortBy} onValueChange={value => onSortByChange(value as InvoicingDetailsSortBy)}>
+                <SelectTrigger className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="invoice_date">Invoice date</SelectItem>
+                  <SelectItem value="invoice_number">Invoice number</SelectItem>
+                  <SelectItem value="client_name">Client name</SelectItem>
+                  <SelectItem value="project_name">Project name</SelectItem>
+                  <SelectItem value="invoice_amount">Invoice amount</SelectItem>
+                  <SelectItem value="collected_amount">Collected amount</SelectItem>
+                  <SelectItem value="remaining_amount">Remaining amount</SelectItem>
+                  <SelectItem value="status">Status</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={sortDirection} onValueChange={value => onSortDirectionChange(value as 'asc' | 'desc')}>
+                <SelectTrigger className="w-28">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="desc">Desc</SelectItem>
+                  <SelectItem value="asc">Asc</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {error ? (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>Unable to load invoicing details. Please try again.</AlertDescription>
+            </Alert>
+          ) : loading && records.length === 0 ? (
+            <div className="space-y-2 rounded-md border p-3">
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-9 w-full" />
+            </div>
+          ) : records.length === 0 ? (
+            <div className="rounded-md border p-10 text-center text-sm text-muted-foreground">
+              No records were found for this statistic and the selected filters.
+            </div>
+          ) : projectRows ? (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Client</TableHead>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Project code</TableHead>
+                    <TableHead>Sector</TableHead>
+                    <TableHead className="text-right">Contract value</TableHead>
+                    <TableHead className="text-right">Total invoiced</TableHead>
+                    <TableHead className="text-right">Total collected</TableHead>
+                    <TableHead className="text-right">Remaining</TableHead>
+                    <TableHead className="text-right">Invoices</TableHead>
+                    <TableHead>Invoice state</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {records.map((record, index) => (
+                    <ProjectFinancialDetailsRow
+                      key={`${record.record_type}-${record.project?.id ?? record.client.id ?? index}`}
+                      record={record}
+                      formatMoney={formatMoney}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invoice number</TableHead>
+                    <TableHead>Invoice subject</TableHead>
+                    <TableHead>Client name</TableHead>
+                    <TableHead>Project name</TableHead>
+                    <TableHead>Sector</TableHead>
+                    <TableHead className="text-right">Invoice amount</TableHead>
+                    <TableHead className="text-right">Collected</TableHead>
+                    <TableHead className="text-right">Remaining</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Invoice date</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {records.map((record, index) => (
+                    <InvoicingDetailsRow
+                      key={`${record.record_type}-${record.invoice?.id ?? record.project?.id ?? record.client.id ?? index}`}
+                      record={record}
+                      formatMoney={formatMoney}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+
+          {pagination && pagination.total > 0 && (
+            <DataTablePagination
+              page={page}
+              perPage={perPage}
+              total={pagination.total}
+              totalPages={pagination.last_page}
+              onPageChange={onPageChange}
+              onPerPageChange={onPerPageChange}
+              disabled={loading}
+              itemLabel={{ singular: 'record', plural: 'records' }}
+            />
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ActiveReportFilters({ filters }: { filters: InvoicingDetailsDialogProps['activeFilters'] }) {
+  const chips = [
+    `Date: ${filters.date}`,
+    `Currency: ${filters.currency}`,
+    filters.clients > 0 ? `${filters.clients} clients` : 'All clients',
+    filters.projects > 0 ? `${filters.projects} projects` : 'All projects',
+    filters.countries > 0 ? `${filters.countries} countries` : 'All countries',
+    filters.services > 0 ? `${filters.services} services` : 'All services',
+    filters.sectors > 0 ? `${filters.sectors} sectors` : 'All sectors',
+  ];
+
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {chips.map(chip => (
+        <Badge key={chip} variant="secondary" className="text-[11px]">
+          {chip}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+function InvoicingDetailsRow({
+  record,
+  formatMoney,
+}: {
+  record: InvoicingReportDetailRecord;
+  formatMoney: (minor: number | null | undefined) => string;
+}) {
+  const invoice = record.invoice;
+  const project = record.project;
+  const status = invoice?.status ? STATUS_BADGE[invoice.status] : null;
+
+  return (
+    <TableRow>
+      <TableCell className="font-mono text-xs">{invoice?.number ?? '—'}</TableCell>
+      <TableCell className="max-w-[14rem] truncate" title={invoice?.subject ?? undefined}>
+        {invoice?.subject ?? (record.record_type === 'payment' ? 'Unlinked project payment' : '—')}
+      </TableCell>
+      <TableCell className="max-w-[12rem] truncate" title={record.client.name ?? undefined}>
+        {record.client.name ?? '—'}
+      </TableCell>
+      <TableCell className="max-w-[14rem] truncate">
+        {project ? (
+          <Link
+            to={`/admin/projects/${project.uuid}?tab=invoices`}
+            className="text-primary underline-offset-2 hover:underline"
+            title={project.name}
+          >
+            {project.name}
+          </Link>
+        ) : (
+          '—'
+        )}
+      </TableCell>
+      <TableCell>{record.sector?.name ?? '—'}</TableCell>
+      <TableCell className="text-right tabular-nums">{formatMoney(record.amounts.invoice_amount)}</TableCell>
+      <TableCell className="text-right tabular-nums">{formatMoney(record.amounts.collected_amount)}</TableCell>
+      <TableCell className="text-right tabular-nums">{formatMoney(record.amounts.remaining_amount)}</TableCell>
+      <TableCell>
+        {status ? (
+          <Badge className={status.className} variant="secondary">{status.label}</Badge>
+        ) : (
+          '—'
+        )}
+      </TableCell>
+      <TableCell>{invoice?.invoice_date ?? '—'}</TableCell>
+      <TableCell>
+        <div className="flex justify-end gap-1">
+          {project && (
+            <Button asChild variant="ghost" size="sm" title="View project">
+              <Link to={`/admin/projects/${project.uuid}?tab=invoices`}>
+                <ExternalLink className="h-4 w-4" />
+              </Link>
+            </Button>
+          )}
+          {project && invoice && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Open invoice PDF"
+                onClick={() => invoicesGateway.openPdf(project.id, invoice.id)}
+              >
+                <FileText className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Download invoice PDF"
+                onClick={() => invoicesGateway.downloadPdf(project.id, invoice.id)}
+              >
+                <Download className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function ProjectFinancialDetailsRow({
+  record,
+  formatMoney,
+}: {
+  record: InvoicingReportDetailRecord;
+  formatMoney: (minor: number | null | undefined) => string;
+}) {
+  const project = record.project;
+  const invoiceState = record.invoice_state === 'no_invoices'
+    ? { label: 'No invoices', className: 'bg-slate-100 text-slate-700 hover:bg-slate-100' }
+    : { label: 'Has invoices', className: 'bg-blue-100 text-blue-800 hover:bg-blue-100' };
+
+  return (
+    <TableRow>
+      <TableCell className="max-w-[12rem] truncate" title={record.client.name ?? undefined}>
+        {record.client.name ?? '—'}
+      </TableCell>
+      <TableCell className="max-w-[14rem] truncate">
+        {project ? (
+          <Link
+            to={`/admin/projects/${project.uuid}?tab=invoices`}
+            className="text-primary underline-offset-2 hover:underline"
+            title={project.name}
+          >
+            {project.name}
+          </Link>
+        ) : (
+          record.project?.name ?? '—'
+        )}
+      </TableCell>
+      <TableCell className="font-mono text-xs">{project?.code ?? '—'}</TableCell>
+      <TableCell>
+        {record.sector?.name ?? (
+          project ? (
+            <span className="text-muted-foreground italic">No sector assigned</span>
+          ) : (
+            '—'
+          )
+        )}
+      </TableCell>
+      <TableCell className="text-right tabular-nums">{formatMoney(record.financials.contract_value)}</TableCell>
+      <TableCell className="text-right tabular-nums">{formatMoney(record.financials.total_invoiced)}</TableCell>
+      <TableCell className="text-right tabular-nums">{formatMoney(record.financials.total_collected)}</TableCell>
+      <TableCell className="text-right tabular-nums">{formatMoney(record.financials.total_remaining)}</TableCell>
+      <TableCell className="text-right tabular-nums">{record.financials.invoice_count}</TableCell>
+      <TableCell>
+        <Badge className={invoiceState.className} variant="secondary">{invoiceState.label}</Badge>
+      </TableCell>
+      <TableCell>
+        <div className="flex justify-end">
+          {project && (
+            <Button asChild variant="ghost" size="sm" title="View project">
+              <Link to={`/admin/projects/${project.uuid}?tab=invoices`}>
+                <ExternalLink className="h-4 w-4" />
+              </Link>
+            </Button>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
   );
 }
 

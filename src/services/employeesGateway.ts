@@ -18,6 +18,9 @@ import type {
   EmployeeCreatePayload,
   EmployeeListParams,
   EmployeeListResponse,
+  EmployeeOption,
+  EmployeeOptionListResponse,
+  EmployeeOptionsParams,
   EmployeeUpdatePayload,
 } from '@/types/employee';
 import type { Project, ProjectListResponse } from '@/types/project';
@@ -38,6 +41,24 @@ export async function getEmployees(
 ): Promise<EmployeeListResponse> {
   return laravelGetPaginated<Employee>(
     '/employees',
+    params as Record<string, string | number | boolean | undefined | null>,
+  );
+}
+
+/**
+ * GET /api/v1/employees/options — picker list for the project form.
+ *
+ * Unlike `/employees`, this is NOT narrowed to a manager's own reports,
+ * so the engineer and project-manager dropdowns offer the whole firm to
+ * admins and managers alike. It only returns name + code + role;
+ * anything else about an employee still comes from `/employees`, which
+ * keeps its scoping.
+ */
+export async function getEmployeeOptions(
+  params: EmployeeOptionsParams = {},
+): Promise<EmployeeOptionListResponse> {
+  return laravelGetPaginated<EmployeeOption>(
+    '/employees/options',
     params as Record<string, string | number | boolean | undefined | null>,
   );
 }

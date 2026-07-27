@@ -10,8 +10,12 @@ use App\Models\Invoice;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeType;
+use App\Models\EmployeeLeaveBalance;
+use App\Models\LeaveRequest;
+use App\Models\LeaveType;
 use App\Models\NonBillableCategory;
 use App\Models\Position;
+use App\Models\PublicHoliday;
 use App\Models\Project;
 use App\Models\ProjectStatus;
 use App\Models\ProjectAttachment;
@@ -34,8 +38,12 @@ use App\Policies\InvoicePolicy;
 use App\Policies\DepartmentPolicy;
 use App\Policies\EmployeePolicy;
 use App\Policies\EmployeeTypePolicy;
+use App\Policies\EmployeeLeaveBalancePolicy;
+use App\Policies\LeaveRequestPolicy;
+use App\Policies\LeaveTypePolicy;
 use App\Policies\NonBillableCategoryPolicy;
 use App\Policies\PositionPolicy;
+use App\Policies\PublicHolidayPolicy;
 use App\Policies\ProjectAttachmentDeletionRequestPolicy;
 use App\Policies\ProjectAttachmentPolicy;
 use App\Policies\ProjectKindPolicy;
@@ -85,6 +93,10 @@ class AuthServiceProvider extends ServiceProvider
         SalarySlip::class => PayrollPolicy::class,
         Task::class => TaskPolicy::class,
         TaskStatus::class => TaskStatusPolicy::class,
+        LeaveType::class => LeaveTypePolicy::class,
+        LeaveRequest::class => LeaveRequestPolicy::class,
+        EmployeeLeaveBalance::class => EmployeeLeaveBalancePolicy::class,
+        PublicHoliday::class => PublicHolidayPolicy::class,
     ];
 
     public function boot(): void

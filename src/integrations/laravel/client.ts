@@ -1,13 +1,13 @@
 /**
  * Laravel API Client
- * 
+ *
  * Centralized client for making requests to the Laravel backend API.
  * Features:
  * - Automatic JWT token injection
  * - Token refresh on 401
  * - Consistent error handling
  * - TypeScript types
- * 
+ *
  * Usage:
  * ```typescript
  * const users = await laravelGet<User[]>('/admin/users');
@@ -19,7 +19,7 @@ import { getAccessToken } from '@/services/authService';
 
 /**
  * Get Laravel API base URL from environment variable.
- * 
+ *
  * Environment variable: VITE_LARAVEL_API_BASE_URL
  * Default: http://localhost:8000/api/v1 (local development)
  */
@@ -80,6 +80,57 @@ export class LaravelApiError extends Error {
   }
 }
 
+async function parseLaravelJson<T>(response: Response): Promise<LaravelApiResponse<T> | null> {
+  if (response.status === 204 || response.status === 205) {
+    return null;
+  }
+
+  const contentLength = response.headers.get('content-length');
+  if (contentLength === '0') {
+    return null;
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    const text = await response.text();
+    if (text.trim() === '') {
+      return null;
+    }
+
+    throw new LaravelApiError(
+      'PARSE_ERROR',
+      'Failed to parse response as JSON',
+      response.status,
+    );
+  }
+
+  return await response.json() as LaravelApiResponse<T>;
+}
+
+/**
+ * Best human-readable message to surface from an API error (e.g. in a toast).
+ *
+ * For 422 validation errors the top-level `message` is the generic
+ * "Validation failed" — the useful text lives in `details` (Laravel's
+ * field-keyed `errors` map), so we prefer the first field message there.
+ * Falls back to a non-generic top-level message, then to `fallback`.
+ */
+export function apiErrorMessage(error: unknown, fallback = 'Something went wrong'): string {
+  if (error instanceof LaravelApiError) {
+    if (error.details && typeof error.details === 'object') {
+      const first = Object.values(error.details as Record<string, unknown>)
+        .flat()
+        .find((m): m is string => typeof m === 'string' && m.trim().length > 0);
+      if (first) return first;
+    }
+    if (error.message && error.message !== 'Validation failed') {
+      return error.message;
+    }
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
+
 /**
  * Query parameters for GET requests.
  *
@@ -116,7 +167,7 @@ export interface LaravelRequestOptions {
    * Default: 10000 (10 seconds)
    */
   timeout?: number;
-  
+
   /**
    * Additional headers to include in the request.
    */
@@ -268,7 +319,7 @@ export async function laravelGet<T = unknown>(
 ): Promise<T> {
   const baseUrl = getBaseUrl();
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
-  
+
   const url = new URL(buildUrl(baseUrl, path));
 
   appendParams(url, params);
@@ -306,21 +357,24 @@ export async function laravelGet<T = unknown>(
       );
     }
 
-    const data: LaravelApiResponse<T> = await response.json();
-    
-    if (!response.ok || !data.success) {
+    const data = await parseLaravelJson<T>(response);
+    if (response.ok && data === null) {
+      return undefined as T;
+    }
+
+    if (!response.ok || !data?.success) {
       throw new LaravelApiError(
-        data.error?.code || 'UNKNOWN_ERROR',
-        data.error?.message || `Request failed with status ${response.status}`,
+        data?.error?.code || 'UNKNOWN_ERROR',
+        data?.error?.message || `Request failed with status ${response.status}`,
         response.status,
-        data.error?.details
+        data?.error?.details
       );
     }
-    
+
     return data.data as T;
   } catch (error) {
     clearTimeout(timeoutId);
-    
+
     if (error instanceof Error && error.name === 'AbortError') {
       throw new LaravelApiError(
         'TIMEOUT',
@@ -328,11 +382,11 @@ export async function laravelGet<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof LaravelApiError) {
       throw error;
     }
-    
+
     if (error instanceof TypeError && error.message.includes('fetch')) {
       throw new LaravelApiError(
         'NETWORK_ERROR',
@@ -340,7 +394,7 @@ export async function laravelGet<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof SyntaxError) {
       throw new LaravelApiError(
         'PARSE_ERROR',
@@ -348,7 +402,7 @@ export async function laravelGet<T = unknown>(
         0
       );
     }
-    
+
     throw new LaravelApiError(
       'UNKNOWN_ERROR',
       error instanceof Error ? error.message : 'An unknown error occurred',
@@ -370,7 +424,7 @@ export async function laravelPost<T = unknown>(
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
-  
+
   try {
     const accessToken = getAccessToken();
     const headers: Record<string, string> = {
@@ -378,20 +432,20 @@ export async function laravelPost<T = unknown>(
       'Accept': 'application/json',
       ...options?.headers,
     };
-    
+
     if (accessToken) {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
-    
+
     const response = await fetch(url.toString(), {
       method: 'POST',
       headers,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
-    
+
     clearTimeout(timeoutId);
-    
+
     if (response.status === 422) {
       const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
       throw new LaravelApiError(
@@ -401,22 +455,25 @@ export async function laravelPost<T = unknown>(
         validationData.errors
       );
     }
-    
-    const data: LaravelApiResponse<T> = await response.json();
-    
-    if (!response.ok || !data.success) {
+
+    const data = await parseLaravelJson<T>(response);
+    if (response.ok && data === null) {
+      return undefined as T;
+    }
+
+    if (!response.ok || !data?.success) {
       throw new LaravelApiError(
-        data.error?.code || 'UNKNOWN_ERROR',
-        data.error?.message || `Request failed with status ${response.status}`,
+        data?.error?.code || 'UNKNOWN_ERROR',
+        data?.error?.message || `Request failed with status ${response.status}`,
         response.status,
-        data.error?.details
+        data?.error?.details
       );
     }
-    
+
     return data.data as T;
   } catch (error) {
     clearTimeout(timeoutId);
-    
+
     if (error instanceof Error && error.name === 'AbortError') {
       throw new LaravelApiError(
         'TIMEOUT',
@@ -424,11 +481,11 @@ export async function laravelPost<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof LaravelApiError) {
       throw error;
     }
-    
+
     if (error instanceof TypeError && error.message.includes('fetch')) {
       throw new LaravelApiError(
         'NETWORK_ERROR',
@@ -436,7 +493,7 @@ export async function laravelPost<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof SyntaxError) {
       throw new LaravelApiError(
         'PARSE_ERROR',
@@ -444,7 +501,7 @@ export async function laravelPost<T = unknown>(
         0
       );
     }
-    
+
     throw new LaravelApiError(
       'UNKNOWN_ERROR',
       error instanceof Error ? error.message : 'An unknown error occurred',
@@ -564,7 +621,7 @@ export async function laravelPut<T = unknown>(
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
-  
+
   try {
     const accessToken = getAccessToken();
     const headers: Record<string, string> = {
@@ -572,20 +629,20 @@ export async function laravelPut<T = unknown>(
       'Accept': 'application/json',
       ...options?.headers,
     };
-    
+
     if (accessToken) {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
-    
+
     const response = await fetch(url.toString(), {
       method: 'PUT',
       headers,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
-    
+
     clearTimeout(timeoutId);
-    
+
     if (response.status === 422) {
       const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
       throw new LaravelApiError(
@@ -595,22 +652,25 @@ export async function laravelPut<T = unknown>(
         validationData.errors
       );
     }
-    
-    const data: LaravelApiResponse<T> = await response.json();
-    
-    if (!response.ok || !data.success) {
+
+    const data = await parseLaravelJson<T>(response);
+    if (response.ok && data === null) {
+      return undefined as T;
+    }
+
+    if (!response.ok || !data?.success) {
       throw new LaravelApiError(
-        data.error?.code || 'UNKNOWN_ERROR',
-        data.error?.message || `Request failed with status ${response.status}`,
+        data?.error?.code || 'UNKNOWN_ERROR',
+        data?.error?.message || `Request failed with status ${response.status}`,
         response.status,
-        data.error?.details
+        data?.error?.details
       );
     }
-    
+
     return data.data as T;
   } catch (error) {
     clearTimeout(timeoutId);
-    
+
     if (error instanceof Error && error.name === 'AbortError') {
       throw new LaravelApiError(
         'TIMEOUT',
@@ -618,11 +678,11 @@ export async function laravelPut<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof LaravelApiError) {
       throw error;
     }
-    
+
     if (error instanceof TypeError && error.message.includes('fetch')) {
       throw new LaravelApiError(
         'NETWORK_ERROR',
@@ -630,7 +690,7 @@ export async function laravelPut<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof SyntaxError) {
       throw new LaravelApiError(
         'PARSE_ERROR',
@@ -638,7 +698,7 @@ export async function laravelPut<T = unknown>(
         0
       );
     }
-    
+
     throw new LaravelApiError(
       'UNKNOWN_ERROR',
       error instanceof Error ? error.message : 'An unknown error occurred',
@@ -659,7 +719,7 @@ export async function laravelDelete<T = unknown>(
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
-  
+
   try {
     const accessToken = getAccessToken();
     const headers: Record<string, string> = {
@@ -667,19 +727,19 @@ export async function laravelDelete<T = unknown>(
       'Accept': 'application/json',
       ...options?.headers,
     };
-    
+
     if (accessToken) {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
-    
+
     const response = await fetch(url.toString(), {
       method: 'DELETE',
       headers,
       signal: controller.signal,
     });
-    
+
     clearTimeout(timeoutId);
-    
+
     if (response.status === 422) {
       const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
       throw new LaravelApiError(
@@ -689,22 +749,25 @@ export async function laravelDelete<T = unknown>(
         validationData.errors
       );
     }
-    
-    const data: LaravelApiResponse<T> = await response.json();
-    
-    if (!response.ok || !data.success) {
+
+    const data = await parseLaravelJson<T>(response);
+    if (response.ok && data === null) {
+      return undefined as T;
+    }
+
+    if (!response.ok || !data?.success) {
       throw new LaravelApiError(
-        data.error?.code || 'UNKNOWN_ERROR',
-        data.error?.message || `Request failed with status ${response.status}`,
+        data?.error?.code || 'UNKNOWN_ERROR',
+        data?.error?.message || `Request failed with status ${response.status}`,
         response.status,
-        data.error?.details
+        data?.error?.details
       );
     }
-    
+
     return data.data as T;
   } catch (error) {
     clearTimeout(timeoutId);
-    
+
     if (error instanceof Error && error.name === 'AbortError') {
       throw new LaravelApiError(
         'TIMEOUT',
@@ -712,11 +775,11 @@ export async function laravelDelete<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof LaravelApiError) {
       throw error;
     }
-    
+
     if (error instanceof TypeError && error.message.includes('fetch')) {
       throw new LaravelApiError(
         'NETWORK_ERROR',
@@ -724,7 +787,7 @@ export async function laravelDelete<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof SyntaxError) {
       throw new LaravelApiError(
         'PARSE_ERROR',
@@ -732,7 +795,7 @@ export async function laravelDelete<T = unknown>(
         0
       );
     }
-    
+
     throw new LaravelApiError(
       'UNKNOWN_ERROR',
       error instanceof Error ? error.message : 'An unknown error occurred',
@@ -754,7 +817,7 @@ export async function laravelPatch<T = unknown>(
   const timeout = options?.timeout ?? DEFAULT_TIMEOUT;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
-  
+
   try {
     const accessToken = getAccessToken();
     const headers: Record<string, string> = {
@@ -762,20 +825,20 @@ export async function laravelPatch<T = unknown>(
       'Accept': 'application/json',
       ...options?.headers,
     };
-    
+
     if (accessToken) {
       headers['Authorization'] = `Bearer ${accessToken}`;
     }
-    
+
     const response = await fetch(url.toString(), {
       method: 'PATCH',
       headers,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
-    
+
     clearTimeout(timeoutId);
-    
+
     if (response.status === 422) {
       const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
       throw new LaravelApiError(
@@ -785,9 +848,9 @@ export async function laravelPatch<T = unknown>(
         validationData.errors
       );
     }
-    
+
     const data: LaravelApiResponse<T> = await response.json();
-    
+
     if (!response.ok || !data.success) {
       throw new LaravelApiError(
         data.error?.code || 'UNKNOWN_ERROR',
@@ -796,11 +859,11 @@ export async function laravelPatch<T = unknown>(
         data.error?.details
       );
     }
-    
+
     return data.data as T;
   } catch (error) {
     clearTimeout(timeoutId);
-    
+
     if (error instanceof Error && error.name === 'AbortError') {
       throw new LaravelApiError(
         'TIMEOUT',
@@ -808,11 +871,11 @@ export async function laravelPatch<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof LaravelApiError) {
       throw error;
     }
-    
+
     if (error instanceof TypeError && error.message.includes('fetch')) {
       throw new LaravelApiError(
         'NETWORK_ERROR',
@@ -820,7 +883,7 @@ export async function laravelPatch<T = unknown>(
         0
       );
     }
-    
+
     if (error instanceof SyntaxError) {
       throw new LaravelApiError(
         'PARSE_ERROR',
@@ -828,7 +891,7 @@ export async function laravelPatch<T = unknown>(
         0
       );
     }
-    
+
     throw new LaravelApiError(
       'UNKNOWN_ERROR',
       error instanceof Error ? error.message : 'An unknown error occurred',
