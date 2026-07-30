@@ -22,6 +22,8 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
 | FEAT-010 | Accountant-scoped Payroll view | Feature | done | 6292130 | BE: AccountantScopeService + scoped payroll reads, per-row slip 403, route split, +8 tests; FE: usePayrollArea reuse, read-only gates, /accountant/payroll routes+nav |
 | BUG-004 | Invoicing Reporting KPI grid layout (7-in-a-row) | Bug | done | bb9c906 | InvoicingReport KPI grid xl:cols-7→4 |
 | FEAT-011 | Accountant access to Invoicing Reporting (scoped) | Feature | done | 0bc4138 | BE: invoicing route admin,accountant + project/client scoping + fixed empty-set WIP leak; FE: route guard + accountant nav; +2 tests |
+| BUG-005 | Accountant can read a rostered manager's full salary slip | Bug | pending | | `PayrollController::showSlip` gates on any matching line but returns the whole slip; rostering managers (project-roster-managers feature) widens this from engineer-only to manager pay exposure |
+| BUG-006 | `docs:sync` would delete the shipped Leave module docs | Bug | pending | | `leave.md` exists only in `src/docs/content`, not `docs-kit/content`; `scripts/sync-docs.mjs` does `rm -rf` + copy-from-kit, so a sync silently deletes it |
 
 <!-- Note: Task09's "by employee" view, employee/PM names, and drag-fix asks
      for /manager/tasks are already covered by FEAT-006, FEAT-004, and
@@ -38,6 +40,30 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
      dashboard, project/payroll/reporting scoping). BUG-003/FEAT-009/
      FEAT-010/BUG-004/FEAT-011 all build on that existing role. See
      MASTER_PROMPT.md's note on this. -->
+
+<!-- Note: smaller deferred follow-ups noted during the final review of the
+     "assign managers onto a project roster" feature (014d61a..247fa09),
+     not fixed there to keep that change's scope tight. None are filed as
+     their own BUG/FEAT files — listed here so they aren't lost:
+     - `src/pages/admin/leave/LeaveBalancesAdmin.tsx:864-878` fires three
+       separate `useEmployeeOptions` calls (user/manager/admin) and merges
+       them by hand, with a comment claiming the hook "requires a role" —
+       a limitation this feature's `roles[]` support removed. Collapsing to
+       a single `useEmployeeOptions(['user','manager','admin'])` call turns
+       three requests into one and deletes ~10 lines of merge logic.
+     - The docs screenshots under `public/docs-assets/screenshots/admin/`
+       still show the old "Assigned engineers" picker label, directly
+       under text in `projects.md` that now says "Assigned team" — a
+       re-shoot is needed to match.
+     - `RosterOption.role` in `src/pages/admin/projects/ProjectForm.tsx` is
+       typed `role?: EmployeeRole | null` even though both places that
+       construct a `RosterOption` always set it; `role: EmployeeRole | null`
+       (drop the `?`) would be more precise. Left as-is per that review's
+       explicit scope boundary.
+     - A pre-existing eslint warning at `ProjectForm.tsx:404` (a
+       `console.error` guard inside the roster-sync failure handler) predates
+       this feature and was left untouched per that review's explicit scope
+       boundary. -->
 
 <!--
 Add one row per file in issues/bugs/ and issues/features/ as they're created.
