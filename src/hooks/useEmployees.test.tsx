@@ -19,11 +19,13 @@ import {
   useCreateEmployee,
   useDeleteEmployee,
   useEmployee,
+  useEmployeeOptions,
   useEmployeesList,
+  useManagerCandidates,
   useToggleEmployeeStatus,
   useUpdateEmployee,
 } from './useEmployees';
-import type { Employee, EmployeeListResponse } from '@/types/employee';
+import type { Employee, EmployeeListResponse, EmployeeOptionListResponse } from '@/types/employee';
 
 // Mock the gateway at module level — every test gets a fresh stub.
 vi.mock('@/services/employeesGateway');
@@ -59,6 +61,16 @@ const mockListResponse: EmployeeListResponse = {
     page: 1,
     per_page: 25,
     total: 1,
+    last_page: 1,
+  },
+};
+
+const mockOptionsResponse: EmployeeOptionListResponse = {
+  data: [],
+  meta: {
+    page: 1,
+    per_page: 200,
+    total: 0,
     last_page: 1,
   },
 };
@@ -143,6 +155,45 @@ describe('useEmployee', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(gateway.getEmployee).toHaveBeenCalledWith(mockEmployee.id);
     expect(result.current.data).toEqual(mockEmployee);
+  });
+});
+
+describe('useEmployeeOptions', () => {
+  it('sends a roles array — never role — when given multiple roles', async () => {
+    vi.mocked(gateway.getEmployeeOptions).mockResolvedValue(mockOptionsResponse);
+    const { wrapper } = setup();
+
+    const { result } = renderHook(() => useEmployeeOptions(['user', 'manager']), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(gateway.getEmployeeOptions).toHaveBeenCalledWith({
+      roles: ['user', 'manager'],
+      status: 'active',
+      per_page: 200,
+    });
+
+    const calledWith = vi.mocked(gateway.getEmployeeOptions).mock.calls[0][0];
+    expect(calledWith).not.toHaveProperty('role');
+  });
+});
+
+describe('useManagerCandidates', () => {
+  it('sends a scalar role — never roles — for the single-role picker', async () => {
+    vi.mocked(gateway.getEmployeeOptions).mockResolvedValue(mockOptionsResponse);
+    const { wrapper } = setup();
+
+    // The real live caller of the scalar branch (ProjectForm's PM dropdown).
+    const { result } = renderHook(() => useManagerCandidates(), { wrapper });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(gateway.getEmployeeOptions).toHaveBeenCalledWith({
+      role: 'manager',
+      status: 'active',
+      per_page: 200,
+    });
+
+    const calledWith = vi.mocked(gateway.getEmployeeOptions).mock.calls[0][0];
+    expect(calledWith).not.toHaveProperty('roles');
   });
 });
 
