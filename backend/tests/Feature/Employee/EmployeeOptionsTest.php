@@ -190,4 +190,74 @@ class EmployeeOptionsTest extends TestCase
 
         $this->assertNotContains($inactive->id, $ids);
     }
+
+    /**
+     * The project roster picker asks for engineers and managers in one
+     * call. Admins and accountants must stay out of that list.
+     */
+    public function test_roles_array_selects_engineers_and_managers(): void
+    {
+        $adminEmployee = Employee::factory()->create([
+            'user_id' => $this->makeUser('admin')->id,
+        ]);
+        $accountantEmployee = Employee::factory()->create([
+            'user_id' => $this->makeUser('accountant')->id,
+        ]);
+
+        $ids = collect(
+            $this->as($this->admin)
+                ->getJson('/api/v1/employees/options?roles[]=user&roles[]=manager&status=active')
+                ->assertStatus(200)
+                ->json('data')
+        )->pluck('id')->all();
+
+        $this->assertContains($this->engineerInScope->id, $ids);
+        $this->assertContains($this->engineerOutOfScope->id, $ids);
+        $this->assertContains($this->managerEmployee->id, $ids);
+
+        $this->assertNotContains($adminEmployee->id, $ids);
+        $this->assertNotContains($accountantEmployee->id, $ids);
+        $this->assertNotContains($this->engineerWithoutLogin->id, $ids);
+    }
+
+    /**
+     * A manager staffs their project from the whole firm, so the
+     * multi-role list must be as wide for them as it is for an admin.
+     */
+    public function test_roles_array_is_unscoped_for_a_manager(): void
+    {
+        $ids = collect(
+            $this->as($this->managerUser)
+                ->getJson('/api/v1/employees/options?roles[]=user&roles[]=manager&status=active')
+                ->assertStatus(200)
+                ->json('data')
+        )->pluck('id')->all();
+
+        $this->assertContains($this->engineerOutOfScope->id, $ids);
+        $this->assertContains($this->managerEmployee->id, $ids);
+    }
+
+    /**
+     * The frontend renders an Engineer/Manager badge per row, so each row
+     * has to say which role it is.
+     */
+    public function test_roles_array_rows_carry_their_role(): void
+    {
+        $rows = collect(
+            $this->as($this->admin)
+                ->getJson('/api/v1/employees/options?roles[]=user&roles[]=manager&status=active')
+                ->assertStatus(200)
+                ->json('data')
+        )->keyBy('id');
+
+        $this->assertSame('manager', $rows[$this->managerEmployee->id]['role']);
+        $this->assertSame('user', $rows[$this->engineerInScope->id]['role']);
+    }
+
+    public function test_invalid_role_inside_roles_array_is_rejected(): void
+    {
+        $this->as($this->admin)
+            ->getJson('/api/v1/employees/options?roles[]=user&roles[]=superuser')
+            ->assertStatus(422);
+    }
 }

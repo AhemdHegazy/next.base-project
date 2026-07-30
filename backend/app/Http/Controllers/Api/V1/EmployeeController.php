@@ -54,6 +54,10 @@ class EmployeeController extends Controller
      * + code only — and by the `role:admin,manager` route middleware.
      * Engineers never reach it.
      *
+     * Accepts either a single `role` or a `roles[]` array — the project
+     * roster picker asks for engineers and managers in one call. `roles`
+     * wins when both are supplied.
+     *
      * Must be registered BEFORE the `apiResource` route in api.php so
      * `/employees/options` isn't matched against `{employee}`.
      */
@@ -61,6 +65,8 @@ class EmployeeController extends Controller
     {
         $filters = $request->validate([
             'role' => ['nullable', 'string', 'in:user,manager,admin,accountant'],
+            'roles' => ['nullable', 'array'],
+            'roles.*' => ['string', 'in:user,manager,admin,accountant'],
             'status' => ['nullable', 'string', 'in:active,inactive,terminated'],
             'search' => ['nullable', 'string', 'max:255'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],

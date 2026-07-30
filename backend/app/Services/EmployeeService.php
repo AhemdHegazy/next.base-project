@@ -91,10 +91,11 @@ class EmployeeService
      * `EmployeeOptionResource` (name + code, no personal data) and the
      * route is limited to `role:admin,manager`. Keep both in place.
      *
-     * `role` is matched against the linked user account, so employees
-     * with no login never appear — they can't be assigned work anyway.
+     * `role`/`roles` are matched against the linked user account, so
+     * employees with no login never appear — they can't be assigned work
+     * anyway.
      *
-     * @param  array{role?: string, status?: string, search?: string, per_page?: int}  $filters
+     * @param  array{role?: string, roles?: array<int, string>, status?: string, search?: string, per_page?: int}  $filters
      */
     public function options(array $filters = []): LengthAwarePaginator
     {
@@ -103,11 +104,18 @@ class EmployeeService
         $query->when($filters['search'] ?? null, fn (Builder $q, $term) => $q->search($term));
         $query->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status));
 
+        // One code path for both spellings: `roles[]` is what the project
+        // roster picker sends (engineers + managers in one call), `role`
+        // is the older single-value form still used by the project-manager
+        // and leave-balance pickers. `roles` wins when both are present.
+        // An empty `roles[]` applies no role filter, same as omitting it.
+        $roles = $filters['roles'] ?? (isset($filters['role']) ? [$filters['role']] : null);
+
         $query->when(
-            $filters['role'] ?? null,
-            fn (Builder $q, string $role) => $q->whereHas(
+            $roles,
+            fn (Builder $q, array $roles) => $q->whereHas(
                 'user',
-                fn (Builder $u) => $u->where('users.role', $role),
+                fn (Builder $u) => $u->whereIn('users.role', $roles),
             ),
         );
 
