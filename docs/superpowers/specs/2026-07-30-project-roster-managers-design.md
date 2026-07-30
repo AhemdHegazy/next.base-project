@@ -123,9 +123,13 @@ comment on the component explaining the exemption is kept and updated.
   the picker lists only engineers and that managers never appear. Both blocks are
   rewritten to describe engineers + managers, and the Overview-tab "Team" lines
   (AR line 71, EN line 172) drop "assigned engineers" for "assigned team".
-  `docs-kit/content/features/projects.md` does **not** contain the picker
-  paragraph — it is the original authoring kit and predates it — so it is left
-  untouched.
+  `docs-kit/content/features/projects.md` is the authoring source that
+  `docs:sync` copies *over* the live tree, but it had drifted behind and lacked
+  the picker paragraph entirely. Rather than leave it stale — which would let a
+  future sync silently revert this page — the finished live file is copied over
+  the kit version by hand. The sync script itself is never run: it would delete
+  `src/docs/content/features/leave.md`, which exists only in the live tree
+  (filed as BUG-006).
 - Existing docs screenshots showing the old "Assigned engineers" label become
   stale. Re-shooting them is a follow-up, not part of this change.
 
