@@ -42,8 +42,9 @@ roles: [admin, manager, accountant, user]
 > مهندس أو مدير، مش بس اللي تابعينه إداريًا (بعكس صفحة الموظفين اللي بتفضل متقيّدة بنطاقه).
 >
 > السعر المتوقّع بيتحسب من **متوسّط سعر الساعة لكل أعضاء الفريق المخصّص**. فلو ضيفت مدير للفريق
-> السعر المتوقّع بيزيد، لأن سعر ساعة المدير أعلى من سعر ساعة المهندس — يعني السعر المتوقّع
-> للمشروع ممكن يتغيّر لما تغيّر الفريق، مش بس لما تغيّر التقدير.
+> السعر المتوقّع بيتغيّر — بيزيد عادةً لأن سعر ساعة المدير أعلى من سعر ساعة المهندس، وبيقلّ لو سعر
+> ساعته لسه مش متسجّل. يعني السعر المتوقّع للمشروع ممكن يتغيّر لما تغيّر الفريق، مش بس لما تغيّر
+> التقدير.
 
 ### المدير لما ينشئ مشروع
 
@@ -148,9 +149,9 @@ Click **Add project** and fill in year, version, sector, name, client, service, 
 > page stays scoped).
 >
 > Expected price is computed from the **average hourly rate of everyone on the assigned team**.
-> Adding a manager to the team therefore raises it, because managers bill at a higher rate than
-> engineers — so a project's expected price can move when you change the team, not only when you
-> change the estimate.
+> Adding a manager therefore changes it — usually upward, since managers bill at a higher rate than
+> engineers, but downward if that manager's hourly rate has not been set yet. So a project's expected
+> price can move when you change the team, not only when you change the estimate.
 
 ### When a manager creates a project
 

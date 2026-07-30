@@ -157,15 +157,17 @@ These follow from roster membership and are intended, not defects to fix here:
 - If the project's project manager is also picked into the roster, their pivot
   row is written with `role='lead'` — existing `ProjectService::syncMembers`
   behaviour, now reachable for managers.
-- A rostered manager raises the project's expected price, because expected
+- A rostered manager changes the project's expected price (usually raises it,
+  but lowers it when the manager's hourly rate is unset), because expected
   price is derived from the roster's average `hourly_rate_piasters` and a
-  manager bills at a higher rate than an engineer
-  (`backend/app/Services/ProjectMetricsService.php:86-98`). This can push
-  `cost_vs_estimated_pct` up and flip `estimated_price_breached`, and it can
-  add or remove the project from the accountant's over-budget list
-  (`backend/app/Services/AccountantAnalyticsService.php:290-307`, which
-  mirrors the same average-rate calculation for that list). Accepted: staffing
-  changes are expected to move these derived figures.
+  manager typically bills at a higher rate than an engineer — but `avg()`
+  pulls the figure down for any rostered member whose rate hasn't been set
+  yet (`backend/app/Services/ProjectMetricsService.php:86-98`). This can move
+  `cost_vs_estimated_pct` and flip `estimated_price_breached` in either
+  direction, and it can add or remove the project from the accountant's
+  over-budget list (`backend/app/Services/AccountantAnalyticsService.php:290-307`,
+  which mirrors the same average-rate calculation for that list). Accepted:
+  staffing changes are expected to move these derived figures.
 
 ## Verification
 

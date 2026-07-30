@@ -60,10 +60,27 @@ Status values: `pending` → `in_progress` → `done` → `blocked`
        construct a `RosterOption` always set it; `role: EmployeeRole | null`
        (drop the `?`) would be more precise. Left as-is per that review's
        explicit scope boundary.
-     - A pre-existing eslint warning at `ProjectForm.tsx:404` (a
+     - A pre-existing eslint warning at `ProjectForm.tsx:416` (a
        `console.error` guard inside the roster-sync failure handler) predates
        this feature and was left untouched per that review's explicit scope
-       boundary. -->
+       boundary. (Line number shifts as unrelated comments above it grow —
+       it was 404 originally, then 412, now 416; same single warning each
+       time, not a new one.)
+     - Rosters above 100 members still truncate on save: `/projects/{id}/
+       members` (`ProjectController::members()`) clamps `per_page` to 100
+       server-side regardless of what the client requests, so
+       `ProjectForm.tsx`'s `useProjectMembers(id, { per_page: 200 })` only
+       ever gets the first 100 back. A project with more than 100 team
+       members would still silently lose members 101+ on the next
+       full-replace `PUT /members` save. Raising the endpoint's cap needs
+       its own explicit CLAUDE.md exemption (the 100-row hard cap is a
+       deliberate list-endpoint rule) — not done as part of this fix.
+     - The `manager | delete: ✅` row now documented in `ProjectPolicy`'s
+       docblock (managers can delete any project via admin-equivalence)
+       rests on code inspection only — there is no test in
+       `backend/tests/Feature/Project/` asserting a manager can delete a
+       project they don't manage. Worth adding alongside whatever picks up
+       BUG-005, so the documented behaviour has a regression guard. -->
 
 <!--
 Add one row per file in issues/bugs/ and issues/features/ as they're created.

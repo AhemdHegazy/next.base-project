@@ -147,11 +147,15 @@ export default function ProjectFormPage() {
   // their own reports, which left the PM with an empty roster picker.
   const rosterQuery = useEmployeeOptions(ROSTER_ROLES);
   // Hydrate the picked team list from the project's current roster. Must
-  // request the same per_page=200 cap as the roster picker itself — submit
-  // does a full-replace `PUT /members` from `assigned_employee_ids`, so any
-  // member beyond the default per_page=25 would silently be dropped from the
-  // roster (and lose their project access, timesheet eligibility, and RACI
-  // assignments) the next time this form is saved.
+  // request an explicit, as-large-as-possible per_page — submit does a
+  // full-replace `PUT /members` from `assigned_employee_ids`, so any member
+  // not loaded here would silently be dropped from the roster (and lose
+  // their project access, timesheet eligibility, and RACI assignments) the
+  // next time this form is saved. We ask for 200 to match the roster
+  // picker's own cap, but `/projects/{id}/members` (unlike `/employees/
+  // options`) clamps `per_page` to 100 server-side
+  // (`ProjectController::members()`), so the effective ceiling here is 100,
+  // not 200 — a project with more than 100 members would still truncate.
   const { data: existingMembers } = useProjectMembers(id, { per_page: 200 });
 
   const managerOptions = useMemo<ManagerOption[]>(() => {
@@ -1312,7 +1316,7 @@ function TeamMultiSelect({
                   return (
                     <CommandItem
                       key={option.id}
-                      value={`${option.display_name} ${option.employee_code} ${roleLabel(option.role) ?? ''}`}
+                      value={`${option.display_name} ${option.employee_code} ${label ?? ''}`}
                       onSelect={() => toggle(option.id)}
                     >
                       <Check

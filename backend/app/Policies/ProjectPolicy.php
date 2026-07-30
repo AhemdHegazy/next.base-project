@@ -22,8 +22,10 @@ use App\Models\User;
  * `update()` below is deliberately-retained dormant code: it only takes
  * effect if manager admin-equivalence is ever revoked, at which point
  * update should fall back to "PM of this project" rather than nothing.
- * `delete()` has no such fallback because it was never scoped before
- * admin-equivalence existed.
+ * `delete()` has no PM fallback: it was written simply as
+ * `return $user->isAdmin();` and picked up managers implicitly the moment
+ * `hasRole('admin')` started treating them as admin-equivalent — there was
+ * never a narrower "PM of this project" branch for it to fall back to.
  *
  * `viewAny` is `true` for everyone — the controller injects the
  * appropriate scope into the list query, so each role's index response
