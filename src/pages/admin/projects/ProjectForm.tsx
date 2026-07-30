@@ -80,11 +80,20 @@ import {
   projectFormSchema,
   type ProjectFormValues,
 } from './projectFormSchema';
+import type { EmployeeRole } from '@/types/employee';
 
 // Sentinel the Select uses when the user hasn't picked anything.
 // Stored as empty string in form state (zod allows it); the payload
 // converter maps '' → null so the backend receives a proper nullable.
 const NONE_VALUE = '__none__';
+
+/**
+ * Login roles that may be staffed onto a project's team. Managers are
+ * pickable because a manager can be made responsible for a task on the
+ * project — task assignment and RACI both draw from this roster.
+ * Module-level so the query params object stays referentially stable.
+ */
+const ROSTER_ROLES: EmployeeRole[] = ['user', 'manager'];
 
 export default function ProjectFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -127,13 +136,13 @@ export default function ProjectFormPage() {
   const accountantUsersQuery = useAccountantUsers(canPickAccountant);
   // Project statuses — drives the status dropdown (bounded list).
   const projectStatusesQuery = useProjectStatuses();
-  // Engineer multiselect — engineers only: `role=user` restricts the list
-  // to employees whose linked user account has the engineer role, which
-  // also excludes employees with no login at all (the backend filter is a
-  // whereHas on the user relation). `/employees/options` is used rather
-  // than `/employees` because the latter narrows a manager to their own
-  // reports, which left the PM with an empty roster picker.
-  const engineersQuery = useEmployeeOptions('user');
+  // Roster multiselect — engineers *and* managers: `roles` restricts the
+  // list to employees whose linked user account has one of those roles,
+  // which also excludes employees with no login at all (the backend
+  // filter is a whereHas on the user relation). `/employees/options` is
+  // used rather than `/employees` because the latter narrows a manager to
+  // their own reports, which left the PM with an empty roster picker.
+  const rosterQuery = useEmployeeOptions(ROSTER_ROLES);
   // Hydrate the picked engineer list from the project's current roster.
   const { data: existingMembers } = useProjectMembers(id);
 
@@ -151,23 +160,30 @@ export default function ProjectFormPage() {
     return [...candidates, ...assignedButNotCandidates];
   }, [managerCandidatesQuery.data, existing]);
 
-  // Rosters saved before this filter existed can hold non-engineers (a PM
-  // marked as lead, say). Merge those rows into the options so their chips
-  // still render and stay removable — without this they'd vanish from the
-  // UI but silently survive the next roster sync.
-  const engineerOptions = useMemo<EngineerOption[]>(() => {
-    const toOption = (e: { id: string; display_name: string; employee_code: string }) => ({
+  // Rosters saved before this picker existed can hold people the options
+  // call doesn't return (an admin marked as lead, say). Merge those rows
+  // into the options so their chips still render and stay removable —
+  // without this they'd vanish from the UI but silently survive the next
+  // roster sync. `/projects/{id}/members` nests the login under `user`,
+  // so the role comes from a different place than for candidates.
+  const rosterOptions = useMemo<RosterOption[]>(() => {
+    const candidates = (rosterQuery.data?.data ?? []).map(e => ({
       id: e.id,
       display_name: e.display_name,
       employee_code: e.employee_code,
-    });
-    const candidates = (engineersQuery.data?.data ?? []).map(toOption);
+      role: e.role ?? null,
+    }));
     const candidateIds = new Set(candidates.map(e => e.id));
     const assignedButNotCandidates = (existingMembers?.data ?? [])
       .filter(m => !candidateIds.has(m.id))
-      .map(toOption);
+      .map(m => ({
+        id: m.id,
+        display_name: m.display_name,
+        employee_code: m.employee_code,
+        role: m.user?.role ?? null,
+      }));
     return [...candidates, ...assignedButNotCandidates];
-  }, [engineersQuery.data, existingMembers]);
+  }, [rosterQuery.data, existingMembers]);
 
   // Label the `:id` crumb in edit mode (no-op on the add route, where
   // `id` is undefined). `edit` resolves to a static label.
@@ -798,16 +814,16 @@ export default function ProjectFormPage() {
           </Card>
         )}
 
-        {/* Assigned engineers — visible for both admins and the
-            project's manager. Saved separately via PUT /members. */}
+        {/* Assigned team — visible for both admins and the project's
+            manager. Saved separately via PUT /members. */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Assigned engineers</CardTitle>
+            <CardTitle className="text-base">Assigned team</CardTitle>
             <CardDescription>
-              Engineers on this project's team. Only assigned engineers can log
-              hours against the project. The list shows active employees with an
-              engineer login account — managers, admins and accountants are not
-              listed.
+              Engineers and managers on this project's team. Only assigned
+              members can log hours against the project. The list shows active
+              employees with an engineer or manager login account — admins and
+              accountants are not listed.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -815,11 +831,11 @@ export default function ProjectFormPage() {
               control={control}
               name="assigned_employee_ids"
               render={({ field }) => (
-                <EngineerMultiSelect
+                <TeamMultiSelect
                   value={field.value}
                   onChange={field.onChange}
-                  options={engineerOptions}
-                  loading={engineersQuery.isLoading}
+                  options={rosterOptions}
+                  loading={rosterQuery.isLoading}
                 />
               )}
             />
@@ -1192,14 +1208,36 @@ function ManagerMultiSelect({
 }
 
 /** What the roster picker needs to label and submit a choice. */
-type EngineerOption = {
+type RosterOption = {
   id: string;
   display_name: string;
   employee_code: string;
+  /** Linked login role; null when unknown (legacy roster rows). */
+  role?: EmployeeRole | null;
 };
 
 /**
- * Multi-select picker for the engineer roster.
+ * Human label for a roster member's login role. Returns null for an
+ * unknown role so the caller renders no badge rather than a guess.
+ */
+function roleLabel(role?: EmployeeRole | null): string | null {
+  switch (role) {
+    case 'user':
+      return 'Engineer';
+    case 'manager':
+      return 'Manager';
+    case 'admin':
+      return 'Admin';
+    case 'accountant':
+      return 'Accountant';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Multi-select picker for the project team roster — engineers and
+ * managers, each tagged with its role.
  *
  * Bounded list (the parent caps `per_page=200` on the backing query)
  * so this is intentionally NOT paginated — search-as-you-type filtering
@@ -1208,7 +1246,7 @@ type EngineerOption = {
  * search; until then keeping everything client-side avoids a round-trip
  * on every keystroke.
  */
-function EngineerMultiSelect({
+function TeamMultiSelect({
   value,
   onChange,
   options,
@@ -1216,7 +1254,7 @@ function EngineerMultiSelect({
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
-  options: EngineerOption[];
+  options: RosterOption[];
   loading: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -1249,19 +1287,20 @@ function EngineerMultiSelect({
             disabled={loading}
           >
             {value.length === 0
-              ? 'Select engineers…'
-              : `${value.length} engineer${value.length === 1 ? '' : 's'} selected`}
+              ? 'Select team members…'
+              : `${value.length} member${value.length === 1 ? '' : 's'} selected`}
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
           <Command>
-            <CommandInput placeholder="Search engineers…" />
+            <CommandInput placeholder="Search team members…" />
             <CommandList>
-              <CommandEmpty>No engineers found.</CommandEmpty>
+              <CommandEmpty>No team members found.</CommandEmpty>
               <CommandGroup>
                 {options.map(option => {
                   const isSelected = selectedSet.has(option.id);
+                  const label = roleLabel(option.role);
                   return (
                     <CommandItem
                       key={option.id}
@@ -1275,6 +1314,14 @@ function EngineerMultiSelect({
                         )}
                       />
                       <span className="flex-1">{option.display_name}</span>
+                      {label && (
+                        <Badge
+                          variant="outline"
+                          className="ml-2 shrink-0 px-1.5 py-0 text-[10px] font-normal"
+                        >
+                          {label}
+                        </Badge>
+                      )}
                       <span className="ml-2 text-xs text-muted-foreground">
                         {option.employee_code}
                       </span>
@@ -1289,19 +1336,27 @@ function EngineerMultiSelect({
 
       {selectedOptions.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {selectedOptions.map(opt => (
-            <Badge key={opt.id} variant="secondary" className="gap-1 pr-1">
-              {opt.display_name}
-              <button
-                type="button"
-                aria-label={`Remove ${opt.display_name}`}
-                onClick={() => remove(opt.id)}
-                className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </Badge>
-          ))}
+          {selectedOptions.map(opt => {
+            const label = roleLabel(opt.role);
+            return (
+              <Badge key={opt.id} variant="secondary" className="gap-1 pr-1">
+                {opt.display_name}
+                {label && (
+                  <span className="ml-1 text-[10px] uppercase opacity-70">
+                    {label}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label={`Remove ${opt.display_name}`}
+                  onClick={() => remove(opt.id)}
+                  className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </Badge>
+            );
+          })}
         </div>
       )}
     </div>
