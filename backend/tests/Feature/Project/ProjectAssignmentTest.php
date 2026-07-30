@@ -5,6 +5,7 @@ namespace Tests\Feature\Project;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\User;
+use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -26,6 +27,11 @@ class ProjectAssignmentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // The `feature:projects` middleware is fail-closed, so without the
+        // flag rows every request in this class 503s. Matches every other
+        // class in tests/Feature/Project.
+        $this->seed(FeatureFlagSeeder::class);
 
         $this->admin = User::create([
             'name' => 'Admin',
@@ -238,5 +244,38 @@ class ProjectAssignmentTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertCount(2, $response->json('data'));
+    }
+
+    /**
+     * A manager may be staffed onto a project's roster alongside
+     * engineers — the roster is what task assignment and RACI draw from,
+     * so a manager who is not on it cannot own a task on the project.
+     *
+     * This pins behaviour the request layer already allows
+     * (`SyncProjectMembersRequest` validates ids, not roles). It guards
+     * against a future role restriction being added there.
+     */
+    public function test_a_manager_can_be_staffed_onto_the_roster(): void
+    {
+        $project = Project::factory()->create([
+            'project_manager_id' => $this->otherManagerEmployee->id,
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [$this->managerEmployee->id, $this->engineerEmployee->id],
+            ])->assertStatus(200);
+
+        $this->assertDatabaseCount('project_employee', 2);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $this->managerEmployee->id,
+            'role' => 'member',
+        ]);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $this->engineerEmployee->id,
+            'role' => 'member',
+        ]);
     }
 }
