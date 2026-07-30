@@ -139,6 +139,12 @@ export interface EmployeeOption {
 /** Query string params accepted by `GET /api/v1/employees/options`. */
 export interface EmployeeOptionsParams {
   role?: EmployeeRole;
+  /**
+   * Multi-role variant, serialized as `roles[]=user&roles[]=manager`.
+   * Takes precedence over `role` server-side. Used by the project roster
+   * picker, which offers engineers and managers as one list.
+   */
+  roles?: EmployeeRole[];
   status?: EmployeeStatus;
   search?: string;
   page?: number;

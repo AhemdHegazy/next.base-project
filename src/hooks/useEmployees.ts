@@ -34,6 +34,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import type {
   EmployeeCreatePayload,
   EmployeeListParams,
+  EmployeeOptionsParams,
   EmployeeRole,
   EmployeeUpdatePayload,
 } from '@/types/employee';
@@ -52,18 +53,27 @@ export function useEmployeesList(params: EmployeeListParams = {}) {
 }
 
 /**
- * Employees with a login of the given role, for picker dropdowns.
+ * Employees with a login of the given role (or any of the given roles),
+ * for picker dropdowns.
  *
  * Backed by `/employees/options`, NOT `/employees` — the list endpoint
  * narrows managers to their own reports, which left a PM staffing a
  * project from an empty dropdown. Options is company-wide for admins
- * and managers alike and returns name + code only.
+ * and managers alike and returns name + code + role only.
+ *
+ * Pass an array to get several roles in one request — the project roster
+ * picker asks for `['user', 'manager']`.
  *
  * Pagination is exempt here per CLAUDE.md (bounded picker list,
  * hard-capped at per_page=200 server-side).
  */
-export function useEmployeeOptions(role: EmployeeRole, enabled = true) {
-  const params = { role, status: 'active' as const, per_page: 200 };
+export function useEmployeeOptions(
+  role: EmployeeRole | EmployeeRole[],
+  enabled = true,
+) {
+  const params: EmployeeOptionsParams = Array.isArray(role)
+    ? { roles: role, status: 'active', per_page: 200 }
+    : { role, status: 'active', per_page: 200 };
 
   return useQuery({
     queryKey: [...EMPLOYEES_KEY, 'options', params],

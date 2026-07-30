@@ -13,6 +13,7 @@ import {
   laravelPut,
   laravelUpload,
 } from '@/integrations/laravel/client';
+import type { LaravelGetParams } from '@/integrations/laravel/client';
 import type {
   Employee,
   EmployeeCreatePayload,
@@ -57,9 +58,11 @@ export async function getEmployees(
 export async function getEmployeeOptions(
   params: EmployeeOptionsParams = {},
 ): Promise<EmployeeOptionListResponse> {
+  // `LaravelGetParams` (not the scalar-only Record used by the other
+  // getters) so `roles: ['user','manager']` survives as `roles[]=…`.
   return laravelGetPaginated<EmployeeOption>(
     '/employees/options',
-    params as Record<string, string | number | boolean | undefined | null>,
+    params as LaravelGetParams,
   );
 }
 
