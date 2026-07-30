@@ -2,7 +2,7 @@
  * HoursTab — Project-detail Hours rollup.
  *
  * Two KPI cards (Estimated vs. Logged), a date-range filter, and a
- * per-engineer breakdown table. Approved-hours only — matches the
+ * per-team-member breakdown table. Approved-hours only — matches the
  * rest of the reporting stack.
  */
 
@@ -131,12 +131,14 @@ export function HoursTab({ projectId }: HoursTabProps) {
         </CardContent>
       </Card>
 
-      {/* Per-Engineer Breakdown */}
+      {/* Per-Team-Member Breakdown. `by_engineer` is the API field name —
+          keep it; only the display text below changed to match the
+          "assigned team" vocabulary (a rostered manager can appear here). */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="text-base flex items-center gap-2">
             <Users className="h-4 w-4 text-muted-foreground" />
-            Hours by Engineer
+            Hours by Team Member
             {data && (
               <span className="text-xs font-normal text-muted-foreground ml-2">
                 ({data.by_engineer.length})
@@ -163,7 +165,7 @@ export function HoursTab({ projectId }: HoursTabProps) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Engineer</TableHead>
+                  <TableHead>Team member</TableHead>
                   <TableHead className="text-right">Regular</TableHead>
                   <TableHead className="text-right">Overtime</TableHead>
                   <TableHead className="text-right">Total</TableHead>

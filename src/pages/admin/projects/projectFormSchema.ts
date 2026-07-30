@@ -123,9 +123,9 @@ export const projectFormSchema = z.object({
   // or "no accountant" on update.
   accountant_id: uuidOrEmpty,
 
-  // Engineer roster. Saved separately via PUT /projects/{id}/members
-  // after the project itself is created/updated; the create/update
-  // payload converter strips this field on its way out.
+  // Team roster (engineers and managers). Saved separately via
+  // PUT /projects/{id}/members after the project itself is created/updated;
+  // the create/update payload converter strips this field on its way out.
   assigned_employee_ids: z
     .array(
       z
@@ -262,7 +262,7 @@ export function formValuesToCreatePayload(
     project_status_id: values.project_status_id,
   };
   // Note: `assigned_employee_ids` is intentionally NOT included here —
-  // the engineer roster is saved separately via the members endpoint.
+  // the team roster is saved separately via the members endpoint.
 }
 
 export function formValuesToUpdatePayload(

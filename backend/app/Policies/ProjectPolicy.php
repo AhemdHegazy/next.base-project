@@ -8,22 +8,32 @@ use App\Models\User;
 /**
  * RegD ERP role matrix for the Project model.
  *
- *               | viewAny | view (scoped) | create | update             | delete
- *  -------------|---------|---------------|--------|--------------------|-------
- *  admin        | ✅      | ✅ (any)      | ✅     | ✅                 | ✅
- *  manager      | ✅      | ✅ if PM      | ✅     | ✅ if PM           | ❌
- *  user (eng.)  | ✅      | ✅ if member  | ❌     | ❌                 | ❌
+ *               | viewAny | view (scoped) | create | update | delete
+ *  -------------|---------|---------------|--------|--------|-------
+ *  admin        | ✅      | ✅ (any)      | ✅     | ✅     | ✅
+ *  manager      | ✅      | ✅ (any)      | ✅     | ✅     | ✅
+ *  user (eng.)  | ✅      | ✅ if member  | ❌     | ❌     | ❌
+ *
+ * Managers are admin-equivalent (see CLAUDE.md): `update()` and
+ * `delete()` both return `true` at their `isAdmin()` branch, and
+ * `User::isAdmin()` → `hasRole('admin')` is `true` for the `manager`
+ * role too — so in practice a manager can update or delete *any*
+ * project, not only one they manage. The `isManager()` branch inside
+ * `update()` below is deliberately-retained dormant code: it only takes
+ * effect if manager admin-equivalence is ever revoked, at which point
+ * update should fall back to "PM of this project" rather than nothing.
+ * `delete()` has no such fallback because it was never scoped before
+ * admin-equivalence existed.
  *
  * `viewAny` is `true` for everyone — the controller injects the
  * appropriate scope into the list query, so each role's index response
  * is automatically narrowed.
  *
- * `view` enforces the per-row scope: a manager can only view a project
- * they manage, an engineer only one they're assigned to.
- *
- * `update` lets the project's PM edit it (so managers can re-pick the
- * engineer roster). Managers may `create` projects (they become the PM
- * server-side); only an admin can `delete`.
+ * `view` enforces the per-row scope for non-admin-equivalent roles: an
+ * engineer may only view a project they're assigned to. A manager's
+ * `view` branch below still checks "is this project's PM", but that
+ * check is moot in practice — the `isAdmin()` branch above it already
+ * returns `true` for managers first.
  */
 class ProjectPolicy
 {

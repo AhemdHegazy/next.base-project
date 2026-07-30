@@ -91,7 +91,10 @@ const NONE_VALUE = '__none__';
  * Login roles that may be staffed onto a project's team. Managers are
  * pickable because a manager can be made responsible for a task on the
  * project — task assignment and RACI both draw from this roster.
- * Module-level so the query params object stays referentially stable.
+ * Module-level as a single source of truth for the role set — NOT for
+ * referential stability: `useEmployeeOptions` builds a fresh `params`
+ * object on every render regardless, and TanStack Query hashes `queryKey`
+ * structurally, so identity of this array doesn't affect cache behaviour.
  */
 const ROSTER_ROLES: EmployeeRole[] = ['user', 'manager'];
 
@@ -143,8 +146,13 @@ export default function ProjectFormPage() {
   // used rather than `/employees` because the latter narrows a manager to
   // their own reports, which left the PM with an empty roster picker.
   const rosterQuery = useEmployeeOptions(ROSTER_ROLES);
-  // Hydrate the picked team list from the project's current roster.
-  const { data: existingMembers } = useProjectMembers(id);
+  // Hydrate the picked team list from the project's current roster. Must
+  // request the same per_page=200 cap as the roster picker itself — submit
+  // does a full-replace `PUT /members` from `assigned_employee_ids`, so any
+  // member beyond the default per_page=25 would silently be dropped from the
+  // roster (and lose their project access, timesheet eligibility, and RACI
+  // assignments) the next time this form is saved.
+  const { data: existingMembers } = useProjectMembers(id, { per_page: 200 });
 
   const managerOptions = useMemo<ManagerOption[]>(() => {
     const candidates = managerCandidatesQuery.data?.data ?? [];
@@ -1304,7 +1312,7 @@ function TeamMultiSelect({
                   return (
                     <CommandItem
                       key={option.id}
-                      value={`${option.display_name} ${option.employee_code}`}
+                      value={`${option.display_name} ${option.employee_code} ${roleLabel(option.role) ?? ''}`}
                       onSelect={() => toggle(option.id)}
                     >
                       <Check

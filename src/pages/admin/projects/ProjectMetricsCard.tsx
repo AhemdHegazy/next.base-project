@@ -228,7 +228,7 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
               </div>
               {data.estimated_price_piasters === null ? (
                 <p className="text-xs text-muted-foreground">
-                  Set the admin estimate and assign engineers to compute an expected price.
+                  Set the admin estimate and assign a team to compute an expected price.
                 </p>
               ) : (
                 <>

@@ -4,7 +4,7 @@
  * Path: /admin/projects/:id
  *
  * Read-only overview with Edit + Archive actions. Shows every field
- * from the projects table plus the lead PM and engineer roster.
+ * from the projects table plus the lead PM and assigned team roster.
  * Includes tabs for Files and Payments (shared components).
  */
 
