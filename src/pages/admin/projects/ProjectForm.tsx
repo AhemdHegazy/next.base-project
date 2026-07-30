@@ -143,7 +143,7 @@ export default function ProjectFormPage() {
   // used rather than `/employees` because the latter narrows a manager to
   // their own reports, which left the PM with an empty roster picker.
   const rosterQuery = useEmployeeOptions(ROSTER_ROLES);
-  // Hydrate the picked engineer list from the project's current roster.
+  // Hydrate the picked team list from the project's current roster.
   const { data: existingMembers } = useProjectMembers(id);
 
   const managerOptions = useMemo<ManagerOption[]>(() => {
@@ -388,7 +388,7 @@ export default function ProjectFormPage() {
         savedCode = created.code;
       }
 
-      // Sync the engineer roster after the project itself is saved.
+      // Sync the team roster after the project itself is saved.
       // If only this second call fails, the project still exists — tell
       // the user to retry from the edit page rather than rolling back.
       try {
@@ -398,7 +398,7 @@ export default function ProjectFormPage() {
         });
       } catch (rosterError) {
         toast.error(
-          'Project saved, but the engineer roster could not be updated. Open the project to retry.',
+          'Project saved, but the team roster could not be updated. Open the project to retry.',
         );
         navigate(area(`/projects/${savedId}`));
         // eslint-disable-next-line no-console
