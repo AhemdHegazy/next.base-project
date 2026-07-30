@@ -30,12 +30,16 @@ roles: [admin, manager, accountant, user]
 اضغط **Add project**، واملأ السنة والإصدار والقطاع والاسم والعميل والخدمة والتقديرات (ساعات/تكلفة/عقد).
 المدير يقدر يشوف تفاصيل المشروع لكن الإنشاء والتعديل للأدمن.
 
-> قائمة **Assigned engineers** بتعرض بس الموظفين النشطين اللي عندهم حساب دخول بدور **مهندس (user)**.
-> الأدمن والمديرين والمحاسبين مش بيظهروا فيها، وكمان الموظفين اللي لسه من غير حساب دخول — لازم
-> تعمل للموظف حساب من صفحة الموظفين الأول عشان يقدر يتخصص للمشروع ويسجّل ساعات.
+> قائمة **Assigned team** بتعرض الموظفين النشطين اللي عندهم حساب دخول بدور **مهندس (user)**
+> أو **مدير (manager)**، وكل صف بيوضّح دوره. الأدمن والمحاسبين مش بيظهروا فيها، وكمان الموظفين
+> اللي لسه من غير حساب دخول — لازم تعمل للموظف حساب من صفحة الموظفين الأول عشان يقدر يتخصص
+> للمشروع ويسجّل ساعات.
 >
-> القائمة دي بتبقى على مستوى الشركة كلها للأدمن وللمدير — المدير بيختار فريق مشروعه من أي مهندس،
-> مش بس اللي تابعينه إداريًا (بعكس صفحة الموظفين اللي بتفضل متقيّدة بنطاقه).
+> المديرين بيظهروا في القائمة عشان تقدر تخلّي مدير مسؤول عن مهمة في المشروع — تخصيص المهام
+> و RACI بيقروا من فريق المشروع، فالمدير لازم يكون في الفريق الأول.
+>
+> القائمة دي بتبقى على مستوى الشركة كلها للأدمن وللمدير — المدير بيختار فريق مشروعه من أي
+> مهندس أو مدير، مش بس اللي تابعينه إداريًا (بعكس صفحة الموظفين اللي بتفضل متقيّدة بنطاقه).
 
 ### المدير لما ينشئ مشروع
 
@@ -68,7 +72,7 @@ roles: [admin, manager, accountant, user]
 وتحتها **ستة تبويبات**:
 
 **Overview (نظرة عامة)** — بيانات المشروع الأساسية (العميل، الخدمة، القطاع، الحالة، الدفعة القادمة)
-والفريق (مدير المشروع والمهندسين المخصصين).
+والفريق (مدير المشروع وأعضاء الفريق المخصصين).
 
 ![نظرة عامة على المشروع](../../screenshots/admin/project-overview.png)
 
@@ -126,13 +130,18 @@ Projects are the backbone that hours and invoicing attach to. Each project has a
 Click **Add project** and fill in year, version, sector, name, client, service, and estimates
 (hours / cost / contract). Managers can view project detail, but creating and editing is admin‑only.
 
-> The **Assigned engineers** picker only lists active employees who have a login account with the
-> **engineer (user)** role. Admins, managers and accountants never appear there, and neither do
-> employees without a login — create the account from the Employees page first so they can be put on
-> the roster and log hours.
+> The **Assigned team** picker lists active employees who have a login account with the
+> **engineer (user)** or **manager** role, and tags each row with its role. Admins and
+> accountants never appear there, and neither do employees without a login — create the
+> account from the Employees page first so they can be put on the roster and log hours.
 >
-> That list is company-wide for admins and managers alike: a manager staffs their project from any
-> engineer in the firm, not only their own direct reports (the Employees page stays scoped).
+> Managers appear in the list so a manager can be made responsible for a task on the
+> project: task assignment and RACI both draw from the project team, so a manager has to be
+> on the team first.
+>
+> That list is company-wide for admins and managers alike: a manager staffs their project
+> from any engineer or manager in the firm, not only their own direct reports (the Employees
+> page stays scoped).
 
 ### When a manager creates a project
 
@@ -169,7 +178,7 @@ When you open a project, the top shows a finance summary and cards (contract val
 hours vs. estimate), and below them are **six tabs**:
 
 **Overview** — core project data (client, service, sector, status, next payment) and the Team
-(project manager and assigned engineers).
+(project manager and assigned team).
 
 ![Project overview](../../screenshots/admin/project-overview.png)
 

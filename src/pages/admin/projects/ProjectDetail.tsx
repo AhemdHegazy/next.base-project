@@ -386,7 +386,7 @@ export default function ProjectDetailPage() {
                       </div>
                     ) : '—'}
                   </DetailRow>
-                  <DetailRow label={`Assigned engineers (${project.assigned_employees?.length ?? 0})`}>
+                  <DetailRow label={`Assigned team (${project.assigned_employees?.length ?? 0})`}>
                     {project.assigned_employees && project.assigned_employees.length > 0 ? (
                       <div className="flex flex-wrap gap-2">
                         {project.assigned_employees.map(eng => (
@@ -404,7 +404,7 @@ export default function ProjectDetailPage() {
                         ))}
                       </div>
                     ) : (
-                      <span className="text-muted-foreground">No engineers assigned yet.</span>
+                      <span className="text-muted-foreground">No team members assigned yet.</span>
                     )}
                   </DetailRow>
                 </dl>
