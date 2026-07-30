@@ -119,10 +119,13 @@ comment on the component explaining the exemption is kept and updated.
   state becomes "No team members assigned yet." The `lead` pivot badge behaviour
   is untouched.
 - Docs, per the CLAUDE.md definition of done: `src/docs/content/features/projects.md`
-  states in both the AR block (line 33) and the EN block (lines 129-135) that the
-  picker lists only engineers and that managers never appear. Both blocks are
-  rewritten to describe engineers + managers. `docs-kit/content/features/projects.md`
-  mirrors the same text and receives the same edit.
+  states in both the AR block (lines 33-38) and the EN block (lines 129-135) that
+  the picker lists only engineers and that managers never appear. Both blocks are
+  rewritten to describe engineers + managers, and the Overview-tab "Team" lines
+  (AR line 71, EN line 172) drop "assigned engineers" for "assigned team".
+  `docs-kit/content/features/projects.md` does **not** contain the picker
+  paragraph — it is the original authoring kit and predates it — so it is left
+  untouched.
 - Existing docs screenshots showing the old "Assigned engineers" label become
   stale. Re-shooting them is a follow-up, not part of this change.
 
