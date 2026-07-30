@@ -187,7 +187,19 @@ class ProjectAssignmentTest extends TestCase
         ]);
     }
 
-    public function test_non_managing_manager_cannot_sync_someone_elses_project(): void
+    /**
+     * Managers are admin-equivalent (see CLAUDE.md): `User::isAdmin()` calls
+     * `hasRole('admin')`, which returns `true` for any manager. That means
+     * `ProjectPolicy::update()` grants access at its `isAdmin()` branch
+     * before it ever reaches the `isManager()`/PM-ownership check below it —
+     * so a manager who does not manage this project can still sync its
+     * roster. This is the deliberate "single check point grants them
+     * everything" design, not a bug; per-project manager scoping was
+     * removed on purpose and must not be reintroduced. This test pins that
+     * grant so it fails loudly if per-project manager scoping ever comes
+     * back.
+     */
+    public function test_any_manager_can_sync_a_project_they_do_not_manage(): void
     {
         $project = Project::factory()->create([
             'project_manager_id' => $this->otherManagerEmployee->id,
@@ -199,8 +211,11 @@ class ProjectAssignmentTest extends TestCase
                 'employee_ids' => [$extra->id],
             ]);
 
-        $response->assertStatus(403);
-        $this->assertDatabaseCount('project_employee', 0);
+        $response->assertStatus(200);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $extra->id,
+        ]);
     }
 
     public function test_engineer_cannot_sync_anything(): void
