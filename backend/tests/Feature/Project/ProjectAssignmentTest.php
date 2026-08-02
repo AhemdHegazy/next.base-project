@@ -293,4 +293,49 @@ class ProjectAssignmentTest extends TestCase
             'role' => 'member',
         ]);
     }
+
+    /**
+     * The scenario the roster picker was widened for: a manager opens a
+     * project they lead and staffs *themselves* plus a peer manager onto the
+     * team, so both become eligible task assignees.
+     *
+     * Creating a project does not put anyone on the roster — `create()` syncs
+     * the `managers()` (PM) pivot, never `employees()` — so a PM who wants to
+     * own a task has to add themselves here deliberately.
+     *
+     * The acting manager is this project's PM, so `syncMembers` writes their
+     * pivot row as 'lead'; the peer manager is a plain member.
+     */
+    public function test_manager_can_staff_themselves_and_a_peer_onto_their_own_project(): void
+    {
+        $project = Project::factory()->create([
+            'project_manager_id' => $this->managerEmployee->id,
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->putJson("/api/v1/projects/{$project->id}/members", [
+                'employee_ids' => [
+                    $this->managerEmployee->id,
+                    $this->otherManagerEmployee->id,
+                    $this->engineerEmployee->id,
+                ],
+            ])->assertStatus(200);
+
+        $this->assertDatabaseCount('project_employee', 3);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $this->managerEmployee->id,
+            'role' => 'lead',
+        ]);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $this->otherManagerEmployee->id,
+            'role' => 'member',
+        ]);
+        $this->assertDatabaseHas('project_employee', [
+            'project_id' => $project->id,
+            'employee_id' => $this->engineerEmployee->id,
+            'role' => 'member',
+        ]);
+    }
 }

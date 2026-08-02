@@ -764,4 +764,84 @@ class TaskControllerTest extends TestCase
         $this->assertContains($mine->id, $ids);
         $this->assertNotContains($foreign->id, $ids);
     }
+
+    // ---------------------------------------------------------------------
+    // Managers as task assignees — the point of widening the roster picker
+    // ---------------------------------------------------------------------
+
+    /**
+     * End-to-end proof of the workflow the "Assigned team" picker exists for:
+     * a manager staffs themselves and a peer manager onto their project, and
+     * both then become valid RACI assignees on that project's tasks.
+     *
+     * The roster is the only gate — `TaskService::syncAssignments` checks
+     * `project_employee` membership and applies no role rule — so the first
+     * leg asserts the rejection *before* staffing, to prove the second leg
+     * passes because of the roster change and not because assignment is
+     * unguarded.
+     *
+     * Every request here acts as the same manager: the JWT guard caches the
+     * first authenticated user for the whole test method, so switching actors
+     * mid-method would silently run later requests as the first one.
+     */
+    public function test_manager_can_assign_themselves_and_a_peer_manager_once_rostered(): void
+    {
+        $peerManagerEmployee = Employee::factory()->create([
+            'user_id' => $this->makeUser('manager')->id,
+        ]);
+
+        // Before staffing: neither manager is on the roster, so the assignment
+        // is refused even though the actor manages the project.
+        $this->as($this->managerUser)
+            ->postJson('/api/v1/tasks', $this->validTaskPayload(
+                $this->managedProject,
+                'Refused before staffing',
+                $this->managerEmployee,
+            ))
+            ->assertStatus(422);
+
+        $this->assertDatabaseMissing('tasks', ['title' => 'Refused before staffing']);
+
+        // Staff both managers alongside the existing engineer.
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/projects/{$this->managedProject->id}/members", [
+                'employee_ids' => [
+                    $this->engineerEmployee->id,
+                    $this->managerEmployee->id,
+                    $peerManagerEmployee->id,
+                ],
+            ])
+            ->assertStatus(200);
+
+        // After staffing: both managers are accepted as RACI assignees.
+        $taskId = $this->as($this->managerUser)
+            ->postJson('/api/v1/tasks', array_merge(
+                $this->validTaskPayload($this->managedProject, 'Owned by managers'),
+                [
+                    'assignments' => [
+                        [
+                            'employee_id' => $this->managerEmployee->id,
+                            'raci_role' => TaskRaciRole::Responsible->value,
+                        ],
+                        [
+                            'employee_id' => $peerManagerEmployee->id,
+                            'raci_role' => TaskRaciRole::Accountable->value,
+                        ],
+                    ],
+                ],
+            ))
+            ->assertStatus(201)
+            ->json('data.id');
+
+        $this->assertDatabaseHas('task_assignments', [
+            'task_id' => $taskId,
+            'employee_id' => $this->managerEmployee->id,
+            'raci_role' => TaskRaciRole::Responsible->value,
+        ]);
+        $this->assertDatabaseHas('task_assignments', [
+            'task_id' => $taskId,
+            'employee_id' => $peerManagerEmployee->id,
+            'raci_role' => TaskRaciRole::Accountable->value,
+        ]);
+    }
 }
