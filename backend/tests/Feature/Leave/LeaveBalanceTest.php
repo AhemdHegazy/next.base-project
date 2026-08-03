@@ -122,24 +122,28 @@ class LeaveBalanceTest extends LeaveTestCase
     }
 
     /**
-     * Managers are admin-equivalent, so the admin balance endpoints accept
-     * them — both the listing and the adjustment.
+     * Manager admin-equivalence is revoked: `EmployeeLeaveBalancePolicy`'s
+     * viewAny()/manage() abilities have no manager branch — the
+     * `admin/leave-balances` routes sit behind the literal `role:admin`
+     * group (routes/api.php:362), not `role:admin,manager`, and the
+     * controller's own docblock says so. Both the listing and the
+     * adjustment now 403 for a manager, same as an engineer.
      */
-    public function test_manager_can_touch_admin_balance_endpoints(): void
+    public function test_manager_cannot_touch_admin_balance_endpoints(): void
     {
         $type = $this->annualType();
         $balance = $this->allocate($this->engineer, $type, 21);
 
         $this->as($this->managerUser)
             ->getJson('/api/v1/admin/leave-balances')
-            ->assertStatus(200);
+            ->assertStatus(403);
 
         $this->as($this->managerUser)
             ->putJson("/api/v1/admin/leave-balances/{$balance->id}", [
                 'adjustment_days' => 30,
                 'reason' => 'manager adjustment',
             ])
-            ->assertStatus(200);
+            ->assertStatus(403);
     }
 
     public function test_admin_allocates_single_balance_and_duplicate_is_rejected(): void
