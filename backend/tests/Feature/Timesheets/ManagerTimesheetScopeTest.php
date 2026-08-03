@@ -205,6 +205,7 @@ class ManagerTimesheetScopeTest extends TestCase
         $response->assertStatus(200);
         $names = collect($response->json('data'))->pluck('employee_name')->unique()->all();
 
+        $this->assertContains($engineer->full_name_en, $names);
         $this->assertNotContains($outsider->full_name_en, $names);
     }
 
