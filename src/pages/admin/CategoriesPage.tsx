@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, MoreVertical, Pencil, Trash2, Info } from 'lucide-react';
+import { Plus, MoreVertical, Pencil, Trash2, Info, Gauge } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { adminApi } from '@/services/adminApiService';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { useEnglishFields } from '@/hooks/useEnglishFields';
+import { LevelBandsSheet } from '@/components/admin/LevelBandsSheet';
 
 export interface SkillDomain {
   id: number;
@@ -40,6 +41,7 @@ export interface SkillDomain {
   order: number;
   questions_count?: number;
   career_paths_count?: number;
+  levels_count?: number;
 }
 
 interface FormState {
@@ -78,6 +80,7 @@ export default function CategoriesPage() {
   const [deleting, setDeleting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
+  const [levelsFor, setLevelsFor] = useState<SkillDomain | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -165,6 +168,7 @@ export default function CategoriesPage() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" style={{ direction: 'rtl' }}>
         <DropdownMenuItem onClick={() => openEdit(item)}><Pencil className="ml-2 h-4 w-4" /> تعديل</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setLevelsFor(item)}><Gauge className="ml-2 h-4 w-4" /> المستويات</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-destructive" onClick={() => setDeleteItem(item)}>
           <Trash2 className="ml-2 h-4 w-4" /> حذف
@@ -240,16 +244,17 @@ export default function CategoriesPage() {
                 <TableHead className="text-right">اللون</TableHead>
                 <TableHead className="text-right">الوزن</TableHead>
                 <TableHead className="text-right">الأسئلة</TableHead>
+                <TableHead className="text-right">المستويات</TableHead>
                 <TableHead className="text-right">المسارات والأدوار</TableHead>
                 <TableHead className="text-right">الإجراءات</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
-                <AdminShimmer cols={7} rows={4} />
+                <AdminShimmer cols={8} rows={4} />
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground py-8">لا توجد مجالات</TableCell>
+                  <TableCell colSpan={8} className="text-center text-muted-foreground py-8">لا توجد مجالات</TableCell>
                 </TableRow>
               ) : (
                 [...items].sort((a, b) => a.order - b.order).map((item, idx) => (
@@ -269,6 +274,11 @@ export default function CategoriesPage() {
                     </TableCell>
                     <TableCell className="text-right"><Badge variant="outline"><span dir="ltr">{item.weight}</span></Badge></TableCell>
                     <TableCell className="text-right"><Badge variant="outline"><span dir="ltr">{item.questions_count ?? 0}</span></Badge></TableCell>
+                    <TableCell className="text-right">
+                      <Badge variant={item.levels_count ? 'outline' : 'destructive'}>
+                        <span dir="ltr">{item.levels_count ?? 0}</span>
+                      </Badge>
+                    </TableCell>
                     <TableCell className="text-right"><Badge variant="outline"><span dir="ltr">{item.career_paths_count ?? 0}</span></Badge></TableCell>
                     <TableCell className="text-right"><ActionMenu item={item} /></TableCell>
                   </TableRow>
@@ -313,6 +323,13 @@ export default function CategoriesPage() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        <LevelBandsSheet
+          owner={levelsFor ? { id: levelsFor.id, name: levelsFor.name_ar } : null}
+          type="category"
+          onClose={() => setLevelsFor(null)}
+          onGenerated={load}
+        />
       </div>
     </AdminLayout>
   );

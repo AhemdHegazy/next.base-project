@@ -5,7 +5,7 @@ import { FieldError } from '@/components/ui/field-error';
 import { cn } from '@/lib/utils';
 import {
   Plus, MoreVertical, Pencil, Trash2, Power, PowerOff, FolderOpen, ClipboardList,
-  FileDown, Clock, CheckCircle, SlidersHorizontal, PlusCircle, Copy,
+  FileDown, Clock, CheckCircle, SlidersHorizontal, PlusCircle, Copy, Gauge,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { ViewToggle } from '@/components/admin/ViewToggle';
@@ -44,6 +44,7 @@ import { AdminPagination } from '@/components/admin/ui/AdminPagination';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { useEnglishFields } from '@/hooks/useEnglishFields';
+import { LevelBandsSheet } from '@/components/admin/LevelBandsSheet';
 
 interface Assessment {
   id: number;
@@ -56,6 +57,7 @@ interface Assessment {
   is_active: boolean;
   categories_count?: number;
   assigns_count?: number;
+  levels_count?: number;
   created_at?: string;
 }
 
@@ -65,13 +67,14 @@ const fmtDate = (d?: string) => {
   return `${String(dt.getDate()).padStart(2, '0')}-${String(dt.getMonth() + 1).padStart(2, '0')}-${dt.getFullYear()}`;
 };
 
-type AssessmentsCol = 'title' | 'status' | 'duration' | 'pass_score' | 'categories' | 'assignments' | 'created_at' | 'actions';
+type AssessmentsCol = 'title' | 'status' | 'duration' | 'pass_score' | 'categories' | 'levels' | 'assignments' | 'created_at' | 'actions';
 const ASSESSMENTS_COLS: ColumnConfig<AssessmentsCol>[] = [
   { key: 'title',       label: 'العنوان',      fixed: true,  defaultVisible: true },
   { key: 'status',      label: 'الحالة',       fixed: false, defaultVisible: true },
   { key: 'duration',    label: 'المدة',        fixed: false, defaultVisible: true },
   { key: 'pass_score',  label: 'درجة النجاح',  fixed: false, defaultVisible: true },
   { key: 'categories',  label: 'الفئات',       fixed: false, defaultVisible: true },
+  { key: 'levels',      label: 'المستويات',    fixed: false, defaultVisible: true },
   { key: 'assignments', label: 'التعيينات',    fixed: false, defaultVisible: true },
   { key: 'created_at',  label: 'تاريخ الإنشاء', fixed: false, defaultVisible: false },
   { key: 'actions',     label: 'الإجراءات',   fixed: true,  defaultVisible: true },
@@ -133,6 +136,9 @@ export default function AssessmentsPage() {
   const [optForm, setOptForm] = useState<AsmOptForm>(emptyOptForm);
   const [optSaving, setOptSaving] = useState(false);
   const [optDeleting, setOptDeleting] = useState(false);
+
+  // Level bands sheet
+  const [levelsFor, setLevelsFor] = useState<Assessment | null>(null);
 
   const handleViewChange = (v: 'table' | 'grid') => {
     setView(v);
@@ -367,6 +373,9 @@ export default function AssessmentsPage() {
         <DropdownMenuItem onClick={() => openOptionsSheet(item)}>
           <SlidersHorizontal className="ml-2 h-4 w-4" /> إدارة الخيارات
         </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setLevelsFor(item)}>
+          <Gauge className="ml-2 h-4 w-4" /> المستويات
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => openDuplicate(item)}>
           <Copy className="ml-2 h-4 w-4" /> تكرار
         </DropdownMenuItem>
@@ -482,6 +491,7 @@ export default function AssessmentsPage() {
                   <TableHead className={cn('text-right', !isVisible('duration') && 'hidden')}>المدة</TableHead>
                   <TableHead className={cn('text-right', !isVisible('pass_score') && 'hidden')}>درجة النجاح</TableHead>
                   <TableHead className={cn('text-right', !isVisible('categories') && 'hidden')}>الفئات</TableHead>
+                  <TableHead className={cn('text-right', !isVisible('levels') && 'hidden')}>المستويات</TableHead>
                   <TableHead className={cn('text-right', !isVisible('assignments') && 'hidden')}>التعيينات</TableHead>
                   <TableHead className={cn('text-right', !isVisible('created_at') && 'hidden')}>تاريخ الإنشاء</TableHead>
                   <TableHead className="text-right">الإجراءات</TableHead>
@@ -489,10 +499,10 @@ export default function AssessmentsPage() {
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <AdminShimmer cols={8} rows={4} />
+                  <AdminShimmer cols={9} rows={4} />
                 ) : items.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground py-8">لا توجد اختبارات</TableCell>
+                    <TableCell colSpan={9} className="text-center text-muted-foreground py-8">لا توجد اختبارات</TableCell>
                   </TableRow>
                 ) : (
                   items.map((item, idx) => (
@@ -510,6 +520,13 @@ export default function AssessmentsPage() {
                       <TableCell className={cn('text-right', !isVisible('categories') && 'hidden')}>
                         <Badge variant="outline">
                           <ClipboardList className="h-3 w-3 ml-1" /><span dir="ltr">{item.categories_count ?? 0}</span>
+                        </Badge>
+                      </TableCell>
+                      <TableCell className={cn('text-right', !isVisible('levels') && 'hidden')}>
+                        {/* destructive when 0 — a band-less assessment gives its
+                            students no level on their result. */}
+                        <Badge variant={item.levels_count ? 'outline' : 'destructive'}>
+                          <span dir="ltr">{item.levels_count ?? 0}</span>
                         </Badge>
                       </TableCell>
                       <TableCell className={cn('text-right', !isVisible('assignments') && 'hidden')}>
@@ -558,6 +575,9 @@ export default function AssessmentsPage() {
                       </span>
                       <Badge variant="outline" className="text-xs">
                         <ClipboardList className="h-3 w-3 ml-1" /><span dir="ltr">{item.categories_count ?? 0} فئة</span>
+                      </Badge>
+                      <Badge variant={item.levels_count ? 'outline' : 'destructive'} className="text-xs">
+                        <span dir="ltr">{item.levels_count ?? 0} مستوى</span>
                       </Badge>
                       <Badge variant="outline" className="text-xs">
                         <span dir="ltr">{item.assigns_count ?? 0} تعيين</span>
@@ -731,6 +751,13 @@ export default function AssessmentsPage() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        <LevelBandsSheet
+          owner={levelsFor ? { id: levelsFor.id, name: levelsFor.title_ar } : null}
+          type="assessment"
+          onClose={() => setLevelsFor(null)}
+          onGenerated={load}
+        />
       </div>
     </AdminLayout>
   );
