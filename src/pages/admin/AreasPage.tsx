@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, MoreVertical, Pencil, Trash2, Download, Map, MapPin, Eye } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
@@ -30,6 +30,7 @@ import { toast } from 'sonner';
 import { ViewToggle } from '@/components/admin/ViewToggle';
 import { ColumnToggle } from '@/components/admin/TableControls';
 import { useColumnVisibility, type ColumnConfig } from '@/hooks/useAdminTable';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 import { exportToExcel } from '@/utils/exportExcel';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
@@ -66,7 +67,14 @@ const AREAS_COLS: ColumnConfig<AreasCol>[] = [
 
 export default function AdminAreasPage() {
   const navigate = useNavigate();
-  const { isVisible, toggleColumn, visibleColumns } = useColumnVisibility(AREAS_COLS, 'admin-areas-cols');
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
+  // The English column is dropped from the config entirely so it also vanishes
+  // from the column-toggle dropdown, not just from the table.
+  const columns = useMemo(
+    () => (enFields ? AREAS_COLS : AREAS_COLS.filter(c => !c.key.endsWith('_en'))),
+    [enFields],
+  );
+  const { isVisible, toggleColumn, visibleColumns } = useColumnVisibility(columns, 'admin-areas-cols');
   const [items, setItems] = useState<Area[]>([]);
   const [meta, setMeta] = useState<PaginatedMeta | undefined>();
   const [loading, setLoading] = useState(true);
@@ -187,29 +195,37 @@ export default function AdminAreasPage() {
 
   const FormBody = () => (
     <div className="space-y-4 mt-4 mb-4">
-      <div className="space-y-2">
-        <Label>الاسم (عربي)</Label>
-        <Input className={cn(fieldErrors.name_ar && 'border-destructive')} value={form.name_ar} onChange={(e) => { clearFieldError('name_ar'); setForm({ ...form, name_ar: e.target.value }); }} />
-        <FieldError msg={fieldErrors.name_ar} />
+      <div className={pairGrid}>
+        <div className="space-y-2">
+          <Label>{arLabel('الاسم')}</Label>
+          <Input className={cn(fieldErrors.name_ar && 'border-destructive')} value={form.name_ar} onChange={(e) => { clearFieldError('name_ar'); setForm({ ...form, name_ar: e.target.value }); }} />
+          <FieldError msg={fieldErrors.name_ar} />
+        </div>
+        {enFields && (
+          <div className="space-y-2">
+            <Label>الاسم (إنجليزي)</Label>
+            <Input
+              className={cn(fieldErrors.name_en && 'border-destructive')}
+              value={form.name_en}
+              onChange={(e) => {
+                clearFieldError('name_en');
+                const en = e.target.value;
+                const slug = en.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+                setForm({ ...form, name_en: en, slug });
+              }}
+            />
+            <FieldError msg={fieldErrors.name_en} />
+          </div>
+        )}
       </div>
-      <div className="space-y-2">
-        <Label>الاسم (إنجليزي)</Label>
-        <Input
-          className={cn(fieldErrors.name_en && 'border-destructive')}
-          value={form.name_en}
-          onChange={(e) => {
-            clearFieldError('name_en');
-            const en = e.target.value;
-            const slug = en.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
-            setForm({ ...form, name_en: en, slug });
-          }}
-        />
-        <FieldError msg={fieldErrors.name_en} />
-      </div>
-      <div className="space-y-2">
-        <Label>الـ Slug <span className="text-xs text-muted-foreground">(يُولَّد تلقائياً)</span></Label>
-        <Input value={form.slug} disabled dir="ltr" className="bg-muted text-muted-foreground" />
-      </div>
+      {/* The slug is derived from the English name, so with English hidden there
+          is nothing to preview on create — the API generates it from the Arabic. */}
+      {enFields && (
+        <div className="space-y-2">
+          <Label>الـ Slug <span className="text-xs text-muted-foreground pt-2">(يُولَّد تلقائياً)</span></Label>
+          <Input value={form.slug} disabled dir="ltr" className="bg-muted text-muted-foreground" />
+        </div>
+      )}
     </div>
   );
 
@@ -227,7 +243,7 @@ export default function AdminAreasPage() {
             <Button variant="outline" onClick={handleExport}>
               <Download className="ml-2 h-4 w-4" /> تصدير Excel
             </Button>
-            {view === 'table' && <ColumnToggle columns={AREAS_COLS} visibleColumns={visibleColumns} onToggle={toggleColumn} />}
+            {view === 'table' && <ColumnToggle columns={columns} visibleColumns={visibleColumns} onToggle={toggleColumn} />}
             <ViewToggle view={view} onChange={setView} />
             <Button onClick={openCreate}><Plus className="h-4 w-4 ml-2" /> إضافة</Button>
           </div>
@@ -252,7 +268,7 @@ export default function AdminAreasPage() {
                   </CardHeader>
                   <CardContent className="text-right">
                     <p className="font-semibold">{area.name_ar}</p>
-                    <p className="text-sm text-muted-foreground">{area.name_en}</p>
+                    {enFields && <p className="text-sm text-muted-foreground">{area.name_en}</p>}
                     <div className="flex gap-2 mt-3 justify-end">
                       <Badge variant={Number(area.departments_count) > 0 ? 'default' : 'secondary'}>
                         <span dir="ltr">{area.departments_count ?? 0}</span>
@@ -269,8 +285,8 @@ export default function AdminAreasPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-right">الاسم (عربي)</TableHead>
-                  <TableHead className={cn('text-right', !isVisible('name_en') && 'hidden')}>الاسم (إنجليزي)</TableHead>
+                  <TableHead className="text-right">{arLabel('الاسم')}</TableHead>
+                  <TableHead className={cn('text-right', !(enFields && isVisible('name_en')) && 'hidden')}>الاسم (إنجليزي)</TableHead>
                   <TableHead className={cn('text-right', !isVisible('slug') && 'hidden')}>Slug</TableHead>
                   <TableHead className={cn('text-right', !isVisible('depts_count') && 'hidden')}>عدد الإدارات التعليمية</TableHead>
                   <TableHead className={cn('text-right', !isVisible('created_at') && 'hidden')}>تاريخ الإنشاء</TableHead>
@@ -290,7 +306,7 @@ export default function AdminAreasPage() {
                   items.map((area, idx) => (
                     <TableRow key={area.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
                       <TableCell className="text-right">{area.name_ar}</TableCell>
-                      <TableCell className={cn('text-right', !isVisible('name_en') && 'hidden')}>{area.name_en}</TableCell>
+                      <TableCell className={cn('text-right', !(enFields && isVisible('name_en')) && 'hidden')}>{area.name_en}</TableCell>
                       <TableCell className={cn('text-right', !isVisible('slug') && 'hidden')}>
                         <span className="text-xs font-mono text-muted-foreground" dir="ltr">{area.slug ?? '—'}</span>
                       </TableCell>
@@ -356,12 +372,12 @@ export default function AdminAreasPage() {
           <DialogContent dir="rtl">
             <DialogHeader><DialogTitle>{viewItem?.name_ar}</DialogTitle></DialogHeader>
             <div className="mt-3 divide-y text-sm">
-              {[
-                ['الاسم (عربي)', viewItem?.name_ar],
-                ['الاسم (إنجليزي)', viewItem?.name_en],
+              {([
+                [arLabel('الاسم'), viewItem?.name_ar],
+                ...(enFields ? [['الاسم (إنجليزي)', viewItem?.name_en]] : []),
                 ['Slug', viewItem?.slug],
                 ['عدد الإدارات التعليمية', viewItem?.departments_count ?? 0],
-              ].map(([label, value]) => (
+              ] as [string, string | number | undefined][]).map(([label, value]) => (
                 <div key={String(label)} dir="rtl" className="flex justify-between items-center py-2">
                   <span className="text-muted-foreground">{label}</span>
                   <span className={`font-medium${label === 'Slug' ? ' font-mono text-xs' : ''}`} dir={label === 'Slug' ? 'ltr' : undefined}>{value ?? '—'}</span>

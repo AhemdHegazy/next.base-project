@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Plus, MoreVertical, Pencil, Trash2, Download, Globe, Eye } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
@@ -33,6 +33,7 @@ import { toast } from 'sonner';
 import { ViewToggle } from '@/components/admin/ViewToggle';
 import { ColumnToggle } from '@/components/admin/TableControls';
 import { useColumnVisibility, type ColumnConfig } from '@/hooks/useAdminTable';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 import { exportToExcel } from '@/utils/exportExcel';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
@@ -70,7 +71,13 @@ const DISTRICTS_COLS: ColumnConfig<DistrictsCol>[] = [
 
 export default function AdminDistrictsPage() {
   const [searchParams] = useSearchParams();
-  const { isVisible, toggleColumn, visibleColumns } = useColumnVisibility(DISTRICTS_COLS, 'admin-districts-cols');
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
+  // Dropped from the config so the English column also leaves the column-toggle menu.
+  const columns = useMemo(
+    () => (enFields ? DISTRICTS_COLS : DISTRICTS_COLS.filter(c => !c.key.endsWith('_en'))),
+    [enFields],
+  );
+  const { isVisible, toggleColumn, visibleColumns } = useColumnVisibility(columns, 'admin-districts-cols');
   const [items, setItems] = useState<District[]>([]);
   const [meta, setMeta] = useState<PaginatedMeta | undefined>();
   const [areas, setAreas] = useState<Area[]>([]);
@@ -138,8 +145,8 @@ export default function AdminDistrictsPage() {
       toast.error('المنطقة مطلوبة');
       return false;
     }
-    if (!form.name_ar.trim() || !form.name_en.trim()) {
-      toast.error('كلا الاسمين مطلوبان');
+    if (!form.name_ar.trim()) {
+      toast.error('الاسم مطلوب');
       return false;
     }
     return true;
@@ -243,18 +250,22 @@ export default function AdminDistrictsPage() {
           <FieldError msg={fieldErrors.area_id} />
         </div>
       )}
-      <div className="space-y-2">
-        <Label>الاسم (عربي)</Label>
-        <Input value={form.name_ar} onChange={(e) => { clearFieldError('name_ar'); setForm({ ...form, name_ar: e.target.value }); }} className={cn(fieldErrors.name_ar && 'border-destructive')} />
-        <FieldError msg={fieldErrors.name_ar} />
+      <div className={pairGrid}>
+        <div className="space-y-2">
+          <Label>{arLabel('الاسم')}</Label>
+          <Input value={form.name_ar} onChange={(e) => { clearFieldError('name_ar'); setForm({ ...form, name_ar: e.target.value }); }} className={cn(fieldErrors.name_ar && 'border-destructive')} />
+          <FieldError msg={fieldErrors.name_ar} />
+        </div>
+        {enFields && (
+          <div className="space-y-2">
+            <Label>الاسم (إنجليزي)</Label>
+            <Input value={form.name_en} onChange={(e) => { clearFieldError('name_en'); setForm({ ...form, name_en: e.target.value }); }} className={cn(fieldErrors.name_en && 'border-destructive')} />
+            <FieldError msg={fieldErrors.name_en} />
+          </div>
+        )}
       </div>
       <div className="space-y-2">
-        <Label>الاسم (إنجليزي)</Label>
-        <Input value={form.name_en} onChange={(e) => { clearFieldError('name_en'); setForm({ ...form, name_en: e.target.value }); }} className={cn(fieldErrors.name_en && 'border-destructive')} />
-        <FieldError msg={fieldErrors.name_en} />
-      </div>
-      <div className="space-y-2">
-        <Label>الـ Slug <span className="text-xs text-muted-foreground">(يُولَّد تلقائياً إن تُرك فارغاً)</span></Label>
+        <Label>الـ Slug <span className="text-xs text-muted-foreground pt-2">(يُولَّد تلقائياً إن تُرك فارغاً)</span></Label>
         <Input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} placeholder="riyadh-district" dir="ltr" />
       </div>
     </div>
@@ -290,7 +301,7 @@ export default function AdminDistrictsPage() {
             <Button variant="outline" onClick={handleExport}>
               <Download className="ml-2 h-4 w-4" /> تصدير Excel
             </Button>
-            {view === 'table' && <ColumnToggle columns={DISTRICTS_COLS} visibleColumns={visibleColumns} onToggle={toggleColumn} />}
+            {view === 'table' && <ColumnToggle columns={columns} visibleColumns={visibleColumns} onToggle={toggleColumn} />}
             <ViewToggle view={view} onChange={setView} />
             <Button onClick={openCreate}><Plus className="h-4 w-4 ml-2" /> إضافة</Button>
           </div>
@@ -315,7 +326,7 @@ export default function AdminDistrictsPage() {
                   </CardHeader>
                   <CardContent className="text-right">
                     <p className="font-semibold">{d.name_ar}</p>
-                    <p className="text-sm text-muted-foreground">{d.name_en}</p>
+                    {enFields && <p className="text-sm text-muted-foreground">{d.name_en}</p>}
                     {d.area && (
                       <div className="flex gap-2 mt-3 justify-end">
                         <Badge variant="secondary">{d.area.name_ar}</Badge>
@@ -331,8 +342,8 @@ export default function AdminDistrictsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-right">الاسم (عربي)</TableHead>
-                  <TableHead className={cn('text-right', !isVisible('name_en') && 'hidden')}>الاسم (إنجليزي)</TableHead>
+                  <TableHead className="text-right">{arLabel('الاسم')}</TableHead>
+                  <TableHead className={cn('text-right', !(enFields && isVisible('name_en')) && 'hidden')}>الاسم (إنجليزي)</TableHead>
                   <TableHead className={cn('text-right', !isVisible('slug') && 'hidden')}>Slug</TableHead>
                   <TableHead className={cn('text-right', !isVisible('area') && 'hidden')}>المنطقة</TableHead>
                   <TableHead className={cn('text-right', !isVisible('created_at') && 'hidden')}>تاريخ الإنشاء</TableHead>
@@ -352,7 +363,7 @@ export default function AdminDistrictsPage() {
                   items.map((d, idx) => (
                     <TableRow key={d.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
                       <TableCell className="text-right">{d.name_ar}</TableCell>
-                      <TableCell className={cn('text-right', !isVisible('name_en') && 'hidden')}>{d.name_en}</TableCell>
+                      <TableCell className={cn('text-right', !(enFields && isVisible('name_en')) && 'hidden')}>{d.name_en}</TableCell>
                       <TableCell className={cn('text-right', !isVisible('slug') && 'hidden')}>
                         <span className="text-xs font-mono text-muted-foreground" dir="ltr">{d.slug ?? '—'}</span>
                       </TableCell>
@@ -412,12 +423,12 @@ export default function AdminDistrictsPage() {
           <DialogContent dir="rtl">
             <DialogHeader><DialogTitle>{viewItem?.name_ar}</DialogTitle></DialogHeader>
             <div className="mt-3 divide-y text-sm">
-              {[
-                ['الاسم (عربي)', viewItem?.name_ar],
-                ['الاسم (إنجليزي)', viewItem?.name_en],
+              {([
+                [arLabel('الاسم'), viewItem?.name_ar],
+                ...(enFields ? [['الاسم (إنجليزي)', viewItem?.name_en]] : []),
                 ['Slug', viewItem?.slug],
                 ['المنطقة', viewItem?.area?.name_ar ?? '—'],
-              ].map(([label, value]) => (
+              ] as [string, string | number | undefined][]).map(([label, value]) => (
                 <div key={String(label)} dir="rtl" className="flex justify-between items-center py-2">
                   <span className="text-muted-foreground">{label}</span>
                   <span className={`font-medium${label === 'Slug' ? ' font-mono text-xs' : ''}`} dir={label === 'Slug' ? 'ltr' : undefined}>{value ?? '—'}</span>

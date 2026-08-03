@@ -32,6 +32,7 @@ import { toast } from 'sonner';
 import { ViewToggle } from '@/components/admin/ViewToggle';
 import { ColumnToggle } from '@/components/admin/TableControls';
 import { useColumnVisibility, type ColumnConfig } from '@/hooks/useAdminTable';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 import { exportToExcel } from '@/utils/exportExcel';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
@@ -77,6 +78,7 @@ const SCHOOLS_COLS: ColumnConfig<SchoolsCol>[] = [
 ];
 
 export default function AdminSchoolsPage() {
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   const { isVisible, toggleColumn, visibleColumns } = useColumnVisibility(SCHOOLS_COLS, 'admin-schools-cols');
   const [items, setItems] = useState<SchoolItem[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
@@ -166,13 +168,14 @@ export default function AdminSchoolsPage() {
   };
 
   const buildPayload = () => {
-    if (!form.name_ar.trim() || !form.name_en.trim() || !form.area_id || !form.department_id) {
+    if (!form.name_ar.trim() || !form.area_id || !form.department_id) {
       toast.error('جميع الحقول مطلوبة');
       return null;
     }
     return {
       name_ar: form.name_ar,
-      name_en: form.name_en,
+      // Empty means "no English name", which the column stores as NULL.
+      name_en: form.name_en || null,
       area_id: form.area_id,
       department_id: form.department_id,
     };
@@ -255,15 +258,19 @@ export default function AdminSchoolsPage() {
 
   const FormBody = () => (
     <div className="space-y-4 mt-4 mb-4">
-      <div className="space-y-2">
-        <Label>الاسم (عربي)</Label>
-        <Input value={form.name_ar} onChange={(e) => { clearFieldError('name_ar'); setForm({ ...form, name_ar: e.target.value }); }} className={cn(fieldErrors.name_ar && 'border-destructive')} />
-        <FieldError msg={fieldErrors.name_ar} />
-      </div>
-      <div className="space-y-2">
-        <Label>الاسم (إنجليزي)</Label>
-        <Input value={form.name_en} onChange={(e) => { clearFieldError('name_en'); setForm({ ...form, name_en: e.target.value }); }} className={cn(fieldErrors.name_en && 'border-destructive')} />
-        <FieldError msg={fieldErrors.name_en} />
+      <div className={pairGrid}>
+        <div className="space-y-2">
+          <Label>{arLabel('الاسم')}</Label>
+          <Input value={form.name_ar} onChange={(e) => { clearFieldError('name_ar'); setForm({ ...form, name_ar: e.target.value }); }} className={cn(fieldErrors.name_ar && 'border-destructive')} />
+          <FieldError msg={fieldErrors.name_ar} />
+        </div>
+        {enFields && (
+          <div className="space-y-2">
+            <Label>الاسم (إنجليزي)</Label>
+            <Input value={form.name_en} onChange={(e) => { clearFieldError('name_en'); setForm({ ...form, name_en: e.target.value }); }} className={cn(fieldErrors.name_en && 'border-destructive')} />
+            <FieldError msg={fieldErrors.name_en} />
+          </div>
+        )}
       </div>
       <div className="space-y-2">
         <Label>المنطقة</Label>
@@ -385,9 +392,9 @@ export default function AdminSchoolsPage() {
                   </CardHeader>
                   <CardContent className="text-right">
                     <p className="font-semibold">{s.name_ar}</p>
-                    <p className="text-sm text-muted-foreground">{s.name_en}</p>
+                    {enFields && <p className="text-sm text-muted-foreground">{s.name_en}</p>}
                     {s.department && (
-                      <p className="text-xs text-muted-foreground mt-1">{s.department.name_ar}</p>
+                      <p className="text-xs text-muted-foreground pt-2mt-1">{s.department.name_ar}</p>
                     )}
                     <div className="flex gap-2 mt-3 justify-end flex-wrap">
                       <Badge variant={Number(s.teachers_count) > 0 ? 'default' : 'secondary'}>
@@ -429,7 +436,7 @@ export default function AdminSchoolsPage() {
                     <TableRow key={s.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
                       <TableCell className="text-right">
                         <p className="font-medium">{s.name_ar}</p>
-                        <p className="text-xs text-muted-foreground">{s.name_en}</p>
+                        {enFields && <p className="text-xs text-muted-foreground pt-2">{s.name_en}</p>}
                       </TableCell>
                       <TableCell className={cn('text-right', !isVisible('department') && 'hidden')}>{s.department?.name_ar ?? '—'}</TableCell>
                       <TableCell className={cn('text-right', !isVisible('teachers') && 'hidden')}>
@@ -503,12 +510,12 @@ export default function AdminSchoolsPage() {
               </TabsList>
               <TabsContent value="info">
                 <div className="divide-y text-sm mt-2">
-                  {[
-                    ['الاسم (عربي)', viewItem?.name_ar],
-                    ['الاسم (إنجليزي)', viewItem?.name_en],
+                  {([
+                    [arLabel('الاسم'), viewItem?.name_ar],
+                    ...(enFields ? [['الاسم (إنجليزي)', viewItem?.name_en]] : []),
                     ['المنطقة', viewItem?.area?.name_ar ?? '—'],
                     ['الإدارة التعليمية', viewItem?.department?.name_ar ?? '—'],
-                  ].map(([label, value]) => (
+                  ] as [string, string | number | undefined][]).map(([label, value]) => (
                     <div key={String(label)} dir="rtl" className="flex justify-between items-center py-2">
                       <span className="text-muted-foreground">{label}</span>
                       <span className="font-medium">{value ?? '—'}</span>
