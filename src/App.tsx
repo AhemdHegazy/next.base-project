@@ -4,8 +4,9 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { UiConfigProvider } from "@/contexts/UiConfigContext";
 import { OnboardingProvider } from "@/components/onboarding/OnboardingProvider";
 import { AuthRouteGuard } from "@/components/AuthRouteGuard";
 import { SEO } from "@/components/SEO";
@@ -15,6 +16,7 @@ import PassportPublicPage from "./pages/public/PassportPublicPage";
 import Auth from "./pages/Auth";
 import ResetPassword from "./pages/ResetPassword";
 import ForgotPassword from "./pages/ForgotPassword";
+import StaffRegister from "./pages/StaffRegister";
 import VerifyPhone from "./pages/VerifyPhone";
 import NotFound from "./pages/NotFound";
 
@@ -42,6 +44,7 @@ import AdminCategoriesPage from "./pages/admin/CategoriesPage";
 import AdminCategoryQuestionsPage from "./pages/admin/CategoryQuestionsPage";
 import AdminSkillsPage from "./pages/admin/SkillsPage";
 import AdminReportLinksPage from "./pages/admin/ReportLinksPage";
+import AdminSiteSettingsPage from "./pages/admin/SiteSettingsPage";
 import AdminCareerPathsPage from "./pages/admin/CareerPathsPage";
 import AdminCareerPathDetailPage from "./pages/admin/CareerPathDetailPage";
 import AdminSkillPlansPage from "./pages/admin/SkillPlansPage";
@@ -131,6 +134,7 @@ const App = () => (
     <TooltipProvider>
       <BrowserRouter>
         <AuthProvider>
+          <UiConfigProvider>
           <OnboardingProvider>
           <SEO />
           <Toaster />
@@ -144,6 +148,10 @@ const App = () => (
             <Route path="/login" element={<StudentLogin />} />
             <Route path="/auth" element={<AuthRouteGuard><Auth /></AuthRouteGuard>} />
             <Route path="/verify-phone" element={<VerifyPhone />} />
+
+            {/* Staff self-registration — accounts start inactive, pending admin approval */}
+            <Route path="/teacher/register" element={<StaffRegister />} />
+            <Route path="/manager/register" element={<StaffRegister />} />
 
             {/* Forgot password — per role */}
             <Route path="/student/forgot-password" element={<ForgotPassword />} />
@@ -177,6 +185,9 @@ const App = () => (
             <Route path="/admin/activities" element={<AdminRouteGuard><AdminActivitiesPage /></AdminRouteGuard>} />
             <Route path="/admin/reports" element={<AdminRouteGuard><AdminReportsPage /></AdminRouteGuard>} />
             <Route path="/admin/report-links" element={<AdminRouteGuard><AdminReportLinksPage /></AdminRouteGuard>} />
+            <Route path="/admin/site-settings" element={<AdminRouteGuard><AdminSiteSettingsPage /></AdminRouteGuard>} />
+            {/* FAQs moved into إعدادات الموقع as a tab — keep the old path working. */}
+            <Route path="/admin/faqs" element={<Navigate to="/admin/site-settings?tab=faqs" replace />} />
             <Route path="/admin/logs" element={<AdminRouteGuard><AdminLogsPage /></AdminRouteGuard>} />
             <Route path="/admin/roles" element={<AdminRouteGuard><AdminRolesPage /></AdminRouteGuard>} />
             <Route path="/admin/profile" element={<AdminRouteGuard><AdminProfilePage /></AdminRouteGuard>} />
@@ -265,6 +276,7 @@ const App = () => (
             <Route path="*" element={<NotFound />} />
           </Routes>
           </OnboardingProvider>
+          </UiConfigProvider>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
