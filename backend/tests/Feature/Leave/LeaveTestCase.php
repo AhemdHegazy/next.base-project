@@ -5,6 +5,7 @@ namespace Tests\Feature\Leave;
 use App\Models\Employee;
 use App\Models\EmployeeLeaveBalance;
 use App\Models\LeaveType;
+use App\Models\Project;
 use App\Models\User;
 use Carbon\Carbon;
 use Database\Seeders\FeatureFlagSeeder;
@@ -51,6 +52,20 @@ abstract class LeaveTestCase extends TestCase
         $this->engineer = Employee::factory()->create([
             'user_id' => $this->engineerUser->id,
             'manager_id' => $this->managerEmployee->id,
+        ]);
+
+        // ManagerScopeService reach is project leadership (the
+        // project_manager pivot), not the HR org chart — `manager_id`
+        // above is NOT enough on its own (commit 4874bc7 dropped HR direct
+        // reports from the reach). Staff the shared manager/engineer onto a
+        // project the manager leads so LeaveRequestPolicy's manager branch
+        // (view(), reviewer decisions) actually reaches this fixture's
+        // engineer.
+        $project = Project::factory()->create();
+        $project->managers()->attach($this->managerEmployee->id);
+        $project->employees()->attach($this->engineer->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
         ]);
     }
 

@@ -20,10 +20,19 @@ use App\Services\ManagerScopeService;
  *  * create requires a linked employee record — the employee is always
  *    resolved from the authenticated user, never from request input.
  *
- * Managers are admin-equivalent — `User::hasRole('admin')` accepts them — so
- * the `isAdmin()` branches answer first and reviewer scope no longer limits
- * them. The update/resubmit/cancel row stays owner-only for every role,
- * admins included, and nobody reviews their own request.
+ * Manager admin-equivalence has been revoked here: `view()` and the shared
+ * `isEligibleReviewer()` helper (which backs `review()` and
+ * `decideCancellation()` — approve / reject / request-modification /
+ * approve-cancellation / reject-cancellation, all under the
+ * `role:admin,manager` route groups at `routes/api.php:353` and `:336`) key
+ * off `hasExactRole('admin')` for the admin branch, with an explicit
+ * `isManager()` branch scoped by `ManagerScopeService` (reach = engineers on
+ * projects the manager LEADS, plus themselves). Both manager branches were
+ * already written this way — simply dormant, since `isAdmin()` (true for
+ * managers under the now-revoked grant) always short-circuited above them.
+ * The update/resubmit/cancel row stays owner-only for every role, admins
+ * included, and the no-self-review guard in `isEligibleReviewer()` sits
+ * BEFORE the role branches, so it keeps binding admins and managers alike.
  * State-machine legality is re-checked under row lock in the services;
  * the policy adds it here too so `allowed_actions` renders truthfully.
  */
@@ -41,7 +50,7 @@ class LeaveRequestPolicy
 
     public function view(User $user, LeaveRequest $leaveRequest): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -129,7 +138,7 @@ class LeaveRequestPolicy
             return false;
         }
 
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 

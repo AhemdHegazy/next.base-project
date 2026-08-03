@@ -174,15 +174,22 @@ class LeaveCalendarTest extends LeaveTestCase
         $this->assertContains($ownId, $ids);
         $this->assertNotContains($outsiderId, $ids);
 
-        // Manager list: company-wide, managers being admin-equivalent.
+        // Manager list: still company-wide — LeaveRequestController::index()
+        // has its own dormant `isAdmin()`-first scoping guard (mirrors
+        // LeaveRequestPolicy's pre-change shape) that is OUT OF SCOPE for
+        // this policy change and stays inert until a later task activates
+        // it. This is a known, temporary list/detail mismatch (the same
+        // class of issue Task 4a flagged for Project/Task lists).
         $ids = collect($this->as($this->managerUser)->getJson('/api/v1/leave-requests')->json('data'))->pluck('id');
         $this->assertContains($ownId, $ids);
         $this->assertContains($outsiderId, $ids);
 
-        // ...and the outsider's detail opens for them too.
+        // ...but LeaveRequestPolicy::view() IS scoped now: the outsider has
+        // no project link to the manager, so opening their detail 403s even
+        // though the list above still surfaced the row.
         $this->as($this->managerUser)
             ->getJson("/api/v1/leave-requests/{$outsiderId}")
-            ->assertStatus(200);
+            ->assertStatus(403);
 
         // Owner detail carries allowed_actions + history.
         $detail = $this->as($this->engineerUser)

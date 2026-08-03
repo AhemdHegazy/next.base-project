@@ -88,11 +88,13 @@ class LeaveApprovalTest extends LeaveTestCase
     }
 
     /**
-     * Managers are admin-equivalent, so reviewer scope no longer limits who
-     * they may approve. The no-self-approval rule still stands — that guard
-     * is ownership-based, not role-based, and is covered separately.
+     * Manager admin-equivalence is revoked: reviewer scope is now
+     * ManagerScopeService reach (projects the manager leads + self). An
+     * outsider with no project link to the manager is out of reach, so
+     * approval 403s even though the no-self-approval rule (a separate,
+     * ownership-based guard) doesn't apply here.
      */
-    public function test_manager_can_approve_unrelated_employees_request(): void
+    public function test_manager_cannot_approve_unrelated_employees_request(): void
     {
         $type = $this->annualType();
         $outsider = Employee::factory()->create(); // no manager link
@@ -107,7 +109,7 @@ class LeaveApprovalTest extends LeaveTestCase
 
         $this->as($this->managerUser)
             ->postJson("/api/v1/leave-requests/{$id}/approve")
-            ->assertStatus(200);
+            ->assertStatus(403);
     }
 
     public function test_no_self_approval_even_for_admins(): void
