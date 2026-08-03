@@ -173,6 +173,10 @@ class ProjectAssignmentTest extends TestCase
         $project = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
+        // `project_manager_id` is a legacy mirror column — `update()` (which
+        // this endpoint authorizes against) scopes off the `project_manager`
+        // pivot, so the fixture must attach there too.
+        $project->managers()->attach($this->managerEmployee->id);
         $extra = Employee::factory()->create();
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
@@ -188,18 +192,15 @@ class ProjectAssignmentTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent (see CLAUDE.md): `User::isAdmin()` calls
-     * `hasRole('admin')`, which returns `true` for any manager. That means
-     * `ProjectPolicy::update()` grants access at its `isAdmin()` branch
-     * before it ever reaches the `isManager()`/PM-ownership check below it —
-     * so a manager who does not manage this project can still sync its
-     * roster. This is the deliberate "single check point grants them
-     * everything" design, not a bug; per-project manager scoping was
-     * removed on purpose and must not be reintroduced. This test pins that
-     * grant so it fails loudly if per-project manager scoping ever comes
-     * back.
+     * Manager admin-equivalence has been revoked for `ProjectPolicy::update()`:
+     * the `isManager()` branch — previously dormant because `isAdmin()` (true
+     * for managers too) short-circuited above it — now actually gates access.
+     * A manager who does not manage this project (no row in the
+     * `project_manager` pivot) gets a 403, same as an unrelated engineer.
+     * This test used to pin the opposite (200) as deliberate; that grant is
+     * gone, and per-project manager scoping is the intended end state.
      */
-    public function test_any_manager_can_sync_a_project_they_do_not_manage(): void
+    public function test_manager_cannot_sync_a_project_they_do_not_manage(): void
     {
         $project = Project::factory()->create([
             'project_manager_id' => $this->otherManagerEmployee->id,
@@ -211,8 +212,8 @@ class ProjectAssignmentTest extends TestCase
                 'employee_ids' => [$extra->id],
             ]);
 
-        $response->assertStatus(200);
-        $this->assertDatabaseHas('project_employee', [
+        $response->assertStatus(403);
+        $this->assertDatabaseMissing('project_employee', [
             'project_id' => $project->id,
             'employee_id' => $extra->id,
         ]);
@@ -311,6 +312,9 @@ class ProjectAssignmentTest extends TestCase
         $project = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
+        // Pivot attach required — `update()` no longer falls back to the
+        // legacy `project_manager_id` mirror column.
+        $project->managers()->attach($this->managerEmployee->id);
 
         $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
             ->putJson("/api/v1/projects/{$project->id}/members", [

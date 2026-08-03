@@ -47,6 +47,10 @@ class ProjectChangeStatusTest extends TestCase
         $this->managedProject = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
+        // `project_manager_id` is a legacy mirror column — `update()` (which
+        // status-change authorization goes through) scopes off the
+        // `project_manager` pivot.
+        $this->managedProject->managers()->attach($this->managerEmployee->id);
         $this->otherProject = Project::factory()->create();
 
         $this->completed = ProjectStatus::factory()->terminal()->create(['name' => 'Completed Test']);
@@ -94,16 +98,18 @@ class ProjectChangeStatusTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so status changes are no longer limited
-     * to projects they manage.
+     * A manager's reach is project-led. `otherProject` has no row for this
+     * manager in the `project_manager` pivot, so `ProjectPolicy::update()`
+     * denies it — the same as it would for an unrelated engineer. This used
+     * to pass at 200 under the (now-revoked) admin-equivalence grant.
      */
-    public function test_manager_can_change_status_of_unmanaged_project(): void
+    public function test_manager_cannot_change_status_of_unmanaged_project(): void
     {
         $this->as($this->managerUser)
             ->patchJson("/api/v1/projects/{$this->otherProject->id}/status", [
                 'project_status_id' => $this->completed->id,
             ])
-            ->assertStatus(200);
+            ->assertStatus(403);
     }
 
     public function test_engineer_cannot_change_project_status(): void

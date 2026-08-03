@@ -141,6 +141,10 @@ class ProjectManagerScopingTest extends TestCase
         $project = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
+        // `project_manager_id` is a legacy mirror column only — the `view()`
+        // scope reads the `project_manager` pivot, so the fixture must
+        // attach there too or the manager gets a 403 below.
+        $project->managers()->attach($this->managerEmployee->id);
         $project->employees()->attach($this->engineerEmployee->id, [
             'role' => 'member',
             'assigned_at' => now()->toDateString(),
@@ -156,18 +160,19 @@ class ProjectManagerScopingTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so a project they do not manage still
-     * opens for them.
+     * A manager's reach is project-led (see CLAUDE.md / ProjectPolicy): a
+     * project they do not manage — no row in the `project_manager` pivot —
+     * is out of reach, same as an engineer who isn't a member. This used to
+     * pass at 200 under the (now-revoked) admin-equivalence grant.
      */
-    public function test_manager_can_view_someone_elses_project(): void
+    public function test_manager_cannot_view_someone_elses_project(): void
     {
         $other = Project::factory()->create();
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
             ->getJson("/api/v1/projects/{$other->id}");
 
-        $response->assertStatus(200)
-            ->assertJsonPath('data.id', $other->id);
+        $response->assertStatus(403);
     }
 
     public function test_engineer_cannot_view_unassigned_project(): void

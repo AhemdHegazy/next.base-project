@@ -8,34 +8,40 @@ use App\Models\User;
 /**
  * RegD ERP role matrix for the Project model.
  *
- *               | viewAny | view (scoped) | create | update | delete
- *  -------------|---------|---------------|--------|--------|-------
- *  admin        | ✅      | ✅ (any)      | ✅     | ✅     | ✅
- *  manager      | ✅      | ✅ (any)      | ✅     | ✅     | ✅
- *  user (eng.)  | ✅      | ✅ if member  | ❌     | ❌     | ❌
+ *               | viewAny | view (scoped)      | create | update (scoped)    | delete (scoped)
+ *  -------------|---------|--------------------|--------|--------------------|-----------------
+ *  admin        | ✅      | ✅ (any)           | ✅     | ✅ (any)           | ✅ (any)
+ *  manager      | ✅      | ✅ if they lead it | ✅     | ✅ if they lead it | ✅ if they lead it
+ *  user (eng.)  | ✅      | ✅ if member       | ❌     | ❌                 | ❌
  *
- * Managers are admin-equivalent (see CLAUDE.md): `update()` and
- * `delete()` both return `true` at their `isAdmin()` branch, and
- * `User::isAdmin()` → `hasRole('admin')` is `true` for the `manager`
- * role too — so in practice a manager can update or delete *any*
- * project, not only one they manage. The `isManager()` branch inside
- * `update()` below is deliberately-retained dormant code: it only takes
- * effect if manager admin-equivalence is ever revoked, at which point
- * update should fall back to "PM of this project" rather than nothing.
- * `delete()` has no PM fallback: it was written simply as
- * `return $user->isAdmin();` and picked up managers implicitly the moment
- * `hasRole('admin')` started treating them as admin-equivalent — there was
- * never a narrower "PM of this project" branch for it to fall back to.
+ * Manager admin-equivalence has been revoked here: `view()`, `update()`,
+ * and `delete()` all key off `hasExactRole('admin')` for the admin branch,
+ * with an explicit `isManager()` branch scoped to "leads this project" (the
+ * `project_manager` pivot, via `Project::managers()` — NOT the legacy
+ * `project_manager_id` mirror column, which is not the source of truth).
+ * `view()`/`update()` already had this `isManager()` branch written — it was
+ * simply dormant, since `isAdmin()` (true for managers under the old grant)
+ * short-circuited above it. `delete()` had no such branch before; it's
+ * added here rather than left admin-only, so a PM can still archive their
+ * own project.
+ *
+ * `create()` stays `isAdmin() || isManager()` unconverted on purpose: a
+ * manager creating a project is unconditional (they auto-become PM — see
+ * `ProjectController::store()` / `StoreProjectRequest`), so the expression
+ * is identical whether `isAdmin()` is grant-inclusive or literal.
  *
  * `viewAny` is `true` for everyone — the controller injects the
  * appropriate scope into the list query, so each role's index response
- * is automatically narrowed.
+ * is automatically narrowed. NOTE: that list-scoping branch in
+ * `ProjectController::index()` still checks `$user->isAdmin()` inline and
+ * is untouched by this policy change — it is out of scope here and will
+ * pick up the narrower behaviour automatically once the admin-equivalence
+ * grant is removed from `User::hasRole()`.
  *
- * `view` enforces the per-row scope for non-admin-equivalent roles: an
- * engineer may only view a project they're assigned to. A manager's
- * `view` branch below still checks "is this project's PM", but that
- * check is moot in practice — the `isAdmin()` branch above it already
- * returns `true` for managers first.
+ * `updateNextPayment()` is left on `isAdmin()` deliberately: it is a
+ * finance/ProjectPayment-adjacent ability (tested exclusively under
+ * `tests/Feature/ProjectPayment`, category-3 "finance" in the manager
+ * admin-equivalence revocation plan) and is deferred to that later sweep.
  */
 class ProjectPolicy
 {
@@ -46,7 +52,7 @@ class ProjectPolicy
 
     public function view(User $user, Project $project): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -81,7 +87,7 @@ class ProjectPolicy
 
     public function update(User $user, Project $project): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -99,12 +105,30 @@ class ProjectPolicy
 
     public function delete(User $user, Project $project): bool
     {
-        return $user->isAdmin();
+        if ($user->hasExactRole('admin')) {
+            return true;
+        }
+
+        if ($user->isManager()) {
+            $employeeId = $user->employee?->id;
+
+            return $employeeId !== null
+                && $project->managers()
+                    ->where('employees.id', $employeeId)
+                    ->exists();
+        }
+
+        return false;
     }
 
+    /**
+     * No route currently exercises this (there is no restore endpoint), so
+     * it stays literal-admin-only rather than inventing an untested manager
+     * branch. Revisit if/when a restore endpoint ships.
+     */
     public function restore(User $user, Project $project): bool
     {
-        return $user->isAdmin();
+        return $user->hasExactRole('admin');
     }
 
     public function updateNextPayment(User $user, Project $project): bool
