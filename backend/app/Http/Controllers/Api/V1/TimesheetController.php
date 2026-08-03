@@ -69,10 +69,11 @@ class TimesheetController extends Controller
                 $query->where('employee_id', $request->string('employee_id'));
             }
 
-            // Managers see timesheets for their direct reports + the
-            // engineers on projects they manage + themselves. Admins
-            // skip this branch entirely.
-            if ($user->isManager() && ! $user->isAdmin()) {
+            // Managers are scoped to engineers on projects they lead, plus
+            // themselves (ManagerScopeService). `isManager()` is only ever
+            // true for the literal `manager` role — an admin never reaches
+            // this branch, so there is no separate admin guard needed here.
+            if ($user->isManager()) {
                 $allowed = $this->managerScopedEmployeeIds($user);
                 $query->whereIn('employee_id', $allowed);
             }
@@ -303,9 +304,9 @@ class TimesheetController extends Controller
      * Employee-id set a manager is allowed to see across timesheet
      * surfaces (list + summary + exports). Union of:
      *   - the manager's own employee row
-     *   - their HR direct reports
-     *   - engineers in the `project_employee` pivot for projects they
-     *     are the `project_manager_id` of
+     *   - engineers on projects they lead (the `project_manager` pivot)
+     *
+     * HR direct reports are not part of the reach — see ManagerScopeService.
      *
      * @return array<int, string>
      */

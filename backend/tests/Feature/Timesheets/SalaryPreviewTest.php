@@ -144,12 +144,11 @@ class SalaryPreviewTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so the detail of an unrelated employee's
-     * timesheet opens (it used to 403 — that regression stays covered here).
-     * Salary is the one exception: pay is literal-admin only, so a manager
-     * reviewing someone's hours never sees what those hours are worth.
+     * A manager has no reach over an employee on none of their projects:
+     * detail and salary both close. (Before the scope revert the detail
+     * opened, because managers were admin-equivalent.)
      */
-    public function test_manager_reads_detail_but_not_salary_for_an_unrelated_employee(): void
+    public function test_manager_reads_neither_detail_nor_salary_for_an_unrelated_employee(): void
     {
         $managerUser = User::create([
             'name' => 'PM', 'email' => 'pm@regd.test',
@@ -173,8 +172,7 @@ class SalaryPreviewTest extends TestCase
 
         $this->withHeaders(['Authorization' => "Bearer {$token}"])
             ->getJson("/api/v1/timesheets/{$timesheet->id}")
-            ->assertStatus(200)
-            ->assertJsonPath('data.id', $timesheet->id);
+            ->assertStatus(403);
 
         $this->withHeaders(['Authorization' => "Bearer {$token}"])
             ->getJson("/api/v1/timesheets/{$timesheet->id}/salary")

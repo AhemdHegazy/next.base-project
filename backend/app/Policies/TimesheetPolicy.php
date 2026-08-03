@@ -3,30 +3,37 @@
 namespace App\Policies;
 
 use App\Enums\TimesheetStatus;
-use App\Models\Employee;
 use App\Models\Timesheet;
 use App\Models\User;
+use App\Services\ManagerScopeService;
 
 /**
  * RegD ERP role matrix for the Timesheet model.
  *
- *               | viewAny | view              | update              | submit | approve / reject | salary
- *  -------------|---------|-------------------|---------------------|--------|------------------|--------
- *  admin        | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)   | ✅
- *  manager      | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)   | ❌
+ *               | viewAny | view              | update              | submit | approve / reject       | salary
+ *  -------------|---------|-------------------|---------------------|--------|------------------------|--------
+ *  admin        | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)         | ✅
+ *  manager      | ✅      | self + reach      | ❌                  | own    | ✅ reach only, never own | ❌
  *  user (eng.)  | ✅ own  | own               | own (if editable)   | own    | ❌ (can't approve own) | ❌
  *
- * Managers are admin-equivalent — `User::hasRole('admin')` accepts them, so
- * every admin branch below grants them too. The two non-role guards still
- * bind managers exactly as they bind admins: a timesheet must be editable to
- * change, a draft to delete, and nobody ever approves their own.
+ * A manager's reach is project-led: engineers on projects the manager leads
+ * (via `ManagerScopeService`, backed by the `project_manager` pivot), plus
+ * the manager themselves. HR direct reports are not part of the reach. The
+ * two non-role guards still bind managers exactly as they bind admins: a
+ * timesheet must be editable to change, a draft to delete, and nobody ever
+ * approves their own.
  *
- * The salary column is the one deliberate exception to that equivalence: pay
+ * `viewSalary`/`viewAnySalary` stay literal-admin-only (`hasExactRole`): pay
  * figures never appear anywhere in Time Tracking for a manager or an
- * engineer, so those two abilities key off the *literal* stored role.
+ * engineer, regardless of reach.
  */
 class TimesheetPolicy
 {
+    public function __construct(
+        private readonly ManagerScopeService $managerScope,
+    ) {
+    }
+
     public function viewAny(User $user): bool
     {
         // Every authenticated role gets a list — the controller scopes
@@ -36,7 +43,7 @@ class TimesheetPolicy
 
     public function view(User $user, Timesheet $timesheet): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -44,11 +51,7 @@ class TimesheetPolicy
             return true;
         }
 
-        if ($user->isManager()) {
-            return $this->isInReportingTree($timesheet, $user);
-        }
-
-        return false;
+        return $user->isManager() && $this->inManagerReach($user, $timesheet);
     }
 
     /**
@@ -85,7 +88,9 @@ class TimesheetPolicy
             return false;
         }
 
-        if ($user->isAdmin()) {
+        // Reviewers never edit someone else's hours — only admins and the
+        // owning engineer can. A manager reviews, approves, or sends back.
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -100,7 +105,7 @@ class TimesheetPolicy
             return false;
         }
 
-        return $user->isAdmin() || $this->ownsTimesheet($user, $timesheet);
+        return $user->hasExactRole('admin') || $this->ownsTimesheet($user, $timesheet);
     }
 
     public function submit(User $user, Timesheet $timesheet): bool
@@ -112,21 +117,18 @@ class TimesheetPolicy
 
     public function approve(User $user, Timesheet $timesheet): bool
     {
-        // No self-approval, ever — even for admins. The customer's
-        // existing process requires a second pair of eyes.
+        // No self-approval, ever — the customer's process requires a
+        // second pair of eyes. Sits outside the role branches so it binds
+        // admins and managers alike.
         if ($this->ownsTimesheet($user, $timesheet)) {
             return false;
         }
 
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
-        if ($user->isManager()) {
-            return $this->isInReportingTree($timesheet, $user);
-        }
-
-        return false;
+        return $user->isManager() && $this->inManagerReach($user, $timesheet);
     }
 
     // ----------------------------------------------------------------
@@ -138,30 +140,13 @@ class TimesheetPolicy
         return $user->employee?->id === $timesheet->employee_id;
     }
 
-    /**
-     * True if the timesheet's employee reports (transitively) to the
-     * given manager user. Bounded depth-walk to avoid loops.
-     */
-    private function isInReportingTree(Timesheet $timesheet, User $manager): bool
+    /** The timesheet's employee is on a project this manager leads. */
+    private function inManagerReach(User $user, Timesheet $timesheet): bool
     {
-        $managerEmployee = $manager->employee;
-        if (! $managerEmployee) {
-            return false;
-        }
-
-        $current = $timesheet->employee;
-        $depthLimit = 10;
-
-        while ($depthLimit-- > 0 && $current?->manager_id !== null) {
-            if ($current->manager_id === $managerEmployee->id) {
-                return true;
-            }
-            $current = $current->manager;
-            if (! $current instanceof Employee) {
-                return false;
-            }
-        }
-
-        return false;
+        return in_array(
+            $timesheet->employee_id,
+            $this->managerScope->scopedEmployeeIds($user),
+            true,
+        );
     }
 }

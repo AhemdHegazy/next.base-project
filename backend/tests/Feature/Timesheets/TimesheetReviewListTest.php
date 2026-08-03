@@ -45,6 +45,7 @@ class TimesheetReviewListTest extends TestCase
         $this->managedProject = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
+        $this->managedProject->managers()->attach($this->managerEmployee->id);
         $this->otherProject = Project::factory()->create();
 
         $this->teamMember = Employee::factory()->create([
@@ -107,11 +108,12 @@ class TimesheetReviewListTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so the review list spans every employee.
-     * This is the list half of the bug that made a manager see a row and then
-     * get a 403 opening it — list and policy now agree.
+     * A manager's reach is project-led: the review list surfaces their own
+     * timesheets and their led project's team, and nobody else. This is the
+     * list half of the bug that made a manager see a row and then get a 403
+     * opening it — list and policy now agree, on the narrower scope.
      */
-    public function test_manager_sees_every_employees_timesheets(): void
+    public function test_manager_sees_timesheets_for_engineers_on_led_projects(): void
     {
         $mine = $this->timesheet($this->teamMember, '2026-04-05', $this->managedProject);
         $theirs = $this->timesheet($this->outsider, '2026-04-05', $this->otherProject);
@@ -120,8 +122,8 @@ class TimesheetReviewListTest extends TestCase
 
         $ids = collect($response->json('data'))->pluck('id')->all();
         $this->assertContains($mine->id, $ids);
-        $this->assertContains($theirs->id, $ids);
-        $this->assertContains(
+        $this->assertNotContains($theirs->id, $ids);
+        $this->assertNotContains(
             $this->outsider->id,
             collect($response->json('data'))->pluck('employee_id')->all(),
         );
