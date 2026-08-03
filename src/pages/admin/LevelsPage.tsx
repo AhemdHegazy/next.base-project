@@ -455,8 +455,8 @@ export default function LevelsPage() {
       <div className="space-y-2"><Label>{arLabel('الوصف')}</Label><Textarea value={form.description_ar} onChange={(e) => setForm({ ...form, description_ar: e.target.value })} rows={2} /></div>
       {enFields && <div className="space-y-2"><Label>الوصف (إنجليزي)</Label><Textarea value={form.description_en} onChange={(e) => setForm({ ...form, description_en: e.target.value })} rows={2} /></div>}
       <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2"><Label>الحد الأدنى (%)</Label><Input type="number" min={0} max={100} value={form.min_score} onChange={(e) => { setForm({ ...form, min_score: e.target.value }); clearFieldError('min_score'); }} className={cn(fieldErrors.min_score && 'border-destructive')} /><FieldError msg={fieldErrors.min_score} /></div>
-        <div className="space-y-2"><Label>الحد الأعلى (%)</Label><Input type="number" min={0} max={100} value={form.max_score} onChange={(e) => { setForm({ ...form, max_score: e.target.value }); clearFieldError('max_score'); }} className={cn(fieldErrors.max_score && 'border-destructive')} /><FieldError msg={fieldErrors.max_score} /></div>
+        <div className="space-y-2"><Label>الحد الأدنى (نقطة)</Label><Input type="number" min={0} value={form.min_score} onChange={(e) => { setForm({ ...form, min_score: e.target.value }); clearFieldError('min_score'); }} className={cn(fieldErrors.min_score && 'border-destructive')} /><FieldError msg={fieldErrors.min_score} /></div>
+        <div className="space-y-2"><Label>الحد الأعلى (نقطة)</Label><Input type="number" min={0} value={form.max_score} onChange={(e) => { setForm({ ...form, max_score: e.target.value }); clearFieldError('max_score'); }} className={cn(fieldErrors.max_score && 'border-destructive')} /><FieldError msg={fieldErrors.max_score} /></div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
@@ -507,8 +507,11 @@ export default function LevelsPage() {
     </div>
   );
 
-  // Bands from different scopes cover the same 0–100 axis, so the bar shows one
-  // scope at a time: whichever the type filter selects, assessments by default.
+  // Bands from different scopes cover different point ranges, so the bar shows
+  // one scope at a time: whichever the type filter selects, assessments by
+  // default. Widths are normalised against the displayed set's own span —
+  // min_score/max_score are raw points, not percentages, so using them as
+  // widths directly overflowed (the three assessment bands sum to 161).
   const barType: LevelType = (filterType as LevelType) || 'assessment';
   const LevelBar = () => {
     const byName = new Map<string, Level>();
@@ -518,26 +521,32 @@ export default function LevelsPage() {
     }
     const sorted = [...byName.values()].sort((a, b) => a.min_score - b.min_score);
     if (sorted.length === 0) return null;
+    const floor = sorted[0].min_score;
+    const ceiling = Math.max(...sorted.map((l) => l.max_score));
+    const span = Math.max(1, ceiling - floor + 1);
     return (
       <div className="rounded-xl border p-4 bg-card">
         <p className="text-sm font-medium text-right mb-3 text-muted-foreground">
           شريط مستويات {typeLabel(barType)} ({sorted.map((l) => l.name_ar).join(' – ')})
         </p>
         <div className="relative h-8 w-full rounded-full overflow-hidden bg-muted flex">
-          {sorted.map((l) => (
-            <div
-              key={l.name_ar}
-              className="h-full flex items-center justify-center text-xs font-bold text-white overflow-hidden"
-              style={{ width: `${l.max_score - l.min_score + 1}%`, background: l.color ?? '#94a3b8' }}
-              title={`${l.name_ar}: ${l.min_score}%–${l.max_score}%`}
-            >
-              {(l.max_score - l.min_score) >= 10 ? l.name_ar : ''}
-            </div>
-          ))}
+          {sorted.map((l) => {
+            const share = ((l.max_score - l.min_score + 1) / span) * 100;
+            return (
+              <div
+                key={l.name_ar}
+                className="h-full flex items-center justify-center text-xs font-bold text-white overflow-hidden"
+                style={{ width: `${share}%`, background: l.color ?? '#94a3b8' }}
+                title={`${l.name_ar}: ${l.min_score} – ${l.max_score} نقطة`}
+              >
+                {share >= 10 ? l.name_ar : ''}
+              </div>
+            );
+          })}
         </div>
-        <div className="flex justify-between text-xs text-muted-foreground pt-2mt-1">
-          <span>0%</span>
-          <span>100%</span>
+        <div className="flex justify-between text-xs text-muted-foreground pt-2 mt-1" dir="ltr">
+          <span>{floor}</span>
+          <span>{ceiling}</span>
         </div>
       </div>
     );
@@ -585,7 +594,7 @@ export default function LevelsPage() {
                     <TableHead className="text-right">الترتيب</TableHead>
                     <TableHead className="text-right">الاسم (عربي)</TableHead>
                     <TableHead className="text-right">النوع</TableHead>
-                    <TableHead className="text-right">نطاق الدرجة</TableHead>
+                    <TableHead className="text-right">نطاق الدرجة (نقطة)</TableHead>
                     <TableHead className="text-right">اللون</TableHead>
                     <TableHead className="text-right">الإجراءات</TableHead>
                   </TableRow>
@@ -618,7 +627,7 @@ export default function LevelsPage() {
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
-                          <span className="font-mono text-sm" dir="ltr">{item.min_score}% – {item.max_score}%</span>
+                          <span className="font-mono text-sm" dir="ltr">{item.min_score} – {item.max_score}</span>
                         </TableCell>
                         <TableCell className="text-right">
                           {item.color ? (
@@ -667,7 +676,7 @@ export default function LevelsPage() {
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-muted-foreground pt-2">ترتيب {item.order}</span>
-                      <span className="font-mono text-xs font-semibold" dir="ltr">{item.min_score}% – {item.max_score}%</span>
+                      <span className="font-mono text-xs font-semibold" dir="ltr">{item.min_score} – {item.max_score}</span>
                     </div>
                     <div className="flex justify-end mt-1">
                       <ActionMenu item={item} />
@@ -757,8 +766,8 @@ export default function LevelsPage() {
                     </div>
                   )}
                   <div className="rounded-lg border p-3 space-y-1">
-                    <p className="text-xs text-muted-foreground pt-2">نطاق الدرجة</p>
-                    <p className="font-mono font-medium" dir="ltr">{viewingLevel.min_score}% – {viewingLevel.max_score}%</p>
+                    <p className="text-xs text-muted-foreground pt-2">نطاق الدرجة (نقطة)</p>
+                    <p className="font-mono font-medium" dir="ltr">{viewingLevel.min_score} – {viewingLevel.max_score}</p>
                   </div>
                   <div className="rounded-lg border p-3 space-y-1">
                     <p className="text-xs text-muted-foreground pt-2">النوع</p>

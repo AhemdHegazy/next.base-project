@@ -324,6 +324,29 @@ export const adminApi = {
     remove: async (id: number) =>
       wrap(await laravelDelete(`/admin/faqs/${id}`)),
   },
+  // Landing "أرقام تتحدث" cards — fixed set of rows, edited in bulk.
+  landingStats: {
+    list: async () => wrap(await laravelGet('/admin/landing-stats')),
+    update: async (stats: Record<string, unknown>[]) =>
+      wrap(await laravelPut('/admin/landing-stats', { stats })),
+  },
+  // Landing partner logos (شركاء النجاح)
+  partners: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/partners', toQueryParams(p))),
+    create: async (formData: FormData) => wrap(await laravelPost('/admin/partners', formData)),
+    // Multipart bodies can't ride on a real PUT, so the verb is spoofed.
+    update: async (id: number, formData: FormData) => {
+      formData.append('_method', 'PUT');
+      return wrap(await laravelPost(`/admin/partners/${id}`, formData));
+    },
+    remove: async (id: number) => wrap(await laravelDelete(`/admin/partners/${id}`)),
+  },
+  // Footer contact details + social links (singleton row)
+  siteSettings: {
+    get: async () => wrap(await laravelGet('/admin/site-settings')),
+    update: async (d: Record<string, unknown>) => wrap(await laravelPut('/admin/site-settings', d)),
+  },
   // Related Values (per skill domain) — shown inside the Career Paths screens
   relatedValueSkills: {
     list: async (p?: Params) =>
@@ -337,14 +360,16 @@ export const adminApi = {
   },
   // Levels
   levels: {
-    list: async () =>
-      wrap(await laravelGet('/admin/levels')),
+    list: async (p?: Params) =>
+      wrap(await laravelGet('/admin/levels', toQueryParams(p))),
     create: async (d: Record<string, unknown>) =>
       wrap(await laravelPost('/admin/levels', d)),
     update: async (id: number, d: Record<string, unknown>) =>
       wrap(await laravelPut(`/admin/levels/${id}`, d)),
     remove: async (id: number) =>
       wrap(await laravelDelete(`/admin/levels/${id}`)),
+    generate: async (d: { type: 'assessment' | 'category'; owner_id: number }) =>
+      wrap(await laravelPost('/admin/levels/generate', d)),
   },
   // Recommendations
   recommendations: {
