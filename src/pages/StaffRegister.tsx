@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  User, Mail, Lock, Phone, MapPin, Eye, EyeOff, Loader2,
-  CheckCircle2, ArrowRight, Users, Briefcase, Clock,
+  User, Mail, Lock, MapPin, Eye, EyeOff, Loader2, ChevronDown,
+  CheckCircle2, ArrowRight, Users, Briefcase, Clock, Building2, School,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -62,28 +62,28 @@ function resolveRole(pathname: string): Role {
   return pathname.split('/')[1] === 'manager' ? 'manager' : 'teacher';
 }
 
+/**
+ * Sign-up asks only for what an account needs to exist. Phone and address are
+ * collected later from the profile page — both are optional to the API.
+ */
 interface FormState {
   name: string;
   email: string;
-  phone: string;
   password: string;
   password_confirmation: string;
   area_id: number | null;
   department_id: number | null;
   school_id: number | null;
-  address: string;
 }
 
 const emptyForm: FormState = {
   name: '',
   email: '',
-  phone: '',
   password: '',
   password_confirmation: '',
   area_id: null,
   department_id: null,
   school_id: null,
-  address: '',
 };
 
 export default function StaffRegister() {
@@ -164,10 +164,7 @@ export default function StaffRegister() {
     if (!form.area_id) errs.area_id = 'المنطقة مطلوبة';
     if (!form.department_id) errs.department_id = 'الإدارة التعليمية مطلوبة';
 
-    if (isTeacher) {
-      if (!form.school_id) errs.school_id = 'المدرسة مطلوبة';
-      if (!form.address.trim()) errs.address = 'العنوان مطلوب';
-    }
+    if (isTeacher && !form.school_id) errs.school_id = 'المدرسة مطلوبة';
 
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
@@ -190,8 +187,7 @@ export default function StaffRegister() {
         role,
         area_id: form.area_id!,
         department_id: form.department_id!,
-        ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
-        ...(isTeacher ? { school_id: form.school_id!, address: form.address.trim() } : {}),
+        ...(isTeacher ? { school_id: form.school_id! } : {}),
       });
       setDone(true);
     } catch (err) {
@@ -224,6 +220,55 @@ export default function StaffRegister() {
 
   const Err = ({ name }: { name: string }) =>
     fieldErrors[name] ? <p className="text-xs text-red-500 mt-1.5">{fieldErrors[name]}</p> : null;
+
+  /**
+   * A lookup dropdown styled to match the text inputs above it: same pill, same
+   * leading icon position, and a custom chevron in place of the browser's arrow
+   * (which ignores the surrounding styling and differs per platform).
+   *
+   * Stays a native <select> rather than a shadcn <Select> — the OS picker handles
+   * long lists better on mobile, and this screen is built from bare inputs with
+   * inline focus styling, so a shadcn control would read as a different system.
+   */
+  const LookupSelect = ({
+    icon: FieldIcon, name, value, onChange, items, placeholder, disabled = false,
+  }: {
+    icon: React.ElementType;
+    name: string;
+    value: number | null;
+    onChange: (id: number | null) => void;
+    items: LookupItem[];
+    placeholder: string;
+    disabled?: boolean;
+  }) => (
+    <div className="relative">
+      <FieldIcon
+        className={`absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${disabled ? 'text-gray-300 dark:text-gray-600' : 'text-gray-400'}`}
+        style={{ width: 18, height: 18 }}
+      />
+      <select
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+        onFocus={focusOn}
+        onBlur={focusOff}
+        disabled={disabled}
+        // appearance-none drops the native arrow so the chevron below is the only one.
+        className={`${inputClass(true, true)} appearance-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${value ? '' : 'text-gray-400'}`}
+        style={fieldErrors[name] ? { borderColor: '#ef4444' } : {}}
+      >
+        <option value="">{placeholder}</option>
+        {items.map((item) => (
+          <option key={item.id} value={item.id} className="text-gray-900 dark:text-white">
+            {item.name_ar}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        className={`absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${disabled ? 'text-gray-300 dark:text-gray-600' : 'text-gray-400'}`}
+        style={{ width: 18, height: 18 }}
+      />
+    </div>
+  );
 
   // ── Decorative panel ──────────────────────────────────────────────────────
   const DecorativePanel = () => (
@@ -384,108 +429,63 @@ export default function StaffRegister() {
                       <Err name="email" />
                     </div>
 
-                    {/* Phone (optional) */}
-                    <div>
-                      <Label required={false}>رقم الهاتف</Label>
-                      <div className="relative">
-                        <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" style={{ width: 18, height: 18 }} />
-                        <input
-                          type="tel"
-                          dir="ltr"
-                          placeholder="05xxxxxxxx"
-                          value={form.phone}
-                          onChange={(e) => { clearFieldError('phone'); setForm({ ...form, phone: e.target.value }); }}
-                          onFocus={focusOn}
-                          onBlur={focusOff}
-                          className={`${inputClass(true)} text-left`}
-                          style={fieldErrors.phone ? { borderColor: '#ef4444' } : {}}
-                        />
-                      </div>
-                      <Err name="phone" />
-                    </div>
-
                     {/* Area */}
                     <div>
                       <Label>المنطقة</Label>
-                      <select
-                        value={form.area_id ?? ''}
-                        onChange={(e) => selectArea(e.target.value ? Number(e.target.value) : null)}
-                        onFocus={focusOn}
-                        onBlur={focusOff}
-                        className={inputClass(false)}
-                        style={fieldErrors.area_id ? { borderColor: '#ef4444' } : {}}
-                      >
-                        <option value="">اختر المنطقة</option>
-                        {areas.map(a => <option key={a.id} value={a.id}>{a.name_ar}</option>)}
-                      </select>
+                      <LookupSelect
+                        icon={MapPin}
+                        name="area_id"
+                        value={form.area_id}
+                        onChange={selectArea}
+                        items={areas}
+                        placeholder="اختر المنطقة"
+                      />
                       <Err name="area_id" />
                     </div>
 
                     {/* Department */}
                     <div>
                       <Label>الإدارة التعليمية</Label>
-                      <select
-                        value={form.department_id ?? ''}
-                        onChange={(e) => selectDepartment(e.target.value ? Number(e.target.value) : null)}
-                        onFocus={focusOn}
-                        onBlur={focusOff}
+                      <LookupSelect
+                        icon={Building2}
+                        name="department_id"
+                        value={form.department_id}
+                        onChange={selectDepartment}
+                        items={departments}
                         disabled={!form.area_id || loadingDepartments}
-                        className={`${inputClass(false)} disabled:opacity-60 disabled:cursor-not-allowed`}
-                        style={fieldErrors.department_id ? { borderColor: '#ef4444' } : {}}
-                      >
-                        <option value="">
-                          {!form.area_id ? 'اختر المنطقة أولاً' : loadingDepartments ? 'جارٍ التحميل...' : 'اختر الإدارة التعليمية'}
-                        </option>
-                        {departments.map(d => <option key={d.id} value={d.id}>{d.name_ar}</option>)}
-                      </select>
+                        placeholder={
+                          !form.area_id ? 'اختر المنطقة أولاً'
+                            : loadingDepartments ? 'جارٍ التحميل...'
+                            : 'اختر الإدارة التعليمية'
+                        }
+                      />
                       <Err name="department_id" />
                     </div>
 
-                    {/* School + address — teachers only */}
+                    {/* School — teachers only; managers are not tied to one school */}
                     {isTeacher && (
-                      <>
-                        <div>
-                          <Label>المدرسة</Label>
-                          <select
-                            value={form.school_id ?? ''}
-                            onChange={(e) => { clearFieldError('school_id'); setForm({ ...form, school_id: e.target.value ? Number(e.target.value) : null }); }}
-                            onFocus={focusOn}
-                            onBlur={focusOff}
-                            disabled={!form.department_id || loadingSchools}
-                            className={`${inputClass(false)} disabled:opacity-60 disabled:cursor-not-allowed`}
-                            style={fieldErrors.school_id ? { borderColor: '#ef4444' } : {}}
-                          >
-                            <option value="">
-                              {!form.department_id ? 'اختر الإدارة التعليمية أولاً' : loadingSchools ? 'جارٍ التحميل...' : 'اختر المدرسة'}
-                            </option>
-                            {schools.map(s => <option key={s.id} value={s.id}>{s.name_ar}</option>)}
-                          </select>
-                          <Err name="school_id" />
-                          {form.department_id && !loadingSchools && schools.length === 0 && (
-                            <p className="text-xs text-gray-500 mt-1.5">
-                              لا توجد مدارس مسجّلة في هذه الإدارة التعليمية بعد.
-                            </p>
-                          )}
-                        </div>
-
-                        <div>
-                          <Label>العنوان</Label>
-                          <div className="relative">
-                            <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" style={{ width: 18, height: 18 }} />
-                            <input
-                              type="text"
-                              placeholder="عنوان السكن"
-                              value={form.address}
-                              onChange={(e) => { clearFieldError('address'); setForm({ ...form, address: e.target.value }); }}
-                              onFocus={focusOn}
-                              onBlur={focusOff}
-                              className={inputClass(true)}
-                              style={fieldErrors.address ? { borderColor: '#ef4444' } : {}}
-                            />
-                          </div>
-                          <Err name="address" />
-                        </div>
-                      </>
+                      <div>
+                        <Label>المدرسة</Label>
+                        <LookupSelect
+                          icon={School}
+                          name="school_id"
+                          value={form.school_id}
+                          onChange={(id) => { clearFieldError('school_id'); setForm({ ...form, school_id: id }); }}
+                          items={schools}
+                          disabled={!form.department_id || loadingSchools}
+                          placeholder={
+                            !form.department_id ? 'اختر الإدارة التعليمية أولاً'
+                              : loadingSchools ? 'جارٍ التحميل...'
+                              : 'اختر المدرسة'
+                          }
+                        />
+                        <Err name="school_id" />
+                        {form.department_id && !loadingSchools && schools.length === 0 && (
+                          <p className="text-xs text-gray-500 mt-1.5">
+                            لا توجد مدارس مسجّلة في هذه الإدارة التعليمية بعد.
+                          </p>
+                        )}
+                      </div>
                     )}
 
                     {/* Password */}
