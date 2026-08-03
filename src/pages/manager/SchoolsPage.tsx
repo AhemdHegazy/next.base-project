@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
+import { cn } from '@/lib/utils';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -26,6 +28,7 @@ interface School {
 }
 
 export default function ManagerSchoolsPage() {
+  const { enabled: enFields, arLabel } = useEnglishFields();
   const navigate = useNavigate();
   const [items, setItems] = useState<School[]>([]);
   const [meta, setMeta] = useState<PaginatedMeta | undefined>();
@@ -70,8 +73,8 @@ export default function ManagerSchoolsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>الاسم (عربي)</TableHead>
-                <TableHead>الاسم (إنجليزي)</TableHead>
+                <TableHead>{arLabel('الاسم')}</TableHead>
+                <TableHead className={cn(!enFields && 'hidden')}>الاسم (إنجليزي)</TableHead>
                 <TableHead>الإدارة التعليمية</TableHead>
                 <TableHead>الميسرون</TableHead>
                 <TableHead>الطلاب</TableHead>
@@ -89,7 +92,7 @@ export default function ManagerSchoolsPage() {
                 items.map((s) => (
                   <TableRow key={s.id}>
                     <TableCell>{s.name_ar}</TableCell>
-                    <TableCell>{s.name_en}</TableCell>
+                    <TableCell className={cn(!enFields && 'hidden')}>{s.name_en}</TableCell>
                     <TableCell>{s.department?.name_ar ?? s.department?.name_en ?? '—'}</TableCell>
                     <TableCell>{s.teachers_count ?? 0}</TableCell>
                     <TableCell>{s.students_count ?? 0}</TableCell>
@@ -133,11 +136,11 @@ export default function ManagerSchoolsPage() {
               </TabsList>
               <TabsContent value="info">
                 <div className="divide-y text-sm mt-2">
-                  {[
-                    ['الاسم (عربي)',     viewItem?.name_ar],
-                    ['الاسم (إنجليزي)', viewItem?.name_en],
+                  {([
+                    [arLabel('الاسم'), viewItem?.name_ar],
+                    ...(enFields ? [['الاسم (إنجليزي)', viewItem?.name_en]] : []),
                     ['الإدارة التعليمية', viewItem?.department?.name_ar ?? viewItem?.department?.name_en ?? '—'],
-                  ].map(([label, value]) => (
+                  ] as [string, string | number | undefined][]).map(([label, value]) => (
                     <div key={String(label)} className="flex justify-between items-center py-2">
                       <span className="text-muted-foreground">{label}</span>
                       <span className="font-medium">{value ?? '—'}</span>

@@ -4,6 +4,7 @@ import { managerApi } from '@/services/managerApiService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 import { Building2, School, GraduationCap, Users } from 'lucide-react';
 
 interface Department {
@@ -11,6 +12,7 @@ interface Department {
 }
 
 export default function ManagerDepartmentsPage() {
+  const { enabled: enFields, arLabel } = useEnglishFields();
   const [department, setDepartment] = useState<Department | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -46,11 +48,11 @@ export default function ManagerDepartmentsPage() {
             </CardHeader>
             <CardContent>
               <div className="divide-y text-sm" dir="rtl">
-                {[
-                  ['الاسم (عربي)',    department.name_ar],
-                  ['الاسم (إنجليزي)', department.name_en],
-                  ['عدد المدارس',     String(department.schools_count ?? 0)],
-                ].map(([label, value]) => (
+                {([
+                  [arLabel('الاسم'), department.name_ar],
+                  ...(enFields ? [['الاسم (إنجليزي)', department.name_en]] : []),
+                  ['عدد المدارس', String(department.schools_count ?? 0)],
+                ] as [string, string | number | undefined][]).map(([label, value]) => (
                   <div key={String(label)} className="flex justify-between items-center py-3">
                     <span className="text-muted-foreground">{label}</span>
                     <span className="font-medium">{value}</span>
