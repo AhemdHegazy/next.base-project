@@ -32,6 +32,7 @@ import { toast } from 'sonner';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import type { SkillDomain } from './CategoriesPage';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 interface Assessment { id: number; title_ar: string; title_en: string }
 
@@ -52,6 +53,7 @@ function unwrapList<T>(payload: unknown): T[] {
  * only link/unlink them, and the question counts shown are THIS assessment's.
  */
 export default function AssessmentCategoriesPage() {
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   const { assessmentId } = useParams<{ assessmentId: string }>();
   const navigate = useNavigate();
   const id = Number(assessmentId);
@@ -353,7 +355,7 @@ export default function AssessmentCategoriesPage() {
               <SheetTitle>خيارات المجال — {optCategory?.name_ar}</SheetTitle>
             </SheetHeader>
 
-            <div className="mt-4 flex items-start gap-2 rounded-lg border border-muted bg-muted/40 p-3 text-xs text-muted-foreground">
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-muted bg-muted/40 p-3 text-xs text-muted-foreground pt-2">
               <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
               <p>هذه الخيارات تخص هذا الاختبار في هذا المجال فقط، ولا تؤثر على الاختبارات الأخرى التي تستخدم المجال نفسه.</p>
             </div>
@@ -381,7 +383,7 @@ export default function AssessmentCategoriesPage() {
                         <p className="text-sm font-semibold">{label} ({grouped.length})</p>
                       </div>
                       {grouped.length === 0 ? (
-                        <p className="text-xs text-muted-foreground text-center py-3">لا توجد خيارات</p>
+                        <p className="text-xs text-muted-foreground pt-2text-center py-3">لا توجد خيارات</p>
                       ) : (
                         <div className="space-y-2">
                           {grouped.map((opt) => (
@@ -414,8 +416,8 @@ export default function AssessmentCategoriesPage() {
           <DialogContent className="max-w-sm" style={{ direction: 'rtl' }}>
             <DialogHeader><DialogTitle>{optEditing ? 'تعديل خيار' : 'إضافة خيار'}</DialogTitle></DialogHeader>
             <div className="space-y-3 mt-2">
-              <div className="space-y-1"><Label>النص (عربي)</Label><Input value={optForm.text_ar} onChange={(e) => setOptForm({ ...optForm, text_ar: e.target.value })} /></div>
-              <div className="space-y-1"><Label>النص (إنجليزي)</Label><Input value={optForm.text_en} onChange={(e) => setOptForm({ ...optForm, text_en: e.target.value })} /></div>
+              <div className="space-y-1"><Label>{arLabel('النص')}</Label><Input value={optForm.text_ar} onChange={(e) => setOptForm({ ...optForm, text_ar: e.target.value })} /></div>
+              {enFields && <div className="space-y-1"><Label>النص (إنجليزي)</Label><Input value={optForm.text_en} onChange={(e) => setOptForm({ ...optForm, text_en: e.target.value })} /></div>}
               <div className="space-y-1"><Label>الوزن (1–10)</Label><Input type="number" min={0} max={10} value={optForm.weight} onChange={(e) => setOptForm({ ...optForm, weight: e.target.value })} /></div>
             </div>
             <DialogFooter>

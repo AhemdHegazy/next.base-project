@@ -36,6 +36,7 @@ import { FieldError } from '@/components/ui/field-error';
 import { cn } from '@/lib/utils';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 /** A level is bound to exactly one owner; the type decides which one. */
 type LevelType = 'assessment' | 'category' | 'skill';
@@ -116,6 +117,7 @@ interface RecFormState {
 const emptyRecForm: RecFormState = { title_ar: '', title_en: '', body_ar: '', body_en: '', type: 'improvement', min_score: '0', max_score: '100' };
 
 export default function LevelsPage() {
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   const [items, setItems] = useState<Level[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -240,7 +242,7 @@ export default function LevelsPage() {
   };
 
   const buildPayload = () => {
-    if (!form.name_ar.trim() || !form.name_en.trim()) {
+    if (!form.name_ar.trim()) {
       toast.error('الاسم مطلوب');
       return null;
     }
@@ -319,13 +321,14 @@ export default function LevelsPage() {
     setRecEditing(r);
   };
   const buildRecPayload = () => {
-    if (!recForm.title_ar.trim() || !recForm.title_en.trim()) {
+    if (!recForm.title_ar.trim()) {
       toast.error('العنوان مطلوب'); return null;
     }
-    if (!recForm.body_ar.trim() || !recForm.body_en.trim()) {
+    if (!recForm.body_ar.trim()) {
       toast.error('المحتوى مطلوب'); return null;
     }
-    return { title_ar: recForm.title_ar, title_en: recForm.title_en, body_ar: recForm.body_ar, body_en: recForm.body_en, type: recForm.type, min_score: Number(recForm.min_score), max_score: Number(recForm.max_score), level_id: viewingLevel?.id ?? null };
+    // Empty means "no English copy", which the columns store as NULL.
+    return { title_ar: recForm.title_ar, title_en: recForm.title_en || null, body_ar: recForm.body_ar, body_en: recForm.body_en || null, type: recForm.type, min_score: Number(recForm.min_score), max_score: Number(recForm.max_score), level_id: viewingLevel?.id ?? null };
   };
   const submitRecCreate = async () => {
     const payload = buildRecPayload(); if (!payload || !viewingLevel) return;
@@ -445,12 +448,12 @@ export default function LevelsPage() {
         </div>
         {OwnerSelect()}
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2"><Label>الاسم (عربي)</Label><Input value={form.name_ar} onChange={(e) => { setForm({ ...form, name_ar: e.target.value }); clearFieldError('name_ar'); }} className={cn(fieldErrors.name_ar && 'border-destructive')} /><FieldError msg={fieldErrors.name_ar} /></div>
-        <div className="space-y-2"><Label>الاسم (إنجليزي)</Label><Input value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} className={cn(fieldErrors.name_en && 'border-destructive')} /><FieldError msg={fieldErrors.name_en} /></div>
+      <div className={pairGrid}>
+        <div className="space-y-2"><Label>{arLabel('الاسم')}</Label><Input value={form.name_ar} onChange={(e) => { setForm({ ...form, name_ar: e.target.value }); clearFieldError('name_ar'); }} className={cn(fieldErrors.name_ar && 'border-destructive')} /><FieldError msg={fieldErrors.name_ar} /></div>
+        {enFields && <div className="space-y-2"><Label>الاسم (إنجليزي)</Label><Input value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} className={cn(fieldErrors.name_en && 'border-destructive')} /><FieldError msg={fieldErrors.name_en} /></div>}
       </div>
-      <div className="space-y-2"><Label>الوصف (عربي)</Label><Textarea value={form.description_ar} onChange={(e) => setForm({ ...form, description_ar: e.target.value })} rows={2} /></div>
-      <div className="space-y-2"><Label>الوصف (إنجليزي)</Label><Textarea value={form.description_en} onChange={(e) => setForm({ ...form, description_en: e.target.value })} rows={2} /></div>
+      <div className="space-y-2"><Label>{arLabel('الوصف')}</Label><Textarea value={form.description_ar} onChange={(e) => setForm({ ...form, description_ar: e.target.value })} rows={2} /></div>
+      {enFields && <div className="space-y-2"><Label>الوصف (إنجليزي)</Label><Textarea value={form.description_en} onChange={(e) => setForm({ ...form, description_en: e.target.value })} rows={2} /></div>}
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2"><Label>الحد الأدنى (%)</Label><Input type="number" min={0} max={100} value={form.min_score} onChange={(e) => { setForm({ ...form, min_score: e.target.value }); clearFieldError('min_score'); }} className={cn(fieldErrors.min_score && 'border-destructive')} /><FieldError msg={fieldErrors.min_score} /></div>
         <div className="space-y-2"><Label>الحد الأعلى (%)</Label><Input type="number" min={0} max={100} value={form.max_score} onChange={(e) => { setForm({ ...form, max_score: e.target.value }); clearFieldError('max_score'); }} className={cn(fieldErrors.max_score && 'border-destructive')} /><FieldError msg={fieldErrors.max_score} /></div>
@@ -480,12 +483,12 @@ export default function LevelsPage() {
 
   const RecFormBody = ({ form, setForm }: { form: RecFormState; setForm: (f: RecFormState) => void }) => (
     <div className="space-y-4 mt-2">
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2"><Label>العنوان (عربي)</Label><Input value={form.title_ar} onChange={(e) => { setForm({ ...form, title_ar: e.target.value }); clearRecFieldError('title_ar'); }} className={cn(recFieldErrors.title_ar && 'border-destructive')} /><FieldError msg={recFieldErrors.title_ar} /></div>
-        <div className="space-y-2"><Label>العنوان (إنجليزي)</Label><Input value={form.title_en} onChange={(e) => { setForm({ ...form, title_en: e.target.value }); clearRecFieldError('title_en'); }} className={cn(recFieldErrors.title_en && 'border-destructive')} /><FieldError msg={recFieldErrors.title_en} /></div>
+      <div className={pairGrid}>
+        <div className="space-y-2"><Label>{arLabel('العنوان')}</Label><Input value={form.title_ar} onChange={(e) => { setForm({ ...form, title_ar: e.target.value }); clearRecFieldError('title_ar'); }} className={cn(recFieldErrors.title_ar && 'border-destructive')} /><FieldError msg={recFieldErrors.title_ar} /></div>
+        {enFields && <div className="space-y-2"><Label>العنوان (إنجليزي)</Label><Input value={form.title_en} onChange={(e) => { setForm({ ...form, title_en: e.target.value }); clearRecFieldError('title_en'); }} className={cn(recFieldErrors.title_en && 'border-destructive')} /><FieldError msg={recFieldErrors.title_en} /></div>}
       </div>
-      <div className="space-y-2"><Label>المحتوى (عربي)</Label><Textarea value={form.body_ar} onChange={(e) => { setForm({ ...form, body_ar: e.target.value }); clearRecFieldError('body_ar'); }} rows={3} className={cn(recFieldErrors.body_ar && 'border-destructive')} /><FieldError msg={recFieldErrors.body_ar} /></div>
-      <div className="space-y-2"><Label>المحتوى (إنجليزي)</Label><Textarea value={form.body_en} onChange={(e) => { setForm({ ...form, body_en: e.target.value }); clearRecFieldError('body_en'); }} rows={3} className={cn(recFieldErrors.body_en && 'border-destructive')} /><FieldError msg={recFieldErrors.body_en} /></div>
+      <div className="space-y-2"><Label>{arLabel('المحتوى')}</Label><Textarea value={form.body_ar} onChange={(e) => { setForm({ ...form, body_ar: e.target.value }); clearRecFieldError('body_ar'); }} rows={3} className={cn(recFieldErrors.body_ar && 'border-destructive')} /><FieldError msg={recFieldErrors.body_ar} /></div>
+      {enFields && <div className="space-y-2"><Label>المحتوى (إنجليزي)</Label><Textarea value={form.body_en} onChange={(e) => { setForm({ ...form, body_en: e.target.value }); clearRecFieldError('body_en'); }} rows={3} className={cn(recFieldErrors.body_en && 'border-destructive')} /><FieldError msg={recFieldErrors.body_en} /></div>}
       <div className="space-y-2">
         <Label>النوع</Label>
         <select
@@ -532,7 +535,7 @@ export default function LevelsPage() {
             </div>
           ))}
         </div>
-        <div className="flex justify-between text-xs text-muted-foreground mt-1">
+        <div className="flex justify-between text-xs text-muted-foreground pt-2mt-1">
           <span>0%</span>
           <span>100%</span>
         </div>
@@ -611,7 +614,7 @@ export default function LevelsPage() {
                             <Badge variant={item.type === 'assessment' ? 'secondary' : 'outline'} className="text-xs">
                               {typeLabel(item.type)}
                             </Badge>
-                            <span className="text-xs text-muted-foreground">{ownerName(item)}</span>
+                            <span className="text-xs text-muted-foreground pt-2">{ownerName(item)}</span>
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
@@ -653,17 +656,17 @@ export default function LevelsPage() {
                     {item.name_ar}
                   </div>
                   <div className="p-4 flex flex-col gap-2">
-                    <p className="text-xs text-muted-foreground text-center">{item.name_en}</p>
+                    <p className="text-xs text-muted-foreground pt-2text-center">{item.name_en}</p>
                     <div className="flex items-center justify-between gap-1">
                       <Badge variant={item.type === 'assessment' ? 'secondary' : 'outline'} className="text-xs">
                         {typeLabel(item.type)}
                       </Badge>
-                      <span className="text-xs text-muted-foreground truncate max-w-[8rem] text-right">
+                      <span className="text-xs text-muted-foreground pt-2truncate max-w-[8rem] text-right">
                         {ownerName(item)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground">ترتيب {item.order}</span>
+                      <span className="text-xs text-muted-foreground pt-2">ترتيب {item.order}</span>
                       <span className="font-mono text-xs font-semibold" dir="ltr">{item.min_score}% – {item.max_score}%</span>
                     </div>
                     <div className="flex justify-end mt-1">
@@ -747,22 +750,24 @@ export default function LevelsPage() {
               <div className="mt-4 space-y-5">
                 {/* Level info */}
                 <div className="grid grid-cols-2 gap-3 text-sm">
+                  {enFields && (
+                    <div className="rounded-lg border p-3 space-y-1">
+                      <p className="text-xs text-muted-foreground pt-2">الاسم الإنجليزي</p>
+                      <p className="font-medium" dir="ltr">{viewingLevel.name_en}</p>
+                    </div>
+                  )}
                   <div className="rounded-lg border p-3 space-y-1">
-                    <p className="text-xs text-muted-foreground">الاسم الإنجليزي</p>
-                    <p className="font-medium" dir="ltr">{viewingLevel.name_en}</p>
-                  </div>
-                  <div className="rounded-lg border p-3 space-y-1">
-                    <p className="text-xs text-muted-foreground">نطاق الدرجة</p>
+                    <p className="text-xs text-muted-foreground pt-2">نطاق الدرجة</p>
                     <p className="font-mono font-medium" dir="ltr">{viewingLevel.min_score}% – {viewingLevel.max_score}%</p>
                   </div>
                   <div className="rounded-lg border p-3 space-y-1">
-                    <p className="text-xs text-muted-foreground">النوع</p>
+                    <p className="text-xs text-muted-foreground pt-2">النوع</p>
                     <Badge variant={viewingLevel.type === 'assessment' ? 'secondary' : 'outline'}>
                       {typeLabel(viewingLevel.type)}
                     </Badge>
                   </div>
                   <div className="rounded-lg border p-3 space-y-1">
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted-foreground pt-2">
                       {TYPE_OPTIONS.find((o) => o.value === (viewingLevel.type ?? 'assessment'))?.ownerLabel}
                     </p>
                     <p className="font-medium text-sm">{ownerName(viewingLevel)}</p>
@@ -787,7 +792,7 @@ export default function LevelsPage() {
                         <button
                           type="button"
                           onClick={() => setRecCreating(false)}
-                          className="text-xs text-muted-foreground hover:text-foreground"
+                          className="text-xs text-muted-foreground pt-2hover:text-foreground"
                         >
                           إلغاء ✕
                         </button>
@@ -818,7 +823,7 @@ export default function LevelsPage() {
                               <button
                                 type="button"
                                 onClick={() => setRecEditing(null)}
-                                className="text-xs text-muted-foreground hover:text-foreground"
+                                className="text-xs text-muted-foreground pt-2hover:text-foreground"
                               >
                                 إلغاء ✕
                               </button>
@@ -848,10 +853,10 @@ export default function LevelsPage() {
                               </div>
                             </div>
                             {rec.body_ar && (
-                              <p className="text-xs text-muted-foreground line-clamp-2">{rec.body_ar}</p>
+                              <p className="text-xs text-muted-foreground pt-2line-clamp-2">{rec.body_ar}</p>
                             )}
                             {(rec.min_score != null || rec.max_score != null) && (
-                              <p className="text-xs text-muted-foreground" dir="ltr">
+                              <p className="text-xs text-muted-foreground pt-2" dir="ltr">
                                 {rec.min_score ?? 0}% – {rec.max_score ?? 100}%
                               </p>
                             )}

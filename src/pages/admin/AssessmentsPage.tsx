@@ -43,6 +43,7 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 interface Assessment {
   id: number;
@@ -95,6 +96,7 @@ const emptyOptForm: AsmOptForm = { text_ar: '', text_en: '', weight: '1', type: 
 
 export default function AssessmentsPage() {
   const navigate = useNavigate();
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   const { isVisible, toggleColumn, visibleColumns } = useColumnVisibility(ASSESSMENTS_COLS, 'admin-assessments-cols');
   const [items, setItems] = useState<Assessment[]>([]);
   const [meta, setMeta] = useState<PaginatedMeta | undefined>();
@@ -241,7 +243,7 @@ export default function AssessmentsPage() {
   };
 
   const openDuplicate = (a: Assessment) => {
-    setDupForm({ title_ar: `${a.title_ar} — نسخة`, title_en: `${a.title_en} - Copy` });
+    setDupForm({ title_ar: `${a.title_ar} — نسخة`, title_en: a.title_en ? `${a.title_en} - Copy` : '' });
     setDupFieldErrors({});
     setDupSaving(false);
     setDuplicating(a);
@@ -385,31 +387,35 @@ export default function AssessmentsPage() {
 
   const FormBody = () => (
     <div className="space-y-4 mt-4 mb-4">
-      <div className="grid grid-cols-2 gap-4">
+      <div className={pairGrid}>
         <div className="space-y-2">
-          <Label>العنوان (عربي)</Label>
+          <Label>{arLabel('العنوان')}</Label>
           <Input value={form.title_ar} onChange={(e) => { setForm({ ...form, title_ar: e.target.value }); clearFieldError('title_ar'); }} className={cn(fieldErrors.title_ar && 'border-destructive')} />
           <FieldError msg={fieldErrors.title_ar} />
         </div>
-        <div className="space-y-2">
-          <Label>العنوان (إنجليزي)</Label>
-          <Input value={form.title_en} onChange={(e) => { setForm({ ...form, title_en: e.target.value }); clearFieldError('title_en'); }} className={cn(fieldErrors.title_en && 'border-destructive')} />
-          <FieldError msg={fieldErrors.title_en} />
-        </div>
+        {enFields && (
+          <div className="space-y-2">
+            <Label>العنوان (إنجليزي)</Label>
+            <Input value={form.title_en} onChange={(e) => { setForm({ ...form, title_en: e.target.value }); clearFieldError('title_en'); }} className={cn(fieldErrors.title_en && 'border-destructive')} />
+            <FieldError msg={fieldErrors.title_en} />
+          </div>
+        )}
       </div>
       <div className="space-y-2">
-        <Label>الوصف (عربي)</Label>
+        <Label>{arLabel('الوصف')}</Label>
         <Textarea value={form.description_ar} onChange={(e) => { setForm({ ...form, description_ar: e.target.value }); clearFieldError('description_ar'); }} rows={2} />
         <FieldError msg={fieldErrors.description_ar} />
       </div>
-      <div className="space-y-2">
-        <Label>الوصف (إنجليزي)</Label>
-        <Textarea value={form.description_en} onChange={(e) => { setForm({ ...form, description_en: e.target.value }); clearFieldError('description_en'); }} rows={2} />
-        <FieldError msg={fieldErrors.description_en} />
-      </div>
+      {enFields && (
+        <div className="space-y-2">
+          <Label>الوصف (إنجليزي)</Label>
+          <Textarea value={form.description_en} onChange={(e) => { setForm({ ...form, description_en: e.target.value }); clearFieldError('description_en'); }} rows={2} />
+          <FieldError msg={fieldErrors.description_en} />
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label>المدة (دقيقة) — اتركه فارغاً بلا حد زمني</Label>
+          <Label style={{ fontSize: '12px' }}>المدة (دقيقة) — اتركه فارغاً بلا حد زمني</Label>
           <Input type="number" min={1} max={480} value={form.duration_minutes}
             onChange={(e) => { setForm({ ...form, duration_minutes: e.target.value }); clearFieldError('duration_minutes'); }} placeholder="بلا حد زمني" className={cn(fieldErrors.duration_minutes && 'border-destructive')} />
           <FieldError msg={fieldErrors.duration_minutes} />
@@ -532,7 +538,7 @@ export default function AssessmentsPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-col gap-0.5 flex-1 min-w-0 text-right">
                         <span className="font-semibold text-base leading-tight">{item.title_ar}</span>
-                        <span className="text-xs text-muted-foreground">{item.title_en}</span>
+                        {enFields && <span className="text-xs text-muted-foreground pt-2">{item.title_en}</span>}
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
                         <Badge variant={item.is_active ? 'default' : 'secondary'} className="text-xs">
@@ -543,11 +549,11 @@ export default function AssessmentsPage() {
                     </div>
                     <div className="flex items-center gap-3 flex-wrap mt-auto pt-2 border-t justify-end">
                       {item.duration_minutes && (
-                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground pt-2">
                           <Clock className="h-3 w-3" /><span dir="ltr">{item.duration_minutes} د</span>
                         </span>
                       )}
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground pt-2">
                         <CheckCircle className="h-3 w-3" /><span dir="ltr">{item.pass_score}%</span>
                       </span>
                       <Badge variant="outline" className="text-xs">
@@ -569,6 +575,10 @@ export default function AssessmentsPage() {
         <Dialog open={creating} onOpenChange={(o) => { if (!o) { setCreating(false); setFieldErrors({}); } }}>
           <DialogContent className="w-full sm:mmmax-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>إضافة اختبار</DialogTitle></DialogHeader>
+            {/* The server seeds the standard scale on create (DefaultAssessmentOptions). */}
+            <p className="text-xs text-muted-foreground pt-4">
+              سيتم إنشاء خيارات الإجابة الافتراضية تلقائيًا (إيجابية تصاعدي وسلبية تنازلي — ٥ خيارات لكل منهما)، ويمكنك تعديلها بعد الحفظ من «خيارات الاختبار».
+            </p>
             {FormBody()}
             <DialogFooter>
               <Button onClick={submitCreate} disabled={saving} className="w-full">
@@ -595,7 +605,7 @@ export default function AssessmentsPage() {
             <DialogHeader><DialogTitle>تكرار الاختبار</DialogTitle></DialogHeader>
             <div className="space-y-4 mt-4 mb-4">
               <div className="space-y-2">
-                <Label>العنوان (عربي)</Label>
+                <Label>{arLabel('العنوان')}</Label>
                 <Input
                   value={dupForm.title_ar}
                   onChange={(e) => { clearDupFieldError('title_ar'); setDupForm({ ...dupForm, title_ar: e.target.value }); }}
@@ -603,15 +613,17 @@ export default function AssessmentsPage() {
                 />
                 <FieldError msg={dupFieldErrors.title_ar} />
               </div>
-              <div className="space-y-2">
-                <Label>العنوان (إنجليزي)</Label>
-                <Input
-                  value={dupForm.title_en}
-                  onChange={(e) => { clearDupFieldError('title_en'); setDupForm({ ...dupForm, title_en: e.target.value }); }}
-                  className={cn(dupFieldErrors.title_en && 'border-destructive')}
-                />
-                <FieldError msg={dupFieldErrors.title_en} />
-              </div>
+              {enFields && (
+                <div className="space-y-2">
+                  <Label>العنوان (إنجليزي)</Label>
+                  <Input
+                    value={dupForm.title_en}
+                    onChange={(e) => { clearDupFieldError('title_en'); setDupForm({ ...dupForm, title_en: e.target.value }); }}
+                    className={cn(dupFieldErrors.title_en && 'border-destructive')}
+                  />
+                  <FieldError msg={dupFieldErrors.title_en} />
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button onClick={submitDuplicate} disabled={dupSaving} className="w-full">
@@ -658,7 +670,7 @@ export default function AssessmentsPage() {
                         <p className="text-sm font-semibold">{label} ({grouped.length})</p>
                       </div>
                       {grouped.length === 0 ? (
-                        <p className="text-xs text-muted-foreground text-center py-3">لا توجد خيارات</p>
+                        <p className="text-xs text-muted-foreground pt-2text-center py-3">لا توجد خيارات</p>
                       ) : (
                         <div className="space-y-2">
                           {grouped.map((opt) => (
@@ -692,8 +704,8 @@ export default function AssessmentsPage() {
           <DialogContent className="max-w-sm" style={{ direction: 'rtl' }}>
             <DialogHeader><DialogTitle>{optEditing ? 'تعديل خيار' : 'إضافة خيار'}</DialogTitle></DialogHeader>
             <div className="space-y-3 mt-2">
-              <div className="space-y-1"><Label>النص (عربي)</Label><Input value={optForm.text_ar} onChange={(e) => setOptForm({ ...optForm, text_ar: e.target.value })} /></div>
-              <div className="space-y-1"><Label>النص (إنجليزي)</Label><Input value={optForm.text_en} onChange={(e) => setOptForm({ ...optForm, text_en: e.target.value })} /></div>
+              <div className="space-y-1"><Label>{arLabel('النص')}</Label><Input value={optForm.text_ar} onChange={(e) => setOptForm({ ...optForm, text_ar: e.target.value })} /></div>
+              {enFields && <div className="space-y-1"><Label>النص (إنجليزي)</Label><Input value={optForm.text_en} onChange={(e) => setOptForm({ ...optForm, text_en: e.target.value })} /></div>}
               <div className="space-y-1"><Label>الوزن (1–10)</Label><Input type="number" min={0} max={10} value={optForm.weight} onChange={(e) => setOptForm({ ...optForm, weight: e.target.value })} /></div>
             </div>
             <DialogFooter>

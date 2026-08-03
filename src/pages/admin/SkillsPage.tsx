@@ -34,6 +34,7 @@ import { toast } from 'sonner';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import type { SkillDomain } from './CategoriesPage';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 interface Skill {
   id: number;
@@ -62,6 +63,7 @@ const emptyForm: FormState = { category_id: '', name_ar: '', name_en: '', descri
 const ALL_CATEGORIES = 'all';
 
 export default function SkillsPage() {
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   const [items, setItems] = useState<Skill[]>([]);
   const [categories, setCategories] = useState<SkillDomain[]>([]);
   const [loading, setLoading] = useState(true);
@@ -227,28 +229,32 @@ export default function SkillsPage() {
         </Select>
         <FieldError msg={fieldErrors.category_id} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className={pairGrid}>
         <div className="space-y-2">
-          <Label>الاسم (عربي)</Label>
+          <Label>{arLabel('الاسم')}</Label>
           <Input className={cn(fieldErrors.name_ar && 'border-destructive')} value={form.name_ar} onChange={(e) => { setForm({ ...form, name_ar: e.target.value }); clearFieldError('name_ar'); }} />
           <FieldError msg={fieldErrors.name_ar} />
         </div>
-        <div className="space-y-2">
-          <Label>الاسم (إنجليزي)</Label>
-          <Input className={cn(fieldErrors.name_en && 'border-destructive')} value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} />
-          <FieldError msg={fieldErrors.name_en} />
-        </div>
+        {enFields && (
+          <div className="space-y-2">
+            <Label>الاسم (إنجليزي)</Label>
+            <Input className={cn(fieldErrors.name_en && 'border-destructive')} value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} />
+            <FieldError msg={fieldErrors.name_en} />
+          </div>
+        )}
       </div>
       <div className="space-y-2">
-        <Label>الوصف (عربي)</Label>
+        <Label>{arLabel('الوصف')}</Label>
         <Textarea value={form.description_ar} onChange={(e) => { setForm({ ...form, description_ar: e.target.value }); clearFieldError('description_ar'); }} rows={2} />
         <FieldError msg={fieldErrors.description_ar} />
       </div>
-      <div className="space-y-2">
-        <Label>الوصف (إنجليزي)</Label>
-        <Textarea value={form.description_en} onChange={(e) => { setForm({ ...form, description_en: e.target.value }); clearFieldError('description_en'); }} rows={2} />
-        <FieldError msg={fieldErrors.description_en} />
-      </div>
+      {enFields && (
+        <div className="space-y-2">
+          <Label>الوصف (إنجليزي)</Label>
+          <Textarea value={form.description_en} onChange={(e) => { setForm({ ...form, description_en: e.target.value }); clearFieldError('description_en'); }} rows={2} />
+          <FieldError msg={fieldErrors.description_en} />
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الأيقونة</Label>
@@ -348,7 +354,7 @@ export default function SkillsPage() {
                       <TableCell className="text-right text-muted-foreground font-mono text-xs" dir="ltr">{item.slug}</TableCell>
                       <TableCell className="text-right">
                         {item.icon && ICON_MAP[item.icon]
-                          ? (() => { const I = ICON_MAP[item.icon!]!; return <span className="flex items-center gap-1 justify-start"><I className="h-4 w-4 flex-shrink-0" /><span className="text-xs text-muted-foreground font-mono" dir="ltr">{item.icon}</span></span>; })()
+                          ? (() => { const I = ICON_MAP[item.icon!]!; return <span className="flex items-center gap-1 justify-start"><I className="h-4 w-4 flex-shrink-0" /><span className="text-xs text-muted-foreground pt-2font-mono" dir="ltr">{item.icon}</span></span>; })()
                           : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell className="text-right">
@@ -391,7 +397,7 @@ export default function SkillsPage() {
                             <span className="font-semibold text-sm truncate text-right">{item.name_ar}</span>
                             {Icon && <Icon className="h-4 w-4 flex-shrink-0" style={{ color: item.color ?? undefined }} />}
                           </div>
-                          <span className="text-xs text-muted-foreground truncate text-right">{item.name_en}</span>
+                          <span className="text-xs text-muted-foreground pt-2truncate text-right">{item.name_en}</span>
                           {item.category && (
                             <span
                               className="text-[11px] truncate text-right"
@@ -404,7 +410,7 @@ export default function SkillsPage() {
                         <ActionMenu item={item} />
                       </div>
                       <div className="flex items-center justify-between mt-auto pt-2 border-t">
-                        <span className="font-mono text-xs text-muted-foreground truncate max-w-[8rem]" dir="ltr">{item.slug}</span>
+                        <span className="font-mono text-xs text-muted-foreground pt-2truncate max-w-[8rem]" dir="ltr">{item.slug}</span>
                         <Badge variant="outline" className="text-xs"><span dir="ltr">{item.questions_count ?? 0} سؤال</span></Badge>
                       </div>
                     </div>

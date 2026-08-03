@@ -32,6 +32,7 @@ import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { handleFormError } from '@/lib/handle-form-error';
 import { FieldError } from '@/components/ui/field-error';
 import { cn } from '@/lib/utils';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 type ScopeType = 'assessment' | 'category' | 'skill';
 interface Assessment { id: number; title_ar: string }
@@ -64,6 +65,7 @@ const typeLabels: Record<string, string> = { improvement: 'تحسين', maintena
 const typeVariant: Record<string, 'default' | 'secondary' | 'outline'> = { improvement: 'default', maintenance: 'secondary', excellence: 'outline' };
 
 export default function RecommendationsPage() {
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   const [items, setItems] = useState<Recommendation[]>([]);
   const [meta, setMeta] = useState<PaginatedMeta | undefined>();
   const [loading, setLoading] = useState(true);
@@ -232,28 +234,32 @@ export default function RecommendationsPage() {
 
   const FormBody = () => (
     <div className="space-y-4 mt-4 mb-4">
-      <div className="grid grid-cols-2 gap-4">
+      <div className={pairGrid}>
         <div className="space-y-2">
-          <Label>العنوان (عربي)</Label>
+          <Label>{arLabel('العنوان')}</Label>
           <Input value={form.title_ar} onChange={(e) => { setForm({ ...form, title_ar: e.target.value }); clearFieldError('title_ar'); }} />
           <FieldError msg={fieldErrors.title_ar} />
         </div>
-        <div className="space-y-2">
-          <Label>العنوان (إنجليزي)</Label>
-          <Input value={form.title_en} onChange={(e) => { setForm({ ...form, title_en: e.target.value }); clearFieldError('title_en'); }} />
-          <FieldError msg={fieldErrors.title_en} />
-        </div>
+        {enFields && (
+          <div className="space-y-2">
+            <Label>العنوان (إنجليزي)</Label>
+            <Input value={form.title_en} onChange={(e) => { setForm({ ...form, title_en: e.target.value }); clearFieldError('title_en'); }} />
+            <FieldError msg={fieldErrors.title_en} />
+          </div>
+        )}
       </div>
       <div className="space-y-2">
-        <Label>المحتوى (عربي)</Label>
+        <Label>{arLabel('المحتوى')}</Label>
         <Textarea value={form.body_ar} onChange={(e) => { setForm({ ...form, body_ar: e.target.value }); clearFieldError('body_ar'); }} rows={3} />
         <FieldError msg={fieldErrors.body_ar} />
       </div>
-      <div className="space-y-2">
-        <Label>المحتوى (إنجليزي)</Label>
-        <Textarea value={form.body_en} onChange={(e) => { setForm({ ...form, body_en: e.target.value }); clearFieldError('body_en'); }} rows={3} />
-        <FieldError msg={fieldErrors.body_en} />
-      </div>
+      {enFields && (
+        <div className="space-y-2">
+          <Label>المحتوى (إنجليزي)</Label>
+          <Textarea value={form.body_en} onChange={(e) => { setForm({ ...form, body_en: e.target.value }); clearFieldError('body_en'); }} rows={3} />
+          <FieldError msg={fieldErrors.body_en} />
+        </div>
+      )}
       <div className="space-y-2">
         <Label>نطاق التوصية</Label>
         <div className="flex gap-4">

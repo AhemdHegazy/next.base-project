@@ -27,6 +27,7 @@ import { FieldError } from '@/components/ui/field-error';
 import { cn } from '@/lib/utils';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 export interface SkillDomain {
   id: number;
@@ -66,6 +67,7 @@ function unwrapList<T>(payload: unknown): T[] {
  * than per assessment.
  */
 export default function CategoriesPage() {
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   const [items, setItems] = useState<SkillDomain[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -102,12 +104,12 @@ export default function CategoriesPage() {
   };
 
   const buildPayload = () => {
-    if (!form.name_ar.trim() || !form.name_en.trim()) {
+    if (!form.name_ar.trim()) {
       toast.error('الاسم مطلوب');
       return null;
     }
     return {
-      name_ar: form.name_ar, name_en: form.name_en,
+      name_ar: form.name_ar, name_en: form.name_en || null,
       description_ar: form.description_ar || null,
       description_en: form.description_en || null,
       color: form.color || null,
@@ -173,20 +175,22 @@ export default function CategoriesPage() {
 
   const FormBody = () => (
     <div className="space-y-4 mt-4 mb-4">
-      <div className="grid grid-cols-2 gap-4">
+      <div className={pairGrid}>
         <div className="space-y-2">
-          <Label>الاسم (عربي)</Label>
+          <Label>{arLabel('الاسم')}</Label>
           <Input value={form.name_ar} onChange={(e) => { setForm({ ...form, name_ar: e.target.value }); clearFieldError('name_ar'); }} className={cn(fieldErrors.name_ar && 'border-destructive')} />
           <FieldError msg={fieldErrors.name_ar} />
         </div>
-        <div className="space-y-2">
-          <Label>الاسم (إنجليزي)</Label>
-          <Input value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} className={cn(fieldErrors.name_en && 'border-destructive')} />
-          <FieldError msg={fieldErrors.name_en} />
-        </div>
+        {enFields && (
+          <div className="space-y-2">
+            <Label>الاسم (إنجليزي)</Label>
+            <Input value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} className={cn(fieldErrors.name_en && 'border-destructive')} />
+            <FieldError msg={fieldErrors.name_en} />
+          </div>
+        )}
       </div>
-      <div className="space-y-2"><Label>الوصف (عربي)</Label><Textarea value={form.description_ar} onChange={(e) => setForm({ ...form, description_ar: e.target.value })} rows={2} /></div>
-      <div className="space-y-2"><Label>الوصف (إنجليزي)</Label><Textarea value={form.description_en} onChange={(e) => setForm({ ...form, description_en: e.target.value })} rows={2} /></div>
+      <div className="space-y-2"><Label>{arLabel('الوصف')}</Label><Textarea value={form.description_ar} onChange={(e) => setForm({ ...form, description_ar: e.target.value })} rows={2} /></div>
+      {enFields && <div className="space-y-2"><Label>الوصف (إنجليزي)</Label><Textarea value={form.description_en} onChange={(e) => setForm({ ...form, description_en: e.target.value })} rows={2} /></div>}
       <div className="grid grid-cols-3 gap-4">
         <div className="space-y-2">
           <Label>اللون</Label>
@@ -253,7 +257,7 @@ export default function CategoriesPage() {
                     <TableCell className="text-right"><span dir="ltr">{item.order}</span></TableCell>
                     <TableCell className="text-right font-medium">
                       {item.name_ar}
-                      <span className="block text-xs text-muted-foreground" dir="ltr">{item.name_en}</span>
+                      <span className="block text-xs text-muted-foreground pt-2" dir="ltr">{item.name_en}</span>
                     </TableCell>
                     <TableCell className="text-right">
                       {item.color ? (

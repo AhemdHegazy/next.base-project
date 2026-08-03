@@ -35,6 +35,7 @@ import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { handleFormError } from '@/lib/handle-form-error';
 import { FieldError } from '@/components/ui/field-error';
 import { cn } from '@/lib/utils';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 interface Skill { id: number; name_ar: string }
 
@@ -77,6 +78,7 @@ const emptyForm: FormState = {
 };
 
 export default function CategoryQuestionsPage() {
+  const { enabled: enFields, arLabel, pairGrid } = useEnglishFields();
   // Both are load-bearing: a domain is shared across assessments, so questions
   // must be scoped by assessment AND domain or they mix.
   const { assessmentId, categoryId } = useParams<{ assessmentId: string; categoryId: string }>();
@@ -192,7 +194,7 @@ export default function CategoryQuestionsPage() {
   };
 
   const buildPayload = () => {
-    if (!form.text_ar.trim() || !form.text_en.trim()) {
+    if (!form.text_ar.trim()) {
       toast.error('نص السؤال مطلوب');
       return null;
     }
@@ -350,15 +352,17 @@ export default function CategoryQuestionsPage() {
   const FormBody = () => (
     <div className="space-y-4 mt-4 mb-4">
       <div className="space-y-2">
-        <Label>نص السؤال (عربي)</Label>
+        <Label>{arLabel('نص السؤال')}</Label>
         <Textarea value={form.text_ar} onChange={(e) => { setForm({ ...form, text_ar: e.target.value }); clearFieldError('text_ar'); }} rows={3} />
         <FieldError msg={fieldErrors.text_ar} />
       </div>
-      <div className="space-y-2">
-        <Label>نص السؤال (إنجليزي)</Label>
-        <Textarea value={form.text_en} onChange={(e) => { setForm({ ...form, text_en: e.target.value }); clearFieldError('text_en'); }} rows={3} />
-        <FieldError msg={fieldErrors.text_en} />
-      </div>
+      {enFields && (
+        <div className="space-y-2">
+          <Label>نص السؤال (إنجليزي)</Label>
+          <Textarea value={form.text_en} onChange={(e) => { setForm({ ...form, text_en: e.target.value }); clearFieldError('text_en'); }} rows={3} />
+          <FieldError msg={fieldErrors.text_en} />
+        </div>
+      )}
       <div className="space-y-2">
         <Label>المهارة</Label>
         <Select value={form.skill_id || undefined} onValueChange={(v) => { setForm({ ...form, skill_id: v }); clearFieldError('skill_id'); }}>
@@ -368,12 +372,12 @@ export default function CategoryQuestionsPage() {
           <SelectContent>{skills.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>)}</SelectContent>
         </Select>
         {skills.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground pt-2">
             المهارات المعروضة هي مهارات مجال «{category?.name_ar ?? ''}» فقط.{' '}
             <Link to="/admin/skills" className="underline">أضف مهارة لهذا المجال</Link> أولاً.
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground">مهارات مجال «{category?.name_ar ?? ''}» فقط.</p>
+          <p className="text-xs text-muted-foreground pt-2">مهارات مجال «{category?.name_ar ?? ''}» فقط.</p>
         )}
         <FieldError msg={fieldErrors.skill_id} />
       </div>
