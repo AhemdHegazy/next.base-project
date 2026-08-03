@@ -51,3 +51,18 @@ it('sets only the owner column matching the type', function () {
 it('refuses to invent bands for skills', function () {
     DefaultLevelBands::rowsFor('skill', 1);
 })->throws(InvalidArgumentException::class);
+
+it('allows a raw-point band above 100', function () {
+    $rules = (new App\Http\Requests\Admin\StoreLevelRequest())->rules();
+
+    // Points, not percent — the 148–200 band must pass validation.
+    expect($rules['min_score'])->toContain('max:5000')
+        ->and($rules['max_score'])->toContain('max:5000');
+});
+
+it('allows a raw-point band above 100 when updating', function () {
+    $rules = (new App\Http\Requests\Admin\UpdateLevelRequest())->rules();
+
+    expect($rules['min_score'])->toContain('max:5000')
+        ->and($rules['max_score'])->toContain('max:5000');
+});

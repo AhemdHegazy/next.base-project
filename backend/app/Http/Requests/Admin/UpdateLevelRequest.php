@@ -21,8 +21,9 @@ class UpdateLevelRequest extends FormRequest
             'name_en'       => 'sometimes|nullable|string|max:100',
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
-            'min_score'     => 'sometimes|integer|min:0|max:100',
-            'max_score'     => 'sometimes|integer|min:0|max:100|gte:min_score',
+            // Raw points, not percent — see StoreLevelRequest.
+            'min_score'     => 'sometimes|integer|min:0|max:5000',
+            'max_score'     => 'sometimes|integer|min:0|max:5000|gte:min_score',
             'color'         => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'order'         => 'sometimes|integer|min:0',
             'type'          => ['sometimes', Rule::in(Level::TYPES)],

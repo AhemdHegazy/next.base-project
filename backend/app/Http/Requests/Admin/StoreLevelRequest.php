@@ -21,8 +21,10 @@ class StoreLevelRequest extends FormRequest
             'name_en'       => 'nullable|string|max:100',
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
-            'min_score'     => 'required|integer|min:0|max:100',
-            'max_score'     => 'required|integer|min:0|max:100|gte:min_score',
+            // Raw points, not percent: a 40-item assessment tops out at 200 and
+            // the ceiling scales with question count. 5000 is 1000 items × 5.
+            'min_score'     => 'required|integer|min:0|max:5000',
+            'max_score'     => 'required|integer|min:0|max:5000|gte:min_score',
             'color'         => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'order'         => 'required|integer|min:0',
             'type'          => ['required', Rule::in(Level::TYPES)],
