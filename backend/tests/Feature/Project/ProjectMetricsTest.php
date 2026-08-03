@@ -99,6 +99,12 @@ class ProjectMetricsTest extends TestCase
             'contract_price_piasters' => 1_000_000, // EGP 10,000
             'margin_price_piasters' => 800_000,     // EGP 8,000
         ]);
+        // `project_manager_id` is a legacy mirror column only — ProjectPolicy
+        // scopes off the `project_manager` pivot, so the fixture must attach
+        // there too or the manager 403s on the update endpoint below. The
+        // `project_employee` attach right below (role => 'lead') is a
+        // DIFFERENT pivot (team roster) and does not make anyone a PM.
+        $this->project->managers()->attach($this->managerEmployee->id);
 
         // Two assignees so avg(rate) = (8000 + 4000) / 2 = 6000.
         $this->project->employees()->attach([

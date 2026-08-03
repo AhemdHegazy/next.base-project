@@ -96,6 +96,11 @@ class ProjectHoursBudgetTest extends TestCase
             'estimated_hours_manager' => null,
         ], $attributes));
 
+        // `project_manager_id` is a legacy mirror column only —
+        // ProjectPolicy (and, once fixed, dashboard scoping) reads the
+        // `project_manager` pivot instead.
+        $project->managers()->attach($this->managerEmployee->id);
+
         $project->employees()->attach($this->engineer->id, [
             'role' => 'member', 'assigned_at' => now()->toDateString(),
         ]);
@@ -346,6 +351,7 @@ class ProjectHoursBudgetTest extends TestCase
             'project_manager_id' => $otherManager->id,
             'estimated_hours_admin' => 5,
         ]);
+        $other->managers()->attach($otherManager->id);
         $this->seedEntry($this->engineer, $other, TimesheetStatus::Draft->value, '2026-04-20', 9.0);
 
         return [$managed, $other];
