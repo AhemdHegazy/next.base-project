@@ -275,8 +275,8 @@ class TimesheetController extends Controller
      * GET /api/v1/timesheets/summary/{year}/{month}
      *
      * Aggregated rows for the monthly summary report. Admins see every
-     * employee; managers see only their team (direct reports + project
-     * members). Engineers are forbidden.
+     * employee; managers see only engineers on projects they lead plus
+     * themselves. Engineers are forbidden.
      */
     public function summary(int $year, int $month): JsonResponse
     {
@@ -291,7 +291,7 @@ class TimesheetController extends Controller
             );
         }
 
-        $employeeIds = ($user->isManager() && ! $user->isAdmin())
+        $employeeIds = $user->isManager()
             ? $this->managerScopedEmployeeIds($user)
             : null;
 
@@ -305,8 +305,6 @@ class TimesheetController extends Controller
      * surfaces (list + summary + exports). Union of:
      *   - the manager's own employee row
      *   - engineers on projects they lead (the `project_manager` pivot)
-     *
-     * HR direct reports are not part of the reach — see ManagerScopeService.
      *
      * @return array<int, string>
      */
@@ -386,7 +384,8 @@ class TimesheetController extends Controller
      *
      * Streams an .xlsx download matching the customer's existing
      * `25-08 Time Sheets Summary.xlsx` layout. Admins / managers only —
-     * engineers don't get access to the cross-employee export.
+     * engineers don't get access to the cross-employee export. Managers
+     * see only engineers on projects they lead plus themselves.
      *
      * Gated by both `feature:time_tracking` and `feature:reports` so
      * an admin can keep timesheets running while turning off reports.
@@ -400,7 +399,7 @@ class TimesheetController extends Controller
             abort(403, 'Engineers cannot export the cross-employee summary.');
         }
 
-        $employeeIds = ($user->isManager() && ! $user->isAdmin())
+        $employeeIds = $user->isManager()
             ? $this->managerScopedEmployeeIds($user)
             : null;
 
@@ -416,6 +415,7 @@ class TimesheetController extends Controller
      * GET /api/v1/timesheets/export/pdf/{year}/{month}
      *
      * Renders the same monthly summary as a printable A4 landscape PDF.
+     * Managers see only engineers on projects they lead plus themselves.
      */
     public function exportPdf(int $year, int $month): Response
     {
@@ -426,7 +426,7 @@ class TimesheetController extends Controller
             abort(403, 'Engineers cannot export the cross-employee summary.');
         }
 
-        $employeeIds = ($user->isManager() && ! $user->isAdmin())
+        $employeeIds = $user->isManager()
             ? $this->managerScopedEmployeeIds($user)
             : null;
 

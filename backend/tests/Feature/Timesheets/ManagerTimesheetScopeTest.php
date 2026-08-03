@@ -6,6 +6,7 @@ use App\Enums\TimesheetStatus;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Timesheet;
+use App\Models\TimesheetEntry;
 use App\Models\User;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -171,6 +172,64 @@ class ManagerTimesheetScopeTest extends TestCase
 
         $this->assertContains($engineer->id, $employeeIds);
         $this->assertNotContains($outsider->id, $employeeIds);
+    }
+
+    public function test_monthly_summary_is_scoped_to_led_projects(): void
+    {
+        $engineer = Employee::factory()->create();
+        $project = $this->staffLedProject($engineer);
+        $engineerTimesheet = $this->makeTimesheet($engineer, TimesheetStatus::Approved);
+        TimesheetEntry::create([
+            'timesheet_id' => $engineerTimesheet->id,
+            'project_id' => $project->id,
+            'work_date' => '2026-04-05',
+            'hours' => 8,
+            'overtime_hours' => 0,
+        ]);
+
+        $outsider = Employee::factory()->create();
+        $outsiderProject = Project::factory()->create();
+        $outsiderTimesheet = $this->makeTimesheet($outsider, TimesheetStatus::Approved);
+        TimesheetEntry::create([
+            'timesheet_id' => $outsiderTimesheet->id,
+            'project_id' => $outsiderProject->id,
+            'work_date' => '2026-04-05',
+            'hours' => 8,
+            'overtime_hours' => 0,
+        ]);
+
+        $token = JWTAuth::fromUser($this->managerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/timesheets/summary/2026/4');
+
+        $response->assertStatus(200);
+        $names = collect($response->json('data'))->pluck('employee_name')->unique()->all();
+
+        $this->assertNotContains($outsider->full_name_en, $names);
+    }
+
+    /**
+     * Smoke coverage for the two export surfaces. Asserting scoping inside a
+     * generated .xlsx / .pdf is not worth the machinery, so this only proves
+     * a scoped manager is not locked OUT of their own exports. The scoping
+     * itself is proven by the summary test above plus the Step 3 requirement
+     * that all three call sites be character-identical.
+     */
+    public function test_manager_can_still_reach_the_export_surfaces(): void
+    {
+        $engineer = Employee::factory()->create();
+        $this->staffLedProject($engineer);
+        $this->makeTimesheet($engineer, TimesheetStatus::Approved);
+
+        $token = JWTAuth::fromUser($this->managerUser);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->get('/api/v1/timesheets/export/excel/2026/4')
+            ->assertStatus(200);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->get('/api/v1/timesheets/export/pdf/2026/4')
+            ->assertStatus(200);
     }
 
     /**
