@@ -204,14 +204,22 @@ class TaskControllerTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so task creation is no longer confined
-     * to projects they manage.
+     * `create()` itself is unconditional for managers, but every payload
+     * here carries a required `assignments` entry (`StoreTaskRequest`
+     * enforces `min:1`), so `TaskService::createTask()` always calls
+     * `syncAssignments()`, which gates on `editAssignments()`. That ability
+     * is now scoped to `managesProject()`, so a manager who doesn't lead
+     * `otherProject` gets denied there and the whole creation rolls back
+     * inside the transaction. This used to pass at 201 under the
+     * (now-revoked) admin-equivalence grant.
      */
-    public function test_manager_can_create_task_in_unmanaged_project(): void
+    public function test_manager_cannot_create_task_in_unmanaged_project(): void
     {
         $this->as($this->managerUser)
             ->postJson('/api/v1/tasks', $this->validTaskPayload($this->otherProject, 'PM task'))
-            ->assertStatus(201);
+            ->assertStatus(403);
+
+        $this->assertDatabaseMissing('tasks', ['title' => 'PM task']);
     }
 
     public function test_manager_can_edit_and_change_status_for_any_task_in_managed_project(): void
@@ -244,37 +252,42 @@ class TaskControllerTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so an admin-created task is theirs to
-     * delete as well — `can_delete` reports that truthfully.
+     * `delete()`'s manager branch was written scoped from the start —
+     * `managesProject() && (isCreator || creatorIsEngineer)` — but it was
+     * dormant: `isAdmin()` (true for managers under the now-revoked grant)
+     * always short-circuited above it. An admin-created task was never
+     * eligible even before the grant existed ("never admin-created" per
+     * the policy's own comment), so this now correctly denies.
      */
-    public function test_manager_can_delete_admin_created_task(): void
+    public function test_manager_cannot_delete_admin_created_task(): void
     {
         $adminTask = $this->task($this->admin);
 
         $this->as($this->managerUser)
             ->getJson("/api/v1/tasks/{$adminTask->id}")
             ->assertStatus(200)
-            ->assertJsonPath('data.can_delete', true);
+            ->assertJsonPath('data.can_delete', false);
 
         $this->as($this->managerUser)
             ->deleteJson("/api/v1/tasks/{$adminTask->id}")
-            ->assertStatus(204);
+            ->assertStatus(403);
     }
 
     /**
-     * Managers are admin-equivalent, so a task in a project they do not
-     * manage is fully theirs to read, edit and delete.
+     * A manager's authority over a task follows the project it belongs to
+     * (`managesProject()`, the `project_manager` pivot). `otherProject` is
+     * not led by this manager, so view/update/delete all now deny — same
+     * as an unrelated engineer would get. This used to pass end-to-end
+     * under the (now-revoked) admin-equivalence grant.
      */
-    public function test_manager_can_touch_task_in_unmanaged_project(): void
+    public function test_manager_cannot_touch_task_in_unmanaged_project(): void
     {
         $task = $this->task($this->engineerUser, $this->otherProject);
 
         $this->as($this->managerUser)
             ->getJson("/api/v1/tasks/{$task->id}")
-            ->assertStatus(200);
+            ->assertStatus(403);
 
-        // The update rule still demands a Responsible assignee — that guard
-        // is domain validation, not a role check, so it binds managers too.
         $this->as($this->managerUser)
             ->putJson("/api/v1/tasks/{$task->id}", [
                 'title' => 'renamed',
@@ -282,12 +295,11 @@ class TaskControllerTest extends TestCase
                     ['employee_id' => $this->otherEngineerEmployee->id, 'raci_role' => TaskRaciRole::Responsible->value],
                 ],
             ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.title', 'renamed');
+            ->assertStatus(403);
 
         $this->as($this->managerUser)
             ->deleteJson("/api/v1/tasks/{$task->id}")
-            ->assertStatus(204);
+            ->assertStatus(403);
     }
 
     public function test_manager_lists_tasks_across_all_projects(): void

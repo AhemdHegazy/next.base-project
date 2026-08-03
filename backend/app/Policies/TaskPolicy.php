@@ -6,6 +6,41 @@ use App\Enums\TaskRaciRole;
 use App\Models\Task;
 use App\Models\User;
 
+/**
+ * RegD ERP role matrix for the Task model.
+ *
+ *               | viewAny | view (scoped)         | create | update / changeStatus / editAssignments (scoped) | delete (scoped)                 | comment (scoped)
+ *  -------------|---------|-----------------------|--------|----------------------------------------------------|----------------------------------|--------------------
+ *  admin        | ✅      | ✅ (any)              | ✅     | ✅ (any)                                            | ✅ (any)                        | ✅ (any)
+ *  manager      | ✅      | ✅ if they lead it    | ✅     | ✅ if they lead it                                  | ✅ if led AND (own/engineer-made) | ✅ if team member
+ *  user (eng.)  | ✅ scoped | own-created / RACI  | ✅     | own-created only                                   | own-created only                | own-created / assigned
+ *
+ * Manager admin-equivalence has been revoked here: every ability keys off
+ * `hasExactRole('admin')` for the admin branch, with an explicit
+ * `isManager()` branch. Every one of these `isManager()` branches was
+ * already written this way — they were simply dormant, since `isAdmin()`
+ * (true for managers under the now-revoked grant) always short-circuited
+ * above them.
+ *
+ * `managesProject()` — used by update/delete/changeStatus/editAssignments —
+ * scopes to "leads this project" via the `project_manager` pivot (NOT the
+ * legacy `project_manager_id` mirror column). `comment()` is the one
+ * exception: its manager branch was written scoped to plain project TEAM
+ * membership (`project->employees()`) instead, which is broader than
+ * PM-only — that distinction predates this change and is left as-is.
+ *
+ * `create()` stays `isAdmin() || isManager() || isUser()` unconverted on
+ * purpose: it's already unconditional for every role, so the expression is
+ * identical whether `isAdmin()` is grant-inclusive or literal. Project-scope
+ * constraints for create are enforced downstream in the service (assignee
+ * must be a project member), not here.
+ *
+ * `viewAny` is `true` for everyone — `Task::scopeForUser` narrows the list
+ * query per role. NOTE: that scope still checks `$user->isAdmin()` inline
+ * and is untouched by this policy change — out of scope here, and it will
+ * pick up the narrower behaviour automatically once the admin-equivalence
+ * grant is removed from `User::hasRole()`.
+ */
 class TaskPolicy
 {
     public function viewAny(User $user): bool
@@ -16,7 +51,7 @@ class TaskPolicy
 
     public function view(User $user, Task $task): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -41,7 +76,7 @@ class TaskPolicy
 
     public function update(User $user, Task $task): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -55,7 +90,7 @@ class TaskPolicy
 
     public function delete(User $user, Task $task): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -72,7 +107,7 @@ class TaskPolicy
 
     public function changeStatus(User $user, Task $task): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -104,7 +139,7 @@ class TaskPolicy
      */
     public function editAssignments(User $user, Task $task): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -118,7 +153,7 @@ class TaskPolicy
 
     public function comment(User $user, Task $task): bool
     {
-        if ($user->isAdmin()) {
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
