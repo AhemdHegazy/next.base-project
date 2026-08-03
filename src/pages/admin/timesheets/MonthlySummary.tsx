@@ -68,6 +68,7 @@ import {
   TabsTrigger,
 } from '@/components/ui/tabs';
 
+import { useAuth } from '@/contexts/AuthContext';
 import { useMonthlySalaries, useMonthlySummary } from '@/hooks/useTimesheets';
 import {
   downloadMonthlySummaryExcel,
@@ -246,6 +247,13 @@ export default function MonthlySummaryPage() {
 // ----------------------------------------------------------------
 
 function SummaryTabs({ rows, year, month }: { rows: MonthlySummaryRow[]; year: number; month: number }) {
+  const { user } = useAuth();
+  // Literal role on purpose: managers reach this report at
+  // /manager/timesheets/summary and are admin-equivalent elsewhere, but no
+  // pay figures are shown anywhere in Time Tracking. The backing endpoint
+  // (`viewAnySalary`) enforces the same rule.
+  const canSeePayroll = user?.role === 'admin';
+
   return (
     <Tabs defaultValue="timesheet-summary" className="space-y-4">
       <TabsList className="flex-wrap">
@@ -253,7 +261,7 @@ function SummaryTabs({ rows, year, month }: { rows: MonthlySummaryRow[]; year: n
         <TabsTrigger value="summary">Summary</TabsTrigger>
         <TabsTrigger value="project">Project</TabsTrigger>
         <TabsTrigger value="client">Client</TabsTrigger>
-        <TabsTrigger value="payroll">Payroll preview</TabsTrigger>
+        {canSeePayroll && <TabsTrigger value="payroll">Payroll preview</TabsTrigger>}
       </TabsList>
 
       <TabsContent value="timesheet-summary">
@@ -268,9 +276,11 @@ function SummaryTabs({ rows, year, month }: { rows: MonthlySummaryRow[]; year: n
       <TabsContent value="client">
         <ClientTab rows={rows} />
       </TabsContent>
-      <TabsContent value="payroll">
-        <PayrollPreviewTab year={year} month={month} />
-      </TabsContent>
+      {canSeePayroll && (
+        <TabsContent value="payroll">
+          <PayrollPreviewTab year={year} month={month} />
+        </TabsContent>
+      )}
     </Tabs>
   );
 }

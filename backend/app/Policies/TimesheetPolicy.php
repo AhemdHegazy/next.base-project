@@ -10,16 +10,20 @@ use App\Models\User;
 /**
  * RegD ERP role matrix for the Timesheet model.
  *
- *               | viewAny | view              | update              | submit | approve / reject
- *  -------------|---------|-------------------|---------------------|--------|------------------
- *  admin        | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)
- *  manager      | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)
- *  user (eng.)  | ✅ own  | own               | own (if editable)   | own    | ❌ (can't approve own)
+ *               | viewAny | view              | update              | submit | approve / reject | salary
+ *  -------------|---------|-------------------|---------------------|--------|------------------|--------
+ *  admin        | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)   | ✅
+ *  manager      | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)   | ❌
+ *  user (eng.)  | ✅ own  | own               | own (if editable)   | own    | ❌ (can't approve own) | ❌
  *
  * Managers are admin-equivalent — `User::hasRole('admin')` accepts them, so
  * every admin branch below grants them too. The two non-role guards still
  * bind managers exactly as they bind admins: a timesheet must be editable to
  * change, a draft to delete, and nobody ever approves their own.
+ *
+ * The salary column is the one deliberate exception to that equivalence: pay
+ * figures never appear anywhere in Time Tracking for a manager or an
+ * engineer, so those two abilities key off the *literal* stored role.
  */
 class TimesheetPolicy
 {
@@ -45,6 +49,28 @@ class TimesheetPolicy
         }
 
         return false;
+    }
+
+    /**
+     * Weekly pay preview for a single timesheet.
+     *
+     * Exact-role check on purpose. Managers are admin-equivalent everywhere
+     * else in this policy, but Time Tracking shows hours only — the money
+     * lives in Payroll. An engineer is denied their own preview for the same
+     * reason: the grid is not where anyone reads salary.
+     */
+    public function viewSalary(User $user, Timesheet $timesheet): bool
+    {
+        return $user->hasExactRole('admin');
+    }
+
+    /**
+     * Per-employee monthly pay preview (the Monthly Summary tab).
+     * Literal admins only — see {@see viewSalary()}.
+     */
+    public function viewAnySalary(User $user): bool
+    {
+        return $user->hasExactRole('admin');
     }
 
     public function create(User $user): bool

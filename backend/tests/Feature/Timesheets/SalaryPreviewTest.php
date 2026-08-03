@@ -26,6 +26,11 @@ use Tymon\JWTAuth\Facades\JWTAuth;
  *
  * monthlySalaries reads only approved timesheets, matching the existing
  * monthlySummary behaviour.
+ *
+ * Both endpoints are **literal-admin only**. Money never surfaces inside Time
+ * Tracking for an engineer or a manager — not even their own pay — so the
+ * guard is `hasExactRole('admin')`, deliberately narrower than the
+ * admin-equivalence managers otherwise enjoy across this module.
  */
 class SalaryPreviewTest extends TestCase
 {
@@ -79,7 +84,7 @@ class SalaryPreviewTest extends TestCase
             ['hours' => 0.0, 'overtime' => 4.0],
         ]); // total 8 regular, 4 overtime
 
-        $token = JWTAuth::fromUser($this->engineerUser);
+        $token = JWTAuth::fromUser($this->admin);
         $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
             ->getJson("/api/v1/timesheets/{$timesheet->id}/salary");
 
@@ -95,6 +100,28 @@ class SalaryPreviewTest extends TestCase
         // 4 * 5000 * 1.5 = 30,000 piasters
         $this->assertSame(30_000, $data['overtime_pay_piasters']);
         $this->assertSame(70_000, $data['total_pay_piasters']);
+    }
+
+    /**
+     * The engineer can open their own timesheet, but the salary preview is
+     * not part of what they see — Time Tracking shows hours, never money.
+     */
+    public function test_engineer_cannot_see_own_salary_preview(): void
+    {
+        $timesheet = $this->makeTimesheet('2026-04-05', TimesheetStatus::Draft, [
+            ['hours' => 8.0, 'overtime' => 0.0],
+        ]);
+
+        $token = JWTAuth::fromUser($this->engineerUser);
+
+        // Detail still opens — only the money endpoint is closed.
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}")
+            ->assertStatus(200);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}/salary")
+            ->assertStatus(403);
     }
 
     public function test_engineer_cannot_see_other_employee_salary(): void
@@ -117,12 +144,12 @@ class SalaryPreviewTest extends TestCase
     }
 
     /**
-     * Regression: a manager opening an unrelated employee's timesheet used to
-     * 403 on both the detail and the salary endpoint, because TimesheetPolicy
-     * only admitted their HR reporting tree while the list showed a wider set.
-     * Managers are admin-equivalent now, so both open.
+     * Managers are admin-equivalent, so the detail of an unrelated employee's
+     * timesheet opens (it used to 403 — that regression stays covered here).
+     * Salary is the one exception: pay is literal-admin only, so a manager
+     * reviewing someone's hours never sees what those hours are worth.
      */
-    public function test_manager_can_read_detail_and_salary_for_an_unrelated_employee(): void
+    public function test_manager_reads_detail_but_not_salary_for_an_unrelated_employee(): void
     {
         $managerUser = User::create([
             'name' => 'PM', 'email' => 'pm@regd.test',
@@ -151,8 +178,38 @@ class SalaryPreviewTest extends TestCase
 
         $this->withHeaders(['Authorization' => "Bearer {$token}"])
             ->getJson("/api/v1/timesheets/{$timesheet->id}/salary")
-            ->assertStatus(200)
-            ->assertJsonPath('data.hourly_rate_piasters', 7_000);
+            ->assertStatus(403);
+    }
+
+    /**
+     * A manager viewing their *own* timesheet is still a manager — the
+     * exact-role guard doesn't soften for self-service.
+     */
+    public function test_manager_cannot_see_own_salary_preview(): void
+    {
+        $managerUser = User::create([
+            'name' => 'PM2', 'email' => 'pm2@regd.test',
+            'password' => Hash::make('password'), 'role' => 'manager',
+        ]);
+        $managerEmployee = Employee::factory()->create([
+            'user_id' => $managerUser->id,
+            'hourly_rate_piasters' => 8_000,
+        ]);
+
+        $timesheet = Timesheet::create([
+            'employee_id' => $managerEmployee->id,
+            'week_start_date' => '2026-04-05',
+            'week_end_date' => '2026-04-11',
+            'month' => 4, 'year' => 2026,
+            'status' => TimesheetStatus::Draft->value,
+            'total_hours' => 8, 'total_overtime' => 0,
+        ]);
+
+        $token = JWTAuth::fromUser($managerUser);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}/salary")
+            ->assertStatus(403);
     }
 
     public function test_monthly_salaries_aggregates_only_approved(): void
@@ -197,6 +254,45 @@ class SalaryPreviewTest extends TestCase
             ->getJson('/api/v1/timesheets/summary/2026/4/salaries');
 
         $response->assertStatus(403);
+    }
+
+    /**
+     * The monthly payroll preview backs a tab managers used to reach at
+     * /manager/timesheets/summary. It is admin-only now, so the endpoint
+     * has to close too — hiding the tab alone would leave the data one
+     * fetch away.
+     */
+    public function test_monthly_salaries_forbidden_to_managers(): void
+    {
+        $managerUser = User::create([
+            'name' => 'PM3', 'email' => 'pm3@regd.test',
+            'password' => Hash::make('password'), 'role' => 'manager',
+        ]);
+        Employee::factory()->create(['user_id' => $managerUser->id]);
+
+        $token = JWTAuth::fromUser($managerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/timesheets/summary/2026/4/salaries');
+
+        $response->assertStatus(403);
+    }
+
+    /**
+     * The hours-only monthly summary is untouched — managers keep the report,
+     * they just lose the money column set.
+     */
+    public function test_manager_keeps_the_hours_only_monthly_summary(): void
+    {
+        $managerUser = User::create([
+            'name' => 'PM4', 'email' => 'pm4@regd.test',
+            'password' => Hash::make('password'), 'role' => 'manager',
+        ]);
+        Employee::factory()->create(['user_id' => $managerUser->id]);
+
+        $token = JWTAuth::fromUser($managerUser);
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/timesheets/summary/2026/4')
+            ->assertStatus(200);
     }
 
     private function makeTimesheet(string $weekStart, TimesheetStatus $status, array $entries): Timesheet

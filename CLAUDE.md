@@ -111,6 +111,11 @@ removed deliberately. Two consequences to keep in mind when writing new code:
 - Use `User::hasExactRole('admin')` only where the **literal stored role** drives
   behaviour rather than the privilege level (e.g. managers still auto-become the
   PM on projects they create, so `manager_ids` is required for literal admins only).
+- **Pay is never shown in Time Tracking.** No EGP figure reaches a manager or an
+  engineer anywhere in the timesheet module — not the grid header, not the
+  Monthly Summary's Payroll preview tab. `TimesheetPolicy::viewSalary` /
+  `viewAnySalary` are `hasExactRole('admin')`, and the matching TanStack Query
+  hooks stay disabled for everyone else. Money belongs to Payroll.
 
 `ManagerScopeService` is still live for the narrower jobs that genuinely need a
 team set, and the dormant `! $user->isAdmin() && $user->isManager()` branches are

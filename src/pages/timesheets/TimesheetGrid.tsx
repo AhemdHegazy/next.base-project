@@ -223,7 +223,10 @@ function TimesheetGridBase({
     },
   ]);
 
-  // Weekly salary preview for the grid header.
+  // Weekly salary preview for the grid header. Literal admins only — the
+  // hook stays disabled for managers and engineers, so `salary` is
+  // undefined for them and the header's pay line never renders. Time
+  // Tracking is an hours module; money lives in Payroll.
   const { data: salary } = useTimesheetSalary(id);
 
   /** Look up a non-billable category's display name by its key. */
@@ -1352,6 +1355,10 @@ function GridHeader({
         <p className="text-xs text-muted-foreground">
           {grandTotal.toFixed(1)} hours · {saveStatus}
         </p>
+        {/* Pay line — admin-only. `useTimesheetSalary` is disabled for
+            managers and engineers, so `salary` is undefined and nothing
+            below renders for them. Don't loosen this to show the Reg/OT
+            hours split: the same payload carries the money. */}
         {salary && (salary.regular_hours > 0 || salary.overtime_hours > 0) && (
           <p className="mt-1 text-xs text-muted-foreground">
             <span className="font-mono text-foreground">

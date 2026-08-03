@@ -54,6 +54,12 @@ roles: [admin, manager, user]
 
 ![الملخص الشهري](../../screenshots/admin/monthly-summary.png)
 
+## الأجور مش بتظهر في التايم شيت
+
+تتبع الوقت موديول **ساعات**، مش فلوس. مفيش أي مبالغ بتظهر للمهندس ولا للمدير في أي شاشة من شاشاته —
+لا في شبكة الأسبوع ولا في الملخص الشهري. تبويب **Payroll preview** في الملخص الشهري بيظهر
+**للأدمن بس**، وتفاصيل الأجر الكاملة مكانها موديول [الرواتب](../features/payroll.md).
+
 <!-- LANG:EN -->
 
 # Timesheets (Time Tracking)
@@ -100,3 +106,10 @@ From **Time Tracking → Monthly Summary**, pick a year and month to see approve
 **Excel / PDF / Print** export. Only approved timesheets appear here.
 
 ![Monthly summary](../../screenshots/admin/monthly-summary.png)
+
+## Pay is not shown in Time Tracking
+
+Time Tracking is an **hours** module, not a money one. No amounts appear for an engineer or a
+manager on any of its screens — not on the week grid, not in the monthly summary. The
+**Payroll preview** tab in the monthly summary is **admin‑only**, and full pay detail lives in the
+[Payroll](../features/payroll.md) module.

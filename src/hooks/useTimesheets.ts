@@ -157,23 +157,34 @@ export function useMonthlySummary(year: number, month: number) {
 }
 
 /**
- * Weekly salary preview for a timesheet. Drives the EGP totals shown
- * on the grid header. Auto-invalidated by `useBulkSaveEntries`.
+ * Weekly salary preview for a timesheet. Auto-invalidated by
+ * `useBulkSaveEntries`.
+ *
+ * Admin-only, and the check is on the literal role: managers are
+ * admin-equivalent everywhere else in Time Tracking, but no money is shown
+ * in this module to a manager or an engineer. `TimesheetPolicy::viewSalary`
+ * enforces the same rule server-side — the gate here only keeps non-admins
+ * from firing a request that would 403.
  */
 export function useTimesheetSalary(id: string | undefined) {
+  const { user } = useAuth();
+
   return useQuery({
     queryKey: id ? timesheetSalaryKey(id) : ['timesheets', 'undefined', 'salary'],
     queryFn: () => getTimesheetSalary(id!),
-    enabled: !!id,
+    enabled: !!id && user?.role === 'admin',
     staleTime: 30 * 1000,
   });
 }
 
-/** Per-employee monthly salaries — admin / manager only. */
+/** Per-employee monthly salaries — literal admins only, as above. */
 export function useMonthlySalaries(year: number, month: number) {
+  const { user } = useAuth();
+
   return useQuery({
     queryKey: ['timesheets', 'summary', year, month, 'salaries'],
     queryFn: () => getMonthlySalaries(year, month),
+    enabled: user?.role === 'admin',
     staleTime: 60 * 1000,
   });
 }

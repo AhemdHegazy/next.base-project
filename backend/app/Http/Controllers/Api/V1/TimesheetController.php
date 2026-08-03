@@ -317,13 +317,13 @@ class TimesheetController extends Controller
     /**
      * GET /api/v1/timesheets/{timesheet}/salary
      *
-     * Weekly salary preview for the grid header — regular + OT pay
-     * derived from the timesheet's stored hours and the employee's
-     * hourly rate. Visible to whoever can view the timesheet.
+     * Weekly salary preview — regular + OT pay derived from the
+     * timesheet's stored hours and the employee's hourly rate.
+     * Literal admins only: Time Tracking shows hours, not money.
      */
     public function salary(Timesheet $timesheet): JsonResponse
     {
-        $this->authorize('view', $timesheet);
+        $this->authorize('viewSalary', $timesheet);
 
         $timesheet->loadMissing('employee');
 
@@ -336,19 +336,12 @@ class TimesheetController extends Controller
      * GET /api/v1/timesheets/summary/{year}/{month}/salaries
      *
      * Per-employee monthly payroll preview. Sums approved hours and
-     * applies overtime_multiplier × hourly_rate. Admins / managers only.
+     * applies overtime_multiplier × hourly_rate. Literal admins only —
+     * managers lost this along with the rest of the money in this module.
      */
     public function monthlySalaries(int $year, int $month): JsonResponse
     {
-        $this->authorize('viewAny', Timesheet::class);
-
-        if (auth()->user()->isUser()) {
-            return $this->error(
-                code: 'FORBIDDEN',
-                message: 'Engineers cannot view the payroll preview.',
-                status: 403,
-            );
-        }
+        $this->authorize('viewAnySalary', Timesheet::class);
 
         $rows = $this->timesheets->monthlySalaries($year, $month);
 
