@@ -78,6 +78,7 @@ class ActivityConfig
 
             'guided_reading' => [
                 'prompt_ar' => (string) ($json['prompt_ar'] ?? ''),
+                'prompts'   => is_array($json['prompts'] ?? null) ? array_values($json['prompts']) : [],
             ],
 
             'community_forum' => [

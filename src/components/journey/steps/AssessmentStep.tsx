@@ -84,7 +84,7 @@ export default function AssessmentStep({ step, submission, assessmentId, current
         <h3 className="font-semibold text-lg">
           {assessmentType === 'pre' ? 'القياس المهاري القبلي' : 'القياس المهاري البعدي'}
         </h3>
-        <p className="text-sm text-muted-foreground mt-1">
+        <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">
           {assessmentType === 'pre'
             ? 'يقيس مستواك المهاري قبل بدء الرحلة.'
             : 'يقيس تطورك المهاري بعد إتمام الرحلة.'}

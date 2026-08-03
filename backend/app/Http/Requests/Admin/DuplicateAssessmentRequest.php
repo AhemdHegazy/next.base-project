@@ -12,7 +12,7 @@ class DuplicateAssessmentRequest extends FormRequest
     {
         return [
             'title_ar' => 'required|string|max:255',
-            'title_en' => 'required|string|max:255',
+            'title_en' => 'nullable|string|max:255',
         ];
     }
 }

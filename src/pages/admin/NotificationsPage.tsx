@@ -127,7 +127,7 @@ export default function AdminNotificationsPage() {
               </div>
               <div>
                 <p className="text-base font-medium text-foreground">لا توجد إشعارات</p>
-                <p className="text-sm text-muted-foreground mt-1">ستظهر إشعاراتك الجديدة هنا</p>
+                <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">ستظهر إشعاراتك الجديدة هنا</p>
               </div>
             </div>
           ) : (

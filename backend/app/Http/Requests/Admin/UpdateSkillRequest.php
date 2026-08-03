@@ -11,8 +11,9 @@ class UpdateSkillRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'category_id'   => 'sometimes|required|exists:categories,id',
             'name_ar'       => 'sometimes|string|max:255',
-            'name_en'       => 'sometimes|string|max:255',
+            'name_en'       => 'sometimes|nullable|string|max:255',
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
             'icon'          => 'nullable|string|max:100',

@@ -14,6 +14,10 @@ export type CurrentStepRef = {
   stationId?: number;
 };
 
+export type NextStepRef = CurrentStepRef & {
+  title_ar: string;
+};
+
 /** A step counts as finished only once the facilitator has approved it. */
 export function isActivityFinished(step: JourneyStep): boolean {
   return step.submission?.status === 'approved';
@@ -51,9 +55,94 @@ export function findCurrentStep(phases: JourneyPhase[]): CurrentStepRef | null {
   return null;
 }
 
+/** The first unlocked, not-approved step after the current step in journey order. */
+export function findNextStepAfter(phases: JourneyPhase[], currentStepId: number): NextStepRef | null {
+  let seenCurrent = false;
+
+  for (const phase of phases.filter((p) => !p.is_external)) {
+    for (const station of phase.stations) {
+      for (const step of station.steps) {
+        if (step.id === currentStepId) {
+          seenCurrent = true;
+          continue;
+        }
+        if (seenCurrent && !step.is_locked && step.submission?.status !== 'approved') {
+          return { stepId: step.id, phaseId: phase.id, stationId: station.id, title_ar: step.title_ar };
+        }
+      }
+    }
+    for (const step of phase.activities ?? []) {
+      if (step.id === currentStepId) {
+        seenCurrent = true;
+        continue;
+      }
+      if (seenCurrent && !step.is_locked && step.submission?.status !== 'approved') {
+        return { stepId: step.id, phaseId: phase.id, title_ar: step.title_ar };
+      }
+    }
+  }
+
+  return null;
+}
+
 /** Every step of a phase, station-nested and phase-direct alike. */
 export function phaseSteps(phase: JourneyPhase): JourneyStep[] {
   return [...phase.stations.flatMap((s) => s.steps), ...(phase.activities ?? [])];
+}
+
+export type NeighborStepRef = NextStepRef & { is_locked: boolean };
+
+/** Every step of the journey, flattened in the order the student walks them. */
+export function orderedSteps(phases: JourneyPhase[]): NeighborStepRef[] {
+  const out: NeighborStepRef[] = [];
+
+  for (const phase of phases.filter((p) => !p.is_external)) {
+    for (const station of phase.stations) {
+      for (const step of station.steps) {
+        out.push({
+          stepId: step.id,
+          phaseId: phase.id,
+          stationId: station.id,
+          title_ar: step.title_ar,
+          is_locked: !!step.is_locked,
+        });
+      }
+    }
+    for (const step of phase.activities ?? []) {
+      out.push({
+        stepId: step.id,
+        phaseId: phase.id,
+        title_ar: step.title_ar,
+        is_locked: !!step.is_locked,
+      });
+    }
+  }
+
+  return out;
+}
+
+/**
+ * The activities either side of `stepId` in journey order.
+ *
+ * Strictly positional, unlike findNextStepAfter: from an approved activity the
+ * next one is the activity that literally follows it on the sheet, not the
+ * journey's current step. A locked neighbour is still returned — the sequence
+ * reads better when the student can see what comes next — flagged so the caller
+ * can present it without linking to it.
+ */
+export function stepNeighbors(
+  phases: JourneyPhase[],
+  stepId: number,
+): { prev: NeighborStepRef | null; next: NeighborStepRef | null } {
+  const all = orderedSteps(phases);
+  const at = all.findIndex((s) => s.stepId === stepId);
+
+  if (at === -1) return { prev: null, next: null };
+
+  return {
+    prev: all[at - 1] ?? null,
+    next: all[at + 1] ?? null,
+  };
 }
 
 export type StepVisualState = 'done' | 'current' | 'available' | 'submitted' | 'locked' | 'upcoming';

@@ -121,7 +121,7 @@ export default function Login() {
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-3xl font-bold leading-tight">رحلة المؤثر المهاري</h2>
+            <h2 className="text-3xl font-bold leading-tight">رحلة المعرفة بمهارات المستقبل</h2>
             <p className="text-white/70 text-base leading-relaxed">
               Influential Skills Journey — نظام متكامل لإدارة التعلم وتطوير مهارات المستقبل
             </p>
@@ -166,7 +166,7 @@ export default function Login() {
               <div className="h-px w-8 bg-gray-300 dark:bg-gray-700" />
             </div>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-              رحلة <span style={{ color: ACCENT }}>المؤثر المهاري</span>
+              رحلة <span style={{ color: ACCENT }}>المعرفة بمهارات المستقبل</span>
             </h1>
             <p className="text-gray-500 text-sm mt-1">سيتم توجيهك تلقائياً حسب دورك في المنصة</p>
           </div>

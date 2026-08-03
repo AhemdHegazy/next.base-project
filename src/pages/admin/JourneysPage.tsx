@@ -162,7 +162,7 @@ export default function JourneysPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold">الرحلات التعليمية</h1>
-            <p className="text-muted-foreground text-sm mt-1">إدارة رحلات المؤثر المهاري</p>
+            <p className="text-muted-foreground text-sm mt-1">إدارة رحلات المعرفة بمهارات المستقبل</p>
           </div>
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4 ml-2" />

@@ -11,7 +11,8 @@ class AttemptSkillScore extends Model
     use HasFactory;
 
     protected $fillable = [
-        'attempt_id', 'skill_id', 'total_points', 'earned_points', 'score_percentage',
+        'attempt_id', 'skill_id', 'total_points', 'earned_points',
+        'score_percentage', 'level_id',
     ];
 
     public function attempt(): BelongsTo
@@ -22,5 +23,10 @@ class AttemptSkillScore extends Model
     public function skill(): BelongsTo
     {
         return $this->belongsTo(Skill::class);
+    }
+
+    public function level(): BelongsTo
+    {
+        return $this->belongsTo(Level::class);
     }
 }

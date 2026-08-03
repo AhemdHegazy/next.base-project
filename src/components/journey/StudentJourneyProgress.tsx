@@ -139,7 +139,7 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
           {data.journey && (
             <p className="text-xs text-muted-foreground mt-0.5">{data.journey.title_ar}</p>
           )}
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">
             {data.earned} / {data.total_points} نقطة
           </p>
         </div>
@@ -164,7 +164,7 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
             {passport.has_badge && (
               <Chip
                 icon={<Medal className="h-3.5 w-3.5" />}
-                label="بادج المؤثر المهاري"
+                label="بادج المعرفة بمهارات المستقبل"
                 href={passport.badge_url}
                 className="bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-500"
               />

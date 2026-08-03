@@ -14,7 +14,7 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -27,12 +27,30 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
 import { toast } from 'sonner';
 import { handleFormError } from '@/lib/handle-form-error';
 import { FieldError } from '@/components/ui/field-error';
 import { cn } from '@/lib/utils';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
+
+/** A level is bound to exactly one owner; the type decides which one. */
+type LevelType = 'assessment' | 'category' | 'skill';
+
+const TYPE_OPTIONS: { value: LevelType; label: string; ownerLabel: string; placeholder: string }[] = [
+  { value: 'assessment', label: 'اختبار', ownerLabel: 'الاختبار', placeholder: 'اختر الاختبار' },
+  { value: 'category',   label: 'مجال',   ownerLabel: 'المجال',   placeholder: 'اختر المجال' },
+  { value: 'skill',      label: 'مهارة',  ownerLabel: 'المهارة',  placeholder: 'اختر المهارة' },
+];
+const typeLabel = (t?: LevelType | null) =>
+  TYPE_OPTIONS.find((o) => o.value === t)?.label ?? 'اختبار';
+/** type => the payload key holding its owner id. */
+const OWNER_KEY: Record<LevelType, 'assessment_id' | 'category_id' | 'skill_id'> = {
+  assessment: 'assessment_id', category: 'category_id', skill: 'skill_id',
+};
 
 interface Level {
   id: number;
@@ -44,19 +62,32 @@ interface Level {
   max_score: number;
   color?: string;
   order: number;
-  type?: 'assessment' | 'category' | null;
+  type?: LevelType | null;
   assessment_id?: number | null;
   category_id?: number | null;
+  skill_id?: number | null;
   assessment?: { id: number; title_ar: string } | null;
   category?: { id: number; name_ar: string } | null;
+  skill?: { id: number; name_ar: string } | null;
 }
+const ownerName = (l: Level) =>
+  (l.type === 'skill' ? l.skill?.name_ar
+    : l.type === 'category' ? l.category?.name_ar
+    : l.assessment?.title_ar) ?? '—';
+
+interface Assessment { id: number; title_ar: string }
+interface Category   { id: number; name_ar: string }
+interface Skill      { id: number; name_ar: string; category_id: number | null; category?: { id: number; name_ar: string } | null }
+
 interface FormState {
   name_ar: string; name_en: string;
   description_ar: string; description_en: string;
   min_score: string; max_score: string;
   color: string; order: string;
+  type: LevelType;
+  assessment_id: string; category_id: string; skill_id: string;
 }
-const emptyForm: FormState = { name_ar: '', name_en: '', description_ar: '', description_en: '', min_score: '0', max_score: '100', color: '', order: '0' };
+const emptyForm: FormState = { name_ar: '', name_en: '', description_ar: '', description_en: '', min_score: '0', max_score: '100', color: '', order: '0', type: 'assessment', assessment_id: '', category_id: '', skill_id: '' };
 
 interface Recommendation {
   id: number;
@@ -88,6 +119,10 @@ export default function LevelsPage() {
   const [items, setItems] = useState<Level[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [filterType, setFilterType] = useState('');
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
   const [levelsPage, setLevelsPage] = useState(1);
   const [levelsPerPage, setLevelsPerPage] = useState(10);
   const [view, setView] = useState<'table' | 'grid'>(() => (localStorage.getItem('admin_levels_view') as 'table' | 'grid') ?? 'table');
@@ -132,6 +167,27 @@ export default function LevelsPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  // Owner options for the scope selector — all three lists are small and global.
+  const loadMeta = useCallback(async () => {
+    try {
+      const [aRes, cRes, sRes] = await Promise.all([
+        adminApi.assessments.list({ per_page: 100 }),
+        adminApi.categories.list(),
+        adminApi.skills.list(),
+      ]);
+      const unwrap = <T,>(payload: unknown): T[] =>
+        Array.isArray(payload) ? payload as T[] : ((payload as { data?: T[] })?.data ?? []);
+      setAssessments(unwrap<Assessment>(aRes.data));
+      setCategories(unwrap<Category>(cRes.data));
+      setSkills(unwrap<Skill>(sRes.data));
+    } catch (err) {
+      console.error(err);
+      toast.error('فشل تحميل قوائم النطاقات');
+    }
+  }, []);
+
+  useEffect(() => { loadMeta(); }, [loadMeta]);
+
   const loadRecs = useCallback(async (levelId: number, page: number) => {
     setRecLoading(true);
     try {
@@ -153,9 +209,13 @@ export default function LevelsPage() {
     if (viewingLevel) loadRecs(viewingLevel.id, recPage);
   }, [recPage, viewingLevel, loadRecs]);
 
-  const filteredItems = search.trim()
-    ? items.filter((l) => l.name_ar.includes(search) || l.name_en.toLowerCase().includes(search.toLowerCase()))
-    : items;
+  const filteredItems = items.filter((l) => {
+    const matchesSearch = !search.trim()
+      || l.name_ar.includes(search)
+      || l.name_en.toLowerCase().includes(search.toLowerCase());
+    const matchesType = !filterType || (l.type ?? 'assessment') === filterType;
+    return matchesSearch && matchesType;
+  });
 
   const paginatedItems = filteredItems.slice((levelsPage - 1) * levelsPerPage, levelsPage * levelsPerPage);
   const levelsMeta: PaginatedMeta = {
@@ -174,7 +234,7 @@ export default function LevelsPage() {
     setCreating(true);
   };
   const openEdit = (l: Level) => {
-    setForm({ name_ar: l.name_ar, name_en: l.name_en, description_ar: l.description_ar ?? '', description_en: l.description_en ?? '', min_score: String(l.min_score), max_score: String(l.max_score), color: l.color ?? '', order: String(l.order) });
+    setForm({ name_ar: l.name_ar, name_en: l.name_en, description_ar: l.description_ar ?? '', description_en: l.description_en ?? '', min_score: String(l.min_score), max_score: String(l.max_score), color: l.color ?? '', order: String(l.order), type: l.type ?? 'assessment', assessment_id: l.assessment_id ? String(l.assessment_id) : '', category_id: l.category_id ? String(l.category_id) : '', skill_id: l.skill_id ? String(l.skill_id) : '' });
     setFieldErrors({});
     setEditing(l);
   };
@@ -188,7 +248,24 @@ export default function LevelsPage() {
       toast.error('الحد الأعلى يجب أن يكون أكبر من الحد الأدنى');
       return null;
     }
-    return { name_ar: form.name_ar, name_en: form.name_en, description_ar: form.description_ar || null, description_en: form.description_en || null, min_score: Number(form.min_score), max_score: Number(form.max_score), color: form.color || null, order: Number(form.order) };
+    const ownerKey = OWNER_KEY[form.type];
+    if (!form[ownerKey]) {
+      toast.error(`${TYPE_OPTIONS.find((o) => o.value === form.type)?.ownerLabel} مطلوب`);
+      return null;
+    }
+    // Only the owner matching the chosen type is sent; the other two are cleared
+    // so switching type can't leave a stale id behind.
+    return {
+      name_ar: form.name_ar, name_en: form.name_en,
+      description_ar: form.description_ar || null, description_en: form.description_en || null,
+      min_score: Number(form.min_score), max_score: Number(form.max_score),
+      color: form.color || null, order: Number(form.order),
+      type: form.type,
+      assessment_id: null as number | null,
+      category_id: null as number | null,
+      skill_id: null as number | null,
+      [ownerKey]: Number(form[ownerKey]),
+    };
   };
 
   const submitCreate = async () => {
@@ -283,11 +360,13 @@ export default function LevelsPage() {
 
   const handleExport = () => {
     exportToExcel(
-      items.map((l) => ({ ...l, color: l.color ?? '' })),
+      items.map((l) => ({ ...l, color: l.color ?? '', type_label: typeLabel(l.type), owner: ownerName(l) })),
       [
         { key: 'order', header: 'الترتيب' },
         { key: 'name_ar', header: 'الاسم العربي' },
         { key: 'name_en', header: 'الاسم الإنجليزي' },
+        { key: 'type_label', header: 'النوع' },
+        { key: 'owner', header: 'النطاق' },
         { key: 'min_score', header: 'الحد الأدنى' },
         { key: 'max_score', header: 'الحد الأعلى' },
         { key: 'color', header: 'اللون' },
@@ -312,8 +391,60 @@ export default function LevelsPage() {
     </DropdownMenu>
   );
 
+  const OwnerSelect = () => {
+    const opt = TYPE_OPTIONS.find((o) => o.value === form.type)!;
+    const key = OWNER_KEY[form.type];
+    // Skills carry their domain as a sublabel — a skill name alone ("القيادة")
+    // does not say which of the four domains it is scoped to.
+    const options: { id: number; label: string; sublabel?: string }[] =
+      form.type === 'assessment' ? assessments.map((a) => ({ id: a.id, label: a.title_ar }))
+        : form.type === 'category' ? categories.map((c) => ({ id: c.id, label: c.name_ar }))
+        : skills.map((s) => ({ id: s.id, label: s.name_ar, sublabel: s.category?.name_ar }));
+
+    return (
+      <div className="space-y-2">
+        <Label>{opt.ownerLabel}</Label>
+        <Select
+          value={form[key]}
+          onValueChange={(v) => { clearFieldError(key); setForm({ ...form, [key]: v }); }}
+        >
+          <SelectTrigger><SelectValue placeholder={opt.placeholder} /></SelectTrigger>
+          <SelectContent>
+            {options.map((o) => (
+              <SelectItem key={o.id} value={String(o.id)}>
+                {o.label}
+                {o.sublabel && <span className="text-muted-foreground text-xs"> — {o.sublabel}</span>}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldError msg={fieldErrors[key]} />
+      </div>
+    );
+  };
+
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
+      <div className="grid grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <Label>نوع المستوى</Label>
+          <Select
+            value={form.type}
+            onValueChange={(v) => {
+              clearFieldError('type');
+              // Clear every owner id — the level moves to a different scope entirely.
+              setForm({ ...form, type: v as LevelType, assessment_id: '', category_id: '', skill_id: '' });
+            }}
+          >
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {TYPE_OPTIONS.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <FieldError msg={fieldErrors.type} />
+        </div>
+        {OwnerSelect()}
+      </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2"><Label>الاسم (عربي)</Label><Input value={form.name_ar} onChange={(e) => { setForm({ ...form, name_ar: e.target.value }); clearFieldError('name_ar'); }} className={cn(fieldErrors.name_ar && 'border-destructive')} /><FieldError msg={fieldErrors.name_ar} /></div>
         <div className="space-y-2"><Label>الاسم (إنجليزي)</Label><Input value={form.name_en} onChange={(e) => { setForm({ ...form, name_en: e.target.value }); clearFieldError('name_en'); }} className={cn(fieldErrors.name_en && 'border-destructive')} /><FieldError msg={fieldErrors.name_en} /></div>
@@ -373,16 +504,21 @@ export default function LevelsPage() {
     </div>
   );
 
+  // Bands from different scopes cover the same 0–100 axis, so the bar shows one
+  // scope at a time: whichever the type filter selects, assessments by default.
+  const barType: LevelType = (filterType as LevelType) || 'assessment';
   const LevelBar = () => {
     const byName = new Map<string, Level>();
     for (const l of items) {
-      if (!byName.has(l.name_ar) || l.type === 'assessment') byName.set(l.name_ar, l);
+      if ((l.type ?? 'assessment') !== barType) continue;
+      if (!byName.has(l.name_ar)) byName.set(l.name_ar, l);
     }
     const sorted = [...byName.values()].sort((a, b) => a.min_score - b.min_score);
+    if (sorted.length === 0) return null;
     return (
       <div className="rounded-xl border p-4 bg-card">
         <p className="text-sm font-medium text-right mb-3 text-muted-foreground">
-          شريط المستويات ({sorted.map((l) => l.name_ar).join(' – ')})
+          شريط مستويات {typeLabel(barType)} ({sorted.map((l) => l.name_ar).join(' – ')})
         </p>
         <div className="relative h-8 w-full rounded-full overflow-hidden bg-muted flex">
           {sorted.map((l) => (
@@ -408,13 +544,25 @@ export default function LevelsPage() {
     <AdminLayout title="المستويات">
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <Input
-            placeholder="بحث في المستويات..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs"
-          />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Input
+              placeholder="بحث في المستويات..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="max-w-xs"
+            />
+            <Select
+              value={filterType || 'all'}
+              onValueChange={(v) => { setLevelsPage(1); setFilterType(v === 'all' ? '' : v); }}
+            >
+              <SelectTrigger className="w-36"><SelectValue placeholder="كل الأنواع" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">كل الأنواع</SelectItem>
+                {TYPE_OPTIONS.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <ViewToggle view={view} onChange={handleViewChange} />
             <Button variant="outline" size="sm" onClick={handleExport} disabled={items.length === 0}>
               <FileDown className="h-4 w-4 ml-2" /> تصدير Excel
@@ -460,14 +608,10 @@ export default function LevelsPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex flex-col items-start gap-0.5">
-                            <Badge variant={item.type === 'category' ? 'outline' : 'secondary'} className="text-xs">
-                              {item.type === 'category' ? 'فئة' : 'اختبار'}
+                            <Badge variant={item.type === 'assessment' ? 'secondary' : 'outline'} className="text-xs">
+                              {typeLabel(item.type)}
                             </Badge>
-                            <span className="text-xs text-muted-foreground">
-                              {item.type === 'category'
-                                ? item.category?.name_ar ?? '—'
-                                : item.assessment?.title_ar ?? '—'}
-                            </span>
+                            <span className="text-xs text-muted-foreground">{ownerName(item)}</span>
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
@@ -511,11 +655,11 @@ export default function LevelsPage() {
                   <div className="p-4 flex flex-col gap-2">
                     <p className="text-xs text-muted-foreground text-center">{item.name_en}</p>
                     <div className="flex items-center justify-between gap-1">
-                      <Badge variant={item.type === 'category' ? 'outline' : 'secondary'} className="text-xs">
-                        {item.type === 'category' ? 'فئة' : 'اختبار'}
+                      <Badge variant={item.type === 'assessment' ? 'secondary' : 'outline'} className="text-xs">
+                        {typeLabel(item.type)}
                       </Badge>
                       <span className="text-xs text-muted-foreground truncate max-w-[8rem] text-right">
-                        {item.type === 'category' ? item.category?.name_ar : item.assessment?.title_ar}
+                        {ownerName(item)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -536,7 +680,9 @@ export default function LevelsPage() {
           <DialogContent className="max-w-lg">
             <DialogHeader><DialogTitle>إضافة مستوى</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -544,7 +690,9 @@ export default function LevelsPage() {
           <DialogContent className="max-w-lg">
             <DialogHeader><DialogTitle>تعديل مستوى</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -609,19 +757,15 @@ export default function LevelsPage() {
                   </div>
                   <div className="rounded-lg border p-3 space-y-1">
                     <p className="text-xs text-muted-foreground">النوع</p>
-                    <Badge variant={viewingLevel.type === 'category' ? 'outline' : 'secondary'}>
-                      {viewingLevel.type === 'category' ? 'فئة' : 'اختبار'}
+                    <Badge variant={viewingLevel.type === 'assessment' ? 'secondary' : 'outline'}>
+                      {typeLabel(viewingLevel.type)}
                     </Badge>
                   </div>
                   <div className="rounded-lg border p-3 space-y-1">
                     <p className="text-xs text-muted-foreground">
-                      {viewingLevel.type === 'category' ? 'الفئة' : 'الاختبار'}
+                      {TYPE_OPTIONS.find((o) => o.value === (viewingLevel.type ?? 'assessment'))?.ownerLabel}
                     </p>
-                    <p className="font-medium text-sm">
-                      {viewingLevel.type === 'category'
-                        ? viewingLevel.category?.name_ar ?? '—'
-                        : viewingLevel.assessment?.title_ar ?? '—'}
-                    </p>
+                    <p className="font-medium text-sm">{ownerName(viewingLevel)}</p>
                   </div>
                 </div>
 

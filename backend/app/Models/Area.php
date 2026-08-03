@@ -25,7 +25,9 @@ class Area extends Model
         parent::boot();
         static::saving(function (Area $area) {
             if (empty($area->slug)) {
-                $base = Str::slug($area->name_en ?: $area->name_ar);
+                // name_en is optional and Arabic transliterates to an empty
+                // slug, so fall back to a stable base rather than ''.
+                $base = Str::slug($area->name_en ?: $area->name_ar) ?: 'area';
                 $slug = $base;
                 $i = 1;
                 while (static::where('slug', $slug)->where('id', '!=', $area->id ?? 0)->exists()) {

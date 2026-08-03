@@ -53,6 +53,8 @@ interface SkillOption {
   id: number;
   name_ar: string;
   name_en?: string;
+  /** The domain this skill belongs to — drives the المجال → المهارة cascade. */
+  category_id: number | null;
 }
 interface FormState {
   title: string;
@@ -153,6 +155,11 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
 
   const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
 
+  /** The skill picker only offers skills of the domain chosen above it. */
+  const visibleSkills = form.category_id
+    ? skills.filter((s) => String(s.category_id) === form.category_id)
+    : [];
+
   const openCreate = () => {
     setForm({ title: '', icon: '', type: '', category_id: categoryId, skill_id: '' });
     setFieldErrors({});
@@ -238,7 +245,7 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
   // Called as FormBody(), not <FormBody />: rendering it as a component would remount
   // the inputs on every keystroke and drop focus mid-typing.
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="space-y-2">
         <Label>العنوان</Label>
         <Input
@@ -267,7 +274,12 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
           <Label>المجال</Label>
           <Select
             value={form.category_id}
-            onValueChange={(v) => { clearFieldError('category_id'); setForm({ ...form, category_id: v }); }}
+            onValueChange={(v) => {
+              clearFieldError('category_id');
+              // Changing the domain invalidates a skill from the previous one.
+              const stillValid = skills.some((s) => String(s.id) === form.skill_id && String(s.category_id) === v);
+              setForm({ ...form, category_id: v, skill_id: stillValid ? form.skill_id : '' });
+            }}
           >
             <SelectTrigger><SelectValue placeholder="اختر المجال" /></SelectTrigger>
             <SelectContent>
@@ -285,10 +297,12 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
           value={form.skill_id || NO_SKILL}
           onValueChange={(v) => { clearFieldError('skill_id'); setForm({ ...form, skill_id: v === NO_SKILL ? '' : v }); }}
         >
-          <SelectTrigger><SelectValue placeholder="بدون" /></SelectTrigger>
+          <SelectTrigger disabled={!form.category_id}>
+            <SelectValue placeholder={form.category_id ? 'بدون' : 'اختر المجال أولاً'} />
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_SKILL}>بدون</SelectItem>
-            {skills.map((s) => (
+            {visibleSkills.map((s) => (
               <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>
             ))}
           </SelectContent>

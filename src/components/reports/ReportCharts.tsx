@@ -21,7 +21,8 @@ export function PerStudentSection({ students }: { students: StudentStat[] }) {
 
 function StatTile({ icon, value, label, tint }: { icon: ReactNode; value: ReactNode; label: string; tint: string }) {
   return (
-    <Card>
+    // See ChartCard: a grid item must be allowed to shrink below its content.
+    <Card className="min-w-0">
       <CardContent className="pt-5">
         <div className="flex items-center gap-3">
           <div className={`p-2.5 rounded-lg shrink-0 ${tint}`}>{icon}</div>

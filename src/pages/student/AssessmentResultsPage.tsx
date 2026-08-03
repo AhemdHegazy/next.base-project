@@ -14,6 +14,7 @@ import {
 import { studentApi } from '@/services/studentApiService';
 import { ArrowRight, Loader2, CheckCircle2, XCircle, Lightbulb, RefreshCw, Star } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { formatDateTime } from '@/lib/format-ar';
 
 interface Level       { id?: number; name_ar: string; name_en?: string; color: string }
 interface CategoryRec { title_ar: string; body_ar: string; type: string }
@@ -26,6 +27,7 @@ interface CategoryScore {
 interface SkillScore {
   skill: { id: number; name_ar: string; icon?: string; color?: string } | null;
   earned_points: number; total_points: number; score_percentage: number;
+  level: Level | null;
 }
 interface OverallRec { title_ar: string; body_ar: string; type: string }
 interface ResultsData {
@@ -92,13 +94,15 @@ export default function AssessmentResultsPage() {
   const passed  = attempt.passed;
   const level   = attempt.level;
 
-  const completedAt = attempt.completed_at
-    ? new Intl.DateTimeFormat('ar-SA', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(attempt.completed_at))
-    : null;
+  const completedAt = attempt.completed_at ? formatDateTime(attempt.completed_at) : null;
 
+  // The bar takes its skill level's colour when one is configured, so the chart
+  // reads the same bands as the level badges elsewhere on the page.
   const skillChartData = skill_scores.map((s) => ({
     name: s.skill?.name_ar ?? '',
     value: s.score_percentage,
+    fill: s.level?.color ?? barColor(s.score_percentage),
+    levelName: s.level?.name_ar ?? null,
   }));
 
   return (
@@ -240,14 +244,33 @@ export default function AssessmentResultsPage() {
                     tick={{ fontSize: 11, textAnchor: 'end' }}
                     tickLine={false}
                   />
-                  <Tooltip formatter={(v: number) => [`${v}%`, 'النتيجة']} />
+                  <Tooltip
+                    formatter={(v: number, _n, item) => {
+                      const levelName = (item?.payload as { levelName?: string | null })?.levelName;
+                      return [levelName ? `${v}% — ${levelName}` : `${v}%`, 'النتيجة'];
+                    }}
+                  />
                   <Bar dataKey="value" radius={[0, 4, 4, 0]} maxBarSize={24}>
                     {skillChartData.map((entry, i) => (
-                      <Cell key={i} fill={barColor(entry.value)} />
+                      <Cell key={i} fill={entry.fill} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+
+              {skillChartData.some((s) => s.levelName) && (
+                <div className="flex flex-wrap gap-2 justify-end mt-3">
+                  {skill_scores.filter((s) => s.level).map((s, i) => (
+                    <Badge
+                      key={s.skill?.id ?? i}
+                      style={{ backgroundColor: s.level!.color, color: '#fff' }}
+                      className="text-xs"
+                    >
+                      {s.skill?.name_ar ?? '—'}: {s.level!.name_ar}
+                    </Badge>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         )}

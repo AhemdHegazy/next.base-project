@@ -2,11 +2,20 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Award,
+  BookOpenCheck,
   ClipboardList,
   Edit3,
+  Footprints,
+  ListChecks,
   Plus,
+  Quote,
   Send,
+  Star,
+  Target,
   Trash2,
+  TrendingUp,
+  TriangleAlert,
+  type LucideIcon,
 } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { Button } from '@/components/ui/button';
@@ -24,6 +33,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -43,6 +53,30 @@ import {
 } from '@/types/plan';
 import type { StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
+
+/** One glyph per section kind, so two kinds sharing a card stay tellable apart. */
+const ITEM_TYPE_ICONS: Record<PlanItemType, LucideIcon> = {
+  strengths_point: Star,
+  fields_of_development: TrendingUp,
+  goals_selection: Target,
+  followup_activities: ListChecks,
+  followup_challenges: TriangleAlert,
+  followup_future_steps: Footprints,
+  guidelines: BookOpenCheck,
+};
+
+/**
+ * The section kind each work-row field draws on, listed first in that field's
+ * picker — a goal comes from the goals the student already chose, an activity
+ * from the follow-up activities they already wrote, and so on.
+ */
+const FIELD_SOURCE: Record<'goal' | 'activity' | 'period' | 'support' | 'indicator', PlanItemType | null> = {
+  goal: 'goals_selection',
+  activity: 'followup_activities',
+  period: null,
+  support: 'guidelines',
+  indicator: 'followup_future_steps',
+};
 
 interface Props {
   step: StepData;
@@ -75,6 +109,65 @@ const emptyWorkDraft: WorkDraft = {
   support: '',
   indicator: '',
 };
+
+/**
+ * Pulls text the student already wrote elsewhere in the plan into a work-row
+ * field, so a row restates their own reflection instead of asking them to retype
+ * it. The field's own source kind is listed first; the rest follow.
+ */
+function SectionPicker({
+  sections,
+  prefer,
+  onPick,
+}: {
+  sections: PlanSection[];
+  prefer: PlanItemType | null;
+  onPick: (text: string) => void;
+}) {
+  const usable = sections.filter(s => s.description?.trim());
+  if (usable.length === 0) return null;
+
+  const ordered = [...usable].sort((a, b) => {
+    if (a.item_type === b.item_type) return a.order - b.order;
+    if (a.item_type === prefer) return -1;
+    if (b.item_type === prefer) return 1;
+    return 0;
+  });
+
+  return (
+    <Select
+      value=""
+      onValueChange={id => {
+        const picked = usable.find(s => String(s.id) === id);
+        if (picked?.description) onPick(picked.description);
+      }}
+    >
+      <SelectTrigger className="h-7 w-auto gap-1 border-dashed px-2 text-[11px] text-muted-foreground">
+        <Quote className="h-3 w-3 shrink-0" />
+        <SelectValue placeholder="اقتبس من أقسامك" />
+      </SelectTrigger>
+      <SelectContent className="max-w-sm">
+        {ordered.map(s => {
+          const Icon = ITEM_TYPE_ICONS[s.item_type];
+
+          return (
+            <SelectItem key={s.id} value={String(s.id)}>
+              <span className="flex items-start gap-2">
+                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0">
+                  <span className="block text-[10px] text-muted-foreground">
+                    {PLAN_ITEM_TYPE_LABELS[s.item_type]}
+                  </span>
+                  <span className="line-clamp-2 text-xs">{s.description}</span>
+                </span>
+              </span>
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
+  );
+}
 
 export default function SkillPlanStep({
   step,
@@ -352,13 +445,13 @@ export default function SkillPlanStep({
               />
               <FieldError msg={sectionErrors.description} />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={closeSectionDialog}>إلغاء</Button>
-              <Button onClick={saveSection} disabled={savingSection}>
-                {savingSection ? 'جارٍ الحفظ…' : sectionDialog.editing ? 'تحديث' : 'إضافة'}
-              </Button>
-            </div>
           </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={closeSectionDialog}>إلغاء</Button>
+            <Button onClick={saveSection} disabled={savingSection}>
+              {savingSection ? 'جارٍ الحفظ…' : sectionDialog.editing ? 'تحديث' : 'إضافة'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -409,7 +502,17 @@ export default function SkillPlanStep({
               <FieldError msg={workErrors.skill_id} />
             </div>
             <div className="md:col-span-2">
-              <Label className="mb-1 block">الهدف <span className="text-destructive">*</span></Label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <Label>الهدف <span className="text-destructive">*</span></Label>
+                <SectionPicker
+                  sections={sections}
+                  prefer={FIELD_SOURCE.goal}
+                  onPick={text => {
+                    clearWorkFieldError('goal');
+                    setWorkDialog(d => ({ ...d, draft: { ...d.draft, goal: text } }));
+                  }}
+                />
+              </div>
               <Textarea
                 rows={2}
                 value={workDialog.draft.goal}
@@ -422,7 +525,17 @@ export default function SkillPlanStep({
               <FieldError msg={workErrors.goal} />
             </div>
             <div className="md:col-span-2">
-              <Label className="mb-1 block">النشاط</Label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <Label>النشاط</Label>
+                <SectionPicker
+                  sections={sections}
+                  prefer={FIELD_SOURCE.activity}
+                  onPick={text => {
+                    clearWorkFieldError('activity');
+                    setWorkDialog(d => ({ ...d, draft: { ...d.draft, activity: text } }));
+                  }}
+                />
+              </div>
               <Textarea
                 rows={2}
                 value={workDialog.draft.activity}
@@ -435,7 +548,17 @@ export default function SkillPlanStep({
               <FieldError msg={workErrors.activity} />
             </div>
             <div>
-              <Label className="mb-1 block">الفترة</Label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <Label>الفترة</Label>
+                <SectionPicker
+                  sections={sections}
+                  prefer={FIELD_SOURCE.period}
+                  onPick={text => {
+                    clearWorkFieldError('period');
+                    setWorkDialog(d => ({ ...d, draft: { ...d.draft, period: text } }));
+                  }}
+                />
+              </div>
               <Input
                 value={workDialog.draft.period}
                 onChange={e => {
@@ -448,7 +571,17 @@ export default function SkillPlanStep({
               <FieldError msg={workErrors.period} />
             </div>
             <div>
-              <Label className="mb-1 block">الدعم</Label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <Label>الدعم</Label>
+                <SectionPicker
+                  sections={sections}
+                  prefer={FIELD_SOURCE.support}
+                  onPick={text => {
+                    clearWorkFieldError('support');
+                    setWorkDialog(d => ({ ...d, draft: { ...d.draft, support: text } }));
+                  }}
+                />
+              </div>
               <Input
                 value={workDialog.draft.support}
                 onChange={e => {
@@ -461,7 +594,17 @@ export default function SkillPlanStep({
               <FieldError msg={workErrors.support} />
             </div>
             <div className="md:col-span-2">
-              <Label className="mb-1 block">المؤشر</Label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <Label>المؤشر</Label>
+                <SectionPicker
+                  sections={sections}
+                  prefer={FIELD_SOURCE.indicator}
+                  onPick={text => {
+                    clearWorkFieldError('indicator');
+                    setWorkDialog(d => ({ ...d, draft: { ...d.draft, indicator: text } }));
+                  }}
+                />
+              </div>
               <Input
                 value={workDialog.draft.indicator}
                 onChange={e => {
@@ -474,12 +617,12 @@ export default function SkillPlanStep({
               <FieldError msg={workErrors.indicator} />
             </div>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter className="gap-2">
             <Button variant="outline" onClick={closeWorkDialog}>إلغاء</Button>
             <Button onClick={saveWork} disabled={savingWork}>
               {savingWork ? 'جارٍ الحفظ…' : workDialog.editing ? 'تحديث' : 'إضافة'}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -608,12 +751,24 @@ function SectionGroup({
       'rounded-xl border bg-card p-5 space-y-3',
       groupErrors.length > 0 && 'border-destructive',
     )}>
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{title}</h3>
         {editable && (
-          <Button size="sm" variant="outline" onClick={() => onAdd(itemTypes[0])}>
-            <Plus className="ml-1 h-4 w-4" /> إضافة
-          </Button>
+          // A group with more than one kind needs to say which kind it is adding —
+          // otherwise the button can only ever add the first one.
+          <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+            {itemTypes.map(t => {
+              const Icon = ITEM_TYPE_ICONS[t];
+
+              return (
+                <Button key={t} size="sm" variant="outline" onClick={() => onAdd(t)}>
+                  <Plus className="ml-1 h-3.5 w-3.5" />
+                  <Icon className="ml-1 h-3.5 w-3.5" />
+                  {itemTypes.length > 1 ? PLAN_ITEM_TYPE_LABELS[t] : 'إضافة'}
+                </Button>
+              );
+            })}
+          </div>
         )}
       </div>
 
@@ -625,10 +780,24 @@ function SectionGroup({
         <p className="text-sm text-muted-foreground">لا توجد عناصر بعد.</p>
       ) : (
         <ul className="space-y-2">
-          {groupSections.map(s => (
+          {groupSections.map(s => {
+            const Icon = ITEM_TYPE_ICONS[s.item_type];
+
+            return (
             <li key={s.id} className="rounded-lg border bg-background p-3">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex-1 whitespace-pre-wrap text-sm">{s.description}</div>
+                <div className="flex min-w-0 flex-1 gap-2.5">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {/* Two kinds share this card, so each item names its own. */}
+                    <p className="text-[11px] font-medium text-muted-foreground">
+                      {PLAN_ITEM_TYPE_LABELS[s.item_type]}
+                    </p>
+                    <div className="whitespace-pre-wrap text-sm">{s.description}</div>
+                  </div>
+                </div>
                 {editable && (
                   <div className="flex gap-1 shrink-0">
                     <Button size="icon" variant="ghost" onClick={() => onEdit(s)} aria-label="تعديل">
@@ -641,7 +810,8 @@ function SectionGroup({
                 )}
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

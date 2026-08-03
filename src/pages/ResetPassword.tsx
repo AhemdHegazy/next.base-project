@@ -219,7 +219,7 @@ export default function ResetPassword() {
               <div className="h-px w-8 bg-gray-300 dark:bg-gray-700" />
             </div>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-              رحلة المؤثر المهاري <span style={{ color: accent }}>{label}</span>
+              رحلة المعرفة بمهارات المستقبل <span style={{ color: accent }}>{label}</span>
             </h1>
           </div>
 

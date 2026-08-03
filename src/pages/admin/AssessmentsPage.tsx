@@ -22,7 +22,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
@@ -169,12 +169,12 @@ export default function AssessmentsPage() {
   };
 
   const buildPayload = () => {
-    if (!form.title_ar.trim() || !form.title_en.trim()) {
-      toast.error('العنوان مطلوب بالعربي والإنجليزي');
+    if (!form.title_ar.trim()) {
+      toast.error('العنوان بالعربي مطلوب');
       return null;
     }
     return {
-      title_ar: form.title_ar, title_en: form.title_en,
+      title_ar: form.title_ar, title_en: form.title_en || null,
       description_ar: form.description_ar || null,
       description_en: form.description_en || null,
       duration_minutes: form.duration_minutes ? Number(form.duration_minutes) : null,
@@ -249,13 +249,16 @@ export default function AssessmentsPage() {
 
   const submitDuplicate = async () => {
     if (!duplicating) return;
-    if (!dupForm.title_ar.trim() || !dupForm.title_en.trim()) {
-      toast.error('العنوان مطلوب بالعربي والإنجليزي');
+    if (!dupForm.title_ar.trim()) {
+      toast.error('العنوان بالعربي مطلوب');
       return;
     }
     setDupSaving(true);
     try {
-      await adminApi.assessments.duplicate(duplicating.id, dupForm);
+      await adminApi.assessments.duplicate(duplicating.id, {
+        ...dupForm,
+        title_en: dupForm.title_en || null,
+      });
       toast.success('تم نسخ الاختبار');
       setDuplicating(null); await load();
     } catch (err) {
@@ -381,7 +384,7 @@ export default function AssessmentsPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>العنوان (عربي)</Label>
@@ -453,7 +456,7 @@ export default function AssessmentsPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {view === 'table' && <ColumnToggle columns={ASSESSMENTS_COLS} visibleColumns={visibleColumns} onToggle={toggleColumn} />}
             <ViewToggle view={view} onChange={handleViewChange} />
             <Button variant="outline" size="sm" onClick={handleExport} disabled={items.length === 0}>
@@ -567,9 +570,11 @@ export default function AssessmentsPage() {
           <DialogContent className="w-full sm:mmmax-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>إضافة اختبار</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -577,16 +582,18 @@ export default function AssessmentsPage() {
           <DialogContent className="w-full sm:mmmax-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>تعديل اختبار</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
         <Dialog open={!!duplicating} onOpenChange={(o) => { if (!o) { setDuplicating(null); setDupFieldErrors({}); } }}>
           <DialogContent className="w-full sm:max-w-lg" style={{ direction: 'rtl' }}>
             <DialogHeader><DialogTitle>تكرار الاختبار</DialogTitle></DialogHeader>
-            <div className="space-y-4 mt-4">
+            <div className="space-y-4 mt-4 mb-4">
               <div className="space-y-2">
                 <Label>العنوان (عربي)</Label>
                 <Input
@@ -606,9 +613,11 @@ export default function AssessmentsPage() {
                 <FieldError msg={dupFieldErrors.title_en} />
               </div>
             </div>
-            <Button onClick={submitDuplicate} disabled={dupSaving} className="w-full mt-2">
-              {dupSaving ? 'جارٍ النسخ...' : 'نسخ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitDuplicate} disabled={dupSaving} className="w-full">
+                {dupSaving ? 'جارٍ النسخ...' : 'نسخ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -687,9 +696,11 @@ export default function AssessmentsPage() {
               <div className="space-y-1"><Label>النص (إنجليزي)</Label><Input value={optForm.text_en} onChange={(e) => setOptForm({ ...optForm, text_en: e.target.value })} /></div>
               <div className="space-y-1"><Label>الوزن (1–10)</Label><Input type="number" min={0} max={10} value={optForm.weight} onChange={(e) => setOptForm({ ...optForm, weight: e.target.value })} /></div>
             </div>
-            <Button onClick={optEditing ? submitOptUpdate : submitOptCreate} disabled={optSaving} className="w-full mt-3">
-              {optSaving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={optEditing ? submitOptUpdate : submitOptCreate} disabled={optSaving} className="w-full">
+                {optSaving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

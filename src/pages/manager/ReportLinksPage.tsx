@@ -47,7 +47,7 @@ export default function ManagerReportLinksPage() {
             </div>
             <div>
               <p className="text-base font-medium text-foreground">لا توجد تقارير</p>
-              <p className="text-sm text-muted-foreground mt-1">ستظهر روابط التقارير هنا عند إضافتها</p>
+              <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">ستظهر روابط التقارير هنا عند إضافتها</p>
             </div>
           </div>
         ) : (

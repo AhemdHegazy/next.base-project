@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Users\Actions\CreateUser;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\RegisterStaffRequest;
 use App\Http\Traits\ApiResponse;
 use App\Mail\PasswordResetOtpMail;
 use App\Models\PasswordResetOtp;
@@ -16,6 +18,38 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
 class AuthController extends Controller
 {
     use ApiResponse;
+
+    /**
+     * Public self-registration for ميسر (teacher) and منسق (manager).
+     *
+     * The account is created inactive and stays unusable until an admin approves it
+     * from /admin/teachers or /admin/managers (filter "غير نشط"). No token is issued
+     * and no welcome mail is sent: login() already rejects is_active=false with
+     * ACCOUNT_INACTIVE, and the applicant chose their own password, so there is
+     * nothing to mail them.
+     */
+    public function register(RegisterStaffRequest $request, CreateUser $action): JsonResponse
+    {
+        $data = $request->validated();
+
+        unset($data['password_confirmation']);
+
+        // Never trust the client for this: the request rules already restrict role to
+        // teacher|manager, and the account must land in the pending-approval state.
+        $data['is_active'] = false;
+
+        $user = $action->execute($data);
+
+        return $this->successResponse([
+            'user' => [
+                'id'    => $user->id,
+                'name'  => $user->name,
+                'email' => $user->email,
+                'role'  => $user->role,
+            ],
+            'pending_approval' => true,
+        ], 'تم إنشاء الحساب بنجاح. سيتم تفعيله بعد مراجعة الإدارة.', 201);
+    }
 
     public function login(Request $request): JsonResponse
     {

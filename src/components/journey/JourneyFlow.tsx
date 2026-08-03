@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   ReactFlow,
+  ReactFlowProvider,
   Background,
   BackgroundVariant,
+  Controls,
   Handle,
   Position,
   useNodesState,
   useEdgesState,
+  useNodesInitialized,
+  useReactFlow,
+  type FitViewOptions,
   type Node,
   type Edge,
   type NodeProps,
@@ -17,6 +22,7 @@ import '@xyflow/react/dist/style.css';
 import { useTheme } from 'next-themes';
 import { Check, Clock, Lock, Flag, Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useCoarsePointer } from '@/hooks/use-mobile';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { JourneyPhase, JourneyStation, JourneyStep } from '@/types/journey';
 import { STATUS_LABEL, STEP_TYPE_LABELS } from '@/types/journey';
@@ -58,8 +64,57 @@ export interface JourneyFlowProps {
 // order is produced purely by laying each row out right → left.
 const GAP_X = 230; // centre-to-centre horizontal spacing within a row
 const ROW_H = 240; // vertical spacing between rows
-const CELLS_PER_ROW = 4; // items per row — phases, stations and activities alike
 const NEUTRAL = '#94a3b8'; // slate-400 — the endpoints' own hue
+
+/** Breathing room between the outermost node and the pane's border, in px. */
+const FIT_PAD = 24;
+
+/**
+ * Node box geometry, in px — the measured box, not just the marker.
+ *
+ * Every node type centres its interactive marker in a `MARK_H`-tall row so all
+ * the (hidden) side handles share one vertical centre and connectors run dead
+ * straight. The caption then sits *in flow* beneath that row rather than
+ * `absolute`, so the box React Flow measures actually contains it.
+ *
+ * That distinction is the whole bug: an `absolute` caption contributes nothing to
+ * the node's measured size, so `fitView` fitted the markers only and the pane
+ * clipped every caption that hung past the outermost marker — which is what made
+ * the path look cropped on a tablet.
+ */
+const MARK_H = 80; // the h-20 marker row shared by all node types
+const PHASE_BOX_W = 208; // w-52 — the phase caption card
+const PHASE_MARK_W = 80; // the h-20 w-20 milestone circle
+const STEP_BOX_W = 176; // w-44 — the activity caption card
+const STEP_MARK_W = 64; // the h-16 w-16 activity circle
+
+/** Widest measured node box — drives the content-width estimate for the pane. */
+const NODE_BOX_W = PHASE_BOX_W;
+/** Marker row + caption gap + a two-line caption — the tallest node box. */
+const NODE_BOX_H = MARK_H + 12 + 68;
+
+/** The flow-space width a row of `cells` occupies, caption card included. */
+const rowWidth = (cells: number) => (cells - 1) * GAP_X + NODE_BOX_W;
+
+/**
+ * The widest snake that still draws at near-full size in `paneWidth`.
+ *
+ * A hard-coded 4 per row made the widest row ~900px, which `fitView` then had to
+ * shrink to ~0.7 on the tablet in portrait — small enough that captions stopped
+ * being readable, and (before the box fix) small enough to hide the clipping.
+ * Dropping a cell instead trades width for height, which the page can just scroll.
+ *
+ * The thresholds come from the geometry above, not from the app's layout
+ * breakpoints: what decides this is whether a row fits *the pane*, and the pane is
+ * narrower than the window by the sidebar — 1254px of X9a landscape is only ~934px
+ * of canvas. `0.9` allows a 10% downscale before giving up a cell.
+ */
+function cellsForWidth(paneWidth: number): number {
+  const budget = (paneWidth - FIT_PAD * 2) / 0.9;
+  if (rowWidth(4) <= budget) return 4;
+  if (rowWidth(3) <= budget) return 3;
+  return 2;
+}
 
 const AR_ORDINALS = [
   'الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة',
@@ -131,15 +186,31 @@ interface EndpointNodeData {
 // Six per node so a connector can enter/leave whichever side the geometry calls
 // for (see `edgeHandles`), without any visible port.
 const HANDLE_STYLE = { opacity: 0, pointerEvents: 'none' as const, width: 6, height: 6, minWidth: 0, minHeight: 0, border: 0 };
-function HiddenHandles() {
+
+/**
+ * Six hidden ports per node, pinned to the *marker row* rather than to the
+ * measured box.
+ *
+ * `inset` is the horizontal distance from the box edge to the marker edge —
+ * `(boxWidth - markerWidth) / 2` — so a side handle still lands on the circle it
+ * belongs to even though the box around it is caption-wide. Without it, widening
+ * the box to fix the clipping would have dragged every connector out to the
+ * caption's edge and left 20px stubs between adjacent cards.
+ *
+ * The vertical overrides do the same job for the taller box: `top: MARK_H / 2`
+ * keeps the side handles on the marker's centre line, and `top: MARK_H` keeps the
+ * bottom (row-to-row) port at the marker's underside instead of the caption's.
+ */
+function HiddenHandles({ inset = 0 }: { inset?: number }) {
+  const side = { ...HANDLE_STYLE, top: MARK_H / 2, bottom: 'auto' as const };
   return (
     <>
-      <Handle type="target" position={Position.Left} id="tl" isConnectable={false} style={HANDLE_STYLE} />
-      <Handle type="target" position={Position.Right} id="tr" isConnectable={false} style={HANDLE_STYLE} />
-      <Handle type="target" position={Position.Top} id="tt" isConnectable={false} style={HANDLE_STYLE} />
-      <Handle type="source" position={Position.Left} id="sl" isConnectable={false} style={HANDLE_STYLE} />
-      <Handle type="source" position={Position.Right} id="sr" isConnectable={false} style={HANDLE_STYLE} />
-      <Handle type="source" position={Position.Bottom} id="sb" isConnectable={false} style={HANDLE_STYLE} />
+      <Handle type="target" position={Position.Left} id="tl" isConnectable={false} style={{ ...side, left: inset }} />
+      <Handle type="target" position={Position.Right} id="tr" isConnectable={false} style={{ ...side, right: inset }} />
+      <Handle type="target" position={Position.Top} id="tt" isConnectable={false} style={{ ...HANDLE_STYLE, top: 0 }} />
+      <Handle type="source" position={Position.Left} id="sl" isConnectable={false} style={{ ...side, left: inset }} />
+      <Handle type="source" position={Position.Right} id="sr" isConnectable={false} style={{ ...side, right: inset }} />
+      <Handle type="source" position={Position.Bottom} id="sb" isConnectable={false} style={{ ...HANDLE_STYLE, top: MARK_H, bottom: 'auto' }} />
     </>
   );
 }
@@ -163,16 +234,18 @@ function StepMark({ state }: { state: StepVisualState }) {
 }
 
 // ── Node views ───────────────────────────────────────────────────────────────
-// The interactive marker sits centred in a fixed h-20 box so every node type's
-// (hidden) side-handles share the same vertical centre — connectors then run dead
-// straight between them. Captions hang off the box with `absolute top-full`, so
-// they don't shift that centre.
+// The interactive marker sits centred in a fixed MARK_H-tall row so every node
+// type's (hidden) side-handles share the same vertical centre — connectors then
+// run dead straight between them. The caption follows *in normal flow* beneath
+// that row, and the box is as wide as the caption, so the node React Flow
+// measures is the node you can actually see. See HiddenHandles.
 
 function PhaseNodeView({ data }: NodeProps) {
   const d = data as PhaseNodeData;
   return (
-    <div className="relative flex h-20 items-center justify-center" dir="rtl">
-      <HiddenHandles />
+    <div className="relative flex w-52 flex-col items-center" dir="rtl">
+      <HiddenHandles inset={(PHASE_BOX_W - PHASE_MARK_W) / 2} />
+      <div className="flex h-20 w-full items-center justify-center">
       <Tooltip>
         <TooltipTrigger asChild>
           {d.isStructure ? (
@@ -205,7 +278,8 @@ function PhaseNodeView({ data }: NodeProps) {
           {!d.isStructure && <p className="mt-1 text-xs">{d.approved}/{d.total} نشاط معتمد</p>}
         </TooltipContent>
       </Tooltip>
-      <div className="pointer-events-none absolute top-full left-1/2 mt-3 w-52 -translate-x-1/2">
+      </div>
+      <div className="pointer-events-none mt-3 w-full">
         <div className={cn('rounded-2xl border-2 px-3 py-2 text-center shadow-md backdrop-blur-sm', d.accent.soft, d.accent.border, d.isExternal && 'border-dashed')}>
           <p className="text-[10px] font-medium text-muted-foreground">
             المرحلة {d.order}{d.isExternal ? ' · خارجي' : ''}
@@ -221,7 +295,9 @@ function PhaseNodeView({ data }: NodeProps) {
 function StationNodeView({ data }: NodeProps) {
   const d = data as StationNodeData;
   return (
-    <div className="relative flex h-20 items-center justify-center" dir="rtl">
+    // The station card *is* the marker (w-48), so box and marker widths already
+    // agree — no inset, and no separate caption to keep inside the bounds.
+    <div className="relative flex h-20 w-48 items-center justify-center" dir="rtl">
       <HiddenHandles />
       <Tooltip>
         <TooltipTrigger asChild>
@@ -283,8 +359,9 @@ function StepNodeView({ data }: NodeProps) {
   );
 
   return (
-    <div className="relative flex h-20 items-center justify-center" dir="rtl">
-      <HiddenHandles />
+    <div className="relative flex w-44 flex-col items-center" dir="rtl">
+      <HiddenHandles inset={(STEP_BOX_W - STEP_MARK_W) / 2} />
+      <div className="flex h-20 w-full items-center justify-center">
       <Tooltip>
         <TooltipTrigger asChild>
           {clickable ? (
@@ -312,7 +389,8 @@ function StepNodeView({ data }: NodeProps) {
           {step.is_locked && <p className="mt-1 text-[11px] text-muted-foreground">مقفل — أكمل النشاط السابق</p>}
         </TooltipContent>
       </Tooltip>
-      <div className="pointer-events-none absolute top-full left-1/2 mt-3 w-44 -translate-x-1/2">
+      </div>
+      <div className="pointer-events-none mt-3 w-full">
         <div className="rounded-lg border border-border/60 bg-card/90 px-2 py-1 text-center shadow-sm backdrop-blur-sm">
           <p className={cn('line-clamp-2 text-[13px] leading-tight', state === 'current' ? 'font-bold text-foreground' : 'font-medium text-foreground/85')}>
             {step.title_ar}
@@ -387,7 +465,8 @@ function buildFlow(
   reduced: boolean,
   mode: 'progress' | 'structure',
   onStepClick: JourneyFlowProps['onStepClick'],
-): { nodes: Node[]; edges: Edge[]; rowCount: number } {
+  cellsPerRow: number,
+): { nodes: Node[]; edges: Edge[]; rowCount: number; colCount: number } {
   const structure = mode === 'structure';
   // The admin/teacher/manager preview shows the whole shape, external phases and
   // all; the student only ever sees the phases they actually travel.
@@ -468,10 +547,10 @@ function buildFlow(
   // grouped with the activities that follow it — wrapping in a serpentine. So a
   // station's trailing activity naturally opens the next row beside the next station.
   const firstPhaseIdx = flat.findIndex((c) => c.type === 'phaseNode');
-  const headerEnd = firstPhaseIdx >= 0 ? firstPhaseIdx + 1 : Math.min(flat.length, CELLS_PER_ROW);
+  const headerEnd = firstPhaseIdx >= 0 ? firstPhaseIdx + 1 : Math.min(flat.length, cellsPerRow);
   const rows: RawNode[][] = [flat.slice(0, headerEnd)];
-  for (let i = headerEnd; i < flat.length; i += CELLS_PER_ROW) {
-    rows.push(flat.slice(i, i + CELLS_PER_ROW));
+  for (let i = headerEnd; i < flat.length; i += cellsPerRow) {
+    rows.push(flat.slice(i, i + cellsPerRow));
   }
 
   // Snake placement: alternate direction; each row starts below the previous row's
@@ -534,7 +613,12 @@ function buildFlow(
     });
   }
 
-  return { nodes, edges, rowCount: rows.length };
+  return {
+    nodes,
+    edges,
+    rowCount: rows.length,
+    colCount: rows.reduce((max, r) => Math.max(max, r.length), 1),
+  };
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -551,6 +635,52 @@ function usePrefersReducedMotion(): boolean {
   }, []);
   return reduced;
 }
+
+/** The pane's own width, measured — the snake's shape is derived from it. */
+function useMeasuredWidth<T extends HTMLElement>(ref: RefObject<T>): number {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      // Quantised: a 1px scrollbar flicker must not rebuild every node.
+      setWidth((prev) => (Math.abs(prev - w) > 8 ? w : prev));
+    });
+    ro.observe(el);
+    setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, [ref]);
+  return width;
+}
+
+/**
+ * `fitView` runs once on init and never again — React Flow tracks the pane's new
+ * size on resize but deliberately leaves the viewport alone. Since the snake
+ * itself reflows (cells per row change with width), the fit has to be re-run, or
+ * a rotation would leave the freshly-rebuilt path framed for the old width.
+ */
+function AutoFitView({ signature, options }: { signature: string; options: FitViewOptions }) {
+  const { fitView } = useReactFlow();
+  const initialized = useNodesInitialized();
+
+  useEffect(() => {
+    if (!initialized) return;
+    void fitView(options);
+    // `options` is a stable module constant; `signature` collapses the node set,
+    // cell count and pane size into the one value worth re-fitting on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialized, signature, fitView]);
+
+  return null;
+}
+
+/**
+ * Padding is in *viewport* px, applied after the fit, and is here only to keep the
+ * outermost nodes off the pane's own border — the caption clipping itself is fixed
+ * at the source, by making each node's measured box contain its caption.
+ */
+const FIT_OPTIONS: FitViewOptions = { padding: `${FIT_PAD}px` };
 
 export function JourneyFlow({ phases, mode = 'progress', onStepClick }: JourneyFlowProps) {
   const reduced = usePrefersReducedMotion();
@@ -574,9 +704,15 @@ export function JourneyFlow({ phases, mode = 'progress', onStepClick }: JourneyF
   );
   const current = useMemo(() => (mode === 'progress' ? findCurrentStep(phases) : null), [phases, mode]);
 
-  const { nodes: builtNodes, edges: builtEdges, rowCount } = useMemo(
-    () => buildFlow(phases, current, reduced, mode, stableClick),
-    [phases, current, reduced, mode, stableClick],
+  // The pane measures itself, and the snake's width follows: 2 cells per row on a
+  // phone, 3 on a tablet in portrait, 4 from a laptop up.
+  const paneRef = useRef<HTMLDivElement>(null);
+  const paneWidth = useMeasuredWidth(paneRef);
+  const cellsPerRow = cellsForWidth(paneWidth || 1024);
+
+  const { nodes: builtNodes, edges: builtEdges, rowCount, colCount } = useMemo(
+    () => buildFlow(phases, current, reduced, mode, stableClick, cellsPerRow),
+    [phases, current, reduced, mode, stableClick, cellsPerRow],
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState(builtNodes);
@@ -584,49 +720,82 @@ export function JourneyFlow({ phases, mode = 'progress', onStepClick }: JourneyF
   useEffect(() => setNodes(builtNodes), [builtNodes, setNodes]);
   useEffect(() => setEdges(builtEdges), [builtEdges, setEdges]);
 
+  // A finger, not a mouse: on a tablet or phone the canvas has to be pannable and
+  // pinch-zoomable, because that is the only way to reach anything the fit could
+  // not show. Desktop keeps the original fit-once-and-hold behaviour.
+  const touch = useCoarsePointer();
+
   if (visible.length === 0) {
     return <p className="py-12 text-center text-sm text-muted-foreground">لا توجد مراحل في هذه الرحلة.</p>;
   }
 
-  // Size the canvas to the content so fitView renders the nodes near full size
-  // (a fixed viewport-height box would shrink a tall path to fit). The page scrolls
-  // this tall panel; the canvas itself never pans.
-  const flowHeight = Math.max(520, (rowCount - 1) * ROW_H + 240);
+  /*
+   * Size the canvas to the *fitted* content, not to the raw content.
+   *
+   * The old `(rowCount - 1) * ROW_H + 240` ignored width entirely: `fitView`
+   * preserves aspect ratio, so on a narrow pane the path was scaled down to fit
+   * horizontally and then centred vertically inside a box far taller than the
+   * result needed — on the X9a in landscape that left ~450px of empty dotted
+   * canvas above the first node, pushing the whole path below the fold.
+   *
+   * Estimating the same scale here instead makes the panel exactly as tall as the
+   * path will actually draw. Capped at 1 so the nodes are never blown up past
+   * their design size on a wide screen; the page scrolls whatever is left.
+   */
+  const contentW = rowWidth(colCount);
+  const contentH = (rowCount - 1) * ROW_H + NODE_BOX_H;
+  const fitScale = paneWidth > 0 ? Math.min(1, (paneWidth - FIT_PAD * 2) / contentW) : 1;
+  const flowHeight = Math.max(420, Math.round(contentH * fitScale) + FIT_PAD * 2);
 
   return (
     // dir=ltr overrides the page's RTL wrapper so React Flow's layout maths hold;
     // the RTL reading is baked into the node coordinates and each node's own dir.
     <TooltipProvider delayDuration={150}>
       <div
+        ref={paneRef}
         dir="ltr"
         className="w-full overflow-hidden rounded-2xl border bg-gradient-to-b from-muted/30 to-background"
         style={{ height: flowHeight }}
       >
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          nodeTypes={nodeTypes}
-          fitView
-          fitViewOptions={{ padding: 0.1 }}
-          // Static canvas: no dragging to move, no zoom in/out — fit once and hold.
-          nodesDraggable={false}
-          nodesConnectable={false}
-          elementsSelectable
-          minZoom={0.15}
-          maxZoom={1.5}
-          panOnDrag={false}
-          panOnScroll={false}
-          zoomOnScroll={false}
-          zoomOnPinch={false}
-          zoomOnDoubleClick={false}
-          preventScrolling={false}
-          proOptions={{ hideAttribution: true }}
-          colorMode={colorMode}
-        >
-          <Background variant={BackgroundVariant.Dots} gap={24} />
-        </ReactFlow>
+        <ReactFlowProvider>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            nodeTypes={nodeTypes}
+            fitView
+            fitViewOptions={FIT_OPTIONS}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable
+            // Kept permissive: `fitView` is itself clamped by minZoom, so raising
+            // this floor could reintroduce a clipped fit on an unusually long journey.
+            minZoom={0.15}
+            maxZoom={1.5}
+            // On touch the canvas is explorable — drag to pan, pinch to zoom — so
+            // nothing the fit could not frame is unreachable. `panOnScroll` and
+            // `zoomOnScroll` stay off in both modes so a two-finger scroll still
+            // scrolls the *page*, which is how the student moves down the path.
+            panOnDrag={touch}
+            zoomOnPinch={touch}
+            panOnScroll={false}
+            zoomOnScroll={false}
+            zoomOnDoubleClick={false}
+            preventScrolling={false}
+            proOptions={{ hideAttribution: true }}
+            colorMode={colorMode}
+          >
+            <Background variant={BackgroundVariant.Dots} gap={24} />
+            {/* Zoom/fit buttons, but only where panning is on: on desktop the view
+                is fixed, so controls would promise something that does nothing. */}
+            {touch && <Controls showInteractive={false} position="bottom-left" />}
+          </ReactFlow>
+          <AutoFitView
+            signature={`${builtNodes.length}:${cellsPerRow}:${Math.round(paneWidth)}:${flowHeight}`}
+            options={FIT_OPTIONS}
+          />
+        </ReactFlowProvider>
       </div>
     </TooltipProvider>
   );

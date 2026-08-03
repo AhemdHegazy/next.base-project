@@ -15,7 +15,7 @@ class UpdateAreaRequest extends FormRequest
     {
         return [
             'name_ar' => 'sometimes|string|max:255',
-            'name_en' => 'sometimes|string|max:255',
+            'name_en' => 'sometimes|nullable|string|max:255',
         ];
     }
 }

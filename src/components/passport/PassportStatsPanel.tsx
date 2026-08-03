@@ -37,7 +37,7 @@ export function PassportStatsPanel({
         <StatTile
           icon={<Award className="h-5 w-5 text-amber-600" />}
           value={badges_total}
-          label="حاصلون على المؤثر المهاري"
+          label="حاصلون على المعرفة بمهارات المستقبل"
         />
       </div>
 

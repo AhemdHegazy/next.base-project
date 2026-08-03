@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { studentApi } from '@/services/studentApiService';
 import { cn } from '@/lib/utils';
 import type { ActivityComponentProps, DisplayOnlyValue } from '@/components/journey/activityRegistry';
+import { formatDate } from '@/lib/format-ar';
 
 interface PassportData {
   uuid: string;
@@ -39,7 +40,7 @@ interface PassportConfig {
 }
 
 const DOCUMENT_LABELS: Record<DocumentKind, { title: string; subtitle: string }> = {
-  passport: { title: 'جواز المعرفة المهاري', subtitle: 'وثيقة تثبت إتمامك لرحلة المؤثر المهاري' },
+  passport: { title: 'جواز المعرفة المهاري', subtitle: 'وثيقة تثبت إتمامك لرحلة المعرفة بمهارات المستقبل' },
   badge:    { title: 'شارة التحفيز',          subtitle: 'شارة تقدير على إتمام مراحل الرحلة' },
 };
 
@@ -114,7 +115,7 @@ function PassportCard({ passport }: { passport: PassportData }) {
 
           {passport.issued_at && (
             <p className="text-xs text-muted-foreground">
-              صدر في: {new Date(passport.issued_at).toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' })}
+              صدر في: {formatDate(passport.issued_at)}
             </p>
           )}
         </div>
@@ -123,15 +124,15 @@ function PassportCard({ passport }: { passport: PassportData }) {
       {passport.has_badge && (
         <div className="rounded-xl border bg-gradient-to-br from-amber-50 to-yellow-100 dark:from-amber-950/30 dark:to-yellow-950/30 p-5 flex items-center gap-4">
           {passport.badge_url ? (
-            <img src={passport.badge_url} alt="بادج المؤثر المهاري" className="h-20 w-20 object-contain" />
+            <img src={passport.badge_url} alt="بادج المعرفة بمهارات المستقبل" className="h-20 w-20 object-contain" />
           ) : (
             <div className="h-20 w-20 rounded-full bg-amber-200/60 flex items-center justify-center">
               <BadgeCheck className="h-10 w-10 text-amber-700" />
             </div>
           )}
           <div className="flex-1">
-            <p className="font-bold">بادج المؤثر المهاري</p>
-            <p className="text-xs text-muted-foreground mt-1">حصلت على البادج لتخطي عتبة المؤثر المهاري</p>
+            <p className="font-bold">بادج المعرفة بمهارات المستقبل</p>
+            <p className="text-xs text-muted-foreground mt-1">حصلت على البادج لتخطي عتبة المعرفة بمهارات المستقبل</p>
           </div>
         </div>
       )}
@@ -206,7 +207,7 @@ export default function PassportStep({ config, status }: ActivityComponentProps<
         <Award className={cn('h-14 w-14 mx-auto', isApproved ? 'text-amber-500' : 'text-muted-foreground/40')} />
         <div>
           <h3 className="font-bold text-lg">{typeInfo.title}</h3>
-          <p className="text-sm text-muted-foreground mt-1">{typeInfo.subtitle}</p>
+          <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">{typeInfo.subtitle}</p>
         </div>
         {isApproved ? (
           <div className="inline-flex items-center gap-1.5 text-green-600 text-sm font-medium bg-green-50 dark:bg-green-950/30 px-3 py-1.5 rounded-full">
@@ -229,7 +230,7 @@ export default function PassportStep({ config, status }: ActivityComponentProps<
         <Award className="h-14 w-14 mx-auto text-muted-foreground/40" />
         <div>
           <h3 className="font-bold text-lg">{typeInfo.title}</h3>
-          <p className="text-sm text-muted-foreground mt-1">{typeInfo.subtitle}</p>
+          <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">{typeInfo.subtitle}</p>
         </div>
         <div className="inline-flex items-center gap-1.5 text-muted-foreground text-sm bg-muted px-3 py-1.5 rounded-full">
           <Clock className="h-4 w-4" />

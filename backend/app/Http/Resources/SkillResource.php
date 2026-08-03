@@ -11,6 +11,13 @@ class SkillResource extends JsonResource
     {
         return [
             'id'             => $this->id,
+            'category_id'    => $this->category_id,
+            'category'       => $this->whenLoaded('category', fn () => [
+                'id'      => $this->category->id,
+                'name_ar' => $this->category->name_ar,
+                'name_en' => $this->category->name_en,
+                'color'   => $this->category->color,
+            ]),
             'name_ar'        => $this->name_ar,
             'name_en'        => $this->name_en,
             'description_ar' => $this->description_ar,

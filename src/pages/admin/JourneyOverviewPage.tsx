@@ -159,15 +159,15 @@ export default function AdminJourneyOverviewPage() {
       color: 'text-primary', filter: 'passport' as Filter, title: 'الحاصلون على جواز المعرفة المهاري',
     },
     {
-      label: 'حاصلون على بادج المؤثر المهاري', value: data.summary.badges_issued, icon: Medal,
-      color: 'text-amber-600', filter: 'badge' as Filter, title: 'الحاصلون على بادج المؤثر المهاري',
+      label: 'حاصلون على بادج المعرفة بمهارات المستقبل', value: data.summary.badges_issued, icon: Medal,
+      color: 'text-amber-600', filter: 'badge' as Filter, title: 'الحاصلون على بادج المعرفة بمهارات المستقبل',
     },
   ] : [];
 
   const rows = data ? data[tab] : [];
 
   const heading =
-    view.mode === 'overview' ? 'متابعة رحلة المؤثر المهاري'
+    view.mode === 'overview' ? 'متابعة رحلة المعرفة بمهارات المستقبل'
       : view.mode === 'students' ? view.title
         : view.studentName;
 

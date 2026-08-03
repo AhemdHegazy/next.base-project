@@ -34,7 +34,7 @@ export default function ApprovalQueue() {
           </Button>
           <h1 className="text-xl font-bold flex items-center gap-2">
             <ClipboardCheck className="h-5 w-5" />
-            طابور المراجعة
+            سلسلة المهام
             {items.length > 0 && <Badge variant="destructive">{items.length}</Badge>}
           </h1>
         </div>

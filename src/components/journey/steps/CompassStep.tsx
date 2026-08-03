@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCircle2, Compass, Route, UserCheck } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Compass, Route, UserCheck } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,20 @@ import type { CompassData, StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
 import { CelebrationBurst } from '@/components/journey/CelebrationBurst';
 import { CompassContentView, type CompassContent } from './CompassContentView';
-import { SkillCompassRose, domainFor } from './SkillCompassRose';
+import { domainFor } from './SkillCompassRose';
+import { StationPanel, StationRail, useStations, type Station } from './WorksheetStations';
+
+/** The definition slide from the printed booklet, opening the worksheet. */
+const INTRO_SLIDE = '/journey/rhla-almuathir/slide-07.png';
+
+/** The worksheet's own three sections, in the order the printed sheet asks them. */
+const STATIONS: Station[] = [
+  { key: 'intro',  label: 'البوصلة المهارية' },
+  { key: 'part-a', label: 'التوجه المهاري' },
+  { key: 'part-b', label: 'المسار المستقبلي' },
+];
+
+const INK = '#8A7A4A';
 
 export interface SkillOption { id: number; name_ar: string }
 export interface CareerPathOption {
@@ -109,7 +122,7 @@ function Chip({
 
 function BubbleCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-2 rounded-2xl bg-white p-4 shadow-md">
+    <section className="flex h-full flex-col gap-2 rounded-2xl bg-white p-4 shadow-md">
       <h4 className="text-sm font-bold text-[#3E3A2F]">{title}</h4>
       {children}
     </section>
@@ -134,6 +147,7 @@ export default function CompassStep({
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
+  const { index: station, heading, goTo, isLast } = useStations(STATIONS.length);
 
   useEffect(() => {
     setForm(parseForm(submission, compass));
@@ -145,10 +159,6 @@ export default function CompassStep({
 
   const categories = compass?.categories ?? [];
   const chosenCategory = categories.find((c) => c.category_id === form.chosen_category_id);
-
-  // The needle follows Part B once a domain is chosen, else the measured strongest.
-  const needleName = chosenCategory?.name_ar
-    ?? categories.find((c) => c.category_id === compass?.top_category_id)?.name_ar;
 
   const pathOptions = useMemo(
     () => careerPaths.filter((c) => c.category_id === form.chosen_category_id && c.type === 'path'),
@@ -200,11 +210,23 @@ export default function CompassStep({
   const submit = async () => {
     const p = buildPayload();
 
-    if (!p.top_performing_categories.length) { toast.error('اختر أعلى المجالات أداءً'); return; }
-    if (!p.skills_drawn_to.length) { toast.error('اختر المهارات التي تميل لها'); return; }
-    if (!p.skills_actually_applied.length) { toast.error('اختر المهارات التي تطبقها فعليًا'); return; }
-    if (!p.skills_with_impact.length) { toast.error('اختر المهارات التي يظهر فيها تأثير'); return; }
-    if (!p.chosen_category_id) { toast.error('اختر مجالك المستقبلي'); return; }
+    // Send the student to the station that owns the missing answer, so the
+    // toast always names something they can see.
+    const missing: [boolean, string, number][] = [
+      [!p.top_performing_categories.length, 'اختر أعلى المجالات أداءً', 1],
+      [!p.skills_drawn_to.length,           'اختر المهارات التي تميل لها', 1],
+      [!p.skills_actually_applied.length,   'اختر المهارات التي تطبقها فعليًا', 1],
+      [!p.skills_with_impact.length,        'اختر المهارات التي يظهر فيها تأثير', 1],
+      [!p.chosen_category_id,               'اختر مجالك المستقبلي', 2],
+    ];
+    const gap = missing.find(([bad]) => bad);
+
+    if (gap) {
+      const [, message, at] = gap;
+      goTo(at);
+      toast.error(message);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -256,191 +278,220 @@ export default function CompassStep({
 
   const ChosenIcon = domainFor(chosenCategory?.name_ar)?.icon ?? Compass;
 
+  const busy = savingDraft || submitting;
+
   return (
-    <div className="space-y-5" dir="rtl">
-      {/* Intro — the definition slide, made live. */}
-      <section className="overflow-hidden rounded-2xl bg-[#EAD1BD] p-4">
-        <div className="mb-2 flex justify-end">
-          <span className="rounded-md bg-[#8A7A4A] px-2.5 py-0.5 text-[11px] font-bold text-white">اصنع قرارك</span>
-        </div>
+    <div className="space-y-4" dir="rtl">
+      <StationRail stations={STATIONS} current={station} onGo={goTo} accent={INK} />
 
-        <div className="grid items-center gap-4 sm:grid-cols-2">
-          <SkillCompassRose targetName={needleName} />
-
-          <div className="space-y-2">
-            <h3 className="text-lg font-bold text-[#3E3A2F]">البوصلة المهارية</h3>
-            <p className="text-sm leading-relaxed text-[#3E3A2F]/80">
-              أداة لتحديد اتجاهك المهاري: تمكّنك من فهم تصوراتك المهارية وقراءة نضجك القيمي والسلوكي،
-              وتوجيه ممارستك للمهارات اليومية وسوق العمل بوعي واستقلالية.
-            </p>
-            <p className="rounded-lg bg-white/60 p-2.5 text-sm font-medium text-[#3E3A2F]">
-              هل يمكنك توقع مسارك المهني ودورك المستقبلي بناءً على تميزك المهاري؟
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Part A — «التوجه المهاري للطالب» */}
-      <section className="space-y-3 rounded-2xl bg-[#EAD1BD] p-4">
-        <div className="flex justify-end">
-          <span className="rounded-md bg-[#A8A45E] px-2.5 py-0.5 text-[11px] font-bold text-white">
-            التوجه المهاري للطالب
-          </span>
-        </div>
-
-        <BubbleCard title="أعلى المجالات أداءً وفق نتائج القياس المهاري">
-          <div className="flex flex-wrap gap-2">
-            {categories.length === 0 && (
-              <p className="text-xs text-muted-foreground">أكمل القياس المهاري القبلي لعرض نتائج المجالات.</p>
-            )}
-            {categories.map((c) => {
-              const active = form.top_performing_categories.includes(c.category_id);
-              const isMeasuredTop = c.category_id === compass?.top_category_id;
-
-              return (
-                <Chip key={c.category_id} active={active} onClick={() => toggleId('top_performing_categories', c.category_id)}>
-                  {c.name_ar}
-                  <span className="mr-1 opacity-70" dir="ltr">{Math.round(c.score_percentage)}%</span>
-                  {isMeasuredTop && <span className="mr-1" title="الأعلى وفق القياس">★</span>}
-                </Chip>
-              );
-            })}
-          </div>
-        </BubbleCard>
-
-        {([
-          ['skills_drawn_to', 'المهارات التي تميل لها'],
-          ['skills_actually_applied', 'المهارات التي تطبقها فعليًا'],
-          ['skills_with_impact', 'المهارات التي يظهر فيها تأثير'],
-        ] as const).map(([key, label]) => (
-          <BubbleCard key={key} title={label}>
-            <div className="flex flex-wrap gap-2">
-              {skills.length === 0 && <p className="text-xs text-muted-foreground">لا توجد مهارات متاحة.</p>}
-              {skills.map((s) => (
-                <Chip key={s.id} active={form[key].includes(s.id)} onClick={() => toggleId(key, s.id)}>
-                  {s.name_ar}
-                </Chip>
-              ))}
-            </div>
-          </BubbleCard>
-        ))}
-      </section>
-
-      {/* Part B — «المسار المستقبلي» */}
-      <section className="space-y-3 rounded-2xl bg-[#EAD1BD] p-4">
-        <div className="flex justify-end">
-          <span className="rounded-md bg-[#A8A45E] px-2.5 py-0.5 text-[11px] font-bold text-white">
-            المسار المستقبلي
-          </span>
-        </div>
-
-        <p className="text-xs text-[#3E3A2F]/80">
-          اختر مجالاً واحداً — هذا هو المجال الذي ستحصل فيه على جواز المعرفة المهاري.
-        </p>
-
-        {form.chosen_category_id == null ? (
-          // Nothing chosen yet: all four domains as equal cards.
-          <div className="grid gap-2 sm:grid-cols-2">
-            {categories.map((c) => {
-              const Icon = domainFor(c.name_ar)?.icon ?? Compass;
-
-              return (
-                <button
-                  key={c.category_id}
-                  type="button"
-                  onClick={() => chooseCategory(c.category_id)}
-                  className={cn(
-                    'flex items-center gap-2 rounded-xl bg-[#EDEBD8] p-3 text-right shadow-sm transition-all',
-                    'hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86A15A]',
-                  )}
-                >
-                  <Icon className="h-5 w-5 shrink-0 text-[#86A15A]" />
-                  <span className="flex-1 text-sm font-bold text-[#3E3A2F]">{c.name_ar}</span>
-                  <span className="text-xs text-[#3E3A2F]/60" dir="ltr">{Math.round(c.score_percentage)}%</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          // One chosen: it maximizes, the rest minimize into a side rail.
-          <div className="flex gap-2">
-            <div className="flex w-24 shrink-0 flex-col gap-1.5">
-              {categories.filter((c) => c.category_id !== form.chosen_category_id).map((c) => (
-                <button
-                  key={c.category_id}
-                  type="button"
-                  onClick={() => chooseCategory(c.category_id)}
-                  className="rounded-lg bg-[#EDEBD8]/70 px-2 py-1.5 text-[10px] font-medium text-[#3E3A2F]/70 transition-colors hover:bg-[#EDEBD8] hover:text-[#3E3A2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86A15A]"
-                >
-                  {c.name_ar}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex-1 space-y-3 rounded-xl bg-[#EDEBD8] p-4 shadow-md">
-              <h4 className="flex items-center gap-2 rounded-md bg-[#86A15A] px-2.5 py-1 text-sm font-bold text-white">
-                <ChosenIcon className="h-4 w-4 shrink-0" />
-                {chosenCategory?.name_ar}
-              </h4>
-
-              <div className="space-y-1.5">
-                <Label className="flex items-center gap-1.5 text-xs font-bold text-[#3E3A2F]">
-                  <Route className="h-3.5 w-3.5 shrink-0" /> المسار
-                </Label>
-                <Select
-                  value={form.chosen_path_id || NO_VALUE}
-                  onValueChange={(v) => setForm((p) => ({ ...p, chosen_path_id: v === NO_VALUE ? '' : v }))}
-                >
-                  <SelectTrigger className="border-[#3E3A2F]/20 bg-white text-[#3E3A2F]">
-                    <SelectValue placeholder="اختر المسار" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_VALUE}>بدون</SelectItem>
-                    {pathOptions.map((o) => (
-                      <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {pathOptions.length === 0 && (
-                  <p className="text-[10px] text-[#3E3A2F]/50">لا توجد مسارات مضافة لهذا المجال بعد.</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="flex items-center gap-1.5 text-xs font-bold text-[#3E3A2F]">
-                  <UserCheck className="h-3.5 w-3.5 shrink-0" /> الدور
-                </Label>
-                <Select
-                  value={form.chosen_role_id || NO_VALUE}
-                  onValueChange={(v) => setForm((p) => ({ ...p, chosen_role_id: v === NO_VALUE ? '' : v }))}
-                >
-                  <SelectTrigger className="border-[#3E3A2F]/20 bg-white text-[#3E3A2F]">
-                    <SelectValue placeholder="اختر الدور" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_VALUE}>بدون</SelectItem>
-                    {roleOptions.map((o) => (
-                      <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {roleOptions.length === 0 && (
-                  <p className="text-[10px] text-[#3E3A2F]/50">لا توجد أدوار مضافة لهذا المجال بعد.</p>
-                )}
-              </div>
-            </div>
-          </div>
+      <StationPanel index={station} heading={heading}>
+        {station === 0 && (
+          <section className="overflow-hidden rounded-2xl bg-[#EAD1BD] p-3">
+            <img
+              src={INTRO_SLIDE}
+              alt="البوصلة المهارية: أداة تمكّنك من فهم تصوراتك المهارية وقراءة نضجك القيمي والسلوكي، وتوجيه ممارستك للمهارات اليومية وسوق العمل بوعي واستقلالية. هل يمكنك توقع مسارك المهني ودورك المستقبلي بناءً على تميزك المهاري؟"
+              className="w-full rounded-xl"
+              loading="eager"
+            />
+          </section>
         )}
-      </section>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
-        <Button type="button" variant="outline" onClick={saveDraft} disabled={savingDraft || submitting} className="flex-1">
-          {savingDraft ? 'جارٍ الحفظ…' : 'حفظ كمسودة'}
+        {station === 1 && (
+          <section className="space-y-3 rounded-2xl bg-[#EAD1BD] p-4">
+            <div className="flex justify-end">
+              <span className="rounded-md bg-[#A8A45E] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                التوجه المهاري للطالب
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <BubbleCard title="أعلى المجالات أداءً وفق نتائج القياس المهاري">
+                <div className="flex flex-wrap gap-2">
+                  {categories.length === 0 && (
+                    <p className="text-xs text-muted-foreground">أكمل القياس المهاري القبلي لعرض نتائج المجالات.</p>
+                  )}
+                  {categories.map((c) => {
+                    const active = form.top_performing_categories.includes(c.category_id);
+                    const isMeasuredTop = c.category_id === compass?.top_category_id;
+
+                    return (
+                      <Chip key={c.category_id} active={active} onClick={() => toggleId('top_performing_categories', c.category_id)}>
+                        {c.name_ar}
+                        <span className="mr-1 opacity-70" dir="ltr">{Math.round(c.score_percentage)}%</span>
+                        {isMeasuredTop && <span className="mr-1" title="الأعلى وفق القياس">★</span>}
+                      </Chip>
+                    );
+                  })}
+                </div>
+              </BubbleCard>
+
+              {([
+                ['skills_drawn_to', 'المهارات التي تميل لها'],
+                ['skills_actually_applied', 'المهارات التي تطبقها فعليًا'],
+                ['skills_with_impact', 'المهارات التي يظهر فيها تأثير'],
+              ] as const).map(([key, label]) => (
+                <BubbleCard key={key} title={label}>
+                  <div className="flex flex-wrap gap-2">
+                    {skills.length === 0 && <p className="text-xs text-muted-foreground">لا توجد مهارات متاحة.</p>}
+                    {skills.map((s) => (
+                      <Chip key={s.id} active={form[key].includes(s.id)} onClick={() => toggleId(key, s.id)}>
+                        {s.name_ar}
+                      </Chip>
+                    ))}
+                  </div>
+                </BubbleCard>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {station === 2 && (
+        <section className="space-y-3 rounded-2xl bg-[#EAD1BD] p-4">
+          <div className="flex justify-end">
+            <span className="rounded-md bg-[#A8A45E] px-2.5 py-0.5 text-[11px] font-bold text-white">
+              المسار المستقبلي
+            </span>
+          </div>
+
+          <p className="text-xs text-[#3E3A2F]/80">
+            اختر مجالاً واحداً — هذا هو المجال الذي ستحصل فيه على جواز المعرفة المهاري.
+          </p>
+
+          {form.chosen_category_id == null ? (
+            // Nothing chosen yet: the four domains stand side by side as equals.
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              {categories.map((c) => {
+                const Icon = domainFor(c.name_ar)?.icon ?? Compass;
+
+                return (
+                  <button
+                    key={c.category_id}
+                    type="button"
+                    onClick={() => chooseCategory(c.category_id)}
+                    className={cn(
+                      'flex flex-col items-center gap-2 rounded-xl bg-[#EDEBD8] p-4 text-center shadow-sm transition-all',
+                      'hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86A15A]',
+                    )}
+                  >
+                    <Icon className="h-10 w-10 shrink-0 text-[#86A15A]" />
+                    <h4 className="text-sm font-bold text-[#3E3A2F]">{c.name_ar}</h4>
+                    {c.description_ar && (
+                      <p className="line-clamp-4 text-[11px] leading-relaxed text-[#3E3A2F]/55">
+                        {c.description_ar}
+                      </p>
+                    )}
+                    <span className="mt-auto text-xs font-medium text-[#3E3A2F]/60" dir="ltr">
+                      {Math.round(c.score_percentage)}%
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            // One chosen: it maximizes, the rest minimize into a side rail.
+            <div className="flex gap-2">
+              <div className="flex w-24 shrink-0 flex-col gap-1.5">
+                {categories.filter((c) => c.category_id !== form.chosen_category_id).map((c) => (
+                  <button
+                    key={c.category_id}
+                    type="button"
+                    onClick={() => chooseCategory(c.category_id)}
+                    className="rounded-lg bg-[#EDEBD8]/70 px-2 py-1.5 text-[10px] font-medium text-[#3E3A2F]/70 transition-colors hover:bg-[#EDEBD8] hover:text-[#3E3A2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86A15A]"
+                  >
+                    {c.name_ar}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex-1 space-y-3 rounded-xl bg-[#EDEBD8] p-4 shadow-md">
+                <h4 className="flex items-center gap-2 rounded-md bg-[#86A15A] px-2.5 py-1 text-sm font-bold text-white">
+                  <ChosenIcon className="h-4 w-4 shrink-0" />
+                  {chosenCategory?.name_ar}
+                </h4>
+
+                <div className="space-y-1.5">
+                  <Label className="flex items-center gap-1.5 text-xs font-bold text-[#3E3A2F]">
+                    <Route className="h-3.5 w-3.5 shrink-0" /> المسار
+                  </Label>
+                  <Select
+                    value={form.chosen_path_id || NO_VALUE}
+                    onValueChange={(v) => setForm((p) => ({ ...p, chosen_path_id: v === NO_VALUE ? '' : v }))}
+                  >
+                    <SelectTrigger className="border-[#3E3A2F]/20 bg-white text-[#3E3A2F]">
+                      <SelectValue placeholder="اختر المسار" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_VALUE}>بدون</SelectItem>
+                      {pathOptions.map((o) => (
+                        <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {pathOptions.length === 0 && (
+                    <p className="text-[10px] text-[#3E3A2F]/50">لا توجد مسارات مضافة لهذا المجال بعد.</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="flex items-center gap-1.5 text-xs font-bold text-[#3E3A2F]">
+                    <UserCheck className="h-3.5 w-3.5 shrink-0" /> الدور
+                  </Label>
+                  <Select
+                    value={form.chosen_role_id || NO_VALUE}
+                    onValueChange={(v) => setForm((p) => ({ ...p, chosen_role_id: v === NO_VALUE ? '' : v }))}
+                  >
+                    <SelectTrigger className="border-[#3E3A2F]/20 bg-white text-[#3E3A2F]">
+                      <SelectValue placeholder="اختر الدور" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_VALUE}>بدون</SelectItem>
+                      {roleOptions.map((o) => (
+                        <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {roleOptions.length === 0 && (
+                    <p className="text-[10px] text-[#3E3A2F]/50">لا توجد أدوار مضافة لهذا المجال بعد.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+          </section>
+        )}
+      </StationPanel>
+
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => goTo(station - 1)}
+          disabled={station === 0 || busy}
+          className="text-[#3E3A2F]"
+        >
+          <ChevronRight className="ml-1 h-4 w-4" />
+          السابق
         </Button>
-        <Button type="button" onClick={submit} disabled={savingDraft || submitting} className="flex-1">
-          {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
-        </Button>
+
+        <div className="flex-1" />
+
+        {station > 0 && (
+          <Button type="button" variant="outline" onClick={saveDraft} disabled={busy}>
+            {savingDraft ? 'جارٍ الحفظ…' : 'حفظ كمسودة'}
+          </Button>
+        )}
+
+        {isLast ? (
+          <Button type="button" onClick={submit} disabled={busy}>
+            {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
+          </Button>
+        ) : (
+          <Button type="button" onClick={() => goTo(station + 1)} disabled={busy}>
+            التالي
+            <ChevronLeft className="mr-1 h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       {status === 'in_progress' && (

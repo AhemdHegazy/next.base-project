@@ -13,7 +13,7 @@ export function identityThemeClass(level: number): string {
 }
 
 export function studentRoleLabel(level: number): string {
-  if (level >= 2) return 'المؤثر المهاري';
+  if (level >= 2) return 'المعرفة بمهارات المستقبل';
   if (level >= 1) return 'جواز المعرفة';
   return 'طالب';
 }

@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -26,13 +26,20 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
+import type { SkillDomain } from './CategoriesPage';
 
 interface Skill {
   id: number;
+  /** The skill domain (مجال المهارات) this skill belongs to. Required. */
+  category_id: number | null;
+  category?: { id: number; name_ar: string; name_en: string; color?: string | null } | null;
   name_ar: string;
   name_en: string;
   description_ar?: string;
@@ -43,6 +50,7 @@ interface Skill {
   questions_count?: number;
 }
 interface FormState {
+  category_id: string;
   name_ar: string;
   name_en: string;
   description_ar: string;
@@ -50,12 +58,15 @@ interface FormState {
   icon: string;
   color: string;
 }
-const emptyForm: FormState = { name_ar: '', name_en: '', description_ar: '', description_en: '', icon: '', color: '' };
+const emptyForm: FormState = { category_id: '', name_ar: '', name_en: '', description_ar: '', description_en: '', icon: '', color: '' };
+const ALL_CATEGORIES = 'all';
 
 export default function SkillsPage() {
   const [items, setItems] = useState<Skill[]>([]);
+  const [categories, setCategories] = useState<SkillDomain[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [filterCategoryId, setFilterCategoryId] = useState('');
   const [view, setView] = useState<'table' | 'grid'>(() => (localStorage.getItem('admin_skills_view') as 'table' | 'grid') ?? 'table');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Skill | null>(null);
@@ -73,26 +84,48 @@ export default function SkillsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.skills.list(search ? { search } : undefined);
+      const params: Record<string, string> = {};
+      if (search) params.search = search;
+      if (filterCategoryId) params.category_id = filterCategoryId;
+      const res = await adminApi.skills.list(Object.keys(params).length ? params : undefined);
       const payload = res.data as unknown as Skill[] | { data: Skill[] };
       setItems(Array.isArray(payload) ? payload : (payload as { data: Skill[] }).data ?? []);
     } catch (err) {
       console.error(err);
       toast.error('فشل تحميل المهارات');
     } finally { setLoading(false); }
-  }, [search]);
+  }, [search, filterCategoryId]);
+
+  // The domains that populate both the filter and the form's المجال select.
+  const loadCategories = useCallback(async () => {
+    try {
+      const res = await adminApi.categories.list();
+      const payload = res.data as unknown as SkillDomain[] | { data: SkillDomain[] };
+      setCategories(Array.isArray(payload) ? payload : (payload as { data: SkillDomain[] }).data ?? []);
+    } catch (err) {
+      console.error(err);
+      toast.error('فشل تحميل مجالات المهارات');
+    }
+  }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadCategories(); }, [loadCategories]);
 
-  const openCreate = () => { setForm(emptyForm); setFieldErrors({}); setCreating(true); };
+  const openCreate = () => {
+    // Pre-select the filtered domain so adding inside a filtered view is one less click.
+    setForm({ ...emptyForm, category_id: filterCategoryId });
+    setFieldErrors({});
+    setCreating(true);
+  };
   const openEdit = (s: Skill) => {
-    setForm({ name_ar: s.name_ar, name_en: s.name_en, description_ar: s.description_ar ?? '', description_en: s.description_en ?? '', icon: s.icon ?? '', color: s.color ?? '' });
+    setForm({ category_id: s.category_id ? String(s.category_id) : '', name_ar: s.name_ar, name_en: s.name_en, description_ar: s.description_ar ?? '', description_en: s.description_en ?? '', icon: s.icon ?? '', color: s.color ?? '' });
     setFieldErrors({});
     setEditing(s);
   };
 
   const buildPayload = () => ({
-    name_ar: form.name_ar, name_en: form.name_en,
+    category_id: form.category_id ? Number(form.category_id) : null,
+    name_ar: form.name_ar, name_en: form.name_en || null,
     description_ar: form.description_ar || null, description_en: form.description_en || null,
     icon: form.icon || null, color: form.color || null,
   });
@@ -139,10 +172,11 @@ export default function SkillsPage() {
 
   const handleExport = () => {
     exportToExcel(
-      items.map((s) => ({ ...s, questions_count: s.questions_count ?? 0, icon: s.icon ?? '', color: s.color ?? '' })),
+      items.map((s) => ({ ...s, questions_count: s.questions_count ?? 0, icon: s.icon ?? '', color: s.color ?? '', category_name: s.category?.name_ar ?? '' })),
       [
         { key: 'name_ar', header: 'الاسم العربي' },
         { key: 'name_en', header: 'الاسم الإنجليزي' },
+        { key: 'category_name', header: 'المجال' },
         { key: 'slug', header: 'المعرف' },
         { key: 'icon', header: 'الأيقونة' },
         { key: 'color', header: 'اللون' },
@@ -170,7 +204,29 @@ export default function SkillsPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
+      <div className="space-y-2">
+        <Label>المجال</Label>
+        <Select
+          value={form.category_id || undefined}
+          onValueChange={(v) => { setForm({ ...form, category_id: v }); clearFieldError('category_id'); }}
+        >
+          <SelectTrigger className={cn(fieldErrors.category_id && 'border-destructive')}>
+            <SelectValue placeholder="اختر المجال" />
+          </SelectTrigger>
+          <SelectContent>
+            {categories.map((c) => (
+              <SelectItem key={c.id} value={String(c.id)}>
+                <span className="flex items-center gap-2">
+                  {c.color && <span className="w-3 h-3 rounded-full border flex-shrink-0" style={{ background: c.color }} />}
+                  {c.name_ar}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldError msg={fieldErrors.category_id} />
+      </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الاسم (عربي)</Label>
@@ -225,12 +281,26 @@ export default function SkillsPage() {
     <AdminLayout title="المهارات">
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <Input
-            placeholder="بحث في المهارات..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs"
-          />
+          <div className="flex items-center gap-2 flex-wrap">
+            <Input
+              placeholder="بحث في المهارات..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="max-w-xs"
+            />
+            <Select
+              value={filterCategoryId || ALL_CATEGORIES}
+              onValueChange={(v) => setFilterCategoryId(v === ALL_CATEGORIES ? '' : v)}
+            >
+              <SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_CATEGORIES}>كل المجالات</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex items-center gap-2">
             <ViewToggle view={view} onChange={handleViewChange} />
             <Button variant="outline" size="sm" onClick={handleExport} disabled={items.length === 0}>
@@ -246,6 +316,7 @@ export default function SkillsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-right">الاسم (عربي)</TableHead>
+                  <TableHead className="text-right">المجال</TableHead>
                   <TableHead className="text-right">المعرّف</TableHead>
                   <TableHead className="text-right">الأيقونة</TableHead>
                   <TableHead className="text-right">اللون</TableHead>
@@ -255,15 +326,25 @@ export default function SkillsPage() {
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <AdminShimmer cols={6} rows={4} />
+                  <AdminShimmer cols={7} rows={4} />
                 ) : items.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center text-muted-foreground py-8">لا توجد مهارات</TableCell>
+                    <TableCell colSpan={7} className="text-center text-muted-foreground py-8">لا توجد مهارات</TableCell>
                   </TableRow>
                 ) : (
                   items.map((item, idx) => (
                     <TableRow key={item.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
                       <TableCell className="text-right font-medium">{item.name_ar}</TableCell>
+                      <TableCell className="text-right">
+                        {item.category ? (
+                          <Badge
+                            variant="outline"
+                            style={item.category.color ? { borderColor: item.category.color, color: item.category.color } : undefined}
+                          >
+                            {item.category.name_ar}
+                          </Badge>
+                        ) : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
                       <TableCell className="text-right text-muted-foreground font-mono text-xs" dir="ltr">{item.slug}</TableCell>
                       <TableCell className="text-right">
                         {item.icon && ICON_MAP[item.icon]
@@ -311,6 +392,14 @@ export default function SkillsPage() {
                             {Icon && <Icon className="h-4 w-4 flex-shrink-0" style={{ color: item.color ?? undefined }} />}
                           </div>
                           <span className="text-xs text-muted-foreground truncate text-right">{item.name_en}</span>
+                          {item.category && (
+                            <span
+                              className="text-[11px] truncate text-right"
+                              style={{ color: item.category.color ?? undefined }}
+                            >
+                              {item.category.name_ar}
+                            </span>
+                          )}
                         </div>
                         <ActionMenu item={item} />
                       </div>
@@ -330,9 +419,11 @@ export default function SkillsPage() {
           <DialogContent className="mmmax-w-2xl">
             <DialogHeader><DialogTitle>إضافة مهارة</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -340,9 +431,11 @@ export default function SkillsPage() {
           <DialogContent className="mmmax-w-2xl">
             <DialogHeader><DialogTitle>تعديل مهارة</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

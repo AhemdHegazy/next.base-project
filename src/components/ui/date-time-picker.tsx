@@ -4,6 +4,7 @@ import { CalendarIcon, Clock, X } from 'lucide-react';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { AR_LOCALE } from '@/lib/format-ar';
 
 interface DateTimePickerProps {
   value: string; // "YYYY-MM-DDTHH:mm" or ""
@@ -20,7 +21,7 @@ function parseValue(value: string): Date | undefined {
 }
 
 function formatArabic(date: Date): string {
-  return new Intl.DateTimeFormat('ar-EG', {
+  return new Intl.DateTimeFormat(AR_LOCALE, {
     year: 'numeric', month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit',
   }).format(date);

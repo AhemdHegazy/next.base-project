@@ -187,11 +187,11 @@ export function StudentPassportViewer({
       {/* ── البادج ─────────────────────────────────────────────── */}
       {showBadge && (
         <section className="space-y-4">
-          <h2 className="text-lg font-bold">بادج المؤثر المهاري</h2>
+          <h2 className="text-lg font-bold">بادج المعرفة بمهارات المستقبل</h2>
           <div className="mx-auto flex max-w-xs flex-col items-center gap-3 rounded-xl border bg-card p-6 text-center">
             <img
               src={badgeSrc ?? undefined}
-              alt="بادج المؤثر المهاري"
+              alt="بادج المعرفة بمهارات المستقبل"
               className="h-40 w-40 object-contain"
             />
             <p className="text-lg font-bold" style={{ fontFamily: PASSPORT_FONT_STACK.amiri }}>

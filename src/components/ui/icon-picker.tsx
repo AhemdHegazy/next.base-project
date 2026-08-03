@@ -92,7 +92,8 @@ export const IconPicker = React.forwardRef<HTMLButtonElement, IconPickerProps>(
                 )}
               </Button>
             </DialogTrigger>
-            <DialogContent 
+            <DialogContent
+              scrollable={false}
               className="mmmax-w-2xl w-[calc(100vw-2rem)] sm:w-[90vw] md:w-[calc(100vw-4rem)] max-h-[85vh] flex flex-col p-0 gap-0"
             >
               <DialogHeader className="px-6 pt-6 pb-4">

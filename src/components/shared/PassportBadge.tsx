@@ -89,7 +89,7 @@ export function PassportBadge({
               بادج المؤثر
             </span>
           </TooltipTrigger>
-          <TooltipContent>بادج المؤثر المهاري</TooltipContent>
+          <TooltipContent>بادج المعرفة بمهارات المستقبل</TooltipContent>
         </Tooltip>
       )}
     </div>

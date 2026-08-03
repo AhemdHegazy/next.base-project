@@ -18,7 +18,7 @@ class BadgeIssuedMail extends Mailable
     {
         $record = $this->record->loadMissing('student', 'category');
 
-        return $this->subject('تم حصولك على بادج المؤثر المهاري')
+        return $this->subject('تم حصولك على بادج المعرفة بمهارات المستقبل')
             ->view('emails.passport.badge', [
                 'name'        => $record->student?->name ?? '',
                 'badgeUrl'    => $record->badge_path

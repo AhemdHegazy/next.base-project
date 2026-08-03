@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -36,7 +36,7 @@ import { cn } from '@/lib/utils';
 type ScopeType = 'assessment' | 'category' | 'skill';
 interface Assessment { id: number; title_ar: string }
 interface Category { id: number; name_ar: string; assessment_id: number }
-interface Skill { id: number; name_ar: string }
+interface Skill { id: number; name_ar: string; category_id: number | null; category?: { id: number; name_ar: string } | null }
 interface Level { id: number; name_ar: string }
 interface Recommendation {
   id: number;
@@ -89,6 +89,11 @@ export default function RecommendationsPage() {
 
   const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
 
+  /** Skill options narrowed by the domain filter above them. */
+  const filteredSkills = filterCategoryId
+    ? skills.filter((s) => String(s.category_id) === filterCategoryId)
+    : skills;
+
   const loadMeta = useCallback(async () => {
     try {
       const [aRes, sRes, lRes] = await Promise.all([
@@ -137,11 +142,11 @@ export default function RecommendationsPage() {
   useEffect(() => { loadCategories(); }, [loadCategories]);
 
   const buildPayload = () => {
-    if (!form.title_ar.trim() || !form.title_en.trim()) {
-      toast.error('العنوان مطلوب');
+    if (!form.title_ar.trim()) {
+      toast.error('العنوان بالعربي مطلوب');
       return null;
     }
-    const base = { title_ar: form.title_ar, title_en: form.title_en, body_ar: form.body_ar, body_en: form.body_en, min_score: Number(form.min_score), max_score: Number(form.max_score), type: form.type, is_active: form.is_active, level_id: form.level_id ? Number(form.level_id) : null, assessment_id: null as number | null, category_id: null as number | null, skill_id: null as number | null };
+    const base = { title_ar: form.title_ar, title_en: form.title_en || null, body_ar: form.body_ar, body_en: form.body_en || null, min_score: Number(form.min_score), max_score: Number(form.max_score), type: form.type, is_active: form.is_active, level_id: form.level_id ? Number(form.level_id) : null, assessment_id: null as number | null, category_id: null as number | null, skill_id: null as number | null };
     if (form.scope === 'assessment') base.assessment_id = form.assessment_id ? Number(form.assessment_id) : null;
     if (form.scope === 'category') { base.assessment_id = form.assessment_id ? Number(form.assessment_id) : null; base.category_id = form.category_id ? Number(form.category_id) : null; }
     if (form.scope === 'skill') base.skill_id = form.skill_id ? Number(form.skill_id) : null;
@@ -226,7 +231,7 @@ export default function RecommendationsPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>العنوان (عربي)</Label>
@@ -289,7 +294,14 @@ export default function RecommendationsPage() {
           <Label>المهارة</Label>
           <Select value={form.skill_id} onValueChange={(v) => { setForm({ ...form, skill_id: v }); clearFieldError('skill_id'); }}>
             <SelectTrigger><SelectValue placeholder="اختر المهارة" /></SelectTrigger>
-            <SelectContent>{skills.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>)}</SelectContent>
+            <SelectContent>
+              {skills.map((s) => (
+                <SelectItem key={s.id} value={String(s.id)}>
+                  {s.name_ar}
+                  {s.category && <span className="text-muted-foreground text-xs"> — {s.category.name_ar}</span>}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
           <FieldError msg={fieldErrors.skill_id} />
         </div>
@@ -350,9 +362,25 @@ export default function RecommendationsPage() {
               <SelectTrigger className="w-44"><SelectValue placeholder="كل الاختبارات" /></SelectTrigger>
               <SelectContent><SelectItem value="all">كل الاختبارات</SelectItem>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
             </Select>
+            {/* Domain filter — also narrows the skill filter beside it. */}
+            <Select
+              value={filterCategoryId || 'all'}
+              onValueChange={(v) => {
+                setPage(1);
+                const next = v === 'all' ? '' : v;
+                setFilterCategoryId(next);
+                // Drop a skill filter that no longer belongs to the chosen domain.
+                if (next && !skills.some((s) => String(s.id) === filterSkillId && String(s.category_id) === next)) {
+                  setFilterSkillId('');
+                }
+              }}
+            >
+              <SelectTrigger className="w-40"><SelectValue placeholder="كل المجالات" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">كل المجالات</SelectItem>{allCategories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>)}</SelectContent>
+            </Select>
             <Select value={filterSkillId || 'all'} onValueChange={(v) => { setPage(1); setFilterSkillId(v === 'all' ? '' : v); }}>
               <SelectTrigger className="w-36"><SelectValue placeholder="كل المهارات" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">كل المهارات</SelectItem>{skills.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>)}</SelectContent>
+              <SelectContent><SelectItem value="all">كل المهارات</SelectItem>{filteredSkills.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={filterType || 'all'} onValueChange={(v) => { setPage(1); setFilterType(v === 'all' ? '' : v); }}>
               <SelectTrigger className="w-32"><SelectValue placeholder="كل الأنواع" /></SelectTrigger>
@@ -403,7 +431,9 @@ export default function RecommendationsPage() {
           <DialogContent className="mmmax-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>إضافة توصية</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -411,7 +441,9 @@ export default function RecommendationsPage() {
           <DialogContent className="mmmax-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>تعديل توصية</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

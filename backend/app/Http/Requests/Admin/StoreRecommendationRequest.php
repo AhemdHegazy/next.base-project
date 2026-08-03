@@ -12,9 +12,9 @@ class StoreRecommendationRequest extends FormRequest
     {
         return [
             'title_ar'      => 'required|string|max:255',
-            'title_en'      => 'required|string|max:255',
+            'title_en'      => 'nullable|string|max:255',
             'body_ar'       => 'required|string',
-            'body_en'       => 'required|string',
+            'body_en'       => 'nullable|string',
             'assessment_id' => 'nullable|exists:assessments,id',
             'category_id'   => 'nullable|exists:categories,id',
             'skill_id'      => 'nullable|exists:skills,id',

@@ -23,7 +23,7 @@ class JourneyPhaseController extends Controller
     {
         $data = $request->validate([
             'title_ar'       => 'required|string|max:200',
-            'title_en'       => 'required|string|max:200',
+            'title_en'       => 'nullable|string|max:200',
             'duration_hours' => 'nullable|numeric|min:0',
             'is_external'    => 'boolean',
         ]);
@@ -37,7 +37,7 @@ class JourneyPhaseController extends Controller
     {
         $data = $request->validate([
             'title_ar'       => 'sometimes|required|string|max:200',
-            'title_en'       => 'sometimes|required|string|max:200',
+            'title_en'       => 'sometimes|nullable|string|max:200',
             'duration_hours' => 'nullable|numeric|min:0',
             'is_external'    => 'boolean',
         ]);

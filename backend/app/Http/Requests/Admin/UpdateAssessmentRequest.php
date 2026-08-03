@@ -12,7 +12,7 @@ class UpdateAssessmentRequest extends FormRequest
     {
         return [
             'title_ar'         => 'sometimes|string|max:255',
-            'title_en'         => 'sometimes|string|max:255',
+            'title_en'         => 'sometimes|nullable|string|max:255',
             'description_ar'   => 'nullable|string',
             'description_en'   => 'nullable|string',
             'duration_minutes' => 'nullable|integer|min:1|max:480',

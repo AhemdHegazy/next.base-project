@@ -34,6 +34,7 @@ import type {
 import { cn } from '@/lib/utils';
 import { PassportBadge, type PassportSummary } from '@/components/shared/PassportBadge';
 import { PassportDownloads } from '@/components/passport/PassportDownloads';
+import { PassportPreview } from '@/components/passport/PassportPreview';
 import { StationProgressCounts, type Counts } from '@/components/teacher/StationProgressCounts';
 
 interface StepRow {
@@ -578,12 +579,17 @@ export default function StudentJourneyDetail() {
                 {data.journey && (
                   <p className="text-xs text-muted-foreground mt-0.5">{data.journey.title_ar}</p>
                 )}
-                <p className="text-sm text-muted-foreground mt-1">
+                <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">
                   {data.earned} / {data.total_points} نقطة
                 </p>
                 {data.passport?.has_passport && (
-                  <div className="mt-2 space-y-2">
+                  <div className="mt-2 space-y-3">
                     <PassportBadge passport={data.passport} size="lg" />
+                    {/* The document itself, not just a link to it — the teacher
+                        should see what they approved without leaving the page. */}
+                    {data.passport.passport_uuid && (
+                      <PassportPreview uuid={data.passport.passport_uuid} />
+                    )}
                     <PassportDownloads
                       pdf_url={data.passport.pdf_url}
                       badge_url={data.passport.badge_url}

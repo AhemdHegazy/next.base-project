@@ -476,16 +476,31 @@ export default function AssessmentTakePage() {
                     <ChevronRight className="h-4 w-4" />
                     القسم السابق
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={goNext}
-                    disabled={catIndex === categories.length - 1}
-                    className="gap-1"
-                  >
-                    القسم التالي
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
+                  {/* On the last section the "next" button is dead, and the only
+                      way to submit was the header — off-screen once the student
+                      has scrolled down to review their answers. Hand them the
+                      submit action where the review actually ends. */}
+                  {catIndex === categories.length - 1 ? (
+                    <Button
+                      size="sm"
+                      disabled={!canSubmit || submitting}
+                      onClick={() => setSubmitDialog(true)}
+                      className="gap-1"
+                    >
+                      <Send className="h-4 w-4" />
+                      تسليم الاختبار
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={goNext}
+                      className="gap-1"
+                    >
+                      القسم التالي
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
               </div>
             )}

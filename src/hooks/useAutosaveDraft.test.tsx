@@ -404,7 +404,8 @@ describe('useAutosaveDraft', () => {
     );
 
     expect(html).toContain('يُحفظ تلقائياً أثناء الكتابة');
-    expect(html).toContain('إرسال للمراجعة');
+    // The sheet opens on its first slide, so submitting is a slide away.
+    expect(html).toContain('التالي');
     expect(onSave).not.toHaveBeenCalled();
   });
 });

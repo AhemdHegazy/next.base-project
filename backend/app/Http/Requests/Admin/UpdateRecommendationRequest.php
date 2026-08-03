@@ -12,9 +12,9 @@ class UpdateRecommendationRequest extends FormRequest
     {
         return [
             'title_ar'      => 'sometimes|string|max:255',
-            'title_en'      => 'sometimes|string|max:255',
+            'title_en'      => 'sometimes|nullable|string|max:255',
             'body_ar'       => 'sometimes|string',
-            'body_en'       => 'sometimes|string',
+            'body_en'       => 'sometimes|nullable|string',
             'assessment_id' => 'nullable|exists:assessments,id',
             'category_id'   => 'nullable|exists:categories,id',
             'skill_id'      => 'nullable|exists:skills,id',

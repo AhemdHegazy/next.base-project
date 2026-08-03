@@ -60,7 +60,7 @@ export function BadgeCelebrationDialog({
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-xl text-center">🏆 المؤثر المهاري!</DialogTitle>
+          <DialogTitle className="text-xl text-center">🏆 المعرفة بمهارات المستقبل!</DialogTitle>
           <DialogDescription className="text-center">
             حصلت على جواز المعرفة وبادج المؤثر — أعلى وسام في الرحلة.
           </DialogDescription>
@@ -70,7 +70,7 @@ export function BadgeCelebrationDialog({
           <div className="flex justify-center py-2">
             <img
               src={badgeUrl}
-              alt="بادج المؤثر المهاري"
+              alt="بادج المعرفة بمهارات المستقبل"
               className="h-40 w-40 object-contain drop-shadow-lg"
               style={reduced ? undefined : { animation: 'badge-pop 600ms cubic-bezier(.2,.8,.3,1.2) both' }}
             />

@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\Admin\RoleController;
 use App\Http\Controllers\Api\Admin\AssessmentCategoryController;
 use App\Http\Controllers\Api\Admin\AssessmentController;
 use App\Http\Controllers\Api\Admin\CareerPathController;
+use App\Http\Controllers\Api\Admin\FaqController;
 use App\Http\Controllers\Api\Admin\RelatedValueSkillController;
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\QuestionController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\Api\Admin\JourneyPhaseController;
 use App\Http\Controllers\Api\Admin\JourneyPhaseActivityController;
 use App\Http\Controllers\Api\Admin\JourneyStationController;
 use App\Http\Controllers\Api\Admin\JourneyStepController;
+use App\Http\Controllers\Api\Admin\ActivityVisualLayoutController;
 use App\Http\Controllers\Api\Admin\UserImportController;
 use App\Http\Controllers\Api\Manager\ManagerDepartmentController;
 use App\Http\Controllers\Api\Manager\ManagerSchoolController;
@@ -71,6 +73,7 @@ use App\Http\Controllers\Api\Student\StudentGradeController;
 use App\Http\Controllers\Api\Student\ProfileController;
 use App\Http\Controllers\Api\Student\AssessmentController as StudentAssessmentController;
 use App\Http\Controllers\Api\Student\AttemptController as StudentAttemptController;
+use App\Http\Controllers\Api\Public\FaqController as PublicFaqController;
 use App\Http\Controllers\Api\Public\LandingController;
 use App\Http\Controllers\Api\Public\LocationController;
 use App\Http\Controllers\Api\Public\PassportController as PublicPassportController;
@@ -85,10 +88,12 @@ Route::get('/public/districts', [LocationController::class, 'districts']);
 Route::get('/public/departments', [LocationController::class, 'departments']);
 Route::get('/public/schools', [LocationController::class, 'schools']);
 Route::post('/public/schools', [LocationController::class, 'storeSchool']);
+Route::get('/public/faqs', [PublicFaqController::class, 'index']);
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
@@ -126,6 +131,11 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::post('assignments', [AssignmentController::class, 'assign']);
     Route::delete('assignments/{student}', [AssignmentController::class, 'unassign']);
     Route::apiResource('activities', ActivityController::class)->only(['index', 'show', 'update']);
+    Route::get('activities/{activity}/visual-layout', [ActivityVisualLayoutController::class, 'show']);
+    Route::put('activities/{activity}/visual-layout', [ActivityVisualLayoutController::class, 'upsert']);
+    Route::post('activities/{activity}/visual-layout/background', [ActivityVisualLayoutController::class, 'uploadBackground']);
+    Route::delete('activities/{activity}/visual-layout/background', [ActivityVisualLayoutController::class, 'destroyBackground']);
+    Route::delete('activities/{activity}/visual-layout', [ActivityVisualLayoutController::class, 'destroy']);
     Route::get('reports/analytics', [AdminReportController::class, 'analytics']);
     Route::get('reports/overview', [AdminReportController::class, 'overview']);
     Route::get('reports/by-area', [AdminReportController::class, 'byArea']);
@@ -195,6 +205,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
 
     // Related values (القيم المرتبطة) — surfaced inside the career-paths screens.
     Route::apiResource('related-value-skills', RelatedValueSkillController::class);
+
+    // Landing-page FAQ (الأسئلة الشائعة)
+    Route::apiResource('faqs', FaqController::class);
 
     Route::apiResource('levels', LevelController::class)->except(['show']);
     Route::post('levels/reorder', [LevelController::class, 'reorder']);

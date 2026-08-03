@@ -99,7 +99,7 @@ export default function ManagerJourneyPage() {
           ) : null}
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Map className="h-6 w-6" />
-            {drill ? `طلاب ${drill.teacher.name}` : 'متابعة رحلة المؤثر المهاري'}
+            {drill ? `طلاب ${drill.teacher.name}` : 'متابعة رحلة المعرفة بمهارات المستقبل'}
           </h1>
         </div>
 

@@ -26,7 +26,7 @@ class WelcomeAccountMail extends Mailable
             'admin'   => 'مشرف',
         ][$this->user->role] ?? 'مستخدم';
 
-        return $this->subject('مرحباً بك في منصة رحلة المؤثر المهاري')
+        return $this->subject('مرحباً بك في منصة رحلة المعرفة بمهارات المستقبل')
             ->view('emails.account.welcome', [
                 'name'          => $this->user->name,
                 'email'         => $this->user->email,

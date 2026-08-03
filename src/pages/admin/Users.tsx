@@ -442,7 +442,7 @@ export default function AdminUsers() {
               <DialogTitle>Reset Password</DialogTitle>
               <DialogDescription>
                 {tempPassword ? (
-                  <div className="space-y-4 mt-4">
+                  <div className="space-y-4 mt-4 mb-4">
                     <p>Password has been reset for {selectedUser?.name}.</p>
                     <div className="bg-muted p-4 rounded-lg">
                       <p className="text-sm font-medium mb-2">Temporary Password:</p>

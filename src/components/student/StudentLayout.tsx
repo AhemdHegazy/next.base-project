@@ -23,6 +23,8 @@ import { NotificationBell } from '@/components/shared/NotificationBell';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
 import { TourReplayButton } from '@/components/onboarding/TourReplayButton';
 import { CelebrationHost } from '@/components/student/CelebrationHost';
+import { SidebarShell } from '@/components/layout/SidebarShell';
+import { useSidebarShell } from '@/hooks/use-sidebar-shell';
 import { SEO } from '@/components/SEO';
 
 interface StudentLayoutProps {
@@ -44,7 +46,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
     { icon: Trophy, label: 'الاحتفاءات', path: '/achievements', tour: 'nav-achievements' },
   ]},
   { label: 'المرفقات المساندة', items: [
-    { icon: Library, label: 'الورش', path: '/workshops', tour: 'nav-workshops' },
+    { icon: Library, label: 'المادة الإثرائية', path: '/workshops', tour: 'nav-workshops' },
   ]},
 ];
 
@@ -154,8 +156,7 @@ function SidebarNav({ collapsed, onNavigate, onLogoutRequest, themeClass }: {
 }
 
 export function StudentLayout({ children, title, hideTitle, flush }: StudentLayoutProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen]     = useState(false);
+  const { collapsed, drawerOpen, toggle, closeDrawer } = useSidebarShell();
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [logoutLoading, setLogoutLoading]       = useState(false);
   const { signOut } = useAuth();
@@ -168,11 +169,6 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
   const level = hasBadge ? 2 : hasPassport ? 1 : 0;
   const themeClass = identityThemeClass(level);
   const achievementsHref = '/achievements';
-
-  const handleToggle = () => {
-    if (window.innerWidth >= 1024) setSidebarCollapsed(v => !v);
-    else setMobileMenuOpen(v => !v);
-  };
 
   const handleLogout = async () => {
     setLogoutLoading(true);
@@ -188,60 +184,57 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
       <CelebrationHost />
 
 
-      {/* Desktop Sidebar */}
-      <aside className={cn(
-        'hidden lg:flex flex-col fixed right-0 top-0 h-full z-40 transition-all duration-300',
-        sidebarCollapsed ? 'w-16' : 'w-64'
-      )}>
-        <SidebarNav
-          collapsed={sidebarCollapsed}
-          onLogoutRequest={() => setLogoutDialogOpen(true)}
-          themeClass={themeClass}
-        />
-      </aside>
-
-      {/* Mobile Overlay */}
-      {mobileMenuOpen && (
-        <div
-          className="lg:hidden fixed inset-0 bg-background/80 backdrop-blur-sm z-40"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
-
-      {/* Mobile Sidebar */}
-      <aside className={cn(
-        'lg:hidden fixed inset-y-0 right-0 w-64 z-50 transform transition-transform duration-300',
-        mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
-      )}>
-        <SidebarNav
-          onNavigate={() => setMobileMenuOpen(false)}
-          onLogoutRequest={() => { setMobileMenuOpen(false); setLogoutDialogOpen(true); }}
-          themeClass={themeClass}
-        />
-      </aside>
+      <SidebarShell
+        collapsed={collapsed}
+        drawerOpen={drawerOpen}
+        onCloseDrawer={closeDrawer}
+        nav={({ collapsed: railCollapsed, onNavigate }) => (
+          <SidebarNav
+            collapsed={railCollapsed}
+            onNavigate={onNavigate}
+            onLogoutRequest={() => { onNavigate?.(); setLogoutDialogOpen(true); }}
+            themeClass={themeClass}
+          />
+        )}
+      />
 
       {/* Main Content */}
       <div className={cn(
-        'flex-1 flex flex-col min-h-screen transition-all duration-300 w-full overflow-x-hidden',
-        sidebarCollapsed ? 'lg:mr-16' : 'lg:mr-64'
+        'flex-1 flex flex-col min-h-screen transition-all duration-300 w-full min-w-0 overflow-x-hidden',
+        collapsed ? 'lg:mr-16' : 'lg:mr-64'
       )}>
         {/* Header */}
         <header className={cn('sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border w-full', themeClass)}>
-          <div className="flex items-center justify-between h-16 px-4 lg:px-6 w-full">
+          <div className="flex items-center justify-between gap-2 h-16 px-3 sm:px-4 lg:px-6 w-full min-w-0">
             {/* RIGHT in RTL — sidebar toggle */}
-            <Button data-tour="tour-sidebar-toggle" variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
-              {sidebarCollapsed
+            <Button
+              data-tour="tour-sidebar-toggle"
+              variant="ghost"
+              size="icon"
+              onClick={toggle}
+              aria-label={drawerOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
+              aria-expanded={drawerOpen}
+              className="h-10 w-10 shrink-0"
+            >
+              {collapsed
                 ? <ChevronLeft className="h-5 w-5" />
                 : <ChevronRight className="h-5 w-5" />}
             </Button>
 
-            {/* LEFT in RTL — user identity */}
-            <div className="flex items-center gap-1.5">
-              <TourReplayButton />
-              <span data-tour="tour-theme" className="inline-flex">
+            {/* LEFT in RTL — user identity.
+                This row carries the most controls of any role (tour, theme, bell,
+                passport, badge, account), so the two purely-decorative ones — the
+                tour replay and the earned-artifact thumbnails — fold away below
+                `sm`. Both remain reachable: the tour from the dashboard, the
+                artifacts from الاحتفاءات in the nav. */}
+            <div className="flex items-center gap-0.5 sm:gap-1.5 min-w-0">
+              <span className="hidden sm:inline-flex">
+                <TourReplayButton />
+              </span>
+              <span data-tour="tour-theme" className="inline-flex shrink-0">
                 <ThemeToggle />
               </span>
-              <span data-tour="tour-notifications" className="inline-flex">
+              <span data-tour="tour-notifications" className="inline-flex shrink-0">
                 <NotificationBell />
               </span>
 
@@ -255,7 +248,7 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
                         <button
                           onClick={() => navigate(achievementsHref)}
                           aria-label="جواز المعرفة"
-                          className="h-8 w-8 rounded-md overflow-hidden border shadow-sm flex items-center justify-center bg-muted"
+                          className="hidden sm:flex h-8 w-8 shrink-0 rounded-md overflow-hidden border shadow-sm items-center justify-center bg-muted"
                         >
                           {coverImageUrl
                             ? <img src={coverImageUrl} alt="جواز المعرفة" className="h-full w-full object-cover" />
@@ -270,19 +263,19 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
                       <TooltipTrigger asChild>
                         <button
                           onClick={() => navigate(achievementsHref)}
-                          aria-label="بادج المؤثر المهاري"
-                          className="h-8 w-8 rounded-md overflow-hidden border shadow-sm"
+                          aria-label="بادج المعرفة بمهارات المستقبل"
+                          className="hidden sm:block h-8 w-8 shrink-0 rounded-md overflow-hidden border shadow-sm"
                         >
-                          <img src={badgeUrl} alt="بادج المؤثر المهاري" className="h-full w-full object-cover" />
+                          <img src={badgeUrl} alt="بادج المعرفة بمهارات المستقبل" className="h-full w-full object-cover" />
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent>بادج المؤثر المهاري</TooltipContent>
+                      <TooltipContent>بادج المعرفة بمهارات المستقبل</TooltipContent>
                     </Tooltip>
                   )}
                 </TooltipProvider>
               )}
 
-              <span data-tour="tour-user-menu" className="inline-flex">
+              <span data-tour="tour-user-menu" className="inline-flex min-w-0">
                 <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} titleOverride={studentRoleLabel(level)} />
               </span>
             </div>
@@ -290,14 +283,14 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
         </header>
 
         {/* Page Content */}
-        <main className={cn('flex-1 w-full overflow-x-hidden', !flush && 'p-4 lg:p-6')}>
+        <main className={cn('flex-1 w-full min-w-0 overflow-x-hidden', !flush && 'p-3 sm:p-4 lg:p-6')}>
           {flush ? (
             children
           ) : (
-            <div className="max-w-7xl mx-auto w-full">
+            <div className="max-w-7xl mx-auto w-full min-w-0">
               {title && !hideTitle && (
-                <div className="mb-6">
-                  <h1 className="text-2xl font-bold text-foreground text-right">{title}</h1>
+                <div className="mb-4 sm:mb-6">
+                  <h1 className="text-xl sm:text-2xl font-bold text-foreground text-right">{title}</h1>
                 </div>
               )}
               {children}
@@ -307,7 +300,7 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
 
         <footer className="border-t border-border py-5  px-6">
           <p className="text-xs text-muted-foreground text-center">
-            © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المؤثر المهاري
+            © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المعرفة بمهارات المستقبل
           </p>
         </footer>
       </div>

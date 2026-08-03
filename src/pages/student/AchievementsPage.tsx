@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { JourneyPointsBar } from '@/components/journey/JourneyPointsBar';
 import { useAchievement } from '@/contexts/AchievementContext';
 import { studentApi } from '@/services/studentApiService';
 import { encouragement } from '@/lib/encouragement';
@@ -48,7 +49,7 @@ export default function StudentAchievementsPage() {
 
   return (
     <StudentLayout title="الاحتفاءات">
-      <div className="space-y-6 max-w-3xl mx-auto" dir="rtl">
+      <div className="space-y-6 max-w-3xxl mx-auto" dir="rtl">
 
         {/* ── 1. الجواز والبادج ─────────────────────────────────────────── */}
         {hasPassport ? (
@@ -56,7 +57,7 @@ export default function StudentAchievementsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-xl">
                 <Sparkles className="h-5 w-5 text-primary" />
-                {hasBadge ? 'جواز المعرفة وبادج المؤثر المهاري' : 'جواز المعرفة'}
+                {hasBadge ? 'جواز المعرفة وبادج المعرفة بمهارات المستقبل' : 'جواز المعرفة'}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -97,7 +98,7 @@ export default function StudentAchievementsPage() {
                   <div className="space-y-3">
                     <img
                       src={badgeUrl}
-                      alt="بادج المؤثر المهاري"
+                      alt="بادج المعرفة بمهارات المستقبل"
                       className="h-40 w-40 rounded-lg object-contain drop-shadow"
                     />
                     <Button asChild variant="outline" size="sm">
@@ -145,7 +146,14 @@ export default function StudentAchievementsPage() {
                   <span className="font-semibold">{earned} / {total} نقطة</span>
                   <span className="text-muted-foreground">{percentage}%</span>
                 </div>
-                <Progress value={percentage} className="h-2.5" />
+                {/* The journey's own bar: it fills from the inline start (right, in
+                    RTL) and carries the passport and badge markers on hover. */}
+                <JourneyPointsBar
+                  earned={earned}
+                  total={total}
+                  passportThreshold={data?.journey?.passport_threshold}
+                  badgeThreshold={data?.journey?.badge_threshold}
+                />
                 {motivation && <p className="text-sm text-muted-foreground">{motivation}</p>}
               </>
             )}

@@ -4,6 +4,7 @@ import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import type { ActivityComponentProps, DisplayOnlyValue } from '@/components/journey/activityRegistry';
+import { formatDate } from '@/lib/format-ar';
 
 interface FinalReportData {
   student: { id: number; name: string };
@@ -114,7 +115,7 @@ export default function FinalReportStep(_: ActivityComponentProps<DisplayOnlyVal
               <div className="col-span-2">
                 <p className="text-xs text-muted-foreground">تاريخ الإصدار</p>
                 <p className="font-medium">
-                  {new Date(report.passport.issued_at).toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' })}
+                  {formatDate(report.passport.issued_at)}
                 </p>
               </div>
             )}

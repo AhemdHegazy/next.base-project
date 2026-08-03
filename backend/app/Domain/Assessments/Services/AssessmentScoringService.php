@@ -48,7 +48,7 @@ class AssessmentScoringService
                 ->whereIn('question_id', $categoryQuestions->pluck('id'))
                 ->sum('points_earned');
             $pct   = $this->percentage($earnedPoints, $totalPoints);
-            $level = Level::forScore($pct);
+            $level = Level::forCategory($category->id, $pct);
 
             AttemptCategoryScore::create([
                 'attempt_id'       => $attempt->id,
@@ -71,7 +71,8 @@ class AssessmentScoringService
             $earnedPoints = $attempt->answers
                 ->whereIn('question_id', $skillQuestions->pluck('id'))
                 ->sum('points_earned');
-            $pct = $this->percentage($earnedPoints, $totalPoints);
+            $pct        = $this->percentage($earnedPoints, $totalPoints);
+            $skillLevel = Level::forSkill((int) $skillId, $pct);
 
             AttemptSkillScore::create([
                 'attempt_id'       => $attempt->id,
@@ -79,6 +80,7 @@ class AssessmentScoringService
                 'total_points'     => $totalPoints,
                 'earned_points'    => $earnedPoints,
                 'score_percentage' => $pct,
+                'level_id'         => $skillLevel?->id,
             ]);
         }
 
@@ -95,7 +97,7 @@ class AssessmentScoringService
         }
 
         $overallPct   = $totalWeight > 0 ? (int) round($weightedScore / $totalWeight) : 0;
-        $overallLevel = Level::forScore($overallPct);
+        $overallLevel = Level::forAssessment($attempt->assessment_id, $overallPct);
 
         // 4. Mark attempt complete
         $attempt->update([
@@ -106,7 +108,10 @@ class AssessmentScoringService
             'passed'                 => $overallPct >= $attempt->assessment->pass_score,
         ]);
 
-            return $attempt->fresh(['categoryScores.category', 'skillScores.skill', 'level']);
+            return $attempt->fresh([
+                'categoryScores.category', 'categoryScores.level',
+                'skillScores.skill', 'skillScores.level', 'level',
+            ]);
         });
     }
 

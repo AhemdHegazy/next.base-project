@@ -17,7 +17,7 @@ class StoreSchoolRequest extends FormRequest
             'department_id' => 'required|exists:departments,id',
             'area_id'       => 'required|exists:areas,id',
             'name_ar'       => 'required|string|max:255',
-            'name_en'       => 'required|string|max:255',
+            'name_en'       => 'nullable|string|max:255',
             'address'       => 'nullable|string|max:500',
         ];
     }

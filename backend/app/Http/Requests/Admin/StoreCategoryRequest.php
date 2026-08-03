@@ -12,7 +12,7 @@ class StoreCategoryRequest extends FormRequest
     {
         return [
             'name_ar'       => 'required|string|max:255',
-            'name_en'       => 'required|string|max:255',
+            'name_en'       => 'nullable|string|max:255',
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
             'color'         => 'nullable|string|max:9',

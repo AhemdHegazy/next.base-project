@@ -3,13 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>مرحباً بك في منصة رحلة المؤثر المهاري</title>
+    <title>مرحباً بك في منصة رحلة المعرفة بمهارات المستقبل</title>
 </head>
 <body style="font-family: 'Tajawal', Arial, sans-serif; direction: rtl; text-align: right; line-height: 1.8; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="background-color: #f8f9fa; padding: 30px; border-radius: 8px;">
         <h1 style="color: #1F6B4C; margin-top: 0; text-align: right;">مرحباً {{ $name }}</h1>
 
-        <p style="text-align: right;">تم إنشاء حساب {{ $roleLabel }} لك على منصة رحلة المؤثر المهاري.</p>
+        <p style="text-align: right;">تم إنشاء حساب {{ $roleLabel }} لك على منصة رحلة المعرفة بمهارات المستقبل.</p>
 
         <p style="text-align: right;">اسم المستخدم الخاص بك هو بريدك الإلكتروني:</p>
 

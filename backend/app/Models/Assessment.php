@@ -28,7 +28,28 @@ class Assessment extends Model
 
     protected static function booted(): void
     {
-        static::creating(fn ($m) => $m->slug ??= Str::slug($m->title_en));
+        static::creating(fn ($m) => $m->slug ??= self::uniqueSlug($m->title_en));
+    }
+
+    /**
+     * title_en is optional and Arabic transliterates to an empty slug, so both
+     * fall back to a stable base. assessments.slug is UNIQUE, so de-duplicate
+     * too — otherwise the second Arabic-only assessment collides on '' and 500s.
+     *
+     * Mirrors Skill::uniqueSlug, which solved the same problem for skills.
+     */
+    public static function uniqueSlug(?string $source, ?int $ignoreId = null): string
+    {
+        $base = Str::slug((string) $source) ?: 'assessment';
+        $slug = $base;
+        $i    = 2;
+
+        while (static::where('slug', $slug)->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))->exists()) {
+            $slug = "{$base}-{$i}";
+            $i++;
+        }
+
+        return $slug;
     }
 
     /** The skill domains this assessment tests — a subset of the global set. */

@@ -15,7 +15,7 @@ export interface MapArtwork {
 /** The world map the hotspots are pinned to. 3000 × 1688 px (≈16:9). */
 export const MAP_ARTWORK: MapArtwork = {
   src: '/journey/map/worldmap-phases.png',
-  alt: 'خريطة رحلة المؤثر المهاري',
+  alt: 'خريطة رحلة المعرفة بمهارات المستقبل',
 };
 
 /**

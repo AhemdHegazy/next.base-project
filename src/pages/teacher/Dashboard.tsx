@@ -37,7 +37,7 @@ function ReviewQueueWidget() {
         <div className="flex items-center justify-between">
           <CardTitle className="text-base flex items-center gap-2">
             <ClipboardCheck className="h-5 w-5" />
-            طابور المراجعة
+            سلسلة المهام
             {items.length > 0 && <Badge variant="destructive">{items.length}</Badge>}
           </CardTitle>
           {items.length > 0 && (

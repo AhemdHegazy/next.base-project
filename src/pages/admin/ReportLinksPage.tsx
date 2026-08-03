@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -173,7 +173,7 @@ export default function ReportLinksPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="space-y-2">
         <Label>العنوان</Label>
         <Input
@@ -289,9 +289,11 @@ export default function ReportLinksPage() {
           <DialogContent className="mmmax-w-2xl">
             <DialogHeader><DialogTitle>إضافة رابط تقرير</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -299,9 +301,11 @@ export default function ReportLinksPage() {
           <DialogContent className="mmmax-w-2xl">
             <DialogHeader><DialogTitle>تعديل رابط تقرير</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

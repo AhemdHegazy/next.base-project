@@ -24,7 +24,7 @@ class JourneyController extends Controller
     {
         $data = $request->validate([
             'title_ar'            => 'required|string|max:200',
-            'title_en'            => 'required|string|max:200',
+            'title_en'            => 'nullable|string|max:200',
             'description_ar'      => 'nullable|string',
             'description_en'      => 'nullable|string',
             'passport_threshold'  => 'nullable|integer|min:0',
@@ -67,7 +67,7 @@ class JourneyController extends Controller
     {
         $data = $request->validate([
             'title_ar'            => 'sometimes|required|string|max:200',
-            'title_en'            => 'sometimes|required|string|max:200',
+            'title_en'            => 'sometimes|nullable|string|max:200',
             'description_ar'      => 'nullable|string',
             'description_en'      => 'nullable|string',
             'passport_threshold'  => 'nullable|integer|min:0',

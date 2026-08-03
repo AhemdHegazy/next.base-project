@@ -45,7 +45,7 @@ export default function ManagerProfilePage() {
         setName(p.name ?? '');
         setPhone(p.phone ?? '');
       })
-      .catch(() => toast.error('Failed to load profile'))
+      .catch(() => toast.error('فشل تحميل الملف الشخصي'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -56,7 +56,7 @@ export default function ManagerProfilePage() {
     try {
       await managerApi.profile.update({ name, phone: phone || null });
       await reloadSession();
-      toast.success('Profile updated');
+      toast.success('تم تحديث البيانات');
     } catch (err) {
       handleFormError(err, setInfoFieldErrors, 'فشل حفظ البيانات');
     } finally { setSaving(false); }
@@ -64,20 +64,20 @@ export default function ManagerProfilePage() {
 
   const handlePasswordSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword !== confirmPassword) { toast.error('Passwords do not match'); return; }
+    if (newPassword !== confirmPassword) { toast.error('كلمتا المرور غير متطابقتين'); return; }
     setPwFieldErrors({});
     setSaving(true);
     try {
       await managerApi.profile.update({ current_password: currentPassword, password: newPassword, password_confirmation: confirmPassword });
       setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
-      toast.success('Password updated successfully');
+      toast.success('تم تحديث كلمة المرور');
     } catch (err: unknown) {
       handleFormError(err, setPwFieldErrors, 'فشل تحديث كلمة المرور');
     } finally { setSaving(false); }
   };
 
   return (
-    <ManagerLayout title="Profile">
+    <ManagerLayout title="الملف الشخصي">
       <div className="mmmax-w-2xl mx-auto space-y-6">
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -91,19 +91,19 @@ export default function ManagerProfilePage() {
         </div>
 
         {loading ? (
-          <p className="py-16 text-center text-muted-foreground">Loading...</p>
+          <p className="py-16 text-center text-muted-foreground">جارٍ التحميل…</p>
         ) : (
           <Tabs defaultValue="info">
             <TabsList className="w-full grid grid-cols-2">
-              <TabsTrigger value="info" className="gap-2"><User className="h-4 w-4" />Personal Info</TabsTrigger>
-              <TabsTrigger value="password" className="gap-2"><Lock className="h-4 w-4" />Password</TabsTrigger>
+              <TabsTrigger value="info" className="gap-2"><User className="h-4 w-4" />البيانات الشخصية</TabsTrigger>
+              <TabsTrigger value="password" className="gap-2"><Lock className="h-4 w-4" />كلمة المرور</TabsTrigger>
             </TabsList>
 
             <TabsContent value="info" className="mt-4">
               <Card><CardContent className="pt-6">
                 <form onSubmit={handleInfoSave} className="space-y-5">
                   <div className="space-y-2">
-                    <Label>Full Name</Label>
+                    <Label>الاسم الكامل</Label>
                     <Input
                       value={name}
                       onChange={(e) => { setName(e.target.value); clearInfoFieldError('name'); }}
@@ -113,11 +113,11 @@ export default function ManagerProfilePage() {
                     <FieldError msg={infoFieldErrors.name} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Email</Label>
+                    <Label>البريد الإلكتروني</Label>
                     <Input value={profile?.email ?? ''} disabled className="bg-muted/50 cursor-not-allowed" />
                   </div>
                   <div className="space-y-2">
-                    <Label>Phone</Label>
+                    <Label>رقم الجوال</Label>
                     <Input
                       value={phone}
                       onChange={(e) => { setPhone(e.target.value); clearInfoFieldError('phone'); }}
@@ -127,12 +127,12 @@ export default function ManagerProfilePage() {
                   </div>
                   {profile?.area && (
                     <div className="space-y-2">
-                      <Label>Area (read-only)</Label>
+                      <Label>المنطقة (للعرض فقط)</Label>
                       <Input value={`${profile.area.name_ar} / ${profile.area.name_en}`} disabled className="bg-muted/50 cursor-not-allowed" />
                     </div>
                   )}
                   <Button type="submit" disabled={saving} className="gap-2">
-                    <Save className="h-4 w-4" />{saving ? 'Saving...' : 'Save Changes'}
+                    <Save className="h-4 w-4" />{saving ? 'جارٍ الحفظ…' : 'حفظ التغييرات'}
                   </Button>
                 </form>
               </CardContent></Card>
@@ -142,7 +142,7 @@ export default function ManagerProfilePage() {
               <Card><CardContent className="pt-6">
                 <form onSubmit={handlePasswordSave} className="space-y-5">
                   <div className="space-y-2">
-                    <Label>Current Password</Label>
+                    <Label>كلمة المرور الحالية</Label>
                     <Input
                       type="password"
                       value={currentPassword}
@@ -153,7 +153,7 @@ export default function ManagerProfilePage() {
                     <FieldError msg={pwFieldErrors.current_password} />
                   </div>
                   <div className="space-y-2">
-                    <Label>New Password</Label>
+                    <Label>كلمة المرور الجديدة</Label>
                     <Input
                       type="password"
                       value={newPassword}
@@ -165,7 +165,7 @@ export default function ManagerProfilePage() {
                     <FieldError msg={pwFieldErrors.password} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Confirm Password</Label>
+                    <Label>تأكيد كلمة المرور</Label>
                     <Input
                       type="password"
                       value={confirmPassword}
@@ -176,7 +176,7 @@ export default function ManagerProfilePage() {
                     <FieldError msg={pwFieldErrors.password_confirmation} />
                   </div>
                   <Button type="submit" disabled={saving} className="gap-2">
-                    <Lock className="h-4 w-4" />{saving ? 'Updating...' : 'Update Password'}
+                    <Lock className="h-4 w-4" />{saving ? 'جارٍ التحديث…' : 'تحديث كلمة المرور'}
                   </Button>
                 </form>
               </CardContent></Card>

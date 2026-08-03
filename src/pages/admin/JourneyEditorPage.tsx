@@ -242,16 +242,17 @@ export default function JourneyEditorPage() {
   return (
     <AdminLayout>
       <div className="space-y-6" dir="rtl">
-        {/* Header */}
-        <div className="flex items-center gap-3">
+        {/* Header. Wraps: the breadcrumb, the journey title and two long-labelled
+            actions cannot share one row below ~700px. */}
+        <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" onClick={() => navigate('/admin/journeys')}>
             <ArrowRight className="h-4 w-4 ml-1" />
             الرحلات
           </Button>
           <span className="text-muted-foreground">/</span>
-          <div className="flex-1">
-            <h1 className="text-2xl font-bold">{journey?.title_ar}</h1>
-            <p className="text-sm text-muted-foreground">{journey?.title_en}</p>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl sm:text-2xl font-bold">{journey?.title_ar}</h1>
+            <p className="truncate text-sm text-muted-foreground">{journey?.title_en}</p>
           </div>
           <Button variant="outline" onClick={() => navigate(`/admin/journeys/${id}/map`)}>
             <Map className="h-4 w-4 ml-1" />
@@ -285,22 +286,24 @@ export default function JourneyEditorPage() {
             const activities = activitiesMap[phase.id] ?? [];
             return (
               <div key={phase.id} className="rounded-lg border bg-card">
-                {/* Phase row */}
-                <div className="flex items-center gap-3 p-4">
+                {/* Phase row. Wraps on a narrow screen: three actions plus a phase
+                    title do not fit a phone row, and `shrink-0` next to a
+                    non-truncating label pushed the buttons off the page edge. */}
+                <div className="flex flex-wrap items-center gap-3 p-4">
                   <button
-                    className="flex items-center gap-2 flex-1 text-right hover:opacity-80 transition-opacity"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-right hover:opacity-80 transition-opacity"
                     onClick={() => toggleExpand(phase.id)}
                   >
-                    {expanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-                    <div>
+                    {expanded ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                    <div className="min-w-0">
                       <div className="font-semibold flex items-center gap-2">
-                        {phase.title_ar}
-                        {phase.is_external && <Badge variant="outline" className="text-xs">خارجية</Badge>}
+                        <span className="truncate">{phase.title_ar}</span>
+                        {phase.is_external && <Badge variant="outline" className="shrink-0 text-xs">خارجية</Badge>}
                       </div>
-                      <div className="text-xs text-muted-foreground">{phase.title_en} {phase.duration_hours ? `· ${phase.duration_hours} ساعة` : ''}</div>
+                      <div className="truncate text-xs text-muted-foreground">{phase.title_en} {phase.duration_hours ? `· ${phase.duration_hours} ساعة` : ''}</div>
                     </div>
                   </button>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" variant="ghost" onClick={() => navigate(`/admin/journeys/${id}/phases/${phase.id}/activities`)}>
                       <List className="h-3 w-3 ml-1" />
                       الأنشطة
@@ -330,12 +333,12 @@ export default function JourneyEditorPage() {
                     )}
 
                     {stations.map(station => (
-                      <div key={station.id} className="flex items-center gap-3 rounded-md border bg-muted/30 px-3 py-2">
-                        <div className="flex-1">
-                          <div className="font-medium text-sm">{station.title_ar}</div>
-                          <div className="text-xs text-muted-foreground">{station.title_en} {station.duration_hours ? `· ${station.duration_hours} ساعة` : ''}</div>
+                      <div key={station.id} className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium text-sm">{station.title_ar}</div>
+                          <div className="truncate text-xs text-muted-foreground">{station.title_en} {station.duration_hours ? `· ${station.duration_hours} ساعة` : ''}</div>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => navigate(`/admin/journeys/${id}/stations/${station.id}/steps`)}>
                             <List className="h-3 w-3 ml-1" />
                             الأنشطة

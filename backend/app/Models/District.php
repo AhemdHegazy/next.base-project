@@ -25,7 +25,9 @@ class District extends Model
         parent::boot();
         static::saving(function (District $district) {
             if (empty($district->slug)) {
-                $base = Str::slug($district->name_en ?: $district->name_ar);
+                // name_en is optional and Arabic transliterates to an empty
+                // slug, so fall back to a stable base rather than ''.
+                $base = Str::slug($district->name_en ?: $district->name_ar) ?: 'district';
                 $slug = $base;
                 $i = 1;
                 while (static::where('slug', $slug)->where('id', '!=', $district->id ?? 0)->exists()) {

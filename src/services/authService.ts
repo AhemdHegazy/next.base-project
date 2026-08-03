@@ -278,6 +278,43 @@ export async function register(
 }
 
 /**
+ * Staff (ميسر / منسق) self-registration payload.
+ * Mirrors backend/app/Http/Requests/Auth/RegisterStaffRequest.php.
+ */
+export interface StaffRegisterPayload {
+  name: string;
+  email: string;
+  password: string;
+  password_confirmation: string;
+  role: 'teacher' | 'manager';
+  area_id: number;
+  department_id: number;
+  phone?: string;
+  school_id?: number;
+  address?: string;
+}
+
+/**
+ * Register a teacher or manager.
+ *
+ * POST /api/v1/auth/register
+ *
+ * Unlike login(), this issues no token: the account is created inactive and cannot
+ * sign in until an admin approves it. Errors are thrown, not returned, so the caller
+ * can hand them straight to handleFormError() for 422 field mapping.
+ */
+export async function registerStaff(
+  payload: StaffRegisterPayload
+): Promise<{ id: number; name: string; email: string; role: string }> {
+  const response = await laravelPost<{
+    user: { id: number; name: string; email: string; role: string };
+    pending_approval: boolean;
+  }>('/auth/register', payload);
+
+  return response.user;
+}
+
+/**
  * Login user
  */
 export async function login(

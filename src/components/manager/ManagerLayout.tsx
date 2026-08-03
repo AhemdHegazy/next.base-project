@@ -23,6 +23,8 @@ import { UserMenu } from '@/components/shared/UserMenu';
 import { NotificationBell } from '@/components/shared/NotificationBell';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
 import { TourReplayButton } from '@/components/onboarding/TourReplayButton';
+import { SidebarShell } from '@/components/layout/SidebarShell';
+import { useSidebarShell } from '@/hooks/use-sidebar-shell';
 import { SEO } from '@/components/SEO';
 
 interface ManagerLayoutProps {
@@ -150,16 +152,10 @@ function SidebarNav({ collapsed, onNavigate, onLogoutRequest }: {
 }
 
 export function ManagerLayout({ children, title }: ManagerLayoutProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen]     = useState(false);
+  const { collapsed, drawerOpen, toggle, closeDrawer } = useSidebarShell();
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [logoutLoading, setLogoutLoading]       = useState(false);
   const { signOut } = useAuth();
-
-  const handleToggle = () => {
-    if (window.innerWidth >= 1024) setSidebarCollapsed(v => !v);
-    else setMobileMenuOpen(v => !v);
-  };
 
   const handleLogout = async () => {
     setLogoutLoading(true);
@@ -170,71 +166,66 @@ export function ManagerLayout({ children, title }: ManagerLayoutProps) {
     <div dir="rtl" className="min-h-screen bg-muted/30 flex" data-role="manager">
       <SEO title={title} />
 
-      {/* Desktop Sidebar */}
-      <aside className={cn(
-        'hidden lg:flex flex-col fixed right-0 top-0 h-full z-40 transition-all duration-300',
-        sidebarCollapsed ? 'w-16' : 'w-64'
-      )}>
-        <SidebarNav
-          collapsed={sidebarCollapsed}
-          onLogoutRequest={() => setLogoutDialogOpen(true)}
-        />
-      </aside>
-
-      {/* Mobile Overlay */}
-      {mobileMenuOpen && (
-        <div
-          className="lg:hidden fixed inset-0 bg-background/80 backdrop-blur-sm z-40"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
-
-      {/* Mobile Sidebar */}
-      <aside className={cn(
-        'lg:hidden fixed inset-y-0 right-0 w-64 z-50 transform transition-transform duration-300',
-        mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
-      )}>
-        <SidebarNav
-          onNavigate={() => setMobileMenuOpen(false)}
-          onLogoutRequest={() => { setMobileMenuOpen(false); setLogoutDialogOpen(true); }}
-        />
-      </aside>
+      <SidebarShell
+        collapsed={collapsed}
+        drawerOpen={drawerOpen}
+        onCloseDrawer={closeDrawer}
+        nav={({ collapsed: railCollapsed, onNavigate }) => (
+          <SidebarNav
+            collapsed={railCollapsed}
+            onNavigate={onNavigate}
+            onLogoutRequest={() => { onNavigate?.(); setLogoutDialogOpen(true); }}
+          />
+        )}
+      />
 
       {/* Main Content */}
       <div className={cn(
-        'flex-1 flex flex-col min-h-screen transition-all duration-300 w-full overflow-x-hidden',
-        sidebarCollapsed ? 'lg:mr-16' : 'lg:mr-64'
+        'flex-1 flex flex-col min-h-screen transition-all duration-300 w-full min-w-0 overflow-x-hidden',
+        collapsed ? 'lg:mr-16' : 'lg:mr-64'
       )}>
         <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-sm border-b border-border w-full">
-          <div className="flex items-center justify-between h-16 px-4 lg:px-6 w-full">
+          <div className="flex items-center justify-between gap-2 h-16 px-3 sm:px-4 lg:px-6 w-full min-w-0">
             {/* RIGHT in RTL — sidebar toggle */}
-            <Button data-tour="tour-sidebar-toggle" variant="ghost" size="icon" onClick={handleToggle} className="h-9 w-9">
-              {sidebarCollapsed
+            <Button
+              data-tour="tour-sidebar-toggle"
+              variant="ghost"
+              size="icon"
+              onClick={toggle}
+              aria-label={drawerOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
+              aria-expanded={drawerOpen}
+              className="h-10 w-10 shrink-0"
+            >
+              {collapsed
                 ? <ChevronLeft className="h-5 w-5" />
                 : <ChevronRight className="h-5 w-5" />}
             </Button>
 
-            {/* LEFT in RTL — user identity */}
-            <div className="flex items-center gap-1.5">
-              <TourReplayButton />
-              <span data-tour="tour-theme" className="inline-flex">
+            {/* LEFT in RTL — user identity. The tour replay is the one secondary
+                control that folds away on a phone, so the identity block and the
+                bell always keep their room. */}
+            <div className="flex items-center gap-0.5 sm:gap-1.5 min-w-0">
+              <span className="hidden sm:inline-flex">
+                <TourReplayButton />
+              </span>
+              <span data-tour="tour-theme" className="inline-flex shrink-0">
                 <ThemeToggle />
               </span>
-              <span data-tour="tour-notifications" className="inline-flex">
+              <span data-tour="tour-notifications" className="inline-flex shrink-0">
                 <NotificationBell />
               </span>
-              <span data-tour="tour-user-menu" className="inline-flex">
+              <span data-tour="tour-user-menu" className="inline-flex min-w-0">
                 <UserMenu onLogoutRequest={() => setLogoutDialogOpen(true)} />
               </span>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 w-full overflow-x-hidden">
-          <div className="max-w-7xl mx-auto w-full">
+        <main className="flex-1 p-3 sm:p-4 lg:p-6 w-full min-w-0 overflow-x-hidden">
+          <div className="max-w-7xl mx-auto w-full min-w-0">
             {title && (
-              <div className="mb-6">
-                <h1 className="text-2xl font-bold text-foreground text-right">{title}</h1>
+              <div className="mb-4 sm:mb-6">
+                <h1 className="text-xl sm:text-2xl font-bold text-foreground text-right">{title}</h1>
               </div>
             )}
             {children}
@@ -243,7 +234,7 @@ export function ManagerLayout({ children, title }: ManagerLayoutProps) {
 
         <footer className="border-t border-border py-5  px-6">
           <p className="text-xs text-muted-foreground text-center">
-          © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المؤثر المهاري
+          © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المعرفة بمهارات المستقبل
           </p>
         </footer>
       </div>

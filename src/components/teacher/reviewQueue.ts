@@ -1,7 +1,8 @@
 /**
- * Shared shape + helpers for the teacher review queue (طابور المراجعة), used by
+ * Shared shape + helpers for the teacher review queue (سلسلة المهام), used by
  * both the full queue page and the dashboard widget so they stay in lock-step.
  */
+import { formatDateTimeShort } from '@/lib/format-ar';
 
 export interface QueueItem {
   id: number | string;
@@ -24,10 +25,7 @@ export const QUEUE_TYPE_LABEL: Record<string, string> = {
   attendance:      'حضور',
 };
 
-export const fmtQueueDate = (d?: string | null): string => {
-  if (!d) return '—';
-  return new Date(d).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-};
+export const fmtQueueDate = (d?: string | null): string => formatDateTimeShort(d);
 
 /** Where a queue row navigates: attendance → roster, submission → approval view. */
 export const queueItemHref = (item: QueueItem): string =>

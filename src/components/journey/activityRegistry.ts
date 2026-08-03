@@ -10,6 +10,7 @@
  */
 import { createElement, type ComponentType } from 'react';
 import type { StepSubmissionSummary } from '@/types/journey';
+import type { ActivityVisualLayout } from '@/types/activityVisualLayout';
 import KnowledgeMapStep from './steps/KnowledgeMapStep';
 import type { KnowledgeMapContent } from './steps/KnowledgeMapContentView';
 import AttendanceStep from './steps/AttendanceStep';
@@ -33,6 +34,7 @@ export interface ActivityResource {
   grade: { lower: number | null; upper: number | null };
   config: Record<string, unknown>;
   locked: boolean;
+  visual_layout?: ActivityVisualLayout | null;
 }
 
 /**

@@ -41,6 +41,16 @@ class Category extends Model
         return $this->belongsToMany(Assessment::class);
     }
 
+    /**
+     * The skills that belong to this domain. Unlike the `all*` relations below,
+     * this one is genuinely domain-scoped — a skill has exactly one domain and
+     * is not shared across assessments.
+     */
+    public function skills(): HasMany
+    {
+        return $this->hasMany(Skill::class)->orderBy('name_ar');
+    }
+
     /** Questions in this domain across ALL assessments. */
     public function allQuestions(): HasMany
     {

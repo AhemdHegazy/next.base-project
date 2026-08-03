@@ -8,7 +8,7 @@ import { FieldError } from '@/components/ui/field-error';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -29,6 +29,7 @@ import { toast } from 'sonner';
 import { AdminPagination } from '@/components/admin/ui/AdminPagination';
 import { AdminShimmer } from '@/components/admin/ui/AdminShimmer';
 import { AdminTableShell } from '@/components/admin/ui/AdminTableShell';
+import { formatDateShort } from '@/lib/format-ar';
 
 interface Assessment { id: number; title_ar: string }
 interface Department { id: number; name_ar: string }
@@ -220,8 +221,8 @@ export default function AssignsPage() {
                     <TableCell><Badge variant="outline">{typeLabel(item)}</Badge></TableCell>
                     <TableCell className="text-right">{item.assignable?.name_ar ?? '—'}</TableCell>
                     <TableCell className="text-right text-sm">{item.assigned_by_user?.name ?? '—'}</TableCell>
-                    <TableCell className="text-right text-sm">{item.starts_at ? new Date(item.starts_at).toLocaleDateString('ar-EG') : '—'}</TableCell>
-                    <TableCell className="text-right text-sm">{item.ends_at ? new Date(item.ends_at).toLocaleDateString('ar-EG') : '—'}</TableCell>
+                    <TableCell className="text-right text-sm">{formatDateShort(item.starts_at)}</TableCell>
+                    <TableCell className="text-right text-sm">{formatDateShort(item.ends_at)}</TableCell>
                     <TableCell><Badge variant={item.is_active ? 'default' : 'secondary'}>{item.is_active ? 'نشط' : 'منتهي'}</Badge></TableCell>
                     <TableCell className="text-right"><ActionMenu item={item} /></TableCell>
                   </TableRow>
@@ -237,7 +238,7 @@ export default function AssignsPage() {
         <Dialog open={creating} onOpenChange={(o) => { if (!o) { setCreating(false); setFieldErrors({}); } }}>
           <DialogContent className="max-w-lg">
             <DialogHeader><DialogTitle>تعيين اختبار</DialogTitle></DialogHeader>
-            <div className="space-y-4 mt-4">
+            <div className="space-y-4 mt-4 mb-4">
               <div className="space-y-2">
                 <Label>الاختبار</Label>
                 <Select value={form.assessment_id} onValueChange={(v) => { clearFieldError('assessment_id'); setForm({ ...form, assessment_id: v }); }}>
@@ -283,7 +284,9 @@ export default function AssignsPage() {
                 </div>
               </div>
             </div>
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -291,7 +294,7 @@ export default function AssignsPage() {
         <Dialog open={!!editing} onOpenChange={(o) => { if (!o) { setEditing(null); setFieldErrors({}); } }}>
           <DialogContent className="max-w-sm">
             <DialogHeader><DialogTitle>تعديل تواريخ التعيين</DialogTitle></DialogHeader>
-            <div className="space-y-4 mt-4">
+            <div className="space-y-4 mt-4 mb-4">
               <div className="space-y-2">
                 <Label>تاريخ البدء</Label>
                 <DateTimePicker
@@ -311,7 +314,9 @@ export default function AssignsPage() {
                 <FieldError msg={fieldErrors.ends_at} />
               </div>
             </div>
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

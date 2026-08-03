@@ -176,7 +176,7 @@ export default function TeacherLogin() {
               <div className="h-px w-8 bg-gray-300 dark:bg-gray-700" />
             </div>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-              رحلة المؤثر المهاري <span style={{ color: ACCENT }}>الميسر</span>
+              رحلة المعرفة بمهارات المستقبل <span style={{ color: ACCENT }}>الميسر</span>
             </h1>
           </div>
 
@@ -281,7 +281,18 @@ export default function TeacherLogin() {
                 </button>
               </div>
 
-              <div className="mt-5 pt-5 border-t border-gray-100 dark:border-gray-800">
+              <div className="mt-5 pt-5 border-t border-gray-100 dark:border-gray-800 space-y-3">
+                <p className="text-center text-sm text-gray-500">
+                  ليس لديك حساب؟{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/teacher/register')}
+                    className="font-semibold hover:underline hover:opacity-80"
+                    style={{ color: ACCENT }}
+                  >
+                    إنشاء حساب ميسر
+                  </button>
+                </p>
                 <p className="text-center text-xs text-gray-400">
                   منطقة مقيدة — تُسجَّل محاولات الوصول غير المصرح بها.
                 </p>

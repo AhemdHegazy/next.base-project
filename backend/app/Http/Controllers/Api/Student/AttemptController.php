@@ -171,7 +171,9 @@ class AttemptController extends Controller
             'assessment:id,title_ar,title_en,pass_score',
             'categoryScores.category:id,name_ar,name_en',
             'categoryScores.level:id,name_ar,name_en,color',
-            'skillScores.skill:id,name_ar,name_en,icon,color',
+            'skillScores.skill:id,name_ar,name_en,icon,color,category_id',
+            'skillScores.skill.category:id,name_ar,name_en,color',
+            'skillScores.level:id,name_ar,name_en,color',
             'level:id,name_ar,name_en,color',
         ]);
 
@@ -184,7 +186,9 @@ class AttemptController extends Controller
             'assessment:id,title_ar,title_en,pass_score',
             'categoryScores.category:id,name_ar,name_en',
             'categoryScores.level:id,name_ar,name_en,color',
-            'skillScores.skill:id,name_ar,name_en,icon,color',
+            'skillScores.skill:id,name_ar,name_en,icon,color,category_id',
+            'skillScores.skill.category:id,name_ar,name_en,color',
+            'skillScores.level:id,name_ar,name_en,color',
             'level:id,name_ar,name_en,color',
         ]);
 
@@ -229,15 +233,27 @@ class AttemptController extends Controller
         // Skill scores
         $skillScores = $attempt->skillScores->map(fn ($ss) => [
             'skill' => $ss->skill ? [
-                'id'      => $ss->skill->id,
-                'name_ar' => $ss->skill->name_ar,
-                'name_en' => $ss->skill->name_en,
-                'icon'    => $ss->skill->icon ?? null,
-                'color'   => $ss->skill->color ?? null,
+                'id'       => $ss->skill->id,
+                'name_ar'  => $ss->skill->name_ar,
+                'name_en'  => $ss->skill->name_en,
+                'icon'     => $ss->skill->icon ?? null,
+                'color'    => $ss->skill->color ?? null,
+                // The domain this skill belongs to, so results can show/group by it.
+                'category' => $ss->skill->category ? [
+                    'id'      => $ss->skill->category->id,
+                    'name_ar' => $ss->skill->category->name_ar,
+                    'name_en' => $ss->skill->category->name_en,
+                    'color'   => $ss->skill->category->color,
+                ] : null,
             ] : null,
             'earned_points'    => $ss->earned_points,
             'total_points'     => $ss->total_points,
             'score_percentage' => $ss->score_percentage,
+            'level'            => $ss->level ? [
+                'name_ar' => $ss->level->name_ar,
+                'name_en' => $ss->level->name_en,
+                'color'   => $ss->level->color,
+            ] : null,
         ])->values();
 
         // Overall recommendations

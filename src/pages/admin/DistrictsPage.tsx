@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -218,7 +218,7 @@ export default function AdminDistrictsPage() {
   );
 
   const DistrictForm = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       {creating && filterAreaId ? (
         <div className="space-y-2">
           <Label>المنطقة</Label>
@@ -286,7 +286,7 @@ export default function AdminDistrictsPage() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={handleExport}>
               <Download className="ml-2 h-4 w-4" /> تصدير Excel
             </Button>
@@ -373,9 +373,11 @@ export default function AdminDistrictsPage() {
           <DialogContent>
             <DialogHeader><DialogTitle>إضافة حي</DialogTitle></DialogHeader>
             {DistrictForm()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -383,9 +385,11 @@ export default function AdminDistrictsPage() {
           <DialogContent>
             <DialogHeader><DialogTitle>تعديل حي</DialogTitle></DialogHeader>
             {DistrictForm()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

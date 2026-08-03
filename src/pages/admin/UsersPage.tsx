@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -500,7 +500,7 @@ export default function AdminUsersPage({ role }: Props) {
     setFieldErrors((prev) => { const n = { ...prev }; delete n[field]; return n; });
 
   const FormBody = ({ isEdit = false }: { isEdit?: boolean }) => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="space-y-2">
         <Label>الاسم</Label>
         <Input className={cn(fieldErrors.name && 'border-destructive')} value={form.name} onChange={(e) => { setForm({ ...form, name: e.target.value }); clearFieldError('name'); }} />
@@ -640,7 +640,10 @@ export default function AdminUsersPage({ role }: Props) {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Wraps rather than `shrink-0`: six actions cannot fit one row on a
+              tablet, and the page's own `overflow-x-hidden` would have clipped the
+              overflow away instead of scrolling it. */}
+          <div className="flex flex-wrap items-center gap-2">
             {view === 'table' && selected.size > 0 && (
               <Button variant="outline" onClick={sendBulk} disabled={sendingEmail}>
                 <Mail className="ml-2 h-4 w-4" />
@@ -812,9 +815,11 @@ export default function AdminUsersPage({ role }: Props) {
           <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>إضافة {singular}</DialogTitle></DialogHeader>
             {FormBody({})}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -822,16 +827,18 @@ export default function AdminUsersPage({ role }: Props) {
           <DialogContent>
             <DialogHeader><DialogTitle>تعديل {singular}</DialogTitle></DialogHeader>
             {FormBody({ isEdit: true })}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
         <Dialog open={!!pwTarget} onOpenChange={(o) => { if (!o) { setPwTarget(null); setPwFieldErrors({}); } }}>
           <DialogContent dir="rtl">
             <DialogHeader><DialogTitle>تغيير كلمة المرور — {pwTarget?.name}</DialogTitle></DialogHeader>
-            <div className="space-y-4 mt-4">
+            <div className="space-y-4 mt-4 mb-4">
               <div className="space-y-2">
                 <Label>كلمة المرور الجديدة</Label>
                 <Input type="password" autoComplete="new-password"
@@ -932,7 +939,7 @@ export default function AdminUsersPage({ role }: Props) {
           <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>استيراد {label} من Excel</DialogTitle></DialogHeader>
             {importResult ? (
-              <div className="space-y-4 mt-4">
+              <div className="space-y-4 mt-4 mb-4">
                 <div className="rounded-lg bg-green-50 border border-green-200 p-4 text-green-800 text-sm font-medium">
                   تم استيراد {importResult.imported} سجل بنجاح
                 </div>
@@ -964,7 +971,7 @@ export default function AdminUsersPage({ role }: Props) {
                 </Button>
               </div>
             ) : (
-              <div className="space-y-4 mt-4">
+              <div className="space-y-4 mt-4 mb-4">
                 {(role === 'teacher' || role === 'student') && (
                   <>
                     <div className="space-y-2">

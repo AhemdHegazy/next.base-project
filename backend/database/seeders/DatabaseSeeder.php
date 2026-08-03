@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
             AssessmentQuestionsSeeder::class,
             AssessmentRecommendationsSeeder::class,
             JourneySeeder::class,
+            FaqSeeder::class,
         ]);
     }
 }

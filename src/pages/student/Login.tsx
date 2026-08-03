@@ -137,7 +137,7 @@ export default function StudentLogin() {
           </div>
 
           <div className="space-y-3">
-            <h2 className="text-3xl font-bold leading-tight">رحلة المؤثر المهاري</h2>
+            <h2 className="text-3xl font-bold leading-tight">رحلة المعرفة بمهارات المستقبل</h2>
             <p className="text-white/70 text-base leading-relaxed">
               برنامج 35 ساعة للطلاب الموهوبين — اكتشف مهاراتك وأثّر في مجتمعك
             </p>
@@ -181,7 +181,7 @@ export default function StudentLogin() {
               <div className="h-px w-8 bg-gray-300 dark:bg-gray-700" />
             </div>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-              رحلة المؤثر المهاري{' '}
+              رحلة المعرفة بمهارات المستقبل{' '}
               <span style={{ color: ACCENT }}>الطالب</span>
             </h1>
           </div>

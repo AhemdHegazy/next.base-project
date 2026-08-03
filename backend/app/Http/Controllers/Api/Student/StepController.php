@@ -19,7 +19,6 @@ use App\Models\AttemptSkillScore;
 use App\Models\CareerPath;
 use App\Models\Category;
 use App\Models\Plan;
-use App\Models\Question;
 use App\Models\RelatedValueSkill;
 use App\Models\Skill;
 use App\Models\StepSubmission;
@@ -78,7 +77,7 @@ class StepController extends Controller
             ];
             // Part A picks from the skill list; Part B's path/role dropdowns are
             // career_paths filtered client-side by the chosen domain.
-            $extra['skills'] = Skill::orderBy('name_ar')->get(['id', 'name_ar']);
+            $extra['skills'] = Skill::orderBy('name_ar')->get(['id', 'name_ar', 'category_id']);
             $extra['career_paths'] = CareerPath::orderBy('category_id')->orderBy('order')
                 ->get(['id', 'name', 'type', 'category_id']);
         }
@@ -114,7 +113,7 @@ class StepController extends Controller
         }
 
         if ($step->type === 'knowledge_map') {
-            $extra['skills'] = Skill::orderBy('name_ar')->get(['id', 'name_ar']);
+            $extra['skills'] = Skill::orderBy('name_ar')->get(['id', 'name_ar', 'category_id']);
 
             // القيم المرتبطة — the related_value_skills table. Each row is either
             // tied to a specific skill (skill_id) or general (skill_id null). The
@@ -148,6 +147,11 @@ class StepController extends Controller
         // and `$extra` keys so components not yet migrated keep working unchanged.
         $locked = app(StepLockResolver::class)->isLocked($step, $student->id);
         $configExtra = match (true) {
+            $step->type === 'compass' => [
+                'compass' => $extra['compass'] ?? null,
+                'skills' => $extra['skills'] ?? [],
+                'career_paths' => $extra['career_paths'] ?? [],
+            ],
             $step->type === 'knowledge_map' => [
                 'skills' => $extra['skills'] ?? [],
                 'related_values' => $extra['related_values'] ?? [],
@@ -155,6 +159,12 @@ class StepController extends Controller
             $this->isReflectionSpaceStep($step) => [
                 'pre_category_scores' => $extra['pre_category_scores'] ?? [],
                 'pre_skill_scores' => $extra['pre_skill_scores'] ?? [],
+            ],
+            $step->type === 'guided_reading' => [
+                'prompts' => $extra['reading_categories'] ?? [],
+            ],
+            $step->type === 'community_forum' => [
+                'categories' => $extra['categories'] ?? [],
             ],
             default => [],
         };
@@ -642,28 +652,16 @@ class StepController extends Controller
             return [];
         }
 
-        // Filter on questions.assessment_id; the join now only supplies the domain
-        // name, since a (shared) domain no longer identifies an assessment.
-        $skillCategoryMap = Question::query()
-            ->join('categories', 'questions.category_id', '=', 'categories.id')
-            ->where('questions.assessment_id', $assessmentId)
-            ->where('questions.is_active', true)
-            ->whereNotNull('questions.skill_id')
-            ->select(
-                'questions.skill_id',
-                'categories.id as category_id',
-                'categories.name_ar as category_name_ar',
-            )
-            ->get()
-            ->unique('skill_id')
-            ->keyBy('skill_id');
-
+        // A skill now carries its own domain, so read it straight off the skill
+        // instead of deriving it from questions — that join needed a
+        // `->unique('skill_id')` and silently dropped one of the domains
+        // whenever a skill was used by questions in more than one.
         return AttemptSkillScore::where('attempt_id', $attempt->id)
-            ->with('skill:id,name_ar')
+            ->with('skill:id,name_ar,category_id', 'skill.category:id,name_ar')
             ->orderByDesc('score_percentage')
             ->get()
-            ->map(function ($s) use ($skillCategoryMap) {
-                $cat = $skillCategoryMap->get($s->skill_id);
+            ->map(function ($s) {
+                $cat = $s->skill?->category;
 
                 return [
                     'skill_id'         => $s->skill_id,
@@ -672,8 +670,8 @@ class StepController extends Controller
                     'earned_points'    => $s->earned_points,
                     'total_points'     => $s->total_points,
                     'category'         => $cat ? [
-                        'id'      => $cat->category_id,
-                        'name_ar' => $cat->category_name_ar,
+                        'id'      => $cat->id,
+                        'name_ar' => $cat->name_ar,
                     ] : null,
                 ];
             })

@@ -21,6 +21,11 @@ import {
   laravelPostBlob,
 } from '@/integrations/laravel/client';
 import { getAccessToken } from '@/services/authService';
+import type {
+  ActivityVisualLayout,
+  UpdateActivityVisualLayoutPayload,
+  UploadActivityVisualLayoutBackgroundResponse,
+} from '@/types/activityVisualLayout';
 
 export interface PaginatedMeta {
   current_page?: number;
@@ -57,6 +62,25 @@ const toQueryParams = (p?: Record<string, unknown>) => {
 };
 
 const wrap = <T,>(data: T): AxiosLikeResponse<T> => ({ data });
+
+export const getActivityVisualLayout = async (activityId: number) =>
+  wrap(await laravelGet<ActivityVisualLayout | null>(`/admin/activities/${activityId}/visual-layout`));
+
+export const updateActivityVisualLayout = async (activityId: number, payload: UpdateActivityVisualLayoutPayload) =>
+  wrap(await laravelPut<ActivityVisualLayout>(`/admin/activities/${activityId}/visual-layout`, payload));
+
+export const uploadActivityVisualLayoutBackground = async (activityId: number, file: File, pageKey?: string | null) => {
+  const formData = new FormData();
+  formData.append('background_image', file);
+  if (pageKey) formData.append('page_key', pageKey);
+  return wrap(await laravelPost<UploadActivityVisualLayoutBackgroundResponse>(`/admin/activities/${activityId}/visual-layout/background`, formData, { timeout: 30000 }));
+};
+
+export const removeActivityVisualLayoutBackground = async (activityId: number, pageKey?: string | null) =>
+  wrap(await laravelDelete<ActivityVisualLayout | null>(`/admin/activities/${activityId}/visual-layout/background${pageKey ? `?page_key=${encodeURIComponent(pageKey)}` : ''}`));
+
+export const deleteActivityVisualLayout = async (activityId: number) =>
+  wrap(await laravelDelete<null>(`/admin/activities/${activityId}/visual-layout`));
 
 export const adminApi = {
   // Areas
@@ -135,6 +159,13 @@ export const adminApi = {
     list: async () => wrap(await laravelGet('/admin/activities')),
     update: async (id: number, d: Record<string, unknown>) =>
       wrap(await laravelPut(`/admin/activities/${id}`, d)),
+  },
+  activityVisualLayouts: {
+    get: getActivityVisualLayout,
+    update: updateActivityVisualLayout,
+    uploadBackground: uploadActivityVisualLayoutBackground,
+    removeBackground: removeActivityVisualLayoutBackground,
+    delete: deleteActivityVisualLayout,
   },
   // Districts
   districts: {
@@ -281,6 +312,17 @@ export const adminApi = {
       wrap(await laravelPut(`/admin/career-paths/${id}`, d)),
     remove: async (id: number) =>
       wrap(await laravelDelete(`/admin/career-paths/${id}`)),
+  },
+  // Landing-page FAQ (الأسئلة الشائعة)
+  faqs: {
+    list: async (p?: Params) =>
+      wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/admin/faqs', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/admin/faqs', d)),
+    update: async (id: number, d: Record<string, unknown>) =>
+      wrap(await laravelPut(`/admin/faqs/${id}`, d)),
+    remove: async (id: number) =>
+      wrap(await laravelDelete(`/admin/faqs/${id}`)),
   },
   // Related Values (per skill domain) — shown inside the Career Paths screens
   relatedValueSkills: {

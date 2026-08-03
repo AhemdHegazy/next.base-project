@@ -30,15 +30,33 @@ class SkillPlanController extends Controller
         'guidelines',
     ];
 
+    /**
+     * Shortest accepted body for a section description / work goal.
+     *
+     * Surfaced in the message on purpose: the default rendering names the raw
+     * `description` field and leaves the student guessing how much more to type.
+     */
+    private const TEXT_MIN = 3;
+
+    /** @return array<string, string> */
+    private static function textMessages(string $field): array
+    {
+        return [
+            "{$field}.required" => 'هذا الحقل مطلوب.',
+            "{$field}.min"      => 'النص أقصر من الحد الأدنى (' . self::TEXT_MIN . ' أحرف).',
+            "{$field}.max"      => 'النص أطول من الحد الأقصى المسموح.',
+        ];
+    }
+
     public function storeSection(Request $request, int $stepId): JsonResponse
     {
         [$plan, $step] = $this->resolveEditablePlan($stepId);
 
         $data = $request->validate([
             'item_type'   => ['required', Rule::in(self::SECTION_TYPES)],
-            'description' => ['required', 'string', 'min:3', 'max:50000'],
+            'description' => ['required', 'string', 'min:' . self::TEXT_MIN, 'max:50000'],
             'order'       => ['nullable', 'integer', 'min:0'],
-        ]);
+        ], self::textMessages('description'));
 
         $maxOrder = $plan->sections()->max('order') ?? -1;
 
@@ -59,9 +77,9 @@ class SkillPlanController extends Controller
 
         $data = $request->validate([
             'item_type'   => ['sometimes', Rule::in(self::SECTION_TYPES)],
-            'description' => ['sometimes', 'required', 'string', 'min:3', 'max:50000'],
+            'description' => ['sometimes', 'required', 'string', 'min:' . self::TEXT_MIN, 'max:50000'],
             'order'       => ['nullable', 'integer', 'min:0'],
-        ]);
+        ], self::textMessages('description'));
 
         $section->update($data);
 
@@ -85,13 +103,13 @@ class SkillPlanController extends Controller
         $data = $request->validate([
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'skill_id'    => ['nullable', 'integer', Rule::exists('skills', 'id')],
-            'goal'        => ['required', 'string', 'min:3', 'max:50000'],
+            'goal'        => ['required', 'string', 'min:' . self::TEXT_MIN, 'max:50000'],
             'activity'    => ['nullable', 'string', 'max:50000'],
             'period'      => ['nullable', 'string', 'max:255'],
             'support'     => ['nullable', 'string', 'max:50000'],
             'indicator'   => ['nullable', 'string', 'max:50000'],
             'order'       => ['nullable', 'integer', 'min:0'],
-        ]);
+        ], self::textMessages('goal'));
 
         $this->ensureCategoryBelongsToSeeding($plan, $data['category_id'] ?? null);
 
@@ -111,13 +129,13 @@ class SkillPlanController extends Controller
         $data = $request->validate([
             'category_id' => ['sometimes', 'nullable', 'integer', Rule::exists('categories', 'id')],
             'skill_id'    => ['sometimes', 'nullable', 'integer', Rule::exists('skills', 'id')],
-            'goal'        => ['sometimes', 'required', 'string', 'min:3', 'max:50000'],
+            'goal'        => ['sometimes', 'required', 'string', 'min:' . self::TEXT_MIN, 'max:50000'],
             'activity'    => ['sometimes', 'nullable', 'string', 'max:50000'],
             'period'      => ['sometimes', 'nullable', 'string', 'max:255'],
             'support'     => ['sometimes', 'nullable', 'string', 'max:50000'],
             'indicator'   => ['sometimes', 'nullable', 'string', 'max:50000'],
             'order'       => ['nullable', 'integer', 'min:0'],
-        ]);
+        ], self::textMessages('goal'));
 
         $this->ensureCategoryBelongsToSeeding($plan, $data['category_id'] ?? $work->category_id);
 

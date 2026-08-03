@@ -107,8 +107,10 @@ export default function CategoryQuestionsPage() {
   const loadMeta = useCallback(async () => {
     try {
       // The assessment comes from the route now — a shared domain no longer names one.
+      // Skills are scoped to this domain: a skill belongs to exactly one domain, and
+      // the server rejects a question whose skill sits in a different one.
       const [sRes, catRes, asmRes] = await Promise.all([
-        adminApi.skills.list(),
+        adminApi.skills.list({ category_id: catId }),
         adminApi.categories.get(catId),
         adminApi.assessments.get(asmId),
       ]);
@@ -346,7 +348,7 @@ export default function CategoryQuestionsPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="space-y-2">
         <Label>نص السؤال (عربي)</Label>
         <Textarea value={form.text_ar} onChange={(e) => { setForm({ ...form, text_ar: e.target.value }); clearFieldError('text_ar'); }} rows={3} />
@@ -360,9 +362,19 @@ export default function CategoryQuestionsPage() {
       <div className="space-y-2">
         <Label>المهارة</Label>
         <Select value={form.skill_id || undefined} onValueChange={(v) => { setForm({ ...form, skill_id: v }); clearFieldError('skill_id'); }}>
-          <SelectTrigger className={cn(fieldErrors.skill_id && 'border-destructive')}><SelectValue placeholder="اختر مهارة" /></SelectTrigger>
+          <SelectTrigger className={cn(fieldErrors.skill_id && 'border-destructive')} disabled={skills.length === 0}>
+            <SelectValue placeholder={skills.length === 0 ? 'لا توجد مهارات في هذا المجال' : 'اختر مهارة'} />
+          </SelectTrigger>
           <SelectContent>{skills.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>)}</SelectContent>
         </Select>
+        {skills.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            المهارات المعروضة هي مهارات مجال «{category?.name_ar ?? ''}» فقط.{' '}
+            <Link to="/admin/skills" className="underline">أضف مهارة لهذا المجال</Link> أولاً.
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">مهارات مجال «{category?.name_ar ?? ''}» فقط.</p>
+        )}
         <FieldError msg={fieldErrors.skill_id} />
       </div>
       <div className="space-y-2">

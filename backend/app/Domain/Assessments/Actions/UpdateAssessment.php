@@ -10,7 +10,9 @@ class UpdateAssessment
     public function execute(Assessment $assessment, array $data): Assessment
     {
         if (array_key_exists('title_en', $data)) {
-            $data['slug'] = Str::slug($data['title_en']);
+            // Arabic-only titles slug to '', and assessments.slug is UNIQUE —
+            // go through the model's de-duplicating helper rather than Str::slug.
+            $data['slug'] = Assessment::uniqueSlug($data['title_en'], $assessment->id);
         }
         $assessment->update($data);
         return $assessment->fresh();

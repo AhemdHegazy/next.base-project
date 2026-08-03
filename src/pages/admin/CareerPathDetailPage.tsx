@@ -238,7 +238,7 @@ export default function CareerPathDetailPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="space-y-2">
         <Label>الاسم</Label>
         <Input

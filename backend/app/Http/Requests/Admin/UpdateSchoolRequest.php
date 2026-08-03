@@ -17,7 +17,7 @@ class UpdateSchoolRequest extends FormRequest
             'department_id' => 'sometimes|exists:departments,id',
             'area_id'       => 'sometimes|exists:areas,id',
             'name_ar'       => 'sometimes|string|max:255',
-            'name_en'       => 'sometimes|string|max:255',
+            'name_en'       => 'sometimes|nullable|string|max:255',
             'address'       => 'nullable|string|max:500',
         ];
     }

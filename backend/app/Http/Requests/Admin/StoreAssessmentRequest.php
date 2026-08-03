@@ -12,7 +12,7 @@ class StoreAssessmentRequest extends FormRequest
     {
         return [
             'title_ar'         => 'required|string|max:255',
-            'title_en'         => 'required|string|max:255',
+            'title_en'         => 'nullable|string|max:255',
             'description_ar'   => 'nullable|string',
             'description_en'   => 'nullable|string',
             'duration_minutes' => 'nullable|integer|min:1|max:480',

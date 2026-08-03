@@ -168,7 +168,7 @@ class SkillPlanLoader
             })->all();
 
         $skillScores = AttemptSkillScore::where('attempt_id', $attempt->id)
-            ->with(['skill:id,name_ar,name_en,icon,color'])
+            ->with(['skill:id,name_ar,name_en,icon,color,category_id'])
             ->orderByDesc('score_percentage')
             ->get()
             ->map(fn ($ss) => [
@@ -177,6 +177,7 @@ class SkillPlanLoader
                 'name_en'          => $ss->skill?->name_en,
                 'icon'             => $ss->skill?->icon,
                 'color'            => $ss->skill?->color,
+                'category_id'      => $ss->skill?->category_id,
                 'earned_points'    => (int) $ss->earned_points,
                 'total_points'     => (int) $ss->total_points,
                 'score_percentage' => (float) $ss->score_percentage,
@@ -212,14 +213,17 @@ class SkillPlanLoader
             ->map(fn ($c) => ['id' => $c->id, 'name_ar' => $c->name_ar, 'name_en' => $c->name_en])
             ->all();
 
+        // category_id rides along so the plan UI can filter skills by the domain
+        // the student picked, the same way career paths already do.
         $skills = Skill::orderBy('name_ar')
-            ->get(['id', 'name_ar', 'name_en', 'icon', 'color'])
+            ->get(['id', 'name_ar', 'name_en', 'icon', 'color', 'category_id'])
             ->map(fn ($s) => [
-                'id'      => $s->id,
-                'name_ar' => $s->name_ar,
-                'name_en' => $s->name_en,
-                'icon'    => $s->icon,
-                'color'   => $s->color,
+                'id'          => $s->id,
+                'name_ar'     => $s->name_ar,
+                'name_en'     => $s->name_en,
+                'icon'        => $s->icon,
+                'color'       => $s->color,
+                'category_id' => $s->category_id,
             ])->all();
 
         return [

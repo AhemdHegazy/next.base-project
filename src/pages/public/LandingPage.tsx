@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/accordion'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { LangProvider, useLang } from '@/contexts/LangContext'
+import { formatNumber } from '@/lib/format-ar';
 
 // ── Content data ────────────────────────────────────────────────────────────
 const SKILL_BANNERS = [
@@ -69,8 +70,6 @@ const METHODOLOGY_ITEMS = [
 
 const PARTNER_LOGOS = [
   '/branding/logo-2.png',
-  '/branding/logo-3.png',
-  '/branding/logo-4.png',
   '/branding/logo-5.png',
   '/branding/logo-6.png',
   '/branding/logo-7.png',
@@ -259,11 +258,46 @@ function useStats() {
   return stats
 }
 
+// ── FAQ hook ─────────────────────────────────────────────────────────────────
+interface ApiFaq {
+  id: number
+  question_ar: string
+  question_en?: string | null
+  answer_ar: string
+  answer_en?: string | null
+}
+/**
+ * Admin-managed FAQ, ordered server-side. Stays null until the request settles so
+ * the accordion can fall back to the bundled `faq.q*` copy on a failed or empty fetch
+ * instead of rendering an empty section.
+ */
+function useFaqs() {
+  const [faqs, setFaqs] = useState<ApiFaq[] | null>(null)
+  useEffect(() => {
+    fetch('/api/v1/public/faqs')
+      .then(r => r.json())
+      .then(d => setFaqs(Array.isArray(d?.data) ? d.data : null))
+      .catch(() => setFaqs(null))
+  }, [])
+  return faqs
+}
+
 // ── Inner component (uses useLang) ───────────────────────────────────────────
 function LandingContent() {
   const navigate = useNavigate()
   const { t, lang, setLang, isRtl } = useLang()
   const stats = useStats()
+  const faqs = useFaqs()
+
+  // English is optional per row, so an untranslated entry falls back to the Arabic copy
+  // rather than collapsing to an empty accordion row.
+  const faqItems = faqs?.length
+    ? faqs.map(f => ({
+        key: `faq-${f.id}`,
+        q: (lang === 'en' ? f.question_en : f.question_ar) || f.question_ar,
+        a: (lang === 'en' ? f.answer_en : f.answer_ar) || f.answer_ar,
+      }))
+    : FAQ_KEYS.map(k => ({ key: k, q: t(k), a: t(k.replace('.q', '.a')) }))
   const [partnerApi, setPartnerApi] = useState<CarouselApi>()
   const [activePartnerIdx, setActivePartnerIdx] = useState(0)
 
@@ -323,7 +357,7 @@ function LandingContent() {
 
         <div className="relative z-10 text-center px-4 max-w-4xl mx-auto">
           <span className="inline-block px-4 py-1.5 rounded-full bg-[#e86a4a]/20 text-[#f5c1a2] text-sm font-medium mb-6 border border-[#e86a4a]/30 animate-pulse">
-            برنامج رحلة المؤثر المهاري ✦
+            برنامج رحلة المعرفة بمهارات المستقبل ✦
           </span>
           <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold text-white mb-6 leading-tight">
             {t('hero.title')}
@@ -387,7 +421,7 @@ function LandingContent() {
               <img src="/branding/banner.png" alt="منهجية بناء القياس" className="w-full rounded-2xl shadow-xl object-contain hover:scale-[1.01] transition-transform duration-500" />
             </div>
             <div className={isRtl ? 'order-1' : 'order-2'}>
-              <span className="text-sm font-medium text-[#38a093] uppercase tracking-wider">القياس</span>
+              <span className="text-sm font-medium text-[#38a093] uppercase tracking-wider">القياس المهاري للطلاب</span>
               <h2 className="text-3xl sm:text-4xl font-bold text-foreground mt-2 mb-3 leading-snug">
                 منهجية بناء القياس
               </h2>
@@ -460,7 +494,7 @@ function LandingContent() {
             <div className="text-right mb-10">
           <p className="text-sm font-semibold text-gray-400 uppercase tracking-widest mb-1">وصف أنشطة رحلة المستفيد</p>
           <h2 className="text-3xl sm:text-4xl font-bold text-primary" >
-          رحلة المؤثر المهاري{' '}
+          رحلة المعرفة بمهارات المستقبل{' '}
           <span className="text-[#38a093]">(35 ساعة)</span>
           </h2>
         </div>
@@ -618,8 +652,12 @@ function LandingContent() {
                 </CarouselItem>
               ))}
             </CarouselContent>
-            <CarouselPrevious className="hidden sm:flex" />
-            <CarouselNext className="hidden sm:flex" />
+            {/* The arrows default to `-left-12`/`-right-12` — 48px *outside* the
+                track. Inside a `max-w-7xl` container that only leaves room once the
+                viewport exceeds 1280 + 96px, so below `2xl` they overhang the page
+                edge; keep them inset until there is genuinely room beside the track. */}
+            <CarouselPrevious className="hidden sm:flex left-1 2xl:-left-12" />
+            <CarouselNext className="hidden sm:flex right-1 2xl:-right-12" />
           </Carousel>
         </div>
       </section>
@@ -652,7 +690,7 @@ function LandingContent() {
                   <item.Icon size={40} strokeWidth={1.5} color={item.color} />
                 </div>
                 <p className="text-4xl font-bold text-white mb-1">
-                  {item.value !== undefined && item.value !== null ? item.value.toLocaleString('ar-SA') : '—'}
+                  {formatNumber(item.value)}
                 </p>
                 <p className="text-[#c4cfcf] text-sm group-hover:text-white/90 transition-colors duration-300">{item.label}</p>
               </div>
@@ -699,23 +737,20 @@ function LandingContent() {
             <h2 className="text-3xl sm:text-4xl font-bold text-foreground mt-2">{t('faq.subtitle')}</h2>
           </div>
           <Accordion type="single" collapsible className="space-y-3">
-            {FAQ_KEYS.map((qKey, idx) => {
-              const aKey = qKey.replace('.q', '.a')
-              return (
-                <AccordionItem
-                  key={qKey}
-                  value={`item-${idx}`}
-                  className="border border-border rounded-xl px-4 overflow-hidden hover:border-[#38a093]/40 hover:shadow-sm transition-all duration-300"
-                >
-                  <AccordionTrigger className="text-start font-semibold text-foreground hover:no-underline hover:text-[#38a093] py-4 transition-colors duration-200">
-                    {t(qKey)}
-                  </AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground leading-relaxed pb-4">
-                    {t(aKey)}
-                  </AccordionContent>
-                </AccordionItem>
-              )
-            })}
+            {faqItems.map((item, idx) => (
+              <AccordionItem
+                key={item.key}
+                value={`item-${idx}`}
+                className="border border-border rounded-xl px-4 overflow-hidden hover:border-[#38a093]/40 hover:shadow-sm transition-all duration-300"
+              >
+                <AccordionTrigger className="text-start font-semibold text-foreground hover:no-underline hover:text-[#38a093] py-4 transition-colors duration-200">
+                  {item.q}
+                </AccordionTrigger>
+                <AccordionContent className="text-muted-foreground leading-relaxed pb-4">
+                  {item.a}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
           </Accordion>
         </div>
       </section>
@@ -753,8 +788,9 @@ function LandingContent() {
                 )
               })}
             </CarouselContent>
-            <CarouselPrevious className="hidden sm:flex" />
-            <CarouselNext className="hidden sm:flex" />
+            {/* See the skills carousel above: inset until `2xl` leaves room outside. */}
+            <CarouselPrevious className="hidden sm:flex left-1 2xl:-left-12" />
+            <CarouselNext className="hidden sm:flex right-1 2xl:-right-12" />
           </Carousel>
         </div>
       </section>
@@ -774,7 +810,7 @@ function LandingContent() {
                 onError={e => { (e.target as HTMLImageElement).src = '/branding/logo.png' }}
               />
               <p className="text-sm text-[#8fa8b0] leading-relaxed max-w-sm">
-                برنامج رحلة المؤثر المهاري — مبادرة وطنية لاكتشاف وتطوير مهارات طلبة المرحلة الثانوية الموهوبين، بالشراكة مع وزارة التعليم ومؤسسة سالم بن محفوظ الأهلية.
+                برنامج رحلة المعرفة بمهارات المستقبل — مبادرة وطنية لاكتشاف وتطوير مهارات طلبة المرحلة الثانوية الموهوبين، بالشراكة مع وزارة التعليم .
               </p>
               {/* Social links */}
               <div className="flex items-center gap-3 mt-1">
@@ -886,7 +922,7 @@ function LandingContent() {
             <span>© {new Date().getFullYear()} مهارات المستقبل. {t('footer.rights')}</span>
             <div className="flex items-center gap-1">
               <span className="text-[#38a093]">◆</span>
-              <span>بالشراكة مع وزارة التعليم ومؤسسة سالم بن محفوظ الأهلية</span>
+              <span>بالشراكة مع وزارة التعليم </span>
             </div>
           </div>
         </div>

@@ -385,7 +385,7 @@ const AuthPage = () => {
                   <p id="otp-error" className="text-sm font-medium text-destructive mt-1">{errors.otp}</p>
                 )}
                 {otpSent && otpCountdown > 0 && (
-                  <p className="text-sm text-muted-foreground mt-1">
+                  <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">
                     Code expires in {formatCountdown(otpCountdown)}
                   </p>
                 )}

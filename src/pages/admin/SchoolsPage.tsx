@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -44,6 +44,7 @@ interface SchoolItem {
   id: number;
   name_ar: string;
   name_en: string;
+  area?: Area;
   department?: Department;
   teachers_count?: number;
   students_count?: number;
@@ -59,10 +60,11 @@ const fmtDate = (d?: string) => {
 interface FormState {
   name_ar: string;
   name_en: string;
+  area_id: number | null;
   department_id: number | null;
 }
 
-const emptyForm: FormState = { name_ar: '', name_en: '', department_id: null };
+const emptyForm: FormState = { name_ar: '', name_en: '', area_id: null, department_id: null };
 
 type SchoolsCol = 'name' | 'department' | 'teachers' | 'students' | 'created_at' | 'actions';
 const SCHOOLS_COLS: ColumnConfig<SchoolsCol>[] = [
@@ -78,8 +80,9 @@ export default function AdminSchoolsPage() {
   const { isVisible, toggleColumn, visibleColumns } = useColumnVisibility(SCHOOLS_COLS, 'admin-schools-cols');
   const [items, setItems] = useState<SchoolItem[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
-  const [allDepts, setAllDepts] = useState<Department[]>([]);
   const [filteredDepts, setFilteredDepts] = useState<Department[]>([]);
+  const [formDepts, setFormDepts] = useState<Department[]>([]);
+  const [formDeptsLoading, setFormDeptsLoading] = useState(false);
   const [meta, setMeta] = useState<PaginatedMeta | undefined>();
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -107,13 +110,6 @@ export default function AdminSchoolsPage() {
     } catch (err) { console.error(err); }
   }, []);
 
-  const loadAllDepts = useCallback(async () => {
-    try {
-      const res = await adminApi.departments.list({ per_page: 500 });
-      setAllDepts(((res.data as unknown as { data: Department[] }).data) ?? []);
-    } catch (err) { console.error(err); }
-  }, []);
-
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -131,7 +127,7 @@ export default function AdminSchoolsPage() {
     } finally { setLoading(false); }
   }, [page, search, perPage, filterAreaId, filterDeptId]);
 
-  useEffect(() => { loadAreas(); loadAllDepts(); }, [loadAreas, loadAllDepts]);
+  useEffect(() => { loadAreas(); }, [loadAreas]);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
@@ -145,19 +141,41 @@ export default function AdminSchoolsPage() {
     }
   }, [filterAreaId]);
 
+  // الإدارات التعليمية داخل نموذج الإضافة/التعديل تتبع المنطقة المختارة
+  useEffect(() => {
+    if (!form.area_id) { setFormDepts([]); return; }
+    let cancelled = false;
+    setFormDeptsLoading(true);
+    adminApi.departments.list({ area_id: form.area_id, per_page: 200 })
+      .then((r) => { if (!cancelled) setFormDepts(((r.data as unknown as { data: Department[] }).data) ?? []); })
+      .catch((e) => console.error(e))
+      .finally(() => { if (!cancelled) setFormDeptsLoading(false); });
+    return () => { cancelled = true; };
+  }, [form.area_id]);
+
   const openCreate = () => { setForm(emptyForm); setFieldErrors({}); setCreating(true); };
   const openEdit = (s: SchoolItem) => {
-    setForm({ name_ar: s.name_ar, name_en: s.name_en, department_id: s.department?.id ?? null });
+    setForm({
+      name_ar: s.name_ar,
+      name_en: s.name_en,
+      area_id: s.area?.id ?? null,
+      department_id: s.department?.id ?? null,
+    });
     setFieldErrors({});
     setEditing(s);
   };
 
   const buildPayload = () => {
-    if (!form.name_ar.trim() || !form.name_en.trim() || !form.department_id) {
+    if (!form.name_ar.trim() || !form.name_en.trim() || !form.area_id || !form.department_id) {
       toast.error('جميع الحقول مطلوبة');
       return null;
     }
-    return { name_ar: form.name_ar, name_en: form.name_en, department_id: form.department_id };
+    return {
+      name_ar: form.name_ar,
+      name_en: form.name_en,
+      area_id: form.area_id,
+      department_id: form.department_id,
+    };
   };
 
   const submitCreate = async () => {
@@ -236,7 +254,7 @@ export default function AdminSchoolsPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="space-y-2">
         <Label>الاسم (عربي)</Label>
         <Input value={form.name_ar} onChange={(e) => { clearFieldError('name_ar'); setForm({ ...form, name_ar: e.target.value }); }} className={cn(fieldErrors.name_ar && 'border-destructive')} />
@@ -248,16 +266,43 @@ export default function AdminSchoolsPage() {
         <FieldError msg={fieldErrors.name_en} />
       </div>
       <div className="space-y-2">
+        <Label>المنطقة</Label>
+        <Select
+          value={form.area_id ? String(form.area_id) : ''}
+          onValueChange={(v) => {
+            clearFieldError('area_id');
+            clearFieldError('department_id');
+            // تغيير المنطقة يُلغي الإدارة التعليمية المختارة لأنها تتبع المنطقة
+            setForm({ ...form, area_id: Number(v), department_id: null });
+          }}
+        >
+          <SelectTrigger><SelectValue placeholder="اختر المنطقة" /></SelectTrigger>
+          <SelectContent>
+            {areas.map((a) => (
+              <SelectItem key={a.id} value={String(a.id)}>{a.name_ar}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldError msg={fieldErrors.area_id} />
+      </div>
+      <div className="space-y-2">
         <Label>الإدارة التعليمية</Label>
         <Select
           value={form.department_id ? String(form.department_id) : ''}
+          disabled={!form.area_id || formDeptsLoading}
           onValueChange={(v) => { clearFieldError('department_id'); setForm({ ...form, department_id: Number(v) }); }}
         >
-          <SelectTrigger><SelectValue placeholder="اختر الإدارة التعليمية" /></SelectTrigger>
+          <SelectTrigger>
+            <SelectValue placeholder={form.area_id ? 'اختر الإدارة التعليمية' : 'اختر المنطقة أولاً'} />
+          </SelectTrigger>
           <SelectContent>
-            {allDepts.map((d) => (
-              <SelectItem key={d.id} value={String(d.id)}>{d.name_ar}</SelectItem>
-            ))}
+            {formDepts.length === 0 && !formDeptsLoading ? (
+              <div className="px-2 py-3 text-sm text-muted-foreground text-center">لا توجد إدارات تعليمية في هذه المنطقة</div>
+            ) : (
+              formDepts.map((d) => (
+                <SelectItem key={d.id} value={String(d.id)}>{d.name_ar}</SelectItem>
+              ))
+            )}
           </SelectContent>
         </Select>
         <FieldError msg={fieldErrors.department_id} />
@@ -311,7 +356,7 @@ export default function AdminSchoolsPage() {
               </Select>
             )}
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" onClick={handleExport}>
               <Download className="ml-2 h-4 w-4" /> تصدير Excel
             </Button>
@@ -413,9 +458,11 @@ export default function AdminSchoolsPage() {
           <DialogContent>
             <DialogHeader><DialogTitle>إضافة مدرسة</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -423,9 +470,11 @@ export default function AdminSchoolsPage() {
           <DialogContent>
             <DialogHeader><DialogTitle>تعديل مدرسة</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">
-              {saving ? 'جارٍ الحفظ...' : 'حفظ'}
-            </Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">
+                {saving ? 'جارٍ الحفظ...' : 'حفظ'}
+              </Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -457,6 +506,7 @@ export default function AdminSchoolsPage() {
                   {[
                     ['الاسم (عربي)', viewItem?.name_ar],
                     ['الاسم (إنجليزي)', viewItem?.name_en],
+                    ['المنطقة', viewItem?.area?.name_ar ?? '—'],
                     ['الإدارة التعليمية', viewItem?.department?.name_ar ?? '—'],
                   ].map(([label, value]) => (
                     <div key={String(label)} dir="rtl" className="flex justify-between items-center py-2">

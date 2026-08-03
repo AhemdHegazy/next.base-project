@@ -117,6 +117,25 @@ interface LightboxImage { url: string; caption?: string | null }
  * Radix dialog so its own overlay/Escape/outside-click are handled as the topmost
  * layer — closing it never dismisses the underlying resource dialog.
  */
+/**
+ * Restyles the close button `DialogContent` renders for us, rather than adding a
+ * second one next to it.
+ *
+ * It ships as a bare `X` inheriting `text-foreground` at `opacity-70`, which is
+ * near-black — invisible against this panel's `bg-black/95`. It is the last
+ * `<button>` child (the primitive appends it after `children`), so the prev/next
+ * arrows above are untouched by this selector.
+ */
+const LIGHTBOX_CLOSE_BUTTON = [
+  '[&>button:last-of-type]:z-50',
+  '[&>button:last-of-type]:flex [&>button:last-of-type]:h-11 [&>button:last-of-type]:w-11',
+  '[&>button:last-of-type]:items-center [&>button:last-of-type]:justify-center',
+  '[&>button:last-of-type]:rounded-full [&>button:last-of-type]:bg-white/15',
+  '[&>button:last-of-type]:text-white [&>button:last-of-type]:opacity-100',
+  '[&>button:last-of-type]:ring-1 [&>button:last-of-type]:ring-white/30',
+  'hover:[&>button:last-of-type]:bg-white/30',
+].join(' ');
+
 function ImageLightbox({ images, index, open, onClose, onIndex }: {
   images: LightboxImage[];
   index: number;
@@ -144,7 +163,11 @@ function ImageLightbox({ images, index, open, onClose, onIndex }: {
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
         dir="rtl"
-        className="max-w-[96vw] w-[96vw] max-h-[95vh] h-[95vh] p-2 bg-black/95 border-0 flex items-center justify-center"
+        scrollable={false}
+        className={cn(
+          'max-w-[96vw] w-[96vw] max-h-[95vh] h-[95vh] p-2 bg-black/95 border-0 flex items-center justify-center',
+          LIGHTBOX_CLOSE_BUTTON,
+        )}
       >
         <DialogTitle className="sr-only">عارض الصور</DialogTitle>
         {img && (
@@ -375,7 +398,7 @@ export default function StudentWorkshopsPage() {
         ?? (res.data as unknown as SupportingResource[]);
       setItems(Array.isArray(data) ? data : []);
     } catch {
-      toast.error('فشل تحميل الورش');
+      toast.error('فشل تحميل المادة الإثرائية');
     } finally {
       setLoading(false);
     }
@@ -390,7 +413,7 @@ export default function StudentWorkshopsPage() {
     <StudentLayout>
       <div className="space-y-6" dir="rtl">
         <div>
-          <h1 className="text-2xl font-bold">الورش والمرفقات المساندة</h1>
+          <h1 className="text-2xl font-bold">المادة الإثرائية والمرفقات المساندة</h1>
           <p className="text-muted-foreground text-sm mt-1">محتوى إضافي يدعم رحلتك المهارية</p>
         </div>
 
@@ -422,7 +445,7 @@ export default function StudentWorkshopsPage() {
         ) : filtered.length === 0 ? (
           <div className="text-center py-16 text-muted-foreground rounded-lg border border-dashed">
             <Library className="h-12 w-12 mx-auto opacity-40 mb-3" />
-            <p>لا توجد ورش في هذا التصنيف بعد.</p>
+            <p>لا توجد مادة إثرائية في هذا التصنيف بعد.</p>
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

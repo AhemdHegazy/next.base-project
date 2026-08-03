@@ -13,6 +13,7 @@ use App\Http\Traits\ApiResponse;
 use App\Models\AttemptCategoryScore;
 use App\Models\Category;
 use App\Models\Question;
+use App\Models\Skill;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -69,9 +70,10 @@ class CategoryController extends Controller
     {
         $questions = Question::where('category_id', $category->id)->count();
         $scores    = AttemptCategoryScore::where('category_id', $category->id)->count();
+        $skills    = Skill::where('category_id', $category->id)->count();
 
-        if ($questions > 0 || $scores > 0) {
-            abort(422, "لا يمكن حذف المجال: مرتبط بـ {$questions} سؤال و {$scores} نتيجة اختبار. احذف أو انقل المحتوى أولاً.");
+        if ($questions > 0 || $scores > 0 || $skills > 0) {
+            abort(422, "لا يمكن حذف المجال: مرتبط بـ {$skills} مهارة و {$questions} سؤال و {$scores} نتيجة اختبار. احذف أو انقل المحتوى أولاً.");
         }
 
         $category->delete();

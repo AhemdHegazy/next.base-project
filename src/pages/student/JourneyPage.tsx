@@ -9,7 +9,6 @@ import { JourneyAssessmentResultsDialog } from '@/components/journey/JourneyAsse
 import { JourneyWorldMap } from '@/components/journey/JourneyWorldMap';
 import { JourneyFlow } from '@/components/journey/JourneyFlow';
 import { JourneyPointsBar } from '@/components/journey/JourneyPointsBar';
-import { StepDetailSheet } from '@/components/journey/StepDetailSheet';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -358,7 +357,6 @@ export default function StudentJourneyPage() {
   const [resultsDialog, setResultsDialog] = useState<{ attemptId: number; title: string } | null>(null);
   // The map is the journey's front door; the list stays one tap away.
   const [view, setView] = useState<JourneyView>(() => (localStorage.getItem(VIEW_KEY) as JourneyView) ?? 'map');
-  const [sheet, setSheet] = useState<{ step: JourneyStep; stationId?: number } | null>(null);
 
   const changeView = (v: JourneyView) => {
     setView(v);
@@ -429,7 +427,7 @@ export default function StudentJourneyPage() {
         <div
           className={cn(
             'space-y-6 mx-auto',
-            view === 'map' ? 'max-w-5xl' : view === 'roadmap' ? 'max-w-6xl' : 'max-w-2xl',
+            view === 'map' ? 'max-w-5xl' : view === 'roadmap' ? 'max-w-6xl' : 'mmax-w-2xl',
           )}
           dir="rtl"
         >
@@ -533,7 +531,9 @@ export default function StudentJourneyPage() {
             {view === 'roadmap' && (
               <JourneyFlow
                 phases={data.phases}
-                onStepClick={(step, ctx) => setSheet({ step, stationId: ctx.station?.id })}
+                // Straight to the activity — same destination as the list cards.
+                // JourneyFlow only calls this for steps the student can open.
+                onStepClick={(step, ctx) => navigate(buildStepPath(step.id, ctx.station?.id))}
               />
             )}
 
@@ -543,14 +543,6 @@ export default function StudentJourneyPage() {
           </>
         )}
         </div>
-
-        <StepDetailSheet
-          step={sheet?.step ?? null}
-          stationId={sheet?.stationId}
-          mode="student"
-          open={!!sheet}
-          onOpenChange={(o) => !o && setSheet(null)}
-        />
 
         <JourneyAssessmentResultsDialog
           open={!!resultsDialog}

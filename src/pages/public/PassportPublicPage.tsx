@@ -4,6 +4,7 @@ import { Award } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { StudentPassportViewer } from '@/components/passport/StudentPassportViewer';
 import type { PassportDesignBlock, PassportValues } from '@/types/passport';
+import { formatDate } from '@/lib/format-ar';
 
 interface PassportPublicData {
   uuid: string;
@@ -108,7 +109,7 @@ export default function PassportPublicPage() {
             </div>
             {data.issued_at && (
               <p className="text-xs text-muted-foreground">
-                تاريخ الإصدار: {new Date(data.issued_at).toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' })}
+                تاريخ الإصدار: {formatDate(data.issued_at)}
               </p>
             )}
             <p className="text-xs text-muted-foreground font-mono break-all">#{data.uuid}</p>
@@ -116,7 +117,7 @@ export default function PassportPublicPage() {
         </div>
 
         <p className="text-center text-xs text-muted-foreground mt-4">
-          هذا الجواز صادر عن برنامج رحلة المؤثر المهاري
+          هذا الجواز صادر عن برنامج رحلة المعرفة بمهارات المستقبل
         </p>
       </div>
     </div>

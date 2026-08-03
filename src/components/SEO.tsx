@@ -20,9 +20,9 @@ export function SEO({ title, description, image, noindex = false }: SEOProps) {
 
   useEffect(() => {
     const isArabic = /[\u0600-\u06FF]/.test(title ?? '');
-    const siteName = isArabic ? 'رحلة المؤثر المهاري' : 'Future Skills Journey';
+    const siteName = isArabic ? 'رحلة المعرفة بمهارات المستقبل' : 'Future Skills Journey';
     const metaTitle = title ? `${siteName} | ${title}` : siteName;
-    const metaDescription = description || 'منصة رحلة المؤثر المهاري لإدارة التعلم — للمشرفين والمنسقين والميسرين والطلاب.';
+    const metaDescription = description || 'منصة رحلة المعرفة بمهارات المستقبل لإدارة التعلم — للمشرفين والمنسقين والميسرين والطلاب.';
     const ogImage = image || '';
 
     // Update document title

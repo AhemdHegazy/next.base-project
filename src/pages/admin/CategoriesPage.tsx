@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -172,7 +172,7 @@ export default function CategoriesPage() {
   );
 
   const FormBody = () => (
-    <div className="space-y-4 mt-4">
+    <div className="space-y-4 mt-4 mb-4">
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label>الاسم (عربي)</Label>
@@ -278,7 +278,9 @@ export default function CategoriesPage() {
           <DialogContent className="max-w-lg">
             <DialogHeader><DialogTitle>إضافة مجال</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitCreate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitCreate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 
@@ -286,7 +288,9 @@ export default function CategoriesPage() {
           <DialogContent className="max-w-lg">
             <DialogHeader><DialogTitle>تعديل مجال</DialogTitle></DialogHeader>
             {FormBody()}
-            <Button onClick={submitUpdate} disabled={saving} className="w-full mt-2">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            <DialogFooter>
+              <Button onClick={submitUpdate} disabled={saving} className="w-full">{saving ? 'جارٍ الحفظ...' : 'حفظ'}</Button>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
 

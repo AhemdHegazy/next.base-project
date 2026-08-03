@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowRight, CheckCircle, Clock, Lock } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, CheckCircle, Clock, Lock } from 'lucide-react';
 import { StudentLayout } from '@/components/student/StudentLayout';
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { STATUS_LABEL, STATUS_COLOR } from '@/types/journey';
-import type { StepSubmissionSummary } from '@/types/journey';
+import type { JourneyData, StepSubmissionSummary } from '@/types/journey';
+import { stepNeighbors, stepPath } from '@/lib/journey-progress';
+import { shouldRenderVisualActivity } from '@/lib/activity-visual-layout';
 
 import GuidedReadingStep from '@/components/journey/steps/GuidedReadingStep';
 import SkillPlanStep from '@/components/journey/steps/SkillPlanStep';
@@ -16,6 +18,7 @@ import AssessmentStep from '@/components/journey/steps/AssessmentStep';
 import CommunityForumStep from '@/components/journey/steps/CommunityForumStep';
 import { ActivityRenderer } from '@/components/journey/ActivityRenderer';
 import { isMigratedActivityType, type ActivityResource } from '@/components/journey/activityRegistry';
+import type { AssessmentVisualAction } from '@/components/journey/ActivityVisualCanvas';
 
 /**
  * Types migrated to the unified ActivityRenderer contract render through
@@ -70,6 +73,7 @@ export interface CompassCategoryItem {
   category_id: number;
   name_ar: string;
   name_en?: string | null;
+  description_ar?: string | null;
   score_percentage: number;
   earned_points: number;
   total_points: number;
@@ -147,7 +151,9 @@ export default function StepViewPage() {
   const navigate = useNavigate();
 
   const [payload, setPayload] = useState<StepViewPayload | null>(null);
+  const [journeyData, setJourneyData] = useState<JourneyData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [startingAssessment, setStartingAssessment] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -162,8 +168,91 @@ export default function StepViewPage() {
 
   useEffect(load, [stepId]);
 
+  // Loaded for every activity, not just approved ones: the prev/next bar is
+  // permanent chrome now, so an untouched activity needs its neighbours too.
+  // Status stays in the deps so an approval refreshes the locks and titles.
+  useEffect(() => {
+    if (!payload?.step.id) {
+      setJourneyData(null);
+      return;
+    }
+
+    let active = true;
+    studentApi.journey()
+      .then(r => {
+        if (!active) return;
+        const d = r.data as JourneyData | { data: JourneyData };
+        setJourneyData('phases' in (d as JourneyData) ? (d as JourneyData) : (d as { data: JourneyData }).data);
+      })
+      .catch(() => setJourneyData(null));
+
+    return () => { active = false; };
+  }, [payload?.submission?.status, payload?.step.id]);
+
   const submission = payload?.submission;
   const status = submission?.status;
+  // The activities either side of this one on the sheet — plain journey order,
+  // so an approved activity still links to the one that follows it rather than
+  // jumping the student back to the journey's current step.
+  const neighbors = payload && journeyData
+    ? stepNeighbors(journeyData.phases, payload.step.id)
+    : { prev: null, next: null };
+  const asLink = (s: typeof neighbors.next) =>
+    s ? { title: s.title_ar, path: stepPath(s.stepId, s.stationId), locked: s.is_locked } : null;
+  const prevActivity = asLink(neighbors.prev);
+  const nextActivity = asLink(neighbors.next);
+  const assessmentVisualState: AssessmentVisualAction['state'] =
+    payload?.current_attempt?.status === 'completed' || status === 'submitted' || status === 'approved'
+      ? 'assessment_completed'
+      : payload?.current_attempt?.status === 'in_progress'
+        ? 'assessment_in_progress'
+        : 'assessment_not_started';
+
+  const handleAssessmentVisualAction = async () => {
+    if (!payload?.assessment_id) {
+      toast.error('لم يتم ربط هذا القياس بعد — تواصل مع الميسر');
+      return;
+    }
+
+    if (assessmentVisualState === 'assessment_completed') {
+      if (!payload.current_attempt?.id) {
+        toast.error('لم يتم العثور على محاولة القياس لعرض النتائج');
+        return;
+      }
+      navigate(`/assessment/${payload.current_attempt.id}/results`, { state: { stepId: payload.step.id } });
+      return;
+    }
+
+    if (payload.current_attempt?.status === 'in_progress') {
+      navigate(`/assessment/${payload.current_attempt.id}/take`, { state: { stepId: payload.step.id } });
+      return;
+    }
+
+    setStartingAssessment(true);
+    try {
+      const res = await studentApi.attempts.start(payload.assessment_id);
+      const raw = res.data as { data?: Record<string, unknown> } & Record<string, unknown>;
+      const data = (raw.data ?? raw) as { attempt_id?: number };
+      if (!data.attempt_id) throw new Error('missing attempt id');
+      navigate(`/assessment/${data.attempt_id}/take`, { state: { stepId: payload.step.id, assessmentData: data } });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'فشل بدء القياس');
+    } finally {
+      setStartingAssessment(false);
+    }
+  };
+
+  const usesVisualActivityRenderer = payload?.activity
+    ? isMigratedActivityType(payload.step.type) || shouldRenderVisualActivity(payload.step.type, payload.activity.visual_layout)
+    : false;
+  const assessmentAction = payload && ['assessment', 'assessment_pre', 'assessment_post'].includes(payload.step.type)
+    ? {
+        state: assessmentVisualState,
+        onClick: handleAssessmentVisualAction,
+        loading: startingAssessment,
+        disabled: startingAssessment,
+      } satisfies AssessmentVisualAction
+    : undefined;
 
   return (
     <StudentLayout title={payload?.step.title_ar ?? 'النشاط'}>
@@ -196,10 +285,81 @@ export default function StepViewPage() {
             <TeacherNote note={submission?.teacher_note_ar} />
 
             {/* Step content */}
-            {payload.activity && isMigratedActivityType(payload.step.type) ? (
-              <ActivityRenderer activity={payload.activity} submission={submission ?? null} onRefresh={load} />
+            {payload.activity && usesVisualActivityRenderer ? (
+              <ActivityRenderer
+                activity={payload.activity}
+                submission={submission ?? null}
+                onRefresh={load}
+                assessmentAction={assessmentAction}
+              />
             ) : (
               <StepComponent payload={payload} onRefresh={load} />
+            )}
+
+            {/* Walk the sheet in order — available on every activity, whatever its status. */}
+            {(prevActivity || nextActivity) && (
+              <nav
+                aria-label="التنقل بين الأنشطة"
+                className="flex items-stretch gap-2 border-t pt-4"
+              >
+                {prevActivity ? (
+                  <Button
+                    asChild={!prevActivity.locked}
+                    variant="outline"
+                    disabled={prevActivity.locked}
+                    className="h-auto min-w-0 flex-1 justify-start py-2.5"
+                  >
+                    {prevActivity.locked ? (
+                      <span className="flex items-center">
+                        <Lock className="ml-2 h-4 w-4 shrink-0" />
+                        <span className="min-w-0 text-right">
+                          <span className="block text-[11px] text-muted-foreground">النشاط السابق</span>
+                          <span className="block truncate text-sm font-medium">{prevActivity.title}</span>
+                        </span>
+                      </span>
+                    ) : (
+                      <Link to={prevActivity.path}>
+                        <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
+                        <span className="min-w-0 text-right">
+                          <span className="block text-[11px] text-muted-foreground">النشاط السابق</span>
+                          <span className="block truncate text-sm font-medium">{prevActivity.title}</span>
+                        </span>
+                      </Link>
+                    )}
+                  </Button>
+                ) : (
+                  <div className="flex-1" />
+                )}
+
+                {nextActivity ? (
+                  <Button
+                    asChild={!nextActivity.locked}
+                    variant={nextActivity.locked ? 'outline' : 'default'}
+                    disabled={nextActivity.locked}
+                    className="h-auto min-w-0 flex-1 justify-end py-2.5"
+                  >
+                    {nextActivity.locked ? (
+                      <span className="flex items-center">
+                        <span className="min-w-0 text-left">
+                          <span className="block text-[11px] text-muted-foreground">النشاط التالي — مقفل</span>
+                          <span className="block truncate text-sm font-medium">{nextActivity.title}</span>
+                        </span>
+                        <Lock className="mr-2 h-4 w-4 shrink-0" />
+                      </span>
+                    ) : (
+                      <Link to={nextActivity.path}>
+                        <span className="min-w-0 text-left">
+                          <span className="block text-[11px] opacity-80">النشاط التالي</span>
+                          <span className="block truncate text-sm font-medium">{nextActivity.title}</span>
+                        </span>
+                        <ArrowLeft className="mr-2 h-4 w-4 shrink-0" />
+                      </Link>
+                    )}
+                  </Button>
+                ) : (
+                  <div className="flex-1" />
+                )}
+              </nav>
             )}
           </>
         )}

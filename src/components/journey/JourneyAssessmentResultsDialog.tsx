@@ -24,6 +24,7 @@ interface SkillScore {
   earned_points: number;
   total_points: number;
   score_percentage: number;
+  level: Level | null;
 }
 interface ResultsData {
   attempt: { total_score_percentage: number; passed: boolean; level: Level | null };
@@ -132,6 +133,7 @@ function SkillScoreCard({
   earned,
   total,
   color,
+  level,
   isBest,
 }: {
   rank: number;
@@ -140,6 +142,7 @@ function SkillScoreCard({
   earned: number;
   total: number;
   color?: string;
+  level?: Level | null;
   isBest?: boolean;
 }) {
   const fill = color && /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : undefined;
@@ -159,6 +162,11 @@ function SkillScoreCard({
             <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-primary/40 text-primary gap-0.5">
               <Trophy className="h-2.5 w-2.5" />
               الأعلى
+            </Badge>
+          )}
+          {level && (
+            <Badge style={{ backgroundColor: level.color, color: '#fff' }} className="text-[9px] px-1.5 py-0 shrink-0">
+              {level.name_ar}
             </Badge>
           )}
           <span className="text-sm font-bold tabular-nums shrink-0" style={fill ? { color: fill } : undefined}>
@@ -220,6 +228,7 @@ export function JourneyAssessmentResultsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir="rtl"
+        scrollable={false}
         className="mmax-w-3xl w-[calc(100vw-2rem)] sm:w-full p-0 gap-0 flex flex-col max-h-[min(90vh,820px)] overflow-hidden [&>button]:left-4 [&>button]:right-auto [&>button]:end-auto"
       >
         <DialogHeader className="shrink-0 space-y-1 px-6 pt-6 pb-4 border-b border-border/60 bg-muted/20 text-right">
@@ -283,6 +292,7 @@ export function JourneyAssessmentResultsDialog({
                         earned={ss.earned_points}
                         total={ss.total_points}
                         color={ss.skill?.color}
+                        level={ss.level}
                         isBest={i === 0}
                       />
                     ))}

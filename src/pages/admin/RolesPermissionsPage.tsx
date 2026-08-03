@@ -250,7 +250,7 @@ export default function AdminRolesPermissionsPage() {
       <Dialog open={creating} onOpenChange={(open) => { if (!open) { setCreating(false); setFieldErrors({}); } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>إنشاء دور</DialogTitle></DialogHeader>
-          <div className="space-y-4 mt-4">
+          <div className="space-y-4 mt-4 mb-4">
             <div className="space-y-2">
               <Label>اسم الدور</Label>
               <Input value={roleName} onChange={(e) => { setRoleName(e.target.value); clearFieldError('name'); }} placeholder="مثال: مشرف" />
@@ -265,7 +265,7 @@ export default function AdminRolesPermissionsPage() {
       <Dialog open={!!editing} onOpenChange={(open) => { if (!open) { setEditing(null); setFieldErrors({}); } }}>
         <DialogContent>
           <DialogHeader><DialogTitle>تعديل دور</DialogTitle></DialogHeader>
-          <div className="space-y-4 mt-4">
+          <div className="space-y-4 mt-4 mb-4">
             <div className="space-y-2">
               <Label>اسم الدور</Label>
               <Input value={roleName} onChange={(e) => { setRoleName(e.target.value); clearFieldError('name'); }} />

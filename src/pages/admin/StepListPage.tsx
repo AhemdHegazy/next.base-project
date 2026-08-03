@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -23,11 +24,37 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { ActivityVisualLayoutEditor } from '@/components/admin/activity-visual/ActivityVisualLayoutEditor';
 
 interface Assessment {
   id: number;
   title_ar: string;
   title_en?: string;
+}
+
+interface Category {
+  id: number;
+  name_ar: string;
+  name_en?: string;
+}
+
+interface Skill {
+  id: number;
+  name_ar: string;
+}
+
+interface RelatedValueSkill {
+  id: number;
+  name?: string;
+  title?: string;
+  skill_id?: number | null;
+}
+
+interface CareerPath {
+  id: number;
+  name: string;
+  type: string;
+  category_id: number;
 }
 
 interface Step {
@@ -133,7 +160,7 @@ function FacilitatorTagsInput({ tags, onChange }: { tags: string[]; onChange: (t
   return (
     <div className="space-y-1">
       <Label>خيارات الميسر <span className="text-muted-foreground text-xs">(اختياري)</span></Label>
-      <div className="flex flex-wrap gap-1.5 min-h-[36px] rounded-md border bg-background px-2 py-1.5">
+      <div className="flex flex-wrap gap-1.5 min-h-[36px] rounded-md border bg-background px-2 py-1.5" dir="rtl">
         {tags.map((tag, i) => (
           <span key={i} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-sm">
             {tag}
@@ -141,7 +168,7 @@ function FacilitatorTagsInput({ tags, onChange }: { tags: string[]; onChange: (t
           </span>
         ))}
         <input
-          className="flex-1 min-w-[100px] bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className="flex-1 min-w-[100px] bg-transparent text-sm text-right outline-none placeholder:text-muted-foreground"
           placeholder="اكتب خياراً ثم Enter…"
           value={input}
           onChange={e => setInput(e.target.value)}
@@ -165,11 +192,11 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
           </p>
           <div className="space-y-1">
             <Label>التعليمات للطالب (عربي)</Label>
-            <Textarea rows={2} value={form.prompt_ar} onChange={e => setForm({ ...form, prompt_ar: e.target.value })} />
+            <Textarea dir="rtl" className="text-right" rows={2} value={form.prompt_ar} onChange={e => setForm({ ...form, prompt_ar: e.target.value })} />
           </div>
           <div className="space-y-1">
             <Label>التعليمات للطالب (إنجليزي)</Label>
-            <Textarea rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
+            <Textarea dir="ltr" className="text-left" rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
           </div>
         </div>
       );
@@ -179,11 +206,11 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
           <p className="text-xs font-medium text-muted-foreground">إعدادات الخطة المهارية</p>
           <div className="space-y-1">
             <Label>التعليمات للطالب (عربي)</Label>
-            <Textarea rows={2} value={form.prompt_ar} onChange={e => setForm({ ...form, prompt_ar: e.target.value })} />
+            <Textarea dir="rtl" className="text-right" rows={2} value={form.prompt_ar} onChange={e => setForm({ ...form, prompt_ar: e.target.value })} />
           </div>
           <div className="space-y-1">
             <Label>التعليمات للطالب (إنجليزي)</Label>
-            <Textarea rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
+            <Textarea dir="ltr" className="text-left" rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
           </div>
         </div>
       );
@@ -194,6 +221,8 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
           <div className="space-y-1">
             <Label>عدد المهارات الأعلى تقييماً</Label>
             <Input
+              dir="rtl"
+              className="text-right"
               type="number"
               min={1}
               max={10}
@@ -247,8 +276,14 @@ export default function StepListPage() {
 
   const [steps, setSteps] = useState<Step[]>([]);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [guidedReadingCategories, setGuidedReadingCategories] = useState<Category[]>([]);
+  const [fallbackCategories, setFallbackCategories] = useState<Category[]>([]);
+  const [knowledgeMapSkills, setKnowledgeMapSkills] = useState<Skill[]>([]);
+  const [knowledgeMapRelatedValues, setKnowledgeMapRelatedValues] = useState<RelatedValueSkill[]>([]);
+  const [compassCareerPaths, setCompassCareerPaths] = useState<CareerPath[]>([]);
   const [loading, setLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetTab, setSheetTab] = useState('details');
   const [editingStep, setEditingStep] = useState<Step | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -286,6 +321,65 @@ export default function StepListPage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    adminApi.categories.list({ per_page: 100 })
+      .then(response => {
+        const data = response.data as { data?: Category[] } | Category[];
+        const categories = Array.isArray(data) ? data : data.data ?? [];
+        setFallbackCategories(categories);
+      })
+      .catch(() => setFallbackCategories([]));
+  }, []);
+
+  useEffect(() => {
+    adminApi.skills.list({ per_page: 200 })
+      .then(response => {
+        const data = response.data as { data?: Skill[] } | Skill[];
+        setKnowledgeMapSkills(Array.isArray(data) ? data : data.data ?? []);
+      })
+      .catch(() => setKnowledgeMapSkills([]));
+
+    adminApi.relatedValueSkills.list({ per_page: 500 })
+      .then(response => {
+        const data = response.data as { data?: RelatedValueSkill[] } | RelatedValueSkill[];
+        setKnowledgeMapRelatedValues(Array.isArray(data) ? data : data.data ?? []);
+      })
+      .catch(() => setKnowledgeMapRelatedValues([]));
+
+    adminApi.careerPaths.list({ per_page: 500 })
+      .then(response => {
+        const data = response.data as { data?: CareerPath[] } | CareerPath[];
+        setCompassCareerPaths(Array.isArray(data) ? data : data.data ?? []);
+      })
+      .catch(() => setCompassCareerPaths([]));
+  }, []);
+
+  useEffect(() => {
+    const preAssessmentStep = steps.find(step =>
+      step.type === 'assessment_pre'
+      || (step.type === 'assessment' && step.config_json?.assessment_type === 'pre'),
+    );
+    const assessmentId = Number(preAssessmentStep?.config_json?.assessment_id ?? 0);
+    if (!assessmentId) {
+      setGuidedReadingCategories([]);
+      return;
+    }
+
+    let active = true;
+    adminApi.assessmentCategories.list(assessmentId)
+      .then(response => {
+        if (!active) return;
+        const data = response.data as { data?: Category[] } | Category[];
+        const categories = Array.isArray(data) ? data : data.data ?? [];
+        setGuidedReadingCategories(categories);
+      })
+      .catch(() => {
+        if (active) setGuidedReadingCategories([]);
+      });
+
+    return () => { active = false; };
+  }, [steps]);
+
   const resolveType = (s: Step): string => {
     if (s.type === 'assessment') {
       return s.config_json?.assessment_type === 'post' ? 'assessment_post' : 'assessment_pre';
@@ -322,6 +416,7 @@ export default function StepListPage() {
     setEditingStep(null);
     setForm(emptyForm);
     setFieldErrors({});
+    setSheetTab('details');
     setSheetOpen(true);
   };
 
@@ -329,6 +424,7 @@ export default function StepListPage() {
     setEditingStep(s);
     setForm(formFromStep(s));
     setFieldErrors({});
+    setSheetTab('details');
     setSheetOpen(true);
   };
 
@@ -375,6 +471,70 @@ export default function StepListPage() {
       toast.error(`فشل حذف ${noun}`);
     }
   };
+
+  const visualEditorActivity = editingStep
+    ? {
+        ...editingStep,
+        config_json: editingStep.type === 'guided_reading'
+          ? {
+              ...(editingStep.config_json ?? {}),
+              prompts: (guidedReadingCategories.length ? guidedReadingCategories : fallbackCategories).map(category => ({
+                category_id: category.id,
+                name_ar: category.name_ar,
+                name_en: category.name_en,
+              })),
+            }
+          : editingStep.type === 'community_forum'
+            ? {
+                ...(editingStep.config_json ?? {}),
+                categories: fallbackCategories.map(category => ({
+                  id: category.id,
+                  name_ar: category.name_ar,
+                  name_en: category.name_en,
+                })),
+              }
+            : editingStep.type === 'knowledge_map'
+              ? {
+                  ...(editingStep.config_json ?? {}),
+                  skills: knowledgeMapSkills.map(skill => ({
+                    id: skill.id,
+                    name_ar: skill.name_ar,
+                  })),
+                  related_values: knowledgeMapRelatedValues.map(value => ({
+                    id: value.id,
+                    name: value.name ?? value.title ?? `قيمة ${value.id}`,
+                    skill_id: value.skill_id ?? null,
+                  })),
+                }
+              : editingStep.type === 'compass'
+                ? {
+                    ...(editingStep.config_json ?? {}),
+                    compass: {
+                      categories: fallbackCategories.map(category => ({
+                        category_id: category.id,
+                        name_ar: category.name_ar,
+                        name_en: category.name_en,
+                      })),
+                    },
+                    categories: fallbackCategories.map(category => ({
+                      category_id: category.id,
+                      name_ar: category.name_ar,
+                      name_en: category.name_en,
+                    })),
+                    skills: knowledgeMapSkills.map(skill => ({
+                      id: skill.id,
+                      name_ar: skill.name_ar,
+                    })),
+                    career_paths: compassCareerPaths.map(path => ({
+                      id: path.id,
+                      name: path.name,
+                      type: path.type,
+                      category_id: path.category_id,
+                    })),
+                  }
+            : editingStep.config_json,
+      }
+    : null;
 
   // Simple drag-and-drop reorder
   const handleDragStart = (id: number) => setDragging(id);
@@ -483,16 +643,22 @@ export default function StepListPage() {
 
       {/* Step Form Sheet */}
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent side="left" className="w-full sm:max-w-lg overflow-y-auto" dir="rtl">
+        <SheetContent side="left" className="w-full sm:max-w-6xl overflow-y-auto" dir="rtl">
           <SheetHeader>
             <SheetTitle>{editingStep ? `تعديل ${noun}` : `إضافة ${nounIndef}`}</SheetTitle>
           </SheetHeader>
-          <div className="space-y-4 mt-6">
+          <Tabs value={sheetTab} onValueChange={setSheetTab} className="mt-6">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="details">بيانات النشاط</TabsTrigger>
+              <TabsTrigger value="visual" disabled={!editingStep}>التصميم التفاعلي</TabsTrigger>
+            </TabsList>
+            <TabsContent value="details" className="space-y-4">
             {/* Common fields */}
             <div className="space-y-1">
               <Label>العنوان بالعربية *</Label>
               <Input
-                className={cn(fieldErrors.title_ar && 'border-destructive')}
+                dir="rtl"
+                className={cn('text-right', fieldErrors.title_ar && 'border-destructive')}
                 value={form.title_ar}
                 onChange={e => { clearFieldError('title_ar'); setForm({ ...form, title_ar: e.target.value }); }}
               />
@@ -501,7 +667,8 @@ export default function StepListPage() {
             <div className="space-y-1">
               <Label>العنوان بالإنجليزية *</Label>
               <Input
-                className={cn(fieldErrors.title_en && 'border-destructive')}
+                dir="ltr"
+                className={cn('text-left', fieldErrors.title_en && 'border-destructive')}
                 value={form.title_en}
                 onChange={e => { clearFieldError('title_en'); setForm({ ...form, title_en: e.target.value }); }}
               />
@@ -510,10 +677,10 @@ export default function StepListPage() {
             <div className="space-y-1">
               <Label>نوع النشاط *</Label>
               <Select value={form.type} onValueChange={v => setForm({ ...form, type: v })}>
-                <SelectTrigger className={cn(fieldErrors.type && 'border-destructive')}>
+                <SelectTrigger dir="rtl" className={cn('text-right [&>span]:text-right', fieldErrors.type && 'border-destructive')}>
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent dir="rtl">
                   {Object.entries(STEP_TYPE_LABELS)
                     .filter(([v]) => !HIDDEN_STEP_TYPES.has(v))
                     .map(([v, l]) => (
@@ -527,10 +694,10 @@ export default function StepListPage() {
               <div className="space-y-1">
                 <Label>الاختبار المرتبط</Label>
                 <Select value={form.assessment_id} onValueChange={v => setForm({ ...form, assessment_id: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger dir="rtl" className="text-right [&>span]:text-right">
                     <SelectValue placeholder={assessments.length ? 'اختر الاختبار' : 'لا توجد اختبارات'} />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent dir="rtl">
                     {assessments.map(a => (
                       <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>
                     ))}
@@ -541,6 +708,8 @@ export default function StepListPage() {
             <div className="space-y-1">
               <Label>المدة (بالساعات) <span className="text-muted-foreground text-xs">(اختياري)</span></Label>
               <Input
+                dir="rtl"
+                className="text-right"
                 type="number"
                 min={0}
                 step="0.5"
@@ -552,10 +721,10 @@ export default function StepListPage() {
               <div className="space-y-1">
                 <Label>مؤشر الاعتماد *</Label>
                 <Select value={form.approval_indicator} onValueChange={v => setForm({ ...form, approval_indicator: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger dir="rtl" className="text-right [&>span]:text-right">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent dir="rtl">
                     <SelectItem value="facilitator_dropdown">ميسر (dropdown)</SelectItem>
                     <SelectItem value="automated">آلي</SelectItem>
                   </SelectContent>
@@ -583,6 +752,8 @@ export default function StepListPage() {
               <div className="space-y-1">
                 <Label>الدرجة الأعلى</Label>
                 <Input
+                  dir="rtl"
+                  className="text-right"
                   type="number"
                   min={0}
                   value={form.grade_upper}
@@ -593,6 +764,8 @@ export default function StepListPage() {
                 <div className="space-y-1">
                   <Label>الدرجة الأقل</Label>
                   <Input
+                    dir="rtl"
+                    className="text-right"
                     type="number"
                     min={0}
                     value={form.grade_lower}
@@ -605,6 +778,8 @@ export default function StepListPage() {
               <div className="space-y-1">
                 <Label>معيار المؤثر (الأعلى)</Label>
                 <Textarea
+                  dir="rtl"
+                  className="text-right"
                   rows={2}
                   placeholder="وصف معيار الحصول على الدرجة الأعلى"
                   value={form.criterion_upper_ar}
@@ -616,6 +791,8 @@ export default function StepListPage() {
               <div className="space-y-1">
                 <Label>معيار العادي (الأقل)</Label>
                 <Textarea
+                  dir="rtl"
+                  className="text-right"
                   rows={2}
                   placeholder="وصف معيار الحصول على الدرجة الأقل"
                   value={form.criterion_lower_ar}
@@ -631,7 +808,17 @@ export default function StepListPage() {
               <Button variant="outline" onClick={() => setSheetOpen(false)}>إلغاء</Button>
               <Button onClick={save} disabled={saving}>{saving ? 'جارٍ الحفظ…' : 'حفظ'}</Button>
             </div>
-          </div>
+            </TabsContent>
+            <TabsContent value="visual">
+              {visualEditorActivity ? (
+                <ActivityVisualLayoutEditor activity={visualEditorActivity} />
+              ) : (
+                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  احفظ النشاط أولا، ثم افتح تبويب التصميم التفاعلي لرفع الصورة وتحديد أماكن العناصر.
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
         </SheetContent>
       </Sheet>
 

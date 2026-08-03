@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { MessageSquareHeart, CheckCircle2, Users } from 'lucide-react';
+import { MessageSquareHeart, CheckCircle2, ChevronLeft, ChevronRight, Users } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,6 +14,15 @@ import {
   type CommunityForumCategoryRow,
   type CommunityForumContent,
 } from './CommunityForumContentView';
+import { StationPanel, StationRail, useStations, type Station } from './WorksheetStations';
+
+/** The sheet's two slides, walked one at a time. */
+const STATIONS: Station[] = [
+  { key: 'expectations', label: 'توقعاتك من المجتمع' },
+  { key: 'domains',      label: 'تحليل المجالات' },
+];
+
+const INK = '#2E4E4E';
 
 interface Category { id: number; name_ar: string; name_en?: string }
 
@@ -81,6 +90,7 @@ export default function CommunityForumStep({
   );
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const { index: station, heading, goTo, isLast } = useStations(STATIONS.length);
   const [celebrate, setCelebrate] = useState(false);
 
   useEffect(() => {
@@ -134,11 +144,14 @@ export default function CommunityForumStep({
   const submit = async () => {
     const payload = buildPayload();
 
+    // Land the student on the slide that owns the gap before naming it.
     if (!payload.community_expectations.trim()) {
+      goTo(0);
       toast.error('اكتب توقعاتك من المجتمع أولاً');
       return;
     }
     if (payload.categories.some((c) => COMMUNITY_FORUM_FIELDS.some((f) => !c[f.key]?.trim()))) {
+      goTo(1);
       toast.error('يجب ملء جميع الحقول في المجالات الأربعة');
       return;
     }
@@ -203,29 +216,39 @@ export default function CommunityForumStep({
   }
 
   return (
-    <div className="space-y-5" dir="rtl">
-      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed">
-        اكتب <strong>توقعاتك من المجتمع</strong>، ثم حلّل <strong>المجالات المهارية الأربعة</strong>:
-        وصف كل مجال، استخداماته في حياتك، وتأثيره على الفرد والمجتمع. يمكنك الحفظ كمسودة والعودة لاحقاً.
-      </div>
+    <div className="space-y-4" dir="rtl">
+      <StationRail stations={STATIONS} current={station} onGo={goTo} accent={INK} />
 
+      <StationPanel index={station} heading={heading}>
+        {station === 0 && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed">
+              اكتب <strong>توقعاتك من المجتمع</strong>، ثم حلّل <strong>المجالات المهارية الأربعة</strong>:
+              وصف كل مجال، استخداماته في حياتك، وتأثيره على الفرد والمجتمع. يمكنك الحفظ كمسودة والعودة لاحقاً.
+            </div>
+
+            {/* (أ) — the single "paper" card of the reference slide. */}
+            <div className="rounded-2xl bg-[#4E9A98] p-3 sm:p-4">
+              <section className="rounded-xl bg-[#EFECD6] p-4 shadow-md">
+                <h3 className="mb-2 flex items-center gap-2 text-base font-bold text-[#2E4E4E]">
+                  <MessageSquareHeart className="h-4 w-4 shrink-0" />
+                  (أ) اكتب توقعاتك من المجتمع
+                </h3>
+                <Textarea
+                  rows={5}
+                  dir="rtl"
+                  placeholder="ما الذي تتوقعه من مجتمع التطبيق المهاري؟"
+                  value={expectations}
+                  onChange={(e) => setExpectations(e.target.value)}
+                  className="resize-none border-[#2E4E4E]/20 bg-white/70 text-[#2E4E4E] placeholder:text-[#2E4E4E]/40 focus-visible:ring-[#86A15A]"
+                />
+              </section>
+            </div>
+          </div>
+        )}
+
+        {station === 1 && (
       <div className="space-y-4 rounded-2xl bg-[#4E9A98] p-3 sm:p-4">
-        {/* (أ) — the single "paper" card of the reference slide. */}
-        <section className="rounded-xl bg-[#EFECD6] p-4 shadow-md">
-          <h3 className="mb-2 flex items-center gap-2 text-base font-bold text-[#2E4E4E]">
-            <MessageSquareHeart className="h-4 w-4 shrink-0" />
-            (أ) اكتب توقعاتك من المجتمع
-          </h3>
-          <Textarea
-            rows={5}
-            dir="rtl"
-            placeholder="ما الذي تتوقعه من مجتمع التطبيق المهاري؟"
-            value={expectations}
-            onChange={(e) => setExpectations(e.target.value)}
-            className="resize-none border-[#2E4E4E]/20 bg-white/70 text-[#2E4E4E] placeholder:text-[#2E4E4E]/40 focus-visible:ring-[#86A15A]"
-          />
-        </section>
-
         {/* (ب) — the 2×2 domain grid. */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -277,25 +300,36 @@ export default function CommunityForumStep({
           </div>
         </div>
       </div>
+        )}
+      </StationPanel>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
+      <div className="flex items-center gap-2">
         <Button
           type="button"
-          variant="outline"
-          onClick={saveDraft}
-          disabled={savingDraft || submitting}
-          className="flex-1"
+          variant="ghost"
+          onClick={() => goTo(station - 1)}
+          disabled={station === 0 || savingDraft || submitting}
         >
+          <ChevronRight className="ml-1 h-4 w-4" />
+          السابق
+        </Button>
+
+        <div className="flex-1" />
+
+        <Button type="button" variant="outline" onClick={saveDraft} disabled={savingDraft || submitting}>
           {savingDraft ? 'جارٍ الحفظ…' : 'حفظ كمسودة'}
         </Button>
-        <Button
-          type="button"
-          onClick={submit}
-          disabled={savingDraft || submitting}
-          className="flex-1"
-        >
-          {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
-        </Button>
+
+        {isLast ? (
+          <Button type="button" onClick={submit} disabled={savingDraft || submitting}>
+            {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
+          </Button>
+        ) : (
+          <Button type="button" onClick={() => goTo(station + 1)} disabled={savingDraft || submitting}>
+            التالي
+            <ChevronLeft className="mr-1 h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       {status === 'in_progress' && (

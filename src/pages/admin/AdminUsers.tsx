@@ -473,7 +473,7 @@ export default function AdminUsersPage() {
             <DialogDescription>إعادة تعيين كلمة المرور لـ {selectedUser?.name}</DialogDescription>
           </DialogHeader>
           {tempPassword ? (
-            <div className="space-y-4 mt-4">
+            <div className="space-y-4 mt-4 mb-4">
               <p>تم إعادة تعيين كلمة المرور بنجاح لـ {selectedUser?.name}.</p>
               <div className="bg-muted p-4 rounded-lg">
                 <p className="text-sm font-medium mb-2">كلمة المرور المؤقتة:</p>

@@ -48,6 +48,7 @@ import {
   type PlanSection,
   type PlanWork,
 } from '@/types/plan';
+import { formatDateShort, formatDateTime } from '@/lib/format-ar';
 
 interface PlanListItem {
   id: number;
@@ -355,7 +356,7 @@ export default function SkillPlansPage() {
                     <TableCell>
                       <div className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Calendar className="h-3 w-3" />
-                        {p.updated_at ? new Date(p.updated_at).toLocaleDateString('ar-SA') : '—'}
+                        {formatDateShort(p.updated_at)}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -396,7 +397,7 @@ export default function SkillPlansPage() {
                 )}
                 <div className="flex items-center justify-between pt-2 border-t">
                   <span className="text-xs text-muted-foreground">
-                    {p.updated_at ? new Date(p.updated_at).toLocaleDateString('ar-SA') : ''}
+                    {formatDateShort(p.updated_at, '')}
                   </span>
                   <div className="flex gap-1">
                     <Button size="sm" variant="outline" onClick={() => openDetail(p.id)}>
@@ -452,7 +453,7 @@ export default function SkillPlansPage() {
                   {detail.submission?.approved_at && (
                     <div>
                       <p className="text-xs text-muted-foreground">تاريخ الاعتماد</p>
-                      <p className="font-medium">{new Date(detail.submission.approved_at).toLocaleString('ar-SA')}</p>
+                      <p className="font-medium">{formatDateTime(detail.submission.approved_at)}</p>
                     </div>
                   )}
                 </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { BookOpen, HelpCircle, MessageSquareText } from 'lucide-react';
+import { BookOpen, BookMarked, Check, MessagesSquare, NotebookPen, Quote } from 'lucide-react';
 import { studentApi } from '@/services/studentApiService';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -8,6 +8,12 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
+import { domainFor } from './SkillCompassRose';
+
+/** A domain's answers count as read once both halves carry a real response. */
+const MIN_CHARS = 5;
+const isComplete = (r?: CategoryResponse) =>
+  (r?.reflection.trim().length ?? 0) >= MIN_CHARS && (r?.questions.trim().length ?? 0) >= MIN_CHARS;
 
 export interface ReadingCategory {
   category_id: number;
@@ -114,9 +120,11 @@ export default function GuidedReadingStep({
     }
   };
 
+  const doneCount = categories.filter((c) => isComplete(responses[c.category_id])).length;
+
   const submit = async () => {
     const payload = buildPayload();
-    if (payload.some((r) => r.reflection.trim().length < 5 || r.questions.trim().length < 5)) {
+    if (payload.some((r) => r.reflection.trim().length < MIN_CHARS || r.questions.trim().length < MIN_CHARS)) {
       toast.error('يجب تعبئة التأمل والأسئلة لكل مجال (5 أحرف على الأقل)');
       return;
     }
@@ -144,14 +152,24 @@ export default function GuidedReadingStep({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm leading-relaxed">
-        اكتب في كل مجال: <strong>تأملك في المجال</strong> ثم <strong>أسئلتك واستفساراتك</strong> حوله.
-        يمكنك الحفظ كمسودة والعودة لاحقاً قبل الإرسال للميسر.
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+        <p className="flex-1 text-sm leading-relaxed">
+          اكتب في كل مجال: <strong>تأملك في المجال</strong> ثم <strong>أسئلتك واستفساراتك</strong> حوله.
+          يمكنك الحفظ كمسودة والعودة لاحقاً قبل الإرسال للميسر.
+        </p>
+        <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-background px-3 py-1 text-xs font-medium">
+          <BookMarked className="h-3.5 w-3.5 text-primary" />
+          <span dir="ltr" className="tabular-nums">{doneCount} / {categories.length}</span>
+          مجالات مقروءة
+        </span>
       </div>
 
-      <div className="space-y-4">
-        {categories.map((cat, index) => {
+      {/* One reading card per domain, two to a row. */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {categories.map((cat) => {
           const data = responses[cat.category_id] ?? { reflection: '', questions: '' };
+          const done = isComplete(data);
+          const DomainIcon = domainFor(cat.name_ar)?.icon ?? BookOpen;
           const prompt =
             cat.prompt_ar
             ?? `بعد مراجعة نتائجك في مجال «${cat.name_ar}»، اكتب ما فهمته وكيف يرتبط بواقعك.`;
@@ -159,30 +177,40 @@ export default function GuidedReadingStep({
           return (
             <section
               key={cat.category_id}
-              className="rounded-xl border bg-card overflow-hidden shadow-sm"
+              className={cn(
+                'flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm transition-colors',
+                // A read domain keeps a green spine, like a finished chapter.
+                done ? 'border-primary/40' : 'focus-within:border-primary/30',
+              )}
             >
-              <div className="flex items-center justify-between gap-3 px-4 py-3 bg-muted/40 border-b">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold">
-                    {index + 1}
-                  </span>
-                  <h3 className="font-semibold text-sm truncate">{cat.name_ar}</h3>
-                </div>
+              <div className="flex items-center gap-3 border-b bg-muted/40 px-4 py-3">
+                <span
+                  className={cn(
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors',
+                    done ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary',
+                  )}
+                >
+                  {done ? <Check className="h-4 w-4" /> : <DomainIcon className="h-4 w-4" />}
+                </span>
+
+                <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{cat.name_ar}</h3>
+
                 {cat.score_percentage != null && (
-                  <Badge variant="outline" className="tabular-nums shrink-0">
+                  <Badge variant="outline" className="shrink-0 tabular-nums">
                     {Math.round(cat.score_percentage)}%
                   </Badge>
                 )}
               </div>
 
-              <div className="p-4 space-y-4">
-                <div className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground leading-relaxed">
-                  {prompt}
-                </div>
+              <div className="flex flex-1 flex-col gap-4 p-4">
+                <blockquote className="flex gap-2 border-e-2 border-primary/30 pe-3 text-sm leading-relaxed text-muted-foreground">
+                  <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/50" aria-hidden />
+                  <span>{prompt}</span>
+                </blockquote>
 
                 <div className="space-y-2">
                   <label className="flex items-center gap-2 text-sm font-medium">
-                    <MessageSquareText className="h-4 w-4 text-primary shrink-0" />
+                    <NotebookPen className="h-4 w-4 shrink-0 text-primary" />
                     تأملك في المجال
                   </label>
                   <Textarea
@@ -195,9 +223,9 @@ export default function GuidedReadingStep({
                   />
                 </div>
 
-                <div className="space-y-2">
+                <div className="mt-auto space-y-2">
                   <label className="flex items-center gap-2 text-sm font-medium">
-                    <HelpCircle className="h-4 w-4 text-primary shrink-0" />
+                    <MessagesSquare className="h-4 w-4 shrink-0 text-primary" />
                     أسئلتك واستفساراتك حول هذا المجال
                   </label>
                   <Textarea

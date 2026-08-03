@@ -3,13 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>تم حصولك على بادج المؤثر المهاري</title>
+    <title>تم حصولك على بادج المعرفة بمهارات المستقبل</title>
 </head>
 <body style="font-family: 'Tajawal', Arial, sans-serif; direction: rtl; text-align: right; line-height: 1.8; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
     <div style="background-color: #f8f9fa; padding: 30px; border-radius: 8px;">
         <h1 style="color: #1F6B4C; margin-top: 0; text-align: right;">تهانينا يا {{ $name }}!</h1>
 
-        <p style="text-align: right;">حصلت على بادج المؤثر المهاري 🏅</p>
+        <p style="text-align: right;">حصلت على بادج المعرفة بمهارات المستقبل 🏅</p>
 
         @if($badgeUrl)
             <div style="text-align: center; margin: 24px 0;">

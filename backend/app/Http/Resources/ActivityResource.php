@@ -48,6 +48,15 @@ class ActivityResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $visualSettings = $this->visualLayout?->settings_json ?? [];
+        if (is_array($visualSettings['pages'] ?? null)) {
+            foreach ($visualSettings['pages'] as $key => $page) {
+                if (is_array($page) && ! empty($page['background_image_path'])) {
+                    $visualSettings['pages'][$key]['background_image_url'] = \Illuminate\Support\Facades\Storage::disk('public')->url($page['background_image_path']);
+                }
+            }
+        }
+
         return [
             'id'    => $this->id,
             'type'  => $this->type,
@@ -62,6 +71,18 @@ class ActivityResource extends JsonResource
                 $this->configExtra,
             ),
             'locked' => $this->locked,
+            'visual_layout' => $this->visualLayout
+                ? [
+                    'schema_version' => $this->visualLayout->schema_version,
+                    'background_image_url' => $this->visualLayout->background_image_url,
+                    'aspect_ratio' => $this->visualLayout->aspect_ratio,
+                    'image_fit' => $this->visualLayout->image_fit,
+                    'pending_effect' => $this->visualLayout->pending_effect,
+                    'overlay_opacity' => $this->visualLayout->overlay_opacity,
+                    'elements' => $this->visualLayout->elements_json ?? [],
+                    'settings' => $visualSettings,
+                ]
+                : null,
         ];
     }
 }

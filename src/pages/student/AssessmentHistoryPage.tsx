@@ -15,6 +15,7 @@ import {
 import { studentApi } from '@/services/studentApiService';
 import { toast } from 'sonner';
 import { BarChart2, ChevronRight, ChevronLeft, Eye, Loader2 } from 'lucide-react';
+import { formatDateShort } from '@/lib/format-ar';
 
 interface Attempt {
   id: number;
@@ -53,10 +54,7 @@ export default function AssessmentHistoryPage() {
   const attempts = paginated?.data ?? [];
   const meta     = paginated?.meta;
 
-  const formatDate = (iso: string | null) => {
-    if (! iso) return '—';
-    return new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(iso));
-  };
+  const formatDate = (iso: string | null) => formatDateShort(iso);
 
   return (
     <StudentLayout title="نتائجي السابقة">

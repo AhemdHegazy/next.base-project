@@ -11,8 +11,9 @@ class StoreSkillRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'category_id'   => 'required|exists:categories,id',
             'name_ar'       => 'required|string|max:255',
-            'name_en'       => 'required|string|max:255',
+            'name_en'       => 'nullable|string|max:255',
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
             'icon'          => 'nullable|string|max:100',

@@ -29,7 +29,7 @@ class ActivityController extends Controller
             'max_score'  => 'sometimes|integer|min:1|max:10',
             'rubric_json'=> 'sometimes|array',
             'title_ar'   => 'sometimes|string|max:255',
-            'title_en'   => 'sometimes|string|max:255',
+            'title_en'   => 'sometimes|nullable|string|max:255',
         ]);
 
         $minScore = $data['min_score'] ?? $activity->min_score;

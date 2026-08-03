@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StudentLayout } from '@/components/student/StudentLayout';
 import { studentApi } from '@/services/studentApiService';
 import { Badge } from '@/components/ui/badge';
+import { formatDateShort } from '@/lib/format-ar';
 
 interface Grade {
   id: number;
@@ -75,7 +76,7 @@ export default function StudentGradesPage() {
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">{g.notes ?? '—'}</td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {new Date(g.graded_at).toLocaleDateString('ar-SA')}
+                      {formatDateShort(g.graded_at)}
                     </td>
                   </tr>
                 ))}

@@ -186,7 +186,7 @@ export default function AdminLogin() {
           <div className="hidden lg:block text-right mb-8">
             <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: ACCENT }}>لوحة المشرف</p>
             <h1 className="text-3xl font-bold text-gray-900 dark:text-white leading-tight">
-              رحلة المؤثر المهاري
+              رحلة المعرفة بمهارات المستقبل
             </h1>
             <p className="text-gray-400 text-sm mt-1">Influential Skills Journey — Admin Portal</p>
           </div>

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Activity extends Model
 {
@@ -64,6 +65,18 @@ class Activity extends Model
     public function groupPosts(): HasMany
     {
         return $this->hasMany(GroupPost::class, 'step_id');
+    }
+
+    public function visualLayout(): HasOne
+    {
+        return $this->hasOne(ActivityVisualLayout::class);
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Activity $activity): void {
+            $activity->visualLayout?->delete();
+        });
     }
 
     // ── Helper ───────────────────────────────────────────────────────────────

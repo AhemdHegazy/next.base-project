@@ -12,7 +12,7 @@ class UpdateCategoryRequest extends FormRequest
     {
         return [
             'name_ar'       => 'sometimes|string|max:255',
-            'name_en'       => 'sometimes|string|max:255',
+            'name_en'       => 'sometimes|nullable|string|max:255',
             'description_ar' => 'nullable|string',
             'description_en' => 'nullable|string',
             'color'         => 'nullable|string|max:9',

@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\Activity;
 use App\Models\StepSubmission;
+use App\Models\User;
+use App\Notifications\GenericNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class AttendanceController extends Controller
 {
@@ -79,6 +82,12 @@ class AttendanceController extends Controller
                     'approved_at'     => now(),
                     'teacher_note_ar' => $row['note_ar'] ?? null,
                 ]);
+
+                // Only on a real transition, so re-saving a roster does not
+                // re-notify students who were already marked present.
+                if ($sub->wasChanged('status')) {
+                    $this->notifyStudentOfAttendance($sub, $step);
+                }
             } else {
                 // Mark absent — reset to not_started if previously approved by attendance
                 if ($sub->status === 'approved' && $sub->approved_by === $teacher->id) {
@@ -88,5 +97,33 @@ class AttendanceController extends Controller
         }
 
         return $this->successResponse(null);
+    }
+
+    /**
+     * Tell the student their attendance was recorded and the step is approved.
+     *
+     * Marking a roster present approves the step exactly like
+     * `SubmissionController@approve` does, but that path notifies the student and
+     * this one never did — so an approved «اللقاء التعريفي» changed silently and
+     * the student had no signal it had unlocked.
+     *
+     * Best-effort: a notification failure must never fail the roster the teacher
+     * just saved.
+     */
+    private function notifyStudentOfAttendance(StepSubmission $sub, Activity $step): void
+    {
+        try {
+            User::find($sub->student_id)?->notify(new GenericNotification(
+                type: 'activity',
+                title: 'تم اعتماد حضورك',
+                description: 'تم تسجيل حضورك في: '.$step->title_ar.' — يمكنك متابعة رحلتك.',
+                link: '/journey/steps/'.$step->id,
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Attendance notification failed', [
+                'sub' => $sub->id,
+                'e'   => $e->getMessage(),
+            ]);
+        }
     }
 }

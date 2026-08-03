@@ -18,9 +18,16 @@ class LevelController extends Controller
 {
     use ApiResponse;
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $levels = Level::with('assessment:id,title_ar', 'category:id,name_ar')->orderBy('min_score')->get();
+        $levels = Level::with('assessment:id,title_ar', 'category:id,name_ar', 'skill:id,name_ar')
+            ->when(
+                in_array($request->query('type'), Level::TYPES, true),
+                fn ($q) => $q->where('type', $request->query('type')),
+            )
+            ->orderBy('min_score')
+            ->get();
+
         return $this->successResponse(LevelResource::collection($levels));
     }
 

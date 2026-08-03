@@ -31,7 +31,7 @@ class JourneyStepController extends Controller
     {
         $data = $request->validate([
             'title_ar'           => 'required|string|max:200',
-            'title_en'           => 'required|string|max:200',
+            'title_en'           => 'nullable|string|max:200',
             'type'               => 'required|in:' . implode(',', self::STEP_TYPES),
             'is_primary'         => 'boolean',
             'duration_hours'     => 'nullable|numeric|min:0',
@@ -67,7 +67,7 @@ class JourneyStepController extends Controller
     {
         $data = $request->validate([
             'title_ar'           => 'sometimes|required|string|max:200',
-            'title_en'           => 'sometimes|required|string|max:200',
+            'title_en'           => 'sometimes|nullable|string|max:200',
             'type'               => 'sometimes|in:' . implode(',', self::STEP_TYPES),
             'is_primary'         => 'boolean',
             'duration_hours'     => 'nullable|numeric|min:0',

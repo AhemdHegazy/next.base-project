@@ -53,11 +53,11 @@ export default function TeacherJourneyDashboard() {
               <Users className="h-6 w-6" />
               لوحة الرحلة
             </h1>
-            <p className="text-muted-foreground text-sm mt-1">متابعة تقدم الطلاب في رحلة المؤثر المهاري</p>
+            <p className="text-muted-foreground text-sm mt-1">متابعة تقدم الطلاب في رحلة المعرفة بمهارات المستقبل</p>
           </div>
           <Button onClick={() => navigate('/teacher/journey/queue')} className="relative">
             <ClipboardList className="h-4 w-4 ml-2" />
-            طابور المراجعة
+            سلسلة المهام
             {data && data.pending_count > 0 && (
               <Badge className="absolute -top-2 -right-2 h-5 w-5 flex items-center justify-center p-0 bg-destructive">
                 {data.pending_count}

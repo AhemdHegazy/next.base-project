@@ -100,7 +100,7 @@ export default function StudentDashboard() {
                 {hasBadge && badgeUrl && (
                   <img
                     src={badgeUrl}
-                    alt="بادج المؤثر المهاري"
+                    alt="بادج المعرفة بمهارات المستقبل"
                     className="h-16 w-16 object-contain drop-shadow"
                   />
                 )}

@@ -8,6 +8,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { DashboardTimelinePoint } from '@/types/dashboard';
+import { formatDayMonth } from '@/lib/format-ar';
 
 /**
  * Points-over-days progress — a single cumulative series, so no legend (the card
@@ -21,7 +22,7 @@ const ACCENT = '#14b8a6'; // teal-500 — legible on light and dark surfaces ali
 const fmtDay = (iso: string) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat('ar-SA', { day: 'numeric', month: 'short' }).format(d);
+  return formatDayMonth(d, iso);
 };
 
 function TimelineTooltip({

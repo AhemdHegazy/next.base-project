@@ -274,8 +274,8 @@ class CheckPassportEligibility implements ShouldQueue
             try {
                 $student->notify(new GenericNotification(
                     type: 'badge',
-                    title: 'تم حصولك على بادج المؤثر المهاري',
-                    description: 'أعلى وسام في الرحلة — بادج المؤثر المهاري 🏅',
+                    title: 'تم حصولك على بادج المعرفة بمهارات المستقبل',
+                    description: 'أعلى وسام في الرحلة — بادج المعرفة بمهارات المستقبل 🏅',
                     link: '/dashboard',
                     extra: ['passport_uuid' => $record->uuid],
                 ));
