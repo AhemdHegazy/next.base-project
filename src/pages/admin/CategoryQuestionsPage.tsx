@@ -36,11 +36,13 @@ import { handleFormError } from '@/lib/handle-form-error';
 import { FieldError } from '@/components/ui/field-error';
 import { cn } from '@/lib/utils';
 import { useEnglishFields } from '@/hooks/useEnglishFields';
+import {
+  DEFAULT_BLANK_OPTIONS, inheritedToFormOptions, initialOwnOptions,
+  type FormOption, type InheritedOption,
+} from '@/lib/question-options';
 
 interface Skill { id: number; name_ar: string }
 
-interface FormOption { text_ar: string; text_en: string; weight: number; type: 'positive' | 'negative' }
-interface InheritedOption { id: number; text_ar: string; text_en?: string; weight: number; type: 'positive' | 'negative'; order: number }
 interface InheritedOptions { source: 'assessment' | 'category' | null; items: InheritedOption[] }
 
 interface Question {
@@ -64,17 +66,14 @@ interface FormState {
   explanation_ar: string; explanation_en: string;
   is_active: boolean;
   options: FormOption[];
+  /** Override the inherited scale with rows of this question's own. */
+  ownOptions: boolean;
 }
 const emptyForm: FormState = {
   text_ar: '', text_en: '', points: '1',
   skill_id: '', explanation_ar: '', explanation_en: '', is_active: true,
-  options: [
-    { text_ar: '', text_en: '', weight: 5, type: 'positive' },
-    { text_ar: '', text_en: '', weight: 4, type: 'positive' },
-    { text_ar: '', text_en: '', weight: 3, type: 'positive' },
-    { text_ar: '', text_en: '', weight: 2, type: 'positive' },
-    { text_ar: '', text_en: '', weight: 1, type: 'positive' },
-  ],
+  options: [],
+  ownOptions: false,
 };
 
 export default function CategoryQuestionsPage() {
@@ -103,6 +102,9 @@ export default function CategoryQuestionsPage() {
 
   const [skills, setSkills] = useState<Skill[]>([]);
   const [inheritedOptions, setInheritedOptions] = useState<InheritedOptions>({ source: null, items: [] });
+  // The dialog decides the options toggle from the inherited scale, so opening
+  // it before loadMeta lands would wrongly conclude there is nothing to inherit.
+  const [metaLoading, setMetaLoading] = useState(true);
 
   const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
 
@@ -142,6 +144,7 @@ export default function CategoryQuestionsPage() {
         setInheritedOptions({ source: 'assessment', items: asmOptArr });
       }
     } catch (err) { console.error(err); }
+    finally { setMetaLoading(false); }
   }, [asmId, catId]);
 
   const load = useCallback(async () => {
@@ -160,20 +163,50 @@ export default function CategoryQuestionsPage() {
   useEffect(() => { loadMeta(); }, [loadMeta]);
   useEffect(() => { load(); }, [load]);
 
-  const openCreate = () => { setForm(emptyForm); setFieldErrors({}); setCreating(true); };
+  /** The rows the editor starts with when the toggle goes on. */
+  const seedOwnOptions = useCallback(
+    () => (inheritedOptions.items.length > 0
+      ? inheritedToFormOptions(inheritedOptions.items)
+      : DEFAULT_BLANK_OPTIONS()),
+    [inheritedOptions],
+  );
+
+  const setOwnOptions = (on: boolean) => {
+    clearFieldError('options');
+    setForm((f) => ({ ...f, ownOptions: on, options: on ? seedOwnOptions() : [] }));
+  };
+
+  const openCreate = () => {
+    // With nothing to inherit the question must carry its own scale, so the
+    // toggle starts on (and stays hidden) with blank rows to fill in.
+    const own = initialOwnOptions(0, inheritedOptions.items.length);
+    setForm({ ...emptyForm, ownOptions: own, options: own ? DEFAULT_BLANK_OPTIONS() : [] });
+    setFieldErrors({});
+    setCreating(true);
+  };
   const openEdit = async (q: Question) => {
+    // Same race as openCreate: the toggle's initial state depends on the
+    // inherited scale, so don't decide it before that has loaded.
+    if (metaLoading) {
+      toast.error('جارٍ تحميل بيانات المجال، حاول بعد لحظة');
+      return;
+    }
     try {
       const res = await adminApi.questions.get(asmId, catId, q.id);
       const full = res.data as unknown as Question & { options?: FormOption[] };
+      const ownRows = (full.options ?? []).map((o) => ({
+        text_ar: o.text_ar, text_en: o.text_en ?? '',
+        weight: o.weight ?? 0,
+        type: (o.type as 'positive' | 'negative') ?? 'positive',
+      }));
+      // Rows of its own mean this question already overrides the inherited scale.
+      const own = initialOwnOptions(ownRows.length, inheritedOptions.items.length);
       setForm({
         text_ar: full.text_ar, text_en: full.text_en,
         points: String(full.points), skill_id: full.skill_id ? String(full.skill_id) : '',
         explanation_ar: '', explanation_en: '', is_active: full.is_active,
-        options: (full.options ?? []).map((o) => ({
-          text_ar: o.text_ar, text_en: o.text_en ?? '',
-          weight: o.weight ?? 0,
-          type: (o.type as 'positive' | 'negative') ?? 'positive',
-        })),
+        options: own && ownRows.length === 0 ? DEFAULT_BLANK_OPTIONS() : ownRows,
+        ownOptions: own,
       });
       setFieldErrors({});
       setEditing(full);
@@ -206,8 +239,16 @@ export default function CategoryQuestionsPage() {
       toast.error('يجب وجود خيارين على الأقل');
       return null;
     }
+    // Backstop: unreachable through the UI, which forces the toggle on with
+    // blank rows when there is no scale to inherit.
     if (form.options.length === 0 && inheritedOptions.items.length === 0) {
       toast.error('يجب إضافة خيارين على الأقل أو التأكد من وجود خيارات مورّثة');
+      return null;
+    }
+    // The server requires text_ar on every submitted row (options.*.text_ar), and
+    // that 422 keys to no field on screen — catch it here instead.
+    if (form.ownOptions && form.options.some((o) => !o.text_ar.trim())) {
+      toast.error('نص الخيار (عربي) مطلوب لكل خيار');
       return null;
     }
     return {
@@ -284,15 +325,18 @@ export default function CategoryQuestionsPage() {
     </DropdownMenu>
   );
 
+  /** Where the inherited scale comes from, for the toggle and panel copy. */
+  const inheritedLabel = inheritedOptions.source === 'assessment' ? 'الاختبار' : 'المجال';
+
   const InheritedOptionsPanel = () => {
-    const label = inheritedOptions.source === 'assessment' ? 'الاختبار' : 'الفئة';
+    const label = inheritedLabel;
     const positive = inheritedOptions.items.filter((o) => o.type === 'positive').sort((a, b) => a.order - b.order);
     const negative = inheritedOptions.items.filter((o) => o.type === 'negative').sort((a, b) => a.order - b.order);
     return (
       <div className="rounded-lg border bg-muted/40 p-3 space-y-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Info className="h-4 w-4 flex-shrink-0" />
-          <span>الخيارات مورّثة من <strong>{label}</strong> — أضف خيارات للسؤال أدناه لتجاوزها</span>
+          <span>الخيارات مورّثة من <strong>{label}</strong> — فعّل «خيارات خاصة بهذا السؤال» لتجاوزها</span>
         </div>
         {[{ label: 'إيجابية', items: positive }, { label: 'سلبية', items: negative }].map((grp) => (
           <div key={grp.label}>
@@ -389,8 +433,28 @@ export default function CategoryQuestionsPage() {
       <div className="space-y-2">
         <FieldError msg={fieldErrors.type} />
         <div className="space-y-3">
-          {inheritedOptions.items.length > 0 && form.options.length === 0 && InheritedOptionsPanel()}
-          {OptionsEditor()}
+          {/* No toggle when nothing is inherited: the question has to define its
+              own scale, so the switch could never be turned off. */}
+          {inheritedOptions.items.length > 0 && (
+            <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
+              <Switch
+                id="own_options_switch"
+                dir="ltr"
+                checked={form.ownOptions}
+                onCheckedChange={setOwnOptions}
+              />
+              <div className="flex-1 text-right">
+                <Label htmlFor="own_options_switch" className="cursor-pointer">خيارات خاصة بهذا السؤال</Label>
+                <p className="text-xs text-muted-foreground pt-1">
+                  {form.ownOptions
+                    ? `تتجاوز خيارات ${inheritedLabel}. أطفئه للعودة إلى الخيارات المورّثة.`
+                    : `يستخدم السؤال خيارات ${inheritedLabel}. شغّله لتحديد خيارات خاصة به.`}
+                </p>
+              </div>
+            </div>
+          )}
+          {!form.ownOptions && inheritedOptions.items.length > 0 && InheritedOptionsPanel()}
+          {form.ownOptions && OptionsEditor()}
         </div>
       </div>
       <div className="space-y-2">
@@ -439,7 +503,7 @@ export default function CategoryQuestionsPage() {
         )}
 
         <div className="flex items-center justify-end">
-          <Button onClick={openCreate}><Plus className="h-4 w-4 ml-2" /> إضافة سؤال</Button>
+          <Button onClick={openCreate} disabled={metaLoading}><Plus className="h-4 w-4 ml-2" /> إضافة سؤال</Button>
         </div>
 
         <AdminTableShell>
