@@ -31,6 +31,7 @@ import {
 import { FileDropzone } from '@/components/ui/file-dropzone';
 import { ImageDropzone, type ImageItem, type ExistingImage } from '@/components/ui/image-dropzone';
 import { RESOURCE_TYPE_LABELS, type ResourceType, type SupportingResource } from '@/types/resource';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 interface FormState {
   id: number | null;
@@ -78,6 +79,7 @@ const detectDir = (text?: string | null): 'rtl' | 'ltr' => {
 };
 
 export default function WorkshopsPage() {
+  const { enabled: enFields } = useEnglishFields();
   const [items, setItems] = useState<SupportingResource[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -258,7 +260,7 @@ export default function WorkshopsPage() {
               className="pr-9"
             />
           </div>
-          <p className="text-xs text-muted-foreground flex items-center gap-1">
+          <p className="text-xs text-muted-foreground pt-2flex items-center gap-1">
             <GripVertical className="h-3 w-3" />
             اسحب الصفوف لإعادة الترتيب
             {reordering && <span className="text-primary">• جارٍ الحفظ…</span>}
@@ -305,7 +307,7 @@ export default function WorkshopsPage() {
                     </TableCell>
                     <TableCell>
                       <div className="font-medium">{r.title_ar}</div>
-                      {r.title_en && <div className="text-xs text-muted-foreground">{r.title_en}</div>}
+                      {r.title_en && <div className="text-xs text-muted-foreground pt-2">{r.title_en}</div>}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">{RESOURCE_TYPE_LABELS[r.type] ?? r.type}</Badge>
@@ -353,13 +355,15 @@ export default function WorkshopsPage() {
               />
               <FieldError msg={fieldErrors.title_ar} />
             </div>
-            <div className="space-y-1">
-              <Label>العنوان بالإنجليزية</Label>
-              <Input
-                value={form.title_en}
-                onChange={e => setForm({ ...form, title_en: e.target.value })}
-              />
-            </div>
+            {enFields && (
+              <div className="space-y-1">
+                <Label>العنوان بالإنجليزية</Label>
+                <Input
+                  value={form.title_en}
+                  onChange={e => setForm({ ...form, title_en: e.target.value })}
+                />
+              </div>
+            )}
 
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-1">
@@ -441,7 +445,7 @@ export default function WorkshopsPage() {
                 <div className="flex items-center justify-between gap-2">
                   <Label>المقال *</Label>
                   <div className="flex items-center gap-1">
-                    <span className="text-xs text-muted-foreground">الاتجاه:</span>
+                    <span className="text-xs text-muted-foreground pt-2">الاتجاه:</span>
                     <Button
                       type="button" size="sm"
                       variant={articleDir === 'rtl' ? 'default' : 'outline'}
@@ -512,7 +516,7 @@ export default function WorkshopsPage() {
                 />
                 <div className="flex-1">
                   <div className="text-sm font-medium">منشورة (تظهر للطلاب)</div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="text-xs text-muted-foreground pt-2">
                     عند التفعيل، ستظهر هذه الورشة في صفحة الطالب فور الحفظ
                   </div>
                 </div>

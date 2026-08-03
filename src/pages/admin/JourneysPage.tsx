@@ -22,6 +22,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 interface Journey {
   id: number;
@@ -54,6 +55,7 @@ const emptyForm: JourneyForm = {
 };
 
 export default function JourneysPage() {
+  const { enabled: enFields } = useEnglishFields();
   const navigate = useNavigate();
   const [journeys, setJourneys] = useState<Journey[]>([]);
   const [loading, setLoading] = useState(true);
@@ -196,7 +198,7 @@ export default function JourneysPage() {
                   <TableRow key={j.id}>
                     <TableCell>
                       <div className="font-medium">{j.title_ar}</div>
-                      <div className="text-xs text-muted-foreground">{j.title_en}</div>
+                      <div className="text-xs text-muted-foreground pt-2">{j.title_en}</div>
                     </TableCell>
                     <TableCell>
                       <Badge variant={j.is_active ? 'default' : 'secondary'}>
@@ -251,15 +253,17 @@ export default function JourneysPage() {
               />
               <FieldError msg={fieldErrors.title_ar} />
             </div>
-            <div className="space-y-1">
-              <Label>العنوان بالإنجليزية *</Label>
-              <Input
-                className={cn(fieldErrors.title_en && 'border-destructive')}
-                value={form.title_en}
-                onChange={e => { clearFieldError('title_en'); setForm({ ...form, title_en: e.target.value }); }}
-              />
-              <FieldError msg={fieldErrors.title_en} />
-            </div>
+            {enFields && (
+              <div className="space-y-1">
+                <Label>العنوان بالإنجليزية</Label>
+                <Input
+                  className={cn(fieldErrors.title_en && 'border-destructive')}
+                  value={form.title_en}
+                  onChange={e => { clearFieldError('title_en'); setForm({ ...form, title_en: e.target.value }); }}
+                />
+                <FieldError msg={fieldErrors.title_en} />
+              </div>
+            )}
             <div className="space-y-1">
               <Label>الوصف بالعربية</Label>
               <Textarea
@@ -268,17 +272,19 @@ export default function JourneysPage() {
                 onChange={e => setForm({ ...form, description_ar: e.target.value })}
               />
             </div>
-            <div className="space-y-1">
-              <Label>الوصف بالإنجليزية</Label>
-              <Textarea
-                rows={3}
-                value={form.description_en}
-                onChange={e => setForm({ ...form, description_en: e.target.value })}
-              />
-            </div>
+            {enFields && (
+              <div className="space-y-1">
+                <Label>الوصف بالإنجليزية</Label>
+                <Textarea
+                  rows={3}
+                  value={form.description_en}
+                  onChange={e => setForm({ ...form, description_en: e.target.value })}
+                />
+              </div>
+            )}
 
             <div className="rounded-md border bg-muted/30 p-3 space-y-3">
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground pt-2">
                 عتبات إصدار الجواز والبادج محسوبة كنقاط مطلقة (مجموع درجات التسليمات المعتمَدة).
               </p>
               <div className="space-y-1">

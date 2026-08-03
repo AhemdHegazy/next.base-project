@@ -19,6 +19,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 interface Phase {
   id: number;
@@ -59,6 +60,7 @@ const emptyPhaseForm = { title_ar: '', title_en: '', duration_hours: '', is_exte
 const emptyStationForm = { title_ar: '', title_en: '', duration_hours: '' };
 
 export default function JourneyEditorPage() {
+  const { enabled: enFields } = useEnglishFields();
   const { journeyId } = useParams<{ journeyId: string }>();
   const navigate = useNavigate();
   const id = Number(journeyId);
@@ -300,7 +302,7 @@ export default function JourneyEditorPage() {
                         <span className="truncate">{phase.title_ar}</span>
                         {phase.is_external && <Badge variant="outline" className="shrink-0 text-xs">خارجية</Badge>}
                       </div>
-                      <div className="truncate text-xs text-muted-foreground">{phase.title_en} {phase.duration_hours ? `· ${phase.duration_hours} ساعة` : ''}</div>
+                      <div className="truncate text-xs text-muted-foreground pt-2">{phase.title_en} {phase.duration_hours ? `· ${phase.duration_hours} ساعة` : ''}</div>
                     </div>
                   </button>
                   <div className="flex flex-wrap items-center gap-2">
@@ -329,14 +331,14 @@ export default function JourneyEditorPage() {
                     </div>
 
                     {phase.is_external && (
-                      <p className="text-xs text-muted-foreground pb-1">مرحلة خارجية — لا تظهر للطالب في المنصة ولا تُحتسب في تقدّمه.</p>
+                      <p className="text-xs text-muted-foreground pt-2pb-1">مرحلة خارجية — لا تظهر للطالب في المنصة ولا تُحتسب في تقدّمه.</p>
                     )}
 
                     {stations.map(station => (
                       <div key={station.id} className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/30 px-3 py-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium text-sm">{station.title_ar}</div>
-                          <div className="truncate text-xs text-muted-foreground">{station.title_en} {station.duration_hours ? `· ${station.duration_hours} ساعة` : ''}</div>
+                          <div className="truncate text-xs text-muted-foreground pt-2">{station.title_en} {station.duration_hours ? `· ${station.duration_hours} ساعة` : ''}</div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1">
                           <Button size="sm" variant="ghost" onClick={() => navigate(`/admin/journeys/${id}/stations/${station.id}/steps`)}>
@@ -377,7 +379,7 @@ export default function JourneyEditorPage() {
                               <span className="w-6 h-6 rounded-full bg-muted flex items-center justify-center text-xs font-bold shrink-0">{activity.order}</span>
                               <div className="flex-1 min-w-0">
                                 <div className="font-medium text-sm truncate">{activity.title_ar}</div>
-                                <div className="text-xs text-muted-foreground">{STEP_TYPE_LABELS[activity.type] ?? activity.type}</div>
+                                <div className="text-xs text-muted-foreground pt-2">{STEP_TYPE_LABELS[activity.type] ?? activity.type}</div>
                               </div>
                               <List className="h-3 w-3 text-muted-foreground shrink-0" />
                             </button>
@@ -409,15 +411,17 @@ export default function JourneyEditorPage() {
               />
               <FieldError msg={phaseErrors.title_ar} />
             </div>
-            <div className="space-y-1">
-              <Label>العنوان بالإنجليزية *</Label>
-              <Input
-                className={cn(phaseErrors.title_en && 'border-destructive')}
-                value={phaseForm.title_en}
-                onChange={e => { clearPhaseError('title_en'); setPhaseForm({ ...phaseForm, title_en: e.target.value }); }}
-              />
-              <FieldError msg={phaseErrors.title_en} />
-            </div>
+            {enFields && (
+              <div className="space-y-1">
+                <Label>العنوان بالإنجليزية</Label>
+                <Input
+                  className={cn(phaseErrors.title_en && 'border-destructive')}
+                  value={phaseForm.title_en}
+                  onChange={e => { clearPhaseError('title_en'); setPhaseForm({ ...phaseForm, title_en: e.target.value }); }}
+                />
+                <FieldError msg={phaseErrors.title_en} />
+              </div>
+            )}
             <div className="space-y-1">
               <Label>المدة (بالساعات)</Label>
               <Input
@@ -461,15 +465,17 @@ export default function JourneyEditorPage() {
               />
               <FieldError msg={stationErrors.title_ar} />
             </div>
-            <div className="space-y-1">
-              <Label>العنوان بالإنجليزية *</Label>
-              <Input
-                className={cn(stationErrors.title_en && 'border-destructive')}
-                value={stationForm.title_en}
-                onChange={e => { clearStationError('title_en'); setStationForm({ ...stationForm, title_en: e.target.value }); }}
-              />
-              <FieldError msg={stationErrors.title_en} />
-            </div>
+            {enFields && (
+              <div className="space-y-1">
+                <Label>العنوان بالإنجليزية</Label>
+                <Input
+                  className={cn(stationErrors.title_en && 'border-destructive')}
+                  value={stationForm.title_en}
+                  onChange={e => { clearStationError('title_en'); setStationForm({ ...stationForm, title_en: e.target.value }); }}
+                />
+                <FieldError msg={stationErrors.title_en} />
+              </div>
+            )}
             <div className="space-y-1">
               <Label>المدة (بالساعات)</Label>
               <Input

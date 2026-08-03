@@ -80,6 +80,7 @@ interface Step {
 // as well as re-exported: `export { x } from` alone would leave no local binding
 // for the two uses below.
 import { STEP_TYPE_LABELS } from '@/types/journey';
+import { useEnglishFields } from '@/hooks/useEnglishFields';
 
 export { STEP_TYPE_LABELS };
 
@@ -182,6 +183,8 @@ function FacilitatorTagsInput({ tags, onChange }: { tags: string[]; onChange: (t
 }
 
 function TypeConfigFields({ form, setForm, assessments }: { form: FormState; setForm: (f: FormState) => void; assessments: Assessment[] }) {
+  const { enabled: enFields, arLabel } = useEnglishFields();
+
   switch (form.type) {
     case 'reflection_ambassador':
     case 'reflection_space':
@@ -191,13 +194,15 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
             {form.type === 'reflection_ambassador' ? 'إعدادات مجالس السفراء' : 'إعدادات مساحات التأمل'}
           </p>
           <div className="space-y-1">
-            <Label>التعليمات للطالب (عربي)</Label>
+            <Label>{arLabel('التعليمات للطالب')}</Label>
             <Textarea dir="rtl" className="text-right" rows={2} value={form.prompt_ar} onChange={e => setForm({ ...form, prompt_ar: e.target.value })} />
           </div>
-          <div className="space-y-1">
-            <Label>التعليمات للطالب (إنجليزي)</Label>
-            <Textarea dir="ltr" className="text-left" rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
-          </div>
+          {enFields && (
+            <div className="space-y-1">
+              <Label>التعليمات للطالب (إنجليزي)</Label>
+              <Textarea dir="ltr" className="text-left" rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
+            </div>
+          )}
         </div>
       );
     case 'skill_plan':
@@ -205,13 +210,15 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
         <div className="space-y-3 border-t pt-3">
           <p className="text-xs font-medium text-muted-foreground">إعدادات الخطة المهارية</p>
           <div className="space-y-1">
-            <Label>التعليمات للطالب (عربي)</Label>
+            <Label>{arLabel('التعليمات للطالب')}</Label>
             <Textarea dir="rtl" className="text-right" rows={2} value={form.prompt_ar} onChange={e => setForm({ ...form, prompt_ar: e.target.value })} />
           </div>
-          <div className="space-y-1">
-            <Label>التعليمات للطالب (إنجليزي)</Label>
-            <Textarea dir="ltr" className="text-left" rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
-          </div>
+          {enFields && (
+            <div className="space-y-1">
+              <Label>التعليمات للطالب (إنجليزي)</Label>
+              <Textarea dir="ltr" className="text-left" rows={2} value={form.prompt_en} onChange={e => setForm({ ...form, prompt_en: e.target.value })} />
+            </div>
+          )}
         </div>
       );
     case 'compass':
@@ -235,7 +242,7 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
     case 'guided_reading':
       return (
         <div className="border-t pt-3">
-          <p className="text-xs text-muted-foreground">التعليمات للقراءة الموجهة تُحدَّد ديناميكياً من فئات الاختبار المرتبط.</p>
+          <p className="text-xs text-muted-foreground pt-2">التعليمات للقراءة الموجهة تُحدَّد ديناميكياً من فئات الاختبار المرتبط.</p>
         </div>
       );
     case 'community_forum':
@@ -253,6 +260,7 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
 }
 
 export default function StepListPage() {
+  const { enabled: enFields } = useEnglishFields();
   const { journeyId, stationId, phaseId } = useParams<{ journeyId: string; stationId: string; phaseId: string }>();
   const navigate = useNavigate();
   const sid = Number(stationId);
@@ -619,7 +627,7 @@ export default function StepListPage() {
                       {STEP_TYPE_LABELS[step.type] ?? step.type}
                     </span>
                   </div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
+                  <div className="text-xs text-muted-foreground pt-2mt-0.5">
                     {step.grade_upper != null && `الأعلى: ${step.grade_upper}`}
                     {step.grade_lower != null && ` · الأقل: ${step.grade_lower}`}
                     {step.grade_upper == null && step.grade_lower == null && 'بدون درجة'}
@@ -664,16 +672,18 @@ export default function StepListPage() {
               />
               <FieldError msg={fieldErrors.title_ar} />
             </div>
-            <div className="space-y-1">
-              <Label>العنوان بالإنجليزية *</Label>
-              <Input
-                dir="ltr"
-                className={cn('text-left', fieldErrors.title_en && 'border-destructive')}
-                value={form.title_en}
-                onChange={e => { clearFieldError('title_en'); setForm({ ...form, title_en: e.target.value }); }}
-              />
-              <FieldError msg={fieldErrors.title_en} />
-            </div>
+            {enFields && (
+              <div className="space-y-1">
+                <Label>العنوان بالإنجليزية</Label>
+                <Input
+                  dir="ltr"
+                  className={cn('text-left', fieldErrors.title_en && 'border-destructive')}
+                  value={form.title_en}
+                  onChange={e => { clearFieldError('title_en'); setForm({ ...form, title_en: e.target.value }); }}
+                />
+                <FieldError msg={fieldErrors.title_en} />
+              </div>
+            )}
             <div className="space-y-1">
               <Label>نوع النشاط *</Label>
               <Select value={form.type} onValueChange={v => setForm({ ...form, type: v })}>
