@@ -156,7 +156,9 @@ export default function AdminDistrictsPage() {
     if (!validate()) return;
     setSaving(true);
     try {
-      await adminApi.districts.create(form as unknown as Record<string, unknown>);
+      // Empty means "no English name", which the column stores as NULL.
+      const payload = { ...form, name_en: form.name_en || null };
+      await adminApi.districts.create(payload as unknown as Record<string, unknown>);
       toast.success('تمت إضافة الحي');
       setCreating(false); await load();
     } catch (err) {
@@ -169,7 +171,8 @@ export default function AdminDistrictsPage() {
     if (!editing || !validate()) return;
     setSaving(true);
     try {
-      await adminApi.districts.update(editing.id, form as unknown as Record<string, unknown>);
+      const payload = { ...form, name_en: form.name_en || null };
+      await adminApi.districts.update(editing.id, payload as unknown as Record<string, unknown>);
       toast.success('تم تحديث الحي');
       setEditing(null); await load();
     } catch (err) {

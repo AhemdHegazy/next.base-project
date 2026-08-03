@@ -121,7 +121,9 @@ export default function AdminAreasPage() {
   const submitCreate = async () => {
     setSaving(true);
     try {
-      await adminApi.areas.create(form as unknown as Record<string, unknown>);
+      // Empty means "no English name", which the column stores as NULL.
+      const payload = { ...form, name_en: form.name_en || null };
+      await adminApi.areas.create(payload as unknown as Record<string, unknown>);
       toast.success('تمت إضافة المنطقة');
       setCreating(false); await load();
     } catch (err) {
@@ -134,7 +136,8 @@ export default function AdminAreasPage() {
     if (!editing) return;
     setSaving(true);
     try {
-      await adminApi.areas.update(editing.id, form as unknown as Record<string, unknown>);
+      const payload = { ...form, name_en: form.name_en || null };
+      await adminApi.areas.update(editing.id, payload as unknown as Record<string, unknown>);
       toast.success('تم تحديث المنطقة');
       setEditing(null); await load();
     } catch (err) {
