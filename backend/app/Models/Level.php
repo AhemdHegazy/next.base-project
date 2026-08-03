@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,71 +60,85 @@ class Level extends Model
         return $this->hasMany(Recommendation::class);
     }
 
-    /**
-     * Scope-blind band lookup — kept for callers that have no scope to offer.
-     * Prefer the forAssessment/forCategory/forSkill helpers below.
-     */
-    public static function forScore(int $pct): ?static
+    public static function forAssessment(?int $assessmentId, int $points): ?static
     {
-        return static::where('min_score', '<=', $pct)
-            ->where('max_score', '>=', $pct)
-            ->orderBy('min_score')
-            ->first();
+        return static::resolve('assessment', $assessmentId, $points);
     }
 
-    public static function forAssessment(?int $assessmentId, int $pct): ?static
+    public static function forCategory(?int $categoryId, int $points): ?static
     {
-        return static::resolve('assessment', $assessmentId, $pct);
+        return static::resolve('category', $categoryId, $points);
     }
 
-    public static function forCategory(?int $categoryId, int $pct): ?static
+    public static function forSkill(?int $skillId, int $points): ?static
     {
-        return static::resolve('category', $categoryId, $pct);
-    }
-
-    public static function forSkill(?int $skillId, int $pct): ?static
-    {
-        return static::resolve('skill', $skillId, $pct);
+        return static::resolve('skill', $skillId, $points);
     }
 
     /**
-     * Picks the band covering $pct that is closest in scope to ($type, $ownerId).
+     * The band covering $points within ($type, $ownerId).
      *
-     * Everything covering the score is fetched once and ranked, so a scope with
-     * no bands of its own still falls back to the generic set rather than
-     * leaving the score unlabelled:
+     * $points is RAW EARNED POINTS, not a percentage — see DefaultLevelBands.
+     * Resolution never crosses `type`, and never leaves an owner that has bands
+     * of its own:
      *
-     *   0 — same type, same owner              (the configured set)
-     *   1 — same type, no owner                (bands for every owner of that type)
-     *   2 — no owner at all                    (the generic band set)
-     *   3 — anything else covering the score   (legacy rows, which are all
-     *       assessment_id = 1 on deployed data — keeps pre-scoping results intact)
+     *   1. the owner's own bands
+     *   2. failing that, bands of the same type with no owner
+     *   3. failing that, null
+     *
+     * The previous implementation ranked every band covering the score across
+     * all scopes, which was tolerable while every band shared a 0–100 axis.
+     * On points the axes differ per scope and that leaks: an assessment scoring
+     * 0 would match a domain's 10–23 band, and a skill — which has no bands at
+     * all — would match whichever assessment or domain band covered its points.
+     * Its last tier ("anything else covering the score") existed to protect
+     * pre-scoping rows that were all assessment_id = 1; every row now carries a
+     * proper type and owner, so it guarded nothing and has been dropped.
      */
-    private static function resolve(string $type, ?int $ownerId, int $pct): ?static
+    private static function resolve(string $type, ?int $ownerId, int $points): ?static
     {
         $ownerColumn = static::OWNER_COLUMNS[$type];
 
-        return static::where('min_score', '<=', $pct)
-            ->where('max_score', '>=', $pct)
+        if ($ownerId !== null) {
+            $own = static::where('type', $type)
+                ->where($ownerColumn, $ownerId)
+                ->orderBy('min_score')
+                ->get();
+
+            if ($own->isNotEmpty()) {
+                return static::pick($own, $points);
+            }
+        }
+
+        $shared = static::where('type', $type)
+            ->whereNull($ownerColumn)
             ->orderBy('min_score')
-            ->get()
-            ->sortBy(function (self $level) use ($type, $ownerColumn, $ownerId) {
-                if ($level->type === $type) {
-                    if ($ownerId !== null && (int) $level->{$ownerColumn} === $ownerId) {
-                        return 0;
-                    }
+            ->get();
 
-                    if ($level->{$ownerColumn} === null) {
-                        return 1;
-                    }
-                }
+        return $shared->isEmpty() ? null : static::pick($shared, $points);
+    }
 
-                $unscoped = $level->assessment_id === null
-                    && $level->category_id === null
-                    && $level->skill_id === null;
+    /**
+     * The band covering $points, or the nearest one when nothing covers it.
+     *
+     * A score can fall outside every band legitimately: an abandoned attempt
+     * earns 0, which is below the 40 floor, and adding questions after the
+     * bands were generated raises the ceiling past 200. Both must still land on
+     * a band of their own scope, so out-of-range scores clamp — below the floor
+     * takes the lowest band, anything else takes the highest band starting at
+     * or below the score (which also lands sensibly inside a gap between two
+     * hand-edited bands).
+     *
+     * @param  Collection<int, static>  $bands  ordered by min_score
+     */
+    private static function pick(Collection $bands, int $points): static
+    {
+        foreach ($bands as $band) {
+            if ($points >= $band->min_score && $points <= $band->max_score) {
+                return $band;
+            }
+        }
 
-                return $unscoped ? 2 : 3;
-            })
-            ->first();
+        return $bands->last(fn (self $band) => $band->min_score <= $points) ?? $bands->first();
     }
 }
