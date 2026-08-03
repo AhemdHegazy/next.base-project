@@ -11,13 +11,13 @@ use Illuminate\Support\Facades\DB;
  *
  * A manager's reach is the union of:
  *   - their own employee row,
- *   - their HR direct reports (transitive via `manager_id`),
- *   - engineers in the `project_employee` pivot for projects they are
-         *     assigned to as a project manager.
+ *   - engineers in the `project_employee` pivot for projects they lead
+ *     (the `project_manager` pivot, via Project::scopeManagedBy).
  *
- * Centralised here so timesheets, tasks, and reporting all scope a
- * manager identically. Previously this lived privately inside
- * TimesheetController.
+ * HR direct reports (`employees.manager_id`) are deliberately NOT part of
+ * the reach: a manager's authority here follows project leadership, not the
+ * org chart. Centralised so timesheets, tasks, and reporting scope a
+ * manager identically.
  */
 class ManagerScopeService
 {
@@ -34,8 +34,6 @@ class ManagerScopeService
             return [];
         }
 
-        $reportIds = $employee->directReports()->pluck('id');
-
         $managedProjectIds = Project::query()
             ->managedBy($employee->id)
             ->pluck('id');
@@ -46,8 +44,7 @@ class ManagerScopeService
                 ->whereIn('project_id', $managedProjectIds->all())
                 ->pluck('employee_id');
 
-        return $reportIds
-            ->concat($memberIds)
+        return $memberIds
             ->push($employee->id)
             ->filter()
             ->unique()
