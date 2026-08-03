@@ -14,6 +14,8 @@ import type { AxiosLikeResponse, PaginatedResult } from './adminApiService';
 export interface TeacherProfilePayload {
   name?: string;
   phone?: string | null;
+  /** Collected here rather than at registration; max 500 chars server-side. */
+  address?: string | null;
   area_id?: number | null;
   district_id?: number | null;
   department_id?: number | null;

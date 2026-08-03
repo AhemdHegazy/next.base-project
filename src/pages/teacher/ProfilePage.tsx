@@ -18,6 +18,7 @@ interface ProfileData {
   name: string;
   email: string;
   phone: string | null;
+  address: string | null;
   role: string;
   area: { id: number; name_ar: string } | null;
   department: { id: number; name_ar: string } | null;
@@ -46,6 +47,7 @@ export default function TeacherProfilePage() {
   const [saving, setSaving]           = useState(false);
   const [name, setName]               = useState('');
   const [phoneLocal, setPhoneLocal]   = useState('');
+  const [address, setAddress]         = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword]         = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -64,6 +66,7 @@ export default function TeacherProfilePage() {
         setProfile(p);
         setName(p.name ?? '');
         setPhoneLocal(p.phone ? toLocalDigits(p.phone) : '');
+        setAddress(p.address ?? '');
       })
       .catch(() => toast.error('تعذّر تحميل الملف الشخصي'))
       .finally(() => setLoading(false));
@@ -81,6 +84,9 @@ export default function TeacherProfilePage() {
       await teacherApi.profile.update({
         name,
         phone: phoneLocal ? toE164(phoneLocal) : undefined,
+        // Sent even when blank so clearing it actually persists — the column is
+        // nullable and the API rule accepts null.
+        address: address.trim() || null,
       });
       await reloadSession();
       toast.success('تم تحديث بياناتك بنجاح');
@@ -165,7 +171,7 @@ export default function TeacherProfilePage() {
                     <div className="space-y-2">
                       <Label htmlFor="email">البريد الإلكتروني</Label>
                       <Input id="email" value={profile?.email ?? ''} disabled className="bg-muted/50 cursor-not-allowed" />
-                      <p className="text-xs text-muted-foreground">لا يمكن تغيير البريد الإلكتروني</p>
+                      <p className="text-xs text-muted-foreground pt-2">لا يمكن تغيير البريد الإلكتروني</p>
                     </div>
 
                     <div className="space-y-2">
@@ -189,6 +195,19 @@ export default function TeacherProfilePage() {
                         <p className="text-xs text-destructive">أدخل 9 أرقام بعد رمز الدولة</p>
                       )}
                       <FieldError msg={infoFieldErrors.phone} />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="address">العنوان</Label>
+                      <Input
+                        id="address"
+                        value={address}
+                        onChange={(e) => { setAddress(e.target.value); clearInfoFieldError('address'); }}
+                        placeholder="عنوان السكن"
+                        maxLength={500}
+                        className={cn(infoFieldErrors.address && 'border-destructive')}
+                      />
+                      <FieldError msg={infoFieldErrors.address} />
                     </div>
 
                     {/* Read-only location info */}
