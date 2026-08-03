@@ -57,10 +57,11 @@ class TimesheetPolicy
     /**
      * Weekly pay preview for a single timesheet.
      *
-     * Exact-role check on purpose. Managers are admin-equivalent everywhere
-     * else in this policy, but Time Tracking shows hours only — the money
-     * lives in Payroll. An engineer is denied their own preview for the same
-     * reason: the grid is not where anyone reads salary.
+     * Exact-role check on purpose. A manager may have reach over this
+     * timesheet's hours elsewhere in this policy, but Time Tracking shows
+     * hours only — the money lives in Payroll. An engineer is denied their
+     * own preview for the same reason: the grid is not where anyone reads
+     * salary.
      */
     public function viewSalary(User $user, Timesheet $timesheet): bool
     {

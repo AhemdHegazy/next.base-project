@@ -102,6 +102,57 @@ class ManagerTimesheetScopeTest extends TestCase
             ->assertStatus(200);
     }
 
+    public function test_manager_can_approve_a_submitted_timesheet_for_an_engineer_on_a_led_project(): void
+    {
+        $engineer = Employee::factory()->create();
+        $this->staffLedProject($engineer);
+
+        // makeTimesheet() defaults to Submitted — approve() bails on any
+        // other status before reaching the role branch, so this must stay
+        // Submitted or a 200 here would prove nothing about reach.
+        $timesheet = $this->makeTimesheet($engineer);
+        $token = JWTAuth::fromUser($this->managerUser);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->postJson("/api/v1/timesheets/{$timesheet->id}/approve")
+            ->assertStatus(200);
+    }
+
+    /**
+     * MUST use a Submitted sheet (the default). `approve()` bails on any
+     * non-Submitted status BEFORE reaching the role branch — a Draft
+     * fixture would 403/422 for the wrong reason and pass without the fix,
+     * proving nothing about manager scoping.
+     */
+    public function test_manager_cannot_approve_a_submitted_timesheet_for_an_out_of_reach_engineer(): void
+    {
+        $outsider = Employee::factory()->create();
+        $timesheet = $this->makeTimesheet($outsider);
+        $token = JWTAuth::fromUser($this->managerUser);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->postJson("/api/v1/timesheets/{$timesheet->id}/approve")
+            ->assertStatus(403);
+    }
+
+    /**
+     * The "no self-approval, ever" rule sits outside the role branches in
+     * TimesheetPolicy::approve(), so it still binds a manager approving
+     * their own submitted timesheet — even though a manager's own employee
+     * row is always inside their own reach (ManagerScopeService always
+     * includes the manager themselves). ownsTimesheet() short-circuits to
+     * false before inManagerReach() is ever consulted.
+     */
+    public function test_manager_cannot_approve_their_own_submitted_timesheet(): void
+    {
+        $timesheet = $this->makeTimesheet($this->manager);
+        $token = JWTAuth::fromUser($this->managerUser);
+
+        $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->postJson("/api/v1/timesheets/{$timesheet->id}/approve")
+            ->assertStatus(403);
+    }
+
     public function test_list_shows_only_engineers_on_led_projects(): void
     {
         $engineer = Employee::factory()->create();
