@@ -38,7 +38,12 @@ class EmployeeScopeTest extends TestCase
         $this->managerUser = $this->makeUser('manager');
         $this->managerEmployee = Employee::factory()->create(['user_id' => $this->managerUser->id]);
 
+        // `project_manager_id` is a legacy mirror column — ManagerScopeService
+        // (via Project::scopeManagedBy) reads the `project_manager` PIVOT, so
+        // both are set here: the column for any other code that still reads
+        // it, the pivot for real scoping.
         $project = Project::factory()->create(['project_manager_id' => $this->managerEmployee->id]);
+        $project->managers()->attach($this->managerEmployee->id);
 
         $this->projectMember = Employee::factory()->create();
         $project->employees()->attach($this->projectMember->id, [
@@ -108,15 +113,29 @@ class EmployeeScopeTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so scope no longer gates the detail
-     * view — an out-of-scope employee opens the same as any other.
+     * Manager admin-equivalence is revoked for the detail view: an employee
+     * completely outside the manager's reach (no shared project, not the
+     * manager themselves) now 403s instead of opening.
      */
-    public function test_manager_can_view_out_of_scope_employee_detail(): void
+    public function test_manager_cannot_view_out_of_scope_employee_detail(): void
     {
         $this->as($this->managerUser)
             ->getJson("/api/v1/employees/{$this->outsider->id}")
-            ->assertStatus(200)
-            ->assertJsonPath('data.id', $this->outsider->id);
+            ->assertStatus(403);
+    }
+
+    /**
+     * HR direct reports (`employees.manager_id`) were deliberately dropped
+     * from `ManagerScopeService`'s reach (commit 4874bc7) — a manager's
+     * authority follows project leadership, not the org chart. `directReport`
+     * has no project link to the manager at all, so it stays out of reach
+     * even though HR's org chart says otherwise.
+     */
+    public function test_manager_cannot_view_direct_report_without_project_membership(): void
+    {
+        $this->as($this->managerUser)
+            ->getJson("/api/v1/employees/{$this->directReport->id}")
+            ->assertStatus(403);
     }
 
     public function test_admin_can_view_any_employee_detail(): void
@@ -130,11 +149,15 @@ class EmployeeScopeTest extends TestCase
     /**
      * Salary + hourly rate follow the admin privilege level, and managers
      * now share it — the compensation fields serialize for them too.
+     * Targets `projectMember` (in the manager's reach via project
+     * leadership) rather than `directReport`, which is out of reach now
+     * that HR direct reports don't count — see
+     * test_manager_cannot_view_direct_report_without_project_membership.
      */
     public function test_manager_sees_salary_fields(): void
     {
         $this->as($this->managerUser)
-            ->getJson("/api/v1/employees/{$this->directReport->id}")
+            ->getJson("/api/v1/employees/{$this->projectMember->id}")
             ->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [

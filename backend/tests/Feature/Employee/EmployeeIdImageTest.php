@@ -117,15 +117,20 @@ class EmployeeIdImageTest extends TestCase
         Storage::disk('public')->assertMissing($path);
     }
 
-    /** Managers are admin-equivalent, so the upload is open to them too. */
-    public function test_manager_can_upload(): void
+    /**
+     * Manager admin-equivalence is revoked for `EmployeePolicy::update()` —
+     * ID-image management is an HR-only action with no manager-reach
+     * branch (see the policy's docblock), so this now 403s even though the
+     * manager route group otherwise lets managers land on the employee page.
+     */
+    public function test_manager_cannot_upload(): void
     {
         $this->as($this->manager)
             ->postJson("/api/v1/employees/{$this->employee->id}/id-image", [
                 'side' => 'front',
                 'image' => UploadedFile::fake()->image('front.jpg'),
             ])
-            ->assertStatus(200);
+            ->assertStatus(403);
     }
 
     /** The engineer role is still denied — the grant covers managers only. */
