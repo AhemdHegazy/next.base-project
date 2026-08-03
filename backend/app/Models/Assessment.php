@@ -95,8 +95,17 @@ class Assessment extends Model
             ->orderBy('order');
     }
 
+    /**
+     * Assessment-level score bands only.
+     *
+     * Domain-scoped rows also carry an assessment_id (AssessmentLevelsSeeder
+     * writes one), so without this filter they would masquerade as
+     * assessment-level and DuplicateAssessment would clone them onto the copy.
+     * Use Category::levels() for those. Mirrors recommendations() and options()
+     * above, which filter for the same reason.
+     */
     public function levels(): HasMany
     {
-        return $this->hasMany(Level::class)->orderBy('order');
+        return $this->hasMany(Level::class)->where('type', 'assessment')->orderBy('order');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assessments\Actions;
 
+use App\Domain\Levels\Actions\GenerateDefaultLevels;
 use App\Models\Assessment;
 use App\Models\Option;
 use App\Models\Recommendation;
@@ -14,7 +15,8 @@ use Illuminate\Support\Str;
  *
  * Copies: the domain LINKS (not the domains — those are global and shared),
  * questions → question options, plus domain-level options, assessment-level
- * options, and every recommendation (assessment- and domain-level). Does NOT
+ * options, every recommendation (assessment- and domain-level), and the
+ * assessment's own score bands. Does NOT
  * copy assigns (assignments) or attempts/scores.
  *
  * All scalar columns are preserved via Eloquent's replicate() — which excludes
@@ -24,6 +26,10 @@ use Illuminate\Support\Str;
  */
 class DuplicateAssessment
 {
+    public function __construct(private readonly GenerateDefaultLevels $generateLevels)
+    {
+    }
+
     public function execute(Assessment $source, array $data): Assessment
     {
         return DB::transaction(function () use ($source, $data) {
@@ -36,6 +42,7 @@ class DuplicateAssessment
                 'questions.options',
                 'options',
                 'recommendations',
+                'levels',
             ]);
 
             // 2. Domain links. The domains themselves are global and shared — cloning
@@ -84,6 +91,23 @@ class DuplicateAssessment
                 $newRecommendation = $recommendation->replicate();
                 $newRecommendation->assessment_id = $copy->id;
                 $newRecommendation->save();
+            }
+
+            // 7. Score bands. Copied rather than regenerated so an admin's edits
+            //    survive the duplicate, matching how options and recommendations
+            //    are handled above. The relation is filtered to type='assessment',
+            //    so the domain bands — which are keyed by category_id and shared
+            //    across every assessment — are correctly left alone.
+            foreach ($source->levels as $level) {
+                $newLevel = $level->replicate();
+                $newLevel->assessment_id = $copy->id;
+                $newLevel->save();
+            }
+
+            // A source with no bands of its own would otherwise leave the copy
+            // without any either.
+            if ($source->levels->isEmpty()) {
+                $this->generateLevels->execute('assessment', $copy->id);
             }
 
             return $copy;
