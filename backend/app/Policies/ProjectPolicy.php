@@ -70,9 +70,7 @@ class ProjectPolicy
         }
 
         if ($user->isManager()) {
-            return $project->managers()
-                ->where('employees.id', $employeeId)
-                ->exists();
+            return $this->leadsProject($user, $project);
         }
 
         return $project->employees()
@@ -92,12 +90,7 @@ class ProjectPolicy
         }
 
         if ($user->isManager()) {
-            $employeeId = $user->employee?->id;
-
-            return $employeeId !== null
-                && $project->managers()
-                    ->where('employees.id', $employeeId)
-                    ->exists();
+            return $this->leadsProject($user, $project);
         }
 
         return false;
@@ -110,12 +103,7 @@ class ProjectPolicy
         }
 
         if ($user->isManager()) {
-            $employeeId = $user->employee?->id;
-
-            return $employeeId !== null
-                && $project->managers()
-                    ->where('employees.id', $employeeId)
-                    ->exists();
+            return $this->leadsProject($user, $project);
         }
 
         return false;
@@ -142,5 +130,20 @@ class ProjectPolicy
         }
 
         return false;
+    }
+
+    /**
+     * The manager leads this project — the `project_manager` pivot, via
+     * `Project::managers()` — NOT the legacy `project_manager_id` mirror
+     * column. Mirrors `TaskPolicy::managesProject()`.
+     */
+    private function leadsProject(User $user, Project $project): bool
+    {
+        $employeeId = $user->employee?->id;
+
+        return $employeeId !== null
+            && $project->managers()
+                ->where('employees.id', $employeeId)
+                ->exists();
     }
 }
