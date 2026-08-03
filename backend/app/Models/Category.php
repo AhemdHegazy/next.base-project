@@ -69,6 +69,17 @@ class Category extends Model
         return $this->hasMany(Option::class)->orderBy('type')->orderBy('order');
     }
 
+    /**
+     * Score bands for this domain.
+     *
+     * Domains are global, so their bands are too — Level::forCategory() matches
+     * on category_id alone and ignores any assessment_id the row carries.
+     */
+    public function levels(): HasMany
+    {
+        return $this->hasMany(Level::class)->where('type', 'category')->orderBy('order');
+    }
+
     public function careerPaths(): HasMany
     {
         return $this->hasMany(CareerPath::class);

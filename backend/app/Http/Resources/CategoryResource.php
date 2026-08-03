@@ -21,6 +21,7 @@ class CategoryResource extends JsonResource
             // Scoped to one assessment when listed under it, global otherwise.
             'questions_count'    => $this->when(isset($this->questions_count), $this->questions_count),
             'career_paths_count' => $this->when(isset($this->career_paths_count), $this->career_paths_count),
+            'levels_count'       => $this->when(isset($this->levels_count), $this->levels_count),
             // The assessments testing this domain (a domain has no single owner).
             'assessments'     => $this->whenLoaded('assessments', fn () => $this->assessments->map(fn ($a) => [
                 'id'       => $a->id,

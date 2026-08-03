@@ -31,7 +31,7 @@ class CategoryController extends Controller
     public function index(Request $request): JsonResponse
     {
         $categories = Category::query()
-            ->withCount(['allQuestions as questions_count', 'careerPaths as career_paths_count'])
+            ->withCount(['allQuestions as questions_count', 'careerPaths as career_paths_count', 'levels'])
             ->orderBy('order')
             ->get();
 

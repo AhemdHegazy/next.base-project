@@ -21,6 +21,9 @@ use App\Http\Controllers\Api\Admin\AssessmentCategoryController;
 use App\Http\Controllers\Api\Admin\AssessmentController;
 use App\Http\Controllers\Api\Admin\CareerPathController;
 use App\Http\Controllers\Api\Admin\FaqController;
+use App\Http\Controllers\Api\Admin\LandingStatController;
+use App\Http\Controllers\Api\Admin\PartnerController;
+use App\Http\Controllers\Api\Admin\SiteSettingController;
 use App\Http\Controllers\Api\Admin\RelatedValueSkillController;
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\QuestionController;
@@ -83,6 +86,7 @@ use App\Http\Controllers\Api\Student\PassportController as StudentPassportContro
 Route::get('/public/passport/{uuid}', [PublicPassportController::class, 'show']);
 Route::get('/public/passport/{uuid}/asset/{which}', [PublicPassportController::class, 'asset']);
 Route::get('/public/stats', [LandingController::class, 'index']);
+Route::get('/public/site-config', [LandingController::class, 'siteConfig']);
 Route::get('/public/areas', [LocationController::class, 'areas']);
 Route::get('/public/districts', [LocationController::class, 'districts']);
 Route::get('/public/departments', [LocationController::class, 'departments']);
@@ -209,8 +213,16 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     // Landing-page FAQ (الأسئلة الشائعة)
     Route::apiResource('faqs', FaqController::class);
 
+    // Landing-page configuration (إعدادات الموقع)
+    Route::get('landing-stats', [LandingStatController::class, 'index']);
+    Route::put('landing-stats', [LandingStatController::class, 'update']);
+    Route::get('site-settings', [SiteSettingController::class, 'show']);
+    Route::put('site-settings', [SiteSettingController::class, 'update']);
+    Route::apiResource('partners', PartnerController::class);
+
     Route::apiResource('levels', LevelController::class)->except(['show']);
     Route::post('levels/reorder', [LevelController::class, 'reorder']);
+    Route::post('levels/generate', [LevelController::class, 'generate']);
 
     Route::apiResource('recommendations', RecommendationController::class);
     Route::post('recommendations/{recommendation}/activate',   [RecommendationController::class, 'activate']);

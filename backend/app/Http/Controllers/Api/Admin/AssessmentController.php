@@ -24,7 +24,7 @@ class AssessmentController extends Controller
     {
         $perPage = min((int) ($request->per_page ?? 15), 100);
 
-        $query = Assessment::withCount(['categories', 'assigns']);
+        $query = Assessment::withCount(['categories', 'assigns', 'levels']);
 
         if ($request->has('is_active')) {
             $query->where('is_active', (bool) $request->is_active);
@@ -43,27 +43,27 @@ class AssessmentController extends Controller
     public function store(StoreAssessmentRequest $request, CreateAssessment $action): JsonResponse
     {
         $assessment = $action->execute($request->validated());
-        $assessment->loadCount(['categories', 'assigns']);
+        $assessment->loadCount(['categories', 'assigns', 'levels']);
         return response()->json(['success' => true, 'data' => new AssessmentResource($assessment)], 201);
     }
 
     public function duplicate(Assessment $assessment, DuplicateAssessmentRequest $request, DuplicateAssessment $action): JsonResponse
     {
         $copy = $action->execute($assessment, $request->validated());
-        $copy->loadCount(['categories', 'assigns']);
+        $copy->loadCount(['categories', 'assigns', 'levels']);
         return response()->json(['success' => true, 'data' => new AssessmentResource($copy)], 201);
     }
 
     public function show(Assessment $assessment): JsonResponse
     {
-        $assessment->loadCount(['categories', 'assigns'])->load('categories');
+        $assessment->loadCount(['categories', 'assigns', 'levels'])->load('categories');
         return response()->json(['success' => true, 'data' => new AssessmentResource($assessment)]);
     }
 
     public function update(UpdateAssessmentRequest $request, Assessment $assessment, UpdateAssessment $action): JsonResponse
     {
         $assessment = $action->execute($assessment, $request->validated());
-        $assessment->loadCount(['categories', 'assigns']);
+        $assessment->loadCount(['categories', 'assigns', 'levels']);
         return response()->json(['success' => true, 'data' => new AssessmentResource($assessment)]);
     }
 

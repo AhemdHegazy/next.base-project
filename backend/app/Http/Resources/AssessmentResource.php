@@ -21,6 +21,7 @@ class AssessmentResource extends JsonResource
             'is_active'        => $this->is_active,
             'categories_count' => $this->when(isset($this->categories_count), $this->categories_count),
             'assigns_count'    => $this->when(isset($this->assigns_count), $this->assigns_count),
+            'levels_count'     => $this->when(isset($this->levels_count), $this->levels_count),
             'categories'       => $this->whenLoaded('categories', fn () => CategoryResource::collection($this->categories)),
             'created_at'       => $this->created_at?->toISOString(),
         ];
