@@ -121,24 +121,42 @@ established by `2026_07_30_000001_make_english_content_fields_nullable`
 | `levels` | `name_en` |
 | `categories` | `name_en` |
 | `questions` | `text_en` |
+| `journeys` | `title_en` |
+| `journey_phases` | `title_en` |
+| `journey_stations` | `title_en` |
+| `activities` | `title_en` |
 
 `down()` backfills `''` before restoring `NOT NULL`, or rows saved Arabic-only
 would block the rollback.
 
-FormRequest changes, shipped in the same commit as the migration — relaxed rules
+Validation changes, shipped in the same commit as the migration — relaxed rules
 without the column change would turn a clean 422 into a
-"column cannot be null" 500:
+"column cannot be null" 500. Two different styles are in play:
 
-- `required` → `nullable` in `StoreAreaRequest`, `StoreCategoryRequest`,
-  `StoreDepartmentRequest`, `StoreDistrictRequest`, `StoreLevelRequest`,
-  `StoreQuestionRequest`, `StoreSchoolRequest`.
-- `sometimes` → `sometimes|nullable` in the seven matching `Update*Request`
-  classes.
+**FormRequest classes** — `required` → `nullable` in `StoreAreaRequest`,
+`StoreCategoryRequest`, `StoreDepartmentRequest`, `StoreDistrictRequest`,
+`StoreLevelRequest`, `StoreQuestionRequest`, `StoreSchoolRequest`; and
+`sometimes` → `sometimes|nullable` in the seven matching `Update*Request`
+classes.
+
+**Controllers validating inline** — the journey stack does not use FormRequests.
+`JourneyController`, `JourneyPhaseController`, `JourneyStationController`,
+`JourneyStepController` and `JourneyPhaseActivityController` each carry
+`'title_en' => 'required|…'` on store and `'sometimes|required|…'` on update,
+inline in the method body. Both become `nullable`. `ActivityController` already
+uses `sometimes|string`, which still breaks against a `NOT NULL` column when the
+key is omitted on create — it becomes `sometimes|nullable|string`.
+
+The four affected journey forms also label the field
+`العنوان بالإنجليزية *` — the required asterisk goes with the rule.
 
 Plus a sweep for code that dereferences these columns assuming non-null (slug
 generation, resources, exports, PDF filenames). The existing slug migration
 already guards with `$area->name_en ?: $area->name_ar`; anything that does not
 needs the same treatment.
+
+`instructions_en` on the step forms lives inside `activities.config_json`, not a
+column of its own, so it needs no schema change.
 
 ### Admin UI
 
@@ -174,9 +192,15 @@ and `LangContext`; Excel/CSV export column definitions.
 ## Testing
 
 **Backend.** Feature tests covering: the flag round-trips through
-`PUT /admin/site-settings`; it appears in `GET /public/site-config`; and each of
-the seven relaxed `Store*Request` endpoints accepts a payload with the English key
-absent and persists `NULL`.
+`PUT /admin/site-settings`; it appears in `GET /public/site-config`; and every
+relaxed endpoint — the seven `Store*Request` ones plus the five journey
+controllers — accepts a payload with the English key absent and persists `NULL`.
+
+`phpunit.xml` pins `DB_DATABASE=baseproject_test`, so `php artisan test` and its
+`RefreshDatabase` traits are safe: they never touch the dev database named in
+`.env`. That safety comes from the phpunit config only — invoking artisan
+directly with `--env=testing` would fall back to `.env`, because there is no
+`.env.testing`.
 
 The suite fails roughly 212 tests on untouched `master`, so the acceptance bar is
 that the **new** tests pass and no previously-passing test regresses — not a green
