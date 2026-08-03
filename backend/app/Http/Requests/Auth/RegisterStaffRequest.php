@@ -46,7 +46,11 @@ class RegisterStaffRequest extends FormRequest
             // teacher with no school is invisible to their manager even with a
             // department set. Managers are not attached to a single school.
             'school_id' => 'required_if:role,teacher|nullable|integer|exists:schools,id',
-            'address'   => 'required_if:role,teacher|nullable|string|max:500',
+
+            // Optional at sign-up: the registration form no longer asks for it, and a
+            // teacher sets it later from their profile. The rule is kept so a caller
+            // that does supply one is still validated.
+            'address'   => 'nullable|string|max:500',
         ];
     }
 

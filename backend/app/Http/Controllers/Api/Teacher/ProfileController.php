@@ -20,6 +20,9 @@ class ProfileController extends Controller
             'name'       => $user->name,
             'email'      => $user->email,
             'phone'      => $user->phone,
+            // Collected here rather than at registration, which only asks for what an
+            // account needs to exist.
+            'address'    => $user->address,
             'role'       => $user->role,
             'area_id'    => $user->area_id,
             'area'       => $user->area ? ['id' => $user->area->id, 'name_ar' => $user->area->name_ar] : null,
@@ -43,6 +46,8 @@ class ProfileController extends Controller
         $data = $request->validate([
             'name'             => 'sometimes|string|max:255',
             'phone'            => 'sometimes|nullable|string|max:20',
+            // Same cap as RegisterStaffRequest so the two cannot disagree.
+            'address'          => 'sometimes|nullable|string|max:500',
             'current_password' => 'required_with:password|string',
             'password'         => ['sometimes', 'confirmed', PasswordRule::min(8)],
         ]);
