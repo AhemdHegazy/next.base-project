@@ -33,6 +33,9 @@ class AssessmentScoringService
 
             // 1. Per-category scores
         $scoredCategories = collect();
+        // Raw points across the domains that scored — the axis the assessment
+        // bands are defined on (40–200 for a 40-item Likert).
+        $overallEarnedPoints = 0;
 
         foreach ($attempt->assessment->categories as $category) {
             $categoryQuestions = $category->allQuestions;
@@ -48,7 +51,8 @@ class AssessmentScoringService
                 ->whereIn('question_id', $categoryQuestions->pluck('id'))
                 ->sum('points_earned');
             $pct   = $this->percentage($earnedPoints, $totalPoints);
-            $level = Level::forCategory($category->id, $pct);
+            // Bands are raw points, not percent — see DefaultLevelBands.
+            $level = Level::forCategory($category->id, $earnedPoints);
 
             AttemptCategoryScore::create([
                 'attempt_id'       => $attempt->id,
@@ -60,6 +64,7 @@ class AssessmentScoringService
             ]);
 
             $scoredCategories->push($category);
+            $overallEarnedPoints += $earnedPoints;
         }
 
         // 2. Per-skill scores
@@ -72,7 +77,7 @@ class AssessmentScoringService
                 ->whereIn('question_id', $skillQuestions->pluck('id'))
                 ->sum('points_earned');
             $pct        = $this->percentage($earnedPoints, $totalPoints);
-            $skillLevel = Level::forSkill((int) $skillId, $pct);
+            $skillLevel = Level::forSkill((int) $skillId, $earnedPoints);
 
             AttemptSkillScore::create([
                 'attempt_id'       => $attempt->id,
@@ -97,7 +102,7 @@ class AssessmentScoringService
         }
 
         $overallPct   = $totalWeight > 0 ? (int) round($weightedScore / $totalWeight) : 0;
-        $overallLevel = Level::forAssessment($attempt->assessment_id, $overallPct);
+        $overallLevel = Level::forAssessment($attempt->assessment_id, $overallEarnedPoints);
 
         // 4. Mark attempt complete
         $attempt->update([
