@@ -430,6 +430,77 @@ class ProjectUpdateTest extends TestCase
         $this->assertEquals([$manager->id], $project->refresh()->managers()->pluck('employees.id')->all());
     }
 
+    /**
+     * The real edit form (`formValuesToUpdatePayload` in
+     * `projectFormSchema.ts`) always sends `manager_ids`,
+     * `project_manager_id`, and `accountant_id` — populated from the
+     * loaded project — regardless of the actor's role; the admin-only
+     * gating on those fields lives in the form's *render*, not its state.
+     * A PM saving their own project (e.g. renaming it) must not 422 on the
+     * mere presence of fields they didn't actually change. This is the
+     * regression `UpdateProjectRequest::adminOnlyFieldRule()`'s
+     * presence-check used to cause: it fired on ANY non-admin submission
+     * of these fields, even an unchanged resubmit, making a project
+     * permanently uneditable by its own PM.
+     */
+    public function test_manager_can_save_full_form_payload_with_unchanged_admin_only_fields(): void
+    {
+        $manager = $this->managerEmployee('full-form-pm@regd.test');
+        $accountant = User::create([
+            'name' => 'Accountant',
+            'email' => 'full-form-acc@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $status = \App\Models\ProjectStatus::factory()->create();
+        $project = $this->project([
+            'project_manager_id' => $manager->id,
+            'accountant_id' => $accountant->id,
+            'estimated_hours_admin' => 120,
+            'contract_price_piasters' => 500000,
+            'margin_price_piasters' => 100000,
+            'project_status_id' => $status->id,
+        ]);
+        $project->managers()->sync([$manager->id]);
+
+        // Mirrors formValuesToUpdatePayload: every field the form knows
+        // about is present, admin-only fields carry back exactly what's
+        // already persisted, and `name` is the one actual change.
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($manager->user)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'code' => $project->code,
+                'year' => $project->year,
+                'version' => $project->version,
+                'name' => 'Renamed by the PM',
+                'client_id' => $project->client_id,
+                'service_ids' => [],
+                'project_kind_id' => $project->project_kind_id,
+                'country_id' => null,
+                'manager_ids' => [$manager->id],
+                'project_manager_id' => $manager->id,
+                'accountant_id' => $accountant->id,
+                'description' => null,
+                'address' => null,
+                'contact_person_name' => null,
+                'contact_person_email' => null,
+                'contact_person_phone' => null,
+                'estimated_hours_admin' => 120,
+                'estimated_hours_manager' => null,
+                'contract_price_piasters' => 500000,
+                'margin_price_piasters' => 100000,
+                'next_payment_date' => null,
+                'next_payment_value_piasters' => null,
+                'project_status_id' => $project->project_status_id,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.name', 'Renamed by the PM');
+
+        $project->refresh();
+        $this->assertSame('Renamed by the PM', $project->name);
+        $this->assertSame($accountant->id, $project->accountant_id);
+        $this->assertEquals([$manager->id], $project->managers()->pluck('employees.id')->all());
+    }
+
     private function managerEmployee(string $email): \App\Models\Employee
     {
         $user = User::create([

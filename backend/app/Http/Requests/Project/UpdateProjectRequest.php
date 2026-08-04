@@ -187,16 +187,88 @@ class UpdateProjectRequest extends FormRequest
 
     /**
      * Build a closure rule that rejects the field when a non-admin actor
-     * tries to set it. We use a closure (rather than `prohibited_unless`)
-     * because the admin check sits on the User model, not the request body.
+     * tries to actually CHANGE it. We use a closure (rather than
+     * `prohibited_unless`) because the admin check sits on the User model,
+     * not the request body.
+     *
+     * This is a change check, not a presence check: the real edit form
+     * (`formValuesToUpdatePayload` on the frontend) always sends every
+     * admin-only field, populated from the loaded project, regardless of
+     * the actor's role — the admin-only gating lives in the form's
+     * *render*, not its state. A non-admin PM saving the form they can see
+     * (e.g. renaming their own project) would otherwise 422 on the mere
+     * presence of `manager_ids` / `project_manager_id` / `accountant_id`
+     * even though the submitted value is byte-for-byte what's already
+     * persisted. So: submitting the field is fine as long as it matches
+     * the current row; only an actual modification is rejected. A literal
+     * admin is exempt entirely, same as before.
      */
     private function adminOnlyFieldRule(string $field): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail) use ($field): void {
-            if (! $this->user()?->isAdmin()) {
-                $fail("The {$field} field can only be set by an administrator.");
+            if ($this->user()?->isAdmin()) {
+                return;
             }
+
+            if ($this->adminOnlyFieldUnchanged($field, $value)) {
+                return;
+            }
+
+            $fail("The {$field} field can only be set by an administrator.");
         };
+    }
+
+    /**
+     * Whether `$value` (the submitted value for `$field`) matches what is
+     * currently persisted on the route-bound project. `manager_ids` is
+     * compared as a set (order-insensitive) against the project's current
+     * managers; everything else is a scalar compare with type-aware
+     * normalisation so JSON string/number/null quirks don't produce a
+     * false "changed" positive.
+     */
+    private function adminOnlyFieldUnchanged(string $field, mixed $value): bool
+    {
+        /** @var Project|null $project */
+        $project = $this->route('project');
+        if (! $project) {
+            return false;
+        }
+
+        if ($field === 'manager_ids') {
+            $current = $project->managers()
+                ->pluck('employees.id')
+                ->map(fn ($id) => (string) $id)
+                ->sort()
+                ->values()
+                ->all();
+
+            $submitted = collect(is_array($value) ? $value : [])
+                ->map(fn ($id) => (string) $id)
+                ->sort()
+                ->values()
+                ->all();
+
+            return $current === $submitted;
+        }
+
+        $current = $project->getAttribute($field);
+
+        if (in_array($field, ['estimated_hours_admin', 'contract_price_piasters', 'margin_price_piasters'], true)) {
+            return $this->normalizeNullableFloat($current) === $this->normalizeNullableFloat($value);
+        }
+
+        // Scalar id fields (project_manager_id, accountant_id).
+        return $this->normalizeNullableString($current) === $this->normalizeNullableString($value);
+    }
+
+    private function normalizeNullableFloat(mixed $value): ?float
+    {
+        return ($value === null || $value === '') ? null : round((float) $value, 2);
+    }
+
+    private function normalizeNullableString(mixed $value): ?string
+    {
+        return ($value === null || $value === '') ? null : (string) $value;
     }
 
     private function managerEmployeeRule(): Closure
