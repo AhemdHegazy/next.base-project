@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Users\Actions\AssignStudentToTeacher;
 use App\Domain\Users\Actions\CreateUser;
+use App\Exceptions\InviteUnavailable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterStaffRequest;
+use App\Http\Requests\Auth\RegisterStudentRequest;
 use App\Http\Traits\ApiResponse;
 use App\Mail\PasswordResetOtpMail;
 use App\Models\PasswordResetOtp;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -49,6 +53,72 @@ class AuthController extends Controller
             ],
             'pending_approval' => true,
         ], 'تم إنشاء الحساب بنجاح. سيتم تفعيله بعد مراجعة الإدارة.', 201);
+    }
+
+    /**
+     * Student self-registration through a teacher's invite link.
+     *
+     * The link's three failure states are re-checked here and not only on resolve — a
+     * student can sit on the form while the teacher fills up or is deactivated. The
+     * teacher row is locked for the duration so two simultaneous submissions cannot
+     * both take the last seat.
+     *
+     * No token is issued: the SPA calls its existing signIn() with the credentials the
+     * student just typed, which reuses the one session path login already owns.
+     */
+    public function registerStudent(
+        RegisterStudentRequest $request,
+        CreateUser $createUser,
+        AssignStudentToTeacher $assign
+    ): JsonResponse {
+        $data = $request->validated();
+
+        // No try/catch: InviteUnavailable renders itself, and letting it propagate out of
+        // the transaction is what rolls back a half-created student.
+        $user = DB::transaction(function () use ($data, $createUser, $assign) {
+            $teacher = User::where('role', 'teacher')
+                ->where('invite_code', $data['invite_code'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $teacher) {
+                throw InviteUnavailable::notFound();
+            }
+
+            if (! $teacher->is_active) {
+                throw InviteUnavailable::inactive();
+            }
+
+            if ($teacher->isAtCapacity()) {
+                throw InviteUnavailable::full();
+            }
+
+            $student = $createUser->execute([
+                'name'          => $data['name'],
+                'email'         => $data['email'],
+                'password'      => $data['password'],
+                'role'          => 'student',
+                'is_active'     => true,
+                'area_id'       => $teacher->area_id,
+                'district_id'   => $teacher->district_id,
+                'department_id' => $teacher->department_id,
+                'school_id'     => $teacher->school_id,
+            ]);
+
+            // assignedBy stays null — that is what "self-enrolled via link" looks like.
+            $assign->execute($teacher, $student);
+
+            return $student;
+        });
+
+        return $this->successResponse([
+            'user' => [
+                'id'    => $user->id,
+                'name'  => $user->name,
+                'email' => $user->email,
+                'role'  => $user->role,
+            ],
+        ], 'تم إنشاء حسابك بنجاح.', 201);
     }
 
     public function login(Request $request): JsonResponse
