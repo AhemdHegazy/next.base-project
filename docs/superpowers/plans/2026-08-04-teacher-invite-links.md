@@ -943,6 +943,19 @@ beforeEach(function () {
     $this->admin   = User::factory()->admin()->create();
 });
 
+test('a codeless teacher is given a code on first read', function () {
+    // Simulates a bulk role update, which bypasses the User::saving hook.
+    User::withoutEvents(fn () => $this->teacher->forceFill(['invite_code' => null])->save());
+
+    $code = $this->actingAs($this->teacher->fresh(), 'sanctum')
+        ->getJson('/api/v1/teacher/invite-link')
+        ->assertOk()
+        ->json('data.code');
+
+    expect($code)->toBeString()->and(strlen($code))->toBe(10);
+    expect($this->teacher->fresh()->invite_code)->toBe($code);
+});
+
 test('a teacher can read their own invite link data', function () {
     $this->actingAs($this->teacher, 'sanctum')
         ->getJson('/api/v1/teacher/invite-link')
@@ -1076,7 +1089,16 @@ class InviteLinkController extends Controller
     public function show(Request $request): JsonResponse
     {
         $teacher = $request->user();
-        $count   = $teacher->assignedStudents()->count();
+
+        // Safety net. The User::saving hook is the only thing that mints codes, and it
+        // only fires on Eloquent saves — a bulk User::where(...)->update(['role' => 'teacher'])
+        // bypasses model events entirely and would leave a teacher codeless. Rather than
+        // serve them a broken dashboard card, mint one here on first read.
+        if (empty($teacher->invite_code)) {
+            $teacher->forceFill(['invite_code' => User::generateInviteCode()])->save();
+        }
+
+        $count = $teacher->assignedStudents()->count();
 
         return $this->successResponse([
             'code'           => $teacher->invite_code,
@@ -1148,7 +1170,7 @@ In the teacher group (after `Route::get('students', ...)`):
 - [ ] **Step 7: Run the test to verify it passes**
 
 Run: `cd backend && php artisan test tests/Feature/Auth/InviteLinkAccessTest.php`
-Expected: PASS — 10 passed.
+Expected: PASS — 11 passed.
 
 (`UserController::index` returns `paginatedResponse($query->paginate($perPage), UserResource::class)` at line 79, so the list assertion does exercise the resource.)
 
@@ -2102,7 +2124,7 @@ Open `/admin/assignments` and confirm the badges read `n / 50`.
 - [ ] **Step 5: Run the full new backend test set one more time**
 
 Run: `cd backend && php artisan test tests/Feature/Auth/`
-Expected: PASS — 32 tests, 4 files.
+Expected: PASS — 33 tests, 4 files.
 
 - [ ] **Step 6: Commit**
 
@@ -2796,7 +2818,7 @@ git commit -m "feat(teacher): nudge a newly activated teacher to enroll their st
 
 State all of these plainly, including anything that did not pass:
 
-- `php artisan test tests/Feature/Auth/` — 46 tests across the 5 new files.
+- `php artisan test tests/Feature/Auth/` — 47 tests across the 5 new files.
 - The migration backfill checked against the dev database (Task 1, Step 9) — no teacher left with a null `invite_code`.
 - Which idempotency branch Task 11 Step 6 landed on (`data->type` JSON path, or the in-PHP fallback).
 - **Known accepted gap:** a teacher who registers without a school appears in no manager list, and students enrolled through that teacher's link inherit `school_id = null` and are likewise invisible to managers. `ManagerUserController` was deliberately not changed. Restate this in the final report.
