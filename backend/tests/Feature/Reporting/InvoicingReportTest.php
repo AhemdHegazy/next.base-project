@@ -199,16 +199,18 @@ class InvoicingReportTest extends TestCase
         $response->assertJson(['success' => false, 'error' => ['code' => 'UNAUTHORIZED']]);
     }
 
-    public function test_manager_role_is_allowed(): void
+    public function test_manager_role_is_forbidden(): void
     {
-        // FEAT-007 made invoicing reporting admin-only. Managers are now
-        // admin-equivalent, so the API admits them again.
+        // FEAT-007 made invoicing reporting admin + accountant only
+        // (routes/api.php: `role:admin,accountant`) — managers are
+        // excluded, same as engineers. This used to pass at 200 under the
+        // (now-revoked) admin-equivalence grant.
         $response = $this->getReport($this->manager, [
             'from' => '2026-04-01',
             'to' => '2026-04-30',
         ]);
 
-        $response->assertStatus(200);
+        $response->assertStatus(403);
     }
 
     public function test_accountant_sees_only_their_assigned_projects(): void

@@ -195,19 +195,25 @@ class TimeTrackingReportTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so the report covers the whole company —
-     * their own team's hours plus everyone else's.
+     * A manager's report is scoped to `ManagerScopeService` reach (own row +
+     * members of projects they lead) — `ReportingController::timeTracking()`
+     * intersects any requested `employee_ids` with that set. The setUp()
+     * employees (25.5h on alpha/beta) have no project link to this manager
+     * and must not be counted.
      */
-    public function test_manager_report_covers_the_whole_company(): void
+    public function test_manager_report_is_scoped_to_led_projects(): void
     {
         $managerUser     = $this->makeUser('manager');
         $managerEmployee = Employee::factory()->create(['user_id' => $managerUser->id]);
 
         // A project the manager leads, with one team member who logs hours.
+        // `project_manager_id` is a legacy mirror column only — the scope
+        // reads the `project_manager` pivot, so attach there too.
         $managedProject = Project::factory()->create([
             'client_id'          => $this->acme->id,
             'project_manager_id' => $managerEmployee->id,
         ]);
+        $managedProject->managers()->attach($managerEmployee->id);
         $teamMember = Employee::factory()->create();
         $managedProject->employees()->attach($teamMember->id, [
             'role'        => 'member',
@@ -219,27 +225,30 @@ class TimeTrackingReportTest extends TestCase
         ]);
 
         // The setUp() employees (25.5h on alpha/beta) are outside this
-        // manager's team but still counted — 25.5 + the 5.0 logged above.
+        // manager's reach and must not be counted — only the 5.0h logged
+        // above by the in-reach team member.
         $response = $this->getReport($managerUser, [
             'from' => '2026-04-01',
             'to'   => '2026-04-30',
         ]);
 
         $response->assertStatus(200);
-        $this->assertEquals(30.5, $response->json('data.kpis.total_hours'));
-        $this->assertEquals(3, $response->json('data.kpis.distinct_employees'));
+        $this->assertEquals(5.0, $response->json('data.kpis.total_hours'));
+        $this->assertEquals(1, $response->json('data.kpis.distinct_employees'));
     }
 
     /**
-     * Managers are admin-equivalent, so an explicit `employee_ids` filter is
-     * honoured for anyone — there is no team intersection narrowing it.
+     * An explicit `employee_ids` filter is intersected with the manager's
+     * reach, not honoured verbatim — requesting an out-of-scope employee
+     * resolves to an empty (never "all employees") result.
      */
-    public function test_manager_can_read_out_of_scope_employee_via_filter(): void
+    public function test_manager_cannot_read_out_of_scope_employee_via_filter(): void
     {
         $managerUser     = $this->makeUser('manager');
         $managerEmployee = Employee::factory()->create(['user_id' => $managerUser->id]);
         // Manager leads a project but has no team activity of their own.
-        Project::factory()->create(['project_manager_id' => $managerEmployee->id]);
+        $managedProject = Project::factory()->create(['project_manager_id' => $managerEmployee->id]);
+        $managedProject->managers()->attach($managerEmployee->id);
 
         // An out-of-scope employee with approved hours.
         $outsider = Employee::factory()->create();
@@ -247,8 +256,8 @@ class TimeTrackingReportTest extends TestCase
             ['project' => $this->alphaProject, 'date' => '2026-04-06', 'hours' => 9.0, 'overtime' => 0.0],
         ]);
 
-        // Explicitly requesting the outsider returns their hours — the
-        // manager reads the company-wide set an admin would.
+        // Explicitly requesting the outsider resolves to nothing — the
+        // manager can never read outside their reach via the filter.
         $response = $this->getReport($managerUser, [
             'from'         => '2026-04-01',
             'to'           => '2026-04-30',
@@ -256,7 +265,7 @@ class TimeTrackingReportTest extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $this->assertEquals(9.0, $response->json('data.kpis.total_hours'));
+        $this->assertEquals(0, $response->json('data.kpis.total_hours'));
     }
 
     // -----------------------------------------------------------------
