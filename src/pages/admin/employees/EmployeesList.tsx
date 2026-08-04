@@ -353,7 +353,10 @@ export default function EmployeesListPage() {
             ) : isError ? (
               <ErrorState onRetry={() => refetch()} />
             ) : employees.length === 0 ? (
-              <EmptyState filtered={Boolean(debouncedSearch || department !== 'all' || status !== 'all' || employmentType !== 'all' || role !== 'all')} />
+              <EmptyState
+                filtered={Boolean(debouncedSearch || department !== 'all' || status !== 'all' || employmentType !== 'all' || role !== 'all')}
+                canCreate={isAdmin}
+              />
             ) : (
               <div className={cn('overflow-x-auto', isFetching && 'opacity-70 transition-opacity')}>
                 {/* Desktop table */}
@@ -623,7 +626,7 @@ function ErrorState({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-function EmptyState({ filtered }: { filtered: boolean }) {
+function EmptyState({ filtered, canCreate }: { filtered: boolean; canCreate: boolean }) {
   return (
     <div className="flex flex-col items-center gap-4 py-12 text-center">
       <div className="rounded-full bg-muted p-4">
@@ -636,10 +639,15 @@ function EmptyState({ filtered }: { filtered: boolean }) {
         <p className="mt-1 text-sm text-muted-foreground">
           {filtered
             ? 'Try clearing one of the filters above.'
-            : 'Add your first employee to get started.'}
+            : canCreate
+              ? 'Add your first employee to get started.'
+              : 'No employees are in your reach yet.'}
         </p>
       </div>
-      {!filtered && (
+      {/* Add employee is admin-only (EmployeePolicy::create) — mirrors the
+          header CTA's isAdmin gate above so managers with an empty reach
+          don't get a dead-end button. */}
+      {!filtered && canCreate && (
         <Button asChild>
           <Link to="/admin/employees/new">
             <UserCog className="mr-2 h-4 w-4" />

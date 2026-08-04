@@ -178,7 +178,10 @@ const App = () => (
             <Route
               path="/admin/employees/new"
               element={
-                <AdminRouteGuard allowedRoles={['admin', 'manager']}>
+                // EmployeePolicy::create() is hasExactRole('admin')-only —
+                // managers never get a "new employee" ability (no reach to
+                // scope a not-yet-created record against). Admin-only.
+                <AdminRouteGuard allowedRoles={['admin']}>
                   <FeatureRoute flag="employees">
                     <EmployeeFormPage />
                   </FeatureRoute>
