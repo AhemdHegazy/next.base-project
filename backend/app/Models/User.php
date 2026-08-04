@@ -130,37 +130,23 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Check if user has a specific role.
      *
-     * Managers are admin-equivalent by product decision: a manager
-     * satisfies every `admin` check in the app in one place — policies,
-     * `role:admin` route middleware, query scoping and response shaping.
-     * The stored role stays `manager`; only the privilege level is shared.
-     *
-     * This deliberately does NOT bypass non-role guards. Rules such as
-     * "no self-approval, ever", "only editable timesheets", "only draft
-     * timesheets can be deleted" and "a paid payroll period is frozen"
-     * live outside the role check and still apply to managers exactly as
-     * they apply to admins.
-     *
-     * Use {@see hasExactRole()} where the literal stored role matters
-     * rather than the privilege level.
-     *
-     * @param string $role
-     * @return bool
+     * Literal: a manager does NOT satisfy an `admin` check. Manager access
+     * is granted explicitly and scoped through ManagerScopeService — see
+     * the role table in CLAUDE.md.
      */
     public function hasRole(string $role): bool
     {
-        if ($this->role === $role) {
-            return true;
-        }
-
-        return $role === 'admin' && $this->role === 'manager';
+        return $this->role === $role;
     }
 
     /**
      * Strict role check with no admin-equivalence.
      *
      * Only for the handful of places where behaviour is driven by the
-     * literal stored role instead of the privilege level.
+     * literal stored role instead of the privilege level. Now identical to
+     * {@see hasRole()} — the admin-equivalence grant that used to make them
+     * diverge has been revoked. Kept as a separate method because it still
+     * documents intent at its ~30 call sites.
      */
     public function hasExactRole(string $role): bool
     {
@@ -170,7 +156,7 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Check if user is an admin.
      *
-     * True for managers too — see {@see hasRole()}.
+     * Literal — false for managers. See {@see hasRole()}.
      */
     public function isAdmin(): bool
     {
@@ -214,9 +200,9 @@ class User extends Authenticatable implements JWTSubject
     /**
      * Check if user has any of the given roles.
      *
-     * Delegates to hasRole() so the manager/admin equivalence applies to
-     * `role:` middleware lists as well — a `role:admin` group admits a
-     * manager without touching every route definition.
+     * Delegates to hasRole(), which is literal — a `role:admin` group no
+     * longer admits a manager; route groups that should include managers
+     * must say `role:admin,manager` explicitly.
      *
      * @param array $roles
      * @return bool
