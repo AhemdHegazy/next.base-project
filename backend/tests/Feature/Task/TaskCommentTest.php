@@ -16,13 +16,14 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 /**
  * POST /api/v1/tasks/{task}/comments — covers `TaskPolicy::comment()`.
  *
- * There was zero prior coverage of this ability. Unlike the rest of
- * TaskPolicy (scoped to "leads the project" via `managesProject()`),
- * `comment()`'s manager branch was written scoped to plain project TEAM
- * membership (`project->employees()`) — broader than PM-only, narrower than
- * "any manager". That branch predates this change and is left as-is; it was
- * simply dormant, same as the rest of the policy, because `isAdmin()` (true
- * for managers under the now-revoked grant) always short-circuited above it.
+ * `comment()`'s manager branch used to be scoped to plain project TEAM
+ * membership (`project->employees()`) instead of `managesProject()` (the
+ * `project_manager` pivot) like every sibling ability (update / delete /
+ * changeStatus / editAssignments). The two reaches don't nest, so a PM who
+ * wasn't staffed on their own project's roster could delete its tasks but
+ * not comment on them, while a plain team member (never a PM) could
+ * comment but not delete. `comment()` now uses `managesProject()`, same as
+ * its siblings.
  */
 class TaskCommentTest extends TestCase
 {
@@ -78,7 +79,28 @@ class TaskCommentTest extends TestCase
             ->assertStatus(201);
     }
 
-    public function test_manager_staffed_on_the_project_can_comment(): void
+    /**
+     * The manager leads the project (the `project_manager` pivot) but is
+     * NOT staffed on its roster (`project_employee`) — the exact scenario
+     * this fix targets. Previously denied (comment() ignored PM-ship
+     * entirely); now allowed, consistent with update()/delete().
+     */
+    public function test_manager_who_leads_the_project_but_is_not_on_its_roster_can_comment(): void
+    {
+        $this->project->managers()->attach($this->managerEmployee->id);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->postJson("/api/v1/tasks/{$this->task->id}/comments", ['comment' => 'Leading, not staffed.'])
+            ->assertStatus(201);
+    }
+
+    /**
+     * The manager is a plain team member (`project_employee`) but never a
+     * PM (`project_manager`). This used to be enough to comment under the
+     * old team-membership branch; it no longer is, matching
+     * `managesProject()`'s PM-only scope used by update()/delete().
+     */
+    public function test_manager_staffed_but_not_leading_the_project_cannot_comment(): void
     {
         $this->project->employees()->attach($this->managerEmployee->id, [
             'role' => 'member',
@@ -86,15 +108,14 @@ class TaskCommentTest extends TestCase
         ]);
 
         $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
-            ->postJson("/api/v1/tasks/{$this->task->id}/comments", ['comment' => 'On the team.'])
-            ->assertStatus(201);
+            ->postJson("/api/v1/tasks/{$this->task->id}/comments", ['comment' => 'On the team only.'])
+            ->assertStatus(403);
     }
 
     /**
      * The manager is neither the project's PM nor a team member — no row
-     * in `project_employee` at all — so `comment()`'s manager branch
-     * denies. This used to pass under the (now-revoked) admin-equivalence
-     * grant.
+     * in `project_employee` or `project_manager` at all — so `comment()`
+     * denies.
      */
     public function test_manager_not_on_the_project_cannot_comment(): void
     {

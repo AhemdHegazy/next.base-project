@@ -12,7 +12,7 @@ use App\Models\User;
  *               | viewAny | view (scoped)         | create | update / changeStatus / editAssignments (scoped) | delete (scoped)                 | comment (scoped)
  *  -------------|---------|-----------------------|--------|----------------------------------------------------|----------------------------------|--------------------
  *  admin        | ✅      | ✅ (any)              | ✅     | ✅ (any)                                            | ✅ (any)                        | ✅ (any)
- *  manager      | ✅      | ✅ if they lead it    | ✅     | ✅ if they lead it                                  | ✅ if led AND (own/engineer-made) | ✅ if team member
+ *  manager      | ✅      | ✅ if they lead it    | ✅     | ✅ if they lead it                                  | ✅ if led AND (own/engineer-made) | ✅ if they lead it
  *  user (eng.)  | ✅ scoped | own-created / RACI  | ✅     | own-created only                                   | own-created only                | own-created / assigned
  *
  * Manager admin-equivalence has been revoked here: every ability keys off
@@ -22,12 +22,14 @@ use App\Models\User;
  * (true for managers under the now-revoked grant) always short-circuited
  * above them.
  *
- * `managesProject()` — used by update/delete/changeStatus/editAssignments —
- * scopes to "leads this project" via the `project_manager` pivot (NOT the
- * legacy `project_manager_id` mirror column). `comment()` is the one
- * exception: its manager branch was written scoped to plain project TEAM
- * membership (`project->employees()`) instead, which is broader than
- * PM-only — that distinction predates this change and is left as-is.
+ * `managesProject()` — used by update/delete/changeStatus/editAssignments
+ * AND comment() — scopes to "leads this project" via the `project_manager`
+ * pivot (NOT the legacy `project_manager_id` mirror column). `comment()`'s
+ * manager branch used to be scoped to plain project TEAM membership
+ * (`project->employees()`) instead, which is broader than PM-only and did
+ * not nest inside `managesProject()`: a PM who wasn't staffed on their own
+ * project's roster could delete its tasks but not comment on them. Fixed
+ * to use the same `managesProject()` check as its siblings.
  *
  * `create()` stays `isAdmin() || isManager() || isUser()` unconverted on
  * purpose: it's already unconditional for every role, so the expression is
@@ -156,14 +158,13 @@ class TaskPolicy
             return true;
         }
 
-        $employeeId = $user->employee?->id;
-
         if ($user->isManager()) {
-            return $employeeId !== null
-                && $task->project->employees()->where('employees.id', $employeeId)->exists();
+            return $this->managesProject($user, $task);
         }
 
         // Engineer: tasks they created OR any task they are assigned to.
+        $employeeId = $user->employee?->id;
+
         return $this->isCreator($user, $task)
             || ($employeeId !== null && $task->assignments()->where('employee_id', $employeeId)->exists());
     }
