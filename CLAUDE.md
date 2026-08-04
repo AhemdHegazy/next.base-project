@@ -9,10 +9,12 @@
 ```
 php artisan migrate:fresh      php artisan migrate:reset
 php artisan migrate:refresh    php artisan migrate:rollback
-php artisan db:wipe            php artisan db:seed
+php artisan db:wipe            php artisan db:seed        (bare, no --class)
 ```
 
 …and any `DROP`, `TRUNCATE`, or `DELETE` SQL, against **any** database, dev or test.
+
+Bare `db:seed` runs `DatabaseSeeder`, which calls all 20 seeders including `TestUsersSeeder` and `AdminSeeder` — almost never what was asked for.
 
 **Never pass `--env=testing` to artisan.** There is no `.env.testing` in `backend/`, so `--env=testing` silently falls back to `.env` → `DB_DATABASE=bispacen_skilledinfluencer`, the **dev** database. The test database name (`baseproject_test`) lives only in `phpunit.xml` `<env>` entries, which artisan never reads — only PHPUnit/Pest do. An artisan command cannot be aimed at the test DB by env flag. This has already wiped the dev database once.
 
@@ -20,6 +22,9 @@ php artisan db:wipe            php artisan db:seed
 
 - `php artisan migrate` — additive only.
 - `php artisan test` — Pest reads `phpunit.xml`, so `RefreshDatabase` wipes only the disposable `baseproject_test`. Say so out loud rather than letting it be discovered.
+- `php artisan db:seed --class=SomeSeeder --force` — **only after** grepping that seeder for `truncate`, `->delete(`, `DROP`, `TRUNCATE`, `DELETE FROM`, and `foreign_key_checks`. Run named seeders one at a time; never bare `db:seed`.
+
+Most seeders here are idempotent by design — `updateOrCreate`, `firstOrCreate`, `upsert`, `insertOrIgnore`, or a guarded existence check. Note the difference before promising a result: `insertOrIgnore` and `firstOrCreate` **skip existing rows**, so a seeder edit that changes values already in the database will not apply. When a seeder change must reach existing rows, ship a data migration alongside it — `2026_08_04_000004_recolour_category_level_bands.php` is the worked example.
 
 Verify the resolved target before any schema command:
 
