@@ -352,6 +352,7 @@ Route::prefix('teacher')->middleware(['auth:sanctum', 'active', 'role:teacher'])
     Route::post('journey/steps/{step}/bulk-approve',                [TeacherCommunityController::class, 'bulkApprove']);
     Route::get('profile', [TeacherProfileController::class, 'show']);
     Route::put('profile', [TeacherProfileController::class, 'update']);
+    Route::get('invite-link', [TeacherProfileController::class, 'inviteLink']);
 
     Route::get('notifications', [TeacherNotificationController::class, 'index']);
     Route::get('notifications/unread-count', [TeacherNotificationController::class, 'unreadCount']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Teacher;
 
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -63,5 +64,27 @@ class ProfileController extends Controller
         $user->update($data);
 
         return $this->successResponse($this->serialize($user->fresh()->load('area', 'department', 'school')), 'تم تحديث الملف الشخصي بنجاح');
+    }
+
+    public function inviteLink(Request $request): JsonResponse
+    {
+        $teacher = $request->user();
+
+        // Defensive: the User::saving hook guarantees a code for teachers, but a legacy row
+        // written by a bulk query-builder update would bypass model events. Minting here beats
+        // serving a broken dashboard card.
+        if (empty($teacher->invite_code)) {
+            $teacher->save();   // the saving hook fills invite_code for teachers
+            $teacher->refresh();
+        }
+
+        $count = $teacher->assignedStudents()->count();
+
+        return $this->successResponse([
+            'code'           => $teacher->invite_code,
+            'students_count' => $count,
+            'seats_left'     => max(0, User::MAX_STUDENTS - $count),
+            'max_students'   => User::MAX_STUDENTS,
+        ]);
     }
 }
