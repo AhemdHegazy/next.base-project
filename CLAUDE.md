@@ -1,5 +1,48 @@
 # CLAUDE.md — Project Conventions
 
+## Database Safety — read before any schema or data command
+
+**Never destroy data in this project.** This rule has no exceptions and applies to subagents — repeat it in every dispatch prompt.
+
+### Forbidden outright
+
+```
+php artisan migrate:fresh      php artisan migrate:reset
+php artisan migrate:refresh    php artisan migrate:rollback
+php artisan db:wipe            php artisan db:seed
+```
+
+…and any `DROP`, `TRUNCATE`, or `DELETE` SQL, against **any** database, dev or test.
+
+**Never pass `--env=testing` to artisan.** There is no `.env.testing` in `backend/`, so `--env=testing` silently falls back to `.env` → `DB_DATABASE=bispacen_skilledinfluencer`, the **dev** database. The test database name (`baseproject_test`) lives only in `phpunit.xml` `<env>` entries, which artisan never reads — only PHPUnit/Pest do. An artisan command cannot be aimed at the test DB by env flag. This has already wiped the dev database once.
+
+### Allowed
+
+- `php artisan migrate` — additive only.
+- `php artisan test` — Pest reads `phpunit.xml`, so `RefreshDatabase` wipes only the disposable `baseproject_test`. Say so out loud rather than letting it be discovered.
+
+Verify the resolved target before any schema command:
+
+```bash
+php artisan tinker --execute="echo config('database.connections.mysql.database');"
+```
+
+### New columns are always nullable
+
+Every column added to an existing table **must** be `->nullable()` — including columns that are logically required. Enforce required-ness in the `FormRequest`, never in the schema.
+
+```php
+// ✅ Correct — additive, existing rows untouched, rollback is clean
+$table->string('invite_code', 12)->nullable()->unique()->after('role');
+
+// ❌ Wrong — fails on a populated table, or fabricates a value for every existing row
+$table->string('invite_code', 12)->unique();
+```
+
+If existing rows genuinely need a value, backfill them **in the same migration, after** adding the nullable column — never via a schema-level default. Do not later tighten a column to `NOT NULL` without asking.
+
+---
+
 ## Tech Stack
 
 - **Frontend**: React + TypeScript + Vite, Tailwind CSS, shadcn/ui
