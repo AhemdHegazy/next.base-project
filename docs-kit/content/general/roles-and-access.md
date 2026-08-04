@@ -17,7 +17,7 @@ roles: [admin, manager, accountant, user]
 | الدور | مين | بيشوف إيه |
 |-------|-----|-----------|
 | **الأدمن** `admin` | المالك / الموارد البشرية | كل حاجة — كل الموديولات وكل السجلات. |
-| **المدير** `manager` | قائد المشروع | بياناته + الفريق التابع له + المشاريع اللي بيديرها؛ بيعتمد التايم شيت والإجازات. |
+| **المدير** `manager` | قائد المشروع | بياناته + المهندسين على المشاريع اللي بيقودها؛ بيعتمد التايم شيت والإجازات في نطاق ده. |
 | **المحاسب** `accountant` | الفوترة والرواتب | المشاريع المرتبطة بالفوترة، عرض الرواتب، وتقارير الفوترة. |
 | **المهندس** `user` | الموظف | بياناته هو بس — يسجّل ساعاته، يطلب إجازته، ويشوف مهامه ومشاريعه. |
 
@@ -25,19 +25,23 @@ roles: [admin, manager, accountant, user]
 
 | الموديول | أدمن | مدير | محاسب | مهندس |
 |----------|:---:|:---:|:---:|:---:|
-| الموظفون | تحكم كامل | فريقه (عرض) | — | ملفه فقط |
-| التايم شيت | الكل + اعتماد + الأجور | الفريق + اعتماد (ساعات بس) | — | ساعاته + إرسال (ساعات بس) |
-| المهام | الكل | مشاريعه | — | مهامه |
-| المشاريع | تحكم كامل | مشاريعه | مشاريع الفوترة | المخصصة له (عرض) |
+| الموظفون | تحكم كامل | المهندسين في نطاقه (عرض) | — | ملفه فقط |
+| التايم شيت | الكل + اعتماد + الأجور | مشاريعه المقودة + اعتماد (ساعات بس) | — | ساعاته + إرسال (ساعات بس) |
+| المهام | الكل | مشاريعه المقودة | — | مهامه |
+| المشاريع | تحكم كامل | مشاريعه المقودة | مشاريع الفوترة | المخصصة له (عرض) |
 | الرواتب | توليد + اعتماد | — | عرض | قسيمته (قريبًا) |
-| التقارير | الكل | نطاق فريقه | الفوترة | — |
+| التقارير | الكل | نطاق مشاريعه المقودة | الفوترة | — |
 | الإعدادات | تحكم كامل | — | بعض إعدادات الفوترة | — |
 
 > ملاحظة: القائمة الجانبية والصفحات بتظهر أو تختفي تلقائيًا حسب دورك وحسب الموديولات المفعّلة.
 > لو موديول متقفل، صفحاته بتختفي والـ API بيرجّع `503 FEATURE_DISABLED` — من غير ما تتمسح أي بيانات.
 
-> الفلوس: المدير أدمن-المستوى في أغلب الموديولات، لكن **الأجور** استثناء مقصود — مفيش أي مبالغ
-> بتظهر للمدير ولا للمهندس في تتبع الوقت. راجع [التايم شيت](../features/timesheets.md).
+> نطاق المدير بيتبع **قيادة المشروع مش الهيكل التنظيمي**: بياناته هو + المهندسين على المشاريع
+> اللي هو مديرها (`ManagerScopeService`) — مش موظفيه اللي تابعينله في الموارد البشرية. وبرة النطاق
+> ده، كل صفحات `/admin` مقفولة عليه بما فيها الرواتب.
+>
+> الفلوس: **الأجور** استثناء مقصود جوه نطاقه — مفيش أي مبالغ بتظهر للمدير ولا للمهندس في تتبع
+> الوقت. راجع [التايم شيت](../features/timesheets.md).
 
 <!-- LANG:EN -->
 
@@ -48,7 +52,7 @@ The system has **four roles**. Each user has exactly one role that defines what 
 | Role | Who | Sees |
 |------|-----|------|
 | **Admin** `admin` | Owner / HR | Everything — every module, every record. |
-| **Manager** `manager` | Project lead | Own data + direct reports + projects they manage; approves timesheets & leave. |
+| **Manager** `manager` | Project lead | Own data + engineers on the projects they lead; approves timesheets & leave within that reach. |
 | **Accountant** `accountant` | Invoicing & payroll | Projects linked to invoicing, payroll view, invoicing reports. |
 | **Engineer** `user` | Staff member | Own data only — logs own hours, requests own leave, sees own tasks & projects. |
 
@@ -56,18 +60,21 @@ The system has **four roles**. Each user has exactly one role that defines what 
 
 | Module | Admin | Manager | Accountant | Engineer |
 |--------|:---:|:---:|:---:|:---:|
-| Employees | Full | Team (view) | — | Own profile |
-| Timesheets | All + approve + pay | Team + approve (hours only) | — | Own + submit (hours only) |
-| Tasks | All | Own projects | — | Own tasks |
-| Projects | Full | Own projects | Invoicing projects | Assigned (view) |
+| Employees | Full | Engineers in reach (view) | — | Own profile |
+| Timesheets | All + approve + pay | Led projects + approve (hours only) | — | Own + submit (hours only) |
+| Tasks | All | Led projects | — | Own tasks |
+| Projects | Full | Led projects | Invoicing projects | Assigned (view) |
 | Payroll | Generate + approve | — | View | Own slip (soon) |
-| Reports | All | Team scope | Invoicing | — |
+| Reports | All | Led-projects scope | Invoicing | — |
 | Settings | Full | — | Some invoicing settings | — |
 
 > Note: the sidebar and pages appear/disappear automatically based on your role and which modules
 > are enabled. If a module is turned off, its pages disappear and the API returns
 > `503 FEATURE_DISABLED` — without deleting any data.
 
-> On money: a manager is admin‑level across most modules, but **pay is a deliberate exception** —
-> no amounts are shown to a manager or an engineer anywhere in Time Tracking. See
-> [Timesheets](../features/timesheets.md).
+> A manager's reach follows **project leadership, not the org chart**: their own data plus
+> engineers on the projects they lead (`ManagerScopeService`) — not the employees who report to
+> them in HR. Outside that reach, every `/admin` page is off-limits, payroll included.
+>
+> On money: pay is a deliberate exception even inside that reach — no amounts are shown to a
+> manager or an engineer anywhere in Time Tracking. See [Timesheets](../features/timesheets.md).

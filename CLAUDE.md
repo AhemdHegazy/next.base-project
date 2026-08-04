@@ -95,33 +95,63 @@ The system has **exactly three** roles. The legacy six-role list in the original
 | Role      | Purpose | Sees |
 | --------- | ------- | ---- |
 | `admin`   | Owner / HR. Full access to every module and every record. | Everything. |
-| `manager` | Project lead. **Admin-equivalent** — same access as `admin` across every module. | Everything. |
+| `manager` | Project lead. Sees own data + engineers on projects they lead. | Own data + led-project reach (see below). |
 | `user`    | Engineer. Logs own time, requests own leave, sees own profile + assigned projects. | Own data only. |
 
-**Managers are admin-equivalent.** `User::hasRole('admin')` returns `true` for a
-manager, so a single check point grants them everything: all policies, every
-`role:admin` route group, and all query-scoping branches. Do **not** re-introduce
-manager scoping — the old "direct reports + managed projects" narrowing was
-removed deliberately. Two consequences to keep in mind when writing new code:
+**`hasRole()` is literal.** `User::hasRole('admin')` returns `false` for a
+manager — there is no admin-equivalence grant. Route groups that should admit
+managers say so explicitly (`role:admin,manager`); everything under a plain
+`role:admin` group, every admin-only policy branch, and every admin-only
+query-scoping branch is off-limits to managers.
+
+**A manager's reach follows led projects, not the org chart.**
+`ManagerScopeService::scopedEmployeeIds()` is the single definition: it returns
+the manager's own employee id plus every engineer in the `project_employee`
+pivot for projects where that manager is the PM (the `project_manager` pivot).
+HR direct reports (`employees.manager_id`) are deliberately **not** part of the
+reach — authority follows project leadership, not who reports to whom on the
+org chart. Every module that scopes a manager (timesheets, tasks, leave review,
+reporting) must resolve reach through this service, not its own query.
+
+Within that reach, managers keep:
+- Timesheets: their own, plus engineers on projects they lead; they review and
+  approve within reach, and can never approve their own sheet.
+- Monthly Summary, hours only — the Payroll preview tab stays admin-only.
+- Projects and Tasks they lead; employees in reach can be viewed, updated, and
+  toggled (status).
+- Leave: reviewer decisions and the pending-review inbox, scoped to reach,
+  never self-review.
+- Time Tracking Reporting and the "projects exceed estimated hours" dashboard
+  card.
+
+Managers do **not** get: anything behind a `role:admin` route group (the whole
+`/admin` prefix, payroll, admin project/task-status management, admin leave
+balances, leave report export, invoice branding, feature flags, admin user
+management), invoicing reports (admin + accountant only), employee salary
+fields, or employee create / delete / createAccount.
+
+Two things to keep in mind when writing new code:
 
 - Guards that key off **ownership or record state** are not role checks and must
-  keep applying to managers: no self-approval of timesheets or leave, only
+  keep applying to every role: no self-approval of timesheets or leave, only
   editable timesheets can change, only drafts can be deleted, a paid payroll
   period is frozen. Put such rules outside the role branch so they still bind.
-- Use `User::hasExactRole('admin')` only where the **literal stored role** drives
-  behaviour rather than the privilege level (e.g. managers still auto-become the
-  PM on projects they create, so `manager_ids` is required for literal admins only).
+- `User::hasExactRole()` is now identical to `hasRole()` — there's no remaining
+  admin-equivalence for it to strip away. It's kept as a separate method purely
+  to document intent at call sites where behaviour should key off the *literal*
+  stored role rather than a privilege level (e.g. managers still auto-become the
+  PM on projects they create, so `manager_ids` is required only for literal
+  admins) — use it there instead of `hasRole()` so the intent stays legible.
 - **Pay is never shown in Time Tracking.** No EGP figure reaches a manager or an
   engineer anywhere in the timesheet module — not the grid header, not the
   Monthly Summary's Payroll preview tab. `TimesheetPolicy::viewSalary` /
   `viewAnySalary` are `hasExactRole('admin')`, and the matching TanStack Query
   hooks stay disabled for everyone else. Money belongs to Payroll.
 
-`ManagerScopeService` is still live for the narrower jobs that genuinely need a
-team set, and the dormant `! $user->isAdmin() && $user->isManager()` branches are
-kept so the scoping returns intact if this grant is ever revoked.
-
-The `users.role` enum currently only has `admin` and `user`. Adding `manager` is **Task 00-01** in [`specs/phases/00-foundation.md`](specs/phases/00-foundation.md) and is the first thing to ship.
+Note for backend work: the API lets a manager `update` / `toggleStatus` an
+in-reach employee, but the frontend has no route to reach that action yet (no
+`/manager/employees/:id/edit`). Don't write end-user docs implying a manager
+can do this from the UI until that route ships.
 
 ---
 
