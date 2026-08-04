@@ -202,4 +202,68 @@ class EmployeeScopeTest extends TestCase
                 ],
             ]);
     }
+
+    // ----------------------------------------------------------------
+    // update() / toggleStatus() — overturned on review to be reach-scoped
+    // rather than admin-only. create()/delete() stay admin-only (no
+    // "reach" exists for a not-yet-created or removed employee).
+    // ----------------------------------------------------------------
+
+    public function test_manager_can_update_in_scope_employee(): void
+    {
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/employees/{$this->projectMember->id}", [
+                'phone' => '+201000000000',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.phone', '+201000000000');
+    }
+
+    public function test_manager_cannot_update_out_of_scope_employee(): void
+    {
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/employees/{$this->outsider->id}", [
+                'phone' => '+201000000000',
+            ])
+            ->assertStatus(403);
+    }
+
+    public function test_manager_can_toggle_status_of_in_scope_employee(): void
+    {
+        $this->assertSame('active', $this->projectMember->status->value);
+
+        $this->as($this->managerUser)
+            ->postJson("/api/v1/employees/{$this->projectMember->id}/toggle-status")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'inactive');
+    }
+
+    public function test_manager_cannot_toggle_status_of_out_of_scope_employee(): void
+    {
+        $this->as($this->managerUser)
+            ->postJson("/api/v1/employees/{$this->outsider->id}/toggle-status")
+            ->assertStatus(403);
+    }
+
+    /**
+     * create()/delete() were NOT overturned — a brand-new or removed
+     * employee has no project association, so "reach" is undefined for
+     * them. A manager may never create or delete an employee, regardless
+     * of scope.
+     */
+    public function test_manager_cannot_create_employee(): void
+    {
+        $this->as($this->managerUser)
+            ->postJson('/api/v1/employees', [])
+            ->assertStatus(403);
+    }
+
+    public function test_manager_cannot_delete_employee(): void
+    {
+        // Even an in-scope employee — delete stays admin-only, unlike
+        // update()/toggleStatus().
+        $this->as($this->managerUser)
+            ->deleteJson("/api/v1/employees/{$this->projectMember->id}")
+            ->assertStatus(403);
+    }
 }

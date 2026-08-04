@@ -3,6 +3,7 @@
 namespace Tests\Feature\Employee;
 
 use App\Models\Employee;
+use App\Models\Project;
 use App\Models\User;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,7 +16,9 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 /**
  * FEAT-001 — national-ID card image upload/replace/delete on the employee
  * record. Mirrors the avatar pattern (public disk, replace deletes the old
- * file). Admin-only.
+ * file). Goes through `EmployeePolicy::update()`: admin always, a manager
+ * only for an employee within their `ManagerScopeService` reach (projects
+ * they lead + self).
  */
 class EmployeeIdImageTest extends TestCase
 {
@@ -23,7 +26,8 @@ class EmployeeIdImageTest extends TestCase
 
     private User $admin;
     private User $manager;
-    private Employee $employee;
+    private Employee $employee;          // in the manager's reach (project pivot)
+    private Employee $outOfReachEmployee; // no project link to the manager
 
     protected function setUp(): void
     {
@@ -33,7 +37,18 @@ class EmployeeIdImageTest extends TestCase
 
         $this->admin = $this->user('admin');
         $this->manager = $this->user('manager');
+        $managerEmployee = Employee::factory()->create(['user_id' => $this->manager->id]);
+
+        $project = Project::factory()->create();
+        $project->managers()->attach($managerEmployee->id);
+
         $this->employee = Employee::factory()->create();
+        $project->employees()->attach($this->employee->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $this->outOfReachEmployee = Employee::factory()->create();
     }
 
     private function user(string $role): User
@@ -118,15 +133,28 @@ class EmployeeIdImageTest extends TestCase
     }
 
     /**
-     * Manager admin-equivalence is revoked for `EmployeePolicy::update()` —
-     * ID-image management is an HR-only action with no manager-reach
-     * branch (see the policy's docblock), so this now 403s even though the
-     * manager route group otherwise lets managers land on the employee page.
+     * `EmployeePolicy::update()` is reach-scoped for managers (overturned
+     * on review from an earlier "admin-only" draft): a manager who leads
+     * the project `$this->employee` is staffed on may upload for them.
      */
-    public function test_manager_cannot_upload(): void
+    public function test_manager_can_upload_for_in_reach_employee(): void
     {
         $this->as($this->manager)
             ->postJson("/api/v1/employees/{$this->employee->id}/id-image", [
+                'side' => 'front',
+                'image' => UploadedFile::fake()->image('front.jpg'),
+            ])
+            ->assertStatus(200);
+    }
+
+    /**
+     * The same manager gets 403 for an employee outside their
+     * `ManagerScopeService` reach — no shared project, no self-match.
+     */
+    public function test_manager_cannot_upload_for_out_of_reach_employee(): void
+    {
+        $this->as($this->manager)
+            ->postJson("/api/v1/employees/{$this->outOfReachEmployee->id}/id-image", [
                 'side' => 'front',
                 'image' => UploadedFile::fake()->image('front.jpg'),
             ])

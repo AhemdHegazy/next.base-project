@@ -9,37 +9,44 @@ use App\Services\ManagerScopeService;
 /**
  * RegD ERP role matrix for the Employee model.
  *
- *               | viewAny | view (scoped) | create / update / delete / restore / toggleStatus / createAccount
- *  -------------|---------|----------------|---------------------------------------------------------------------
- *  admin        | ✅      | ✅ (any)      | ✅ (any)
- *  manager      | ✅      | ✅ if in reach | ❌
- *  user (eng.)  | ❌      | self only     | ❌
+ *               | viewAny | view (scoped) | update / toggleStatus (scoped) | create / delete / restore / createAccount
+ *  -------------|---------|----------------|----------------------------------|--------------------------------------------
+ *  admin        | ✅      | ✅ (any)      | ✅ (any)                         | ✅ (any)
+ *  manager      | ✅      | ✅ if in reach | ✅ if in reach                   | ❌
+ *  user (eng.)  | ❌      | self only     | ❌                               | ❌
  *
- * Manager admin-equivalence has been revoked here: `viewAny()`/`view()` key
- * off `hasExactRole('admin')` for the admin branch, with an explicit
- * `isManager()` branch scoped by `ManagerScopeService` (reach = engineers on
- * projects the manager LEADS, plus themselves). `view()`'s manager branch was
- * already written this way — it was simply dormant, since `isAdmin()`
- * (true for managers under the now-revoked grant) always short-circuited
- * above it.
+ * Manager admin-equivalence has been revoked here: `viewAny()`/`view()`/
+ * `update()`/`toggleStatus()` key off `hasExactRole('admin')` for the admin
+ * branch, with an explicit `isManager()` branch scoped by
+ * `ManagerScopeService` (reach = engineers on projects the manager LEADS,
+ * plus themselves) via the shared `inReach()` helper. `view()`'s manager
+ * branch was already written this way — it was simply dormant, since
+ * `isAdmin()` (true for managers under the now-revoked grant) always
+ * short-circuited above it.
  *
- * Every mutation (`create`/`update`/`delete`/`restore`/`toggleStatus`/
- * `createAccount`) stays `hasExactRole('admin')` with **no** manager branch
- * added — unlike Project/Task, none of these had a pre-written `isManager()`
- * branch to activate, and HR-record mutation is a different kind of ability
- * than "leads this project": `createAccount` alone can hand a colleague an
- * admin login (`role` accepts `admin`), which is a privilege-escalation risk
- * if opened to managers. The already-shipped frontend agrees: every mutation
- * entry point (`EmployeesList`'s "New Employee" link, `EmployeeDetail`'s
- * Edit/Archive/toggle-status/create-login menu, the Salary tab) is gated by
- * a **literal** `user?.role === 'admin'` check, never the admin-equivalent
- * one — `EmployeeDetail.tsx` even carries the comment "Salary is admin-only
+ * `update()`/`toggleStatus()` were originally shipped literal-admin-only
+ * with no manager branch (unlike Project/Task, no pre-written `isManager()`
+ * branch existed to activate) — that call was **overturned by the plan
+ * owner** on review: a manager who leads a project may maintain the
+ * engineers staffed on it, so both abilities now use the same `inReach()`
+ * check as `view()`.
+ *
+ * `create()`/`delete()`/`restore()`/`createAccount()` stay
+ * `hasExactRole('admin')` with **no** manager branch — this part of the
+ * original call stands. `create()`/`delete()` have no "reach" to scope
+ * against (a brand-new or removed employee has no project association).
+ * `createAccount` alone can hand a colleague an admin login (`role` accepts
+ * `admin`), a privilege-escalation risk if opened to managers. The
+ * already-shipped frontend agrees for all four: every one of their entry
+ * points (`EmployeesList`'s "New Employee" link, `EmployeeDetail`'s
+ * Archive/create-login menu items, the Salary tab) is gated by a **literal**
+ * `user?.role === 'admin'` check, never the admin-equivalent one —
+ * `EmployeeDetail.tsx` even carries the comment "Salary is admin-only
  * (BUG-002) — never shown to managers or engineers." The route-level
- * `allowedRoles={['admin','manager']}` on `/admin/employees/new` and
- * `/admin/employees/:id/edit` only lets a manager land on the page (so the
- * read-only Info/Projects/Tasks/Timesheets tabs work); no UI ever links them
- * there. `restore()` additionally has no route at all (`Route::apiResource`
- * omits it — Employee has no restore endpoint), mirroring
+ * `allowedRoles={['admin','manager']}` on `/admin/employees/new` only lets a
+ * manager land on the page; no UI ever links them to actually submit it.
+ * `restore()` additionally has no route at all (`Route::apiResource` omits
+ * it — Employee has no restore endpoint), mirroring
  * `ProjectPolicy::restore()`.
  *
  * `viewAny()` keeps its `|| $user->isManager()` — needed since managers
@@ -72,11 +79,7 @@ class EmployeePolicy
         // Managers see exactly the employees in their scope — identical to
         // the list endpoint's scoping, so deep-linking can't bypass it.
         if ($user->isManager()) {
-            return in_array(
-                $employee->id,
-                $this->managerScope->scopedEmployeeIds($user),
-                true,
-            );
+            return $this->inReach($user, $employee);
         }
 
         return false;
@@ -89,7 +92,11 @@ class EmployeePolicy
 
     public function update(User $user, Employee $employee): bool
     {
-        return $user->hasExactRole('admin');
+        if ($user->hasExactRole('admin')) {
+            return true;
+        }
+
+        return $user->isManager() && $this->inReach($user, $employee);
     }
 
     public function delete(User $user, Employee $employee): bool
@@ -104,11 +111,30 @@ class EmployeePolicy
 
     public function toggleStatus(User $user, Employee $employee): bool
     {
-        return $user->hasExactRole('admin');
+        if ($user->hasExactRole('admin')) {
+            return true;
+        }
+
+        return $user->isManager() && $this->inReach($user, $employee);
     }
 
     public function createAccount(User $user, Employee $employee): bool
     {
         return $user->hasExactRole('admin');
+    }
+
+    /**
+     * The employee is within the manager's `ManagerScopeService` reach
+     * (engineers on projects the manager leads, plus themselves). Shared by
+     * `view()`, `update()`, and `toggleStatus()` so the predicate lives in
+     * one place.
+     */
+    private function inReach(User $user, Employee $employee): bool
+    {
+        return in_array(
+            $employee->id,
+            $this->managerScope->scopedEmployeeIds($user),
+            true,
+        );
     }
 }
