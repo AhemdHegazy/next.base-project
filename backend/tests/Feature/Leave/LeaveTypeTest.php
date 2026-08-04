@@ -82,6 +82,10 @@ class LeaveTypeTest extends LeaveTestCase
         $this->as($this->managerUser)
             ->putJson("/api/v1/leave-types/{$type->id}", ['name_en' => 'Y'])
             ->assertStatus(403);
+
+        $this->as($this->managerUser)
+            ->deleteJson("/api/v1/leave-types/{$type->id}")
+            ->assertStatus(403);
     }
 
     public function test_non_admins_only_see_active_types(): void

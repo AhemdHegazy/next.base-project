@@ -36,10 +36,9 @@ use App\Models\User;
  * must be a project member), not here.
  *
  * `viewAny` is `true` for everyone — `Task::scopeForUser` narrows the list
- * query per role. NOTE: that scope still checks `$user->isAdmin()` inline
- * and is untouched by this policy change — out of scope here, and it will
- * pick up the narrower behaviour automatically once the admin-equivalence
- * grant is removed from `User::hasRole()`.
+ * query per role. That scope checks `$user->isAdmin()` inline and picked up
+ * the narrower manager behaviour automatically once the (now-revoked)
+ * admin-equivalence grant was removed from `User::hasRole()`.
  */
 class TaskPolicy
 {

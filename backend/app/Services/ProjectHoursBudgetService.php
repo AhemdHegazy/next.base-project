@@ -165,8 +165,9 @@ class ProjectHoursBudgetService
      * The "Projects Exceed Estimated Hours" list for the admin + manager
      * dashboards. Ordered by hours-over descending.
      *
-     * `$managerEmployeeId`, when non-null, scopes to projects that
-     * employee leads (`project_manager_id`) — the manager view. Null
+     * `$managerEmployeeId`, when non-null, scopes to projects that employee
+     * leads via `Project::scopeManagedBy()` (the `project_manager` pivot —
+     * NOT the `project_manager_id` mirror column) — the manager view. Null
      * means "every project" (the admin view).
      *
      * @return array<int, array{

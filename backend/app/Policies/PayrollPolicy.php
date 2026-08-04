@@ -11,14 +11,14 @@ class PayrollPolicy
     public function viewAny(User $user): bool
     {
         // Accountants get read access (FEAT-010); results are project-scoped in
-        // the controller. The manager allowance predates this and is currently
-        // unreachable (route middleware) — left intact deliberately.
-        return $user->hasRole('admin') || $user->hasRole('manager') || $user->hasRole('accountant');
+        // the controller. Managers are excluded — payroll is admin/accountant
+        // only, matching every payroll route group (routes/api.php).
+        return $user->hasRole('admin') || $user->hasRole('accountant');
     }
 
     public function view(User $user, PayrollPeriod $period): bool
     {
-        return $user->hasRole('admin') || $user->hasRole('manager') || $user->hasRole('accountant');
+        return $user->hasRole('admin') || $user->hasRole('accountant');
     }
 
     public function generate(User $user): bool

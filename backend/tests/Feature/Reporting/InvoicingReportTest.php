@@ -211,6 +211,7 @@ class InvoicingReportTest extends TestCase
         ]);
 
         $response->assertStatus(403);
+        $response->assertJson(['success' => false, 'error' => ['code' => 'UNAUTHORIZED']]);
     }
 
     public function test_accountant_sees_only_their_assigned_projects(): void

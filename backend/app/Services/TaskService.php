@@ -132,10 +132,10 @@ class TaskService
                 $data['task_status_id'] = TaskStatus::where('is_default', true)->value('id');
             }
 
-            // Admins and managers are unrestricted (managers being
-            // admin-equivalent); engineers may only create tasks on projects
-            // they belong to. The manager branch stays for the day the
-            // admin-equivalence is revoked.
+            // Admins are unrestricted. Managers may only create tasks in
+            // projects they lead (now-revoked admin-equivalence grant used
+            // to keep this branch dormant); engineers may only create tasks
+            // on projects they belong to.
             if (! $reporter->isAdmin() && $reporter->isManager()) {
                 $this->assertManagesProject($reporter, $data['project_id']);
             } elseif ($reporter->isUser()) {

@@ -32,11 +32,10 @@ use App\Models\User;
  *
  * `viewAny` is `true` for everyone — the controller injects the
  * appropriate scope into the list query, so each role's index response
- * is automatically narrowed. NOTE: that list-scoping branch in
- * `ProjectController::index()` still checks `$user->isAdmin()` inline and
- * is untouched by this policy change — it is out of scope here and will
- * pick up the narrower behaviour automatically once the admin-equivalence
- * grant is removed from `User::hasRole()`.
+ * is automatically narrowed. That list-scoping branch in
+ * `ProjectController::index()` checks `$user->isAdmin()` inline and picked
+ * up the narrower manager behaviour automatically once the (now-revoked)
+ * admin-equivalence grant was removed from `User::hasRole()`.
  *
  * `updateNextPayment()` is left on `isAdmin()` deliberately: it is a
  * finance/ProjectPayment-adjacent ability (tested exclusively under
