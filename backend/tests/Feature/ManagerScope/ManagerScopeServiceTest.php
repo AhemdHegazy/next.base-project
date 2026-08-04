@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\ManagerScopeService;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -94,5 +95,56 @@ class ManagerScopeServiceTest extends TestCase
         ]);
 
         $this->assertSame([], $this->service->scopedEmployeeIds($accountant));
+    }
+
+    /**
+     * `scopedEmployeeIds()` used to run two uncached queries on every call.
+     * Now on the per-row `can()` hot path (e.g. LeaveRequestResource), a
+     * repeat call for the same user within the same request must be free —
+     * that's the whole point of the per-user memo.
+     */
+    public function test_scoped_employee_ids_is_memoized_per_user_within_a_request(): void
+    {
+        $managerUser = User::create([
+            'name' => 'PM', 'email' => 'pm-memo@regd.test',
+            'password' => Hash::make('password'), 'role' => 'manager',
+        ]);
+        $manager = Employee::factory()->create(['user_id' => $managerUser->id]);
+        $onProject = Employee::factory()->create();
+        $project = \App\Models\Project::factory()->create();
+        $project->managers()->attach($manager->id);
+        $project->employees()->attach($onProject->id, [
+            'role' => 'member', 'assigned_at' => now()->toDateString(),
+        ]);
+
+        DB::enableQueryLog();
+
+        $first = $this->service->scopedEmployeeIds($managerUser);
+        $queriesAfterFirstCall = count(DB::getQueryLog());
+        $this->assertGreaterThan(0, $queriesAfterFirstCall, 'The first call should hit the database.');
+
+        $second = $this->service->scopedEmployeeIds($managerUser);
+        $queriesAfterSecondCall = count(DB::getQueryLog());
+
+        DB::disableQueryLog();
+
+        $this->assertSame(
+            $queriesAfterFirstCall,
+            $queriesAfterSecondCall,
+            'A repeat call for the same user must not re-run the reach queries.',
+        );
+        $this->assertSame($first, $second);
+    }
+
+    /**
+     * The per-user memo only helps if every consumer that injects
+     * ManagerScopeService (policies resolved fresh per `can()` call,
+     * services, controllers) shares the SAME instance within a request —
+     * otherwise each injection starts with an empty memo. That requires
+     * the container binding to be a singleton (see AppServiceProvider).
+     */
+    public function test_manager_scope_service_is_bound_as_a_singleton(): void
+    {
+        $this->assertSame(app(ManagerScopeService::class), app(ManagerScopeService::class));
     }
 }

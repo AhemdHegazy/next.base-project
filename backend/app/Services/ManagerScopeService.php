@@ -28,16 +28,42 @@ use Illuminate\Support\Facades\DB;
 class ManagerScopeService
 {
     /**
+     * Per-request memo of resolved reach, keyed by user id. The service is
+     * bound as a container singleton (see `AppServiceProvider::register()`)
+     * so every consumer in a request shares this one instance — a plain
+     * array property is enough, there is nothing to expire and nothing
+     * that could leak across requests since the container itself is
+     * rebuilt fresh per request (no Octane here). Deliberately NOT a
+     * cross-request cache (e.g. `Cache::remember`): reach must not survive
+     * a roster change, and a manager's project leadership can change
+     * between two requests from the same user.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private array $scopedEmployeeIdsMemo = [];
+
+    /**
      * Employee IDs the given manager may see. Returns an empty array if
      * the user has no employee record (e.g. an accountant).
+     *
+     * Memoized per user id for the lifetime of the request: this method
+     * sits on the per-row authorization hot path (e.g. `LeaveRequestResource`
+     * calling `can()` per row), so a naive implementation re-runs both
+     * queries on every call. Under the old admin-equivalence grant this
+     * code path was never reached for a manager at all; it is now reached
+     * on every listing a manager loads.
      *
      * @return array<int, string>
      */
     public function scopedEmployeeIds(User $user): array
     {
+        if (array_key_exists($user->id, $this->scopedEmployeeIdsMemo)) {
+            return $this->scopedEmployeeIdsMemo[$user->id];
+        }
+
         $employee = $user->employee;
         if (! $employee) {
-            return [];
+            return $this->scopedEmployeeIdsMemo[$user->id] = [];
         }
 
         $managedProjectIds = Project::query()
@@ -50,7 +76,7 @@ class ManagerScopeService
                 ->whereIn('project_id', $managedProjectIds->all())
                 ->pluck('employee_id');
 
-        return $memberIds
+        return $this->scopedEmployeeIdsMemo[$user->id] = $memberIds
             ->push($employee->id)
             ->filter()
             ->unique()
