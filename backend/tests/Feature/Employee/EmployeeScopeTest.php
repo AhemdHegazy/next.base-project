@@ -15,15 +15,12 @@ use Tymon\JWTAuth\Facades\JWTAuth;
  * BUG-002 — the manager employees view must only expose employees within the
  * manager's scope (own row + members of projects they lead).
  *
- * NOTE — list vs. detail currently disagree, on purpose, for now:
- * `EmployeePolicy::view()`/`update()`/`toggleStatus()` are scoped (this
- * file), but `EmployeeService::list()` (`app/Services/EmployeeService.php`)
- * still carries its own dormant `! $actor->isAdmin() && $actor->isManager()`
- * guard, short-circuited by the still-grant-inclusive `isAdmin()` — so the
- * `GET /employees` list stays company-wide for a manager. That guard is out
- * of scope for the policy work in this file and closes at the
- * grant-removal task (same class of mismatch already disclosed for
- * `LeaveRequestController::index()` in `LeaveCalendarTest`).
+ * List and detail now agree: `EmployeePolicy::view()`/`update()`/
+ * `toggleStatus()` and `EmployeeService::list()` both scope a manager to
+ * `ManagerScopeService` reach (own row + members of projects they lead).
+ * The admin-equivalence grant that used to keep `EmployeeService::list()`'s
+ * guard dormant (`! $actor->isAdmin() && $actor->isManager()`, always false
+ * while `isAdmin()` was true for managers) has been revoked.
  */
 class EmployeeScopeTest extends TestCase
 {
@@ -81,16 +78,13 @@ class EmployeeScopeTest extends TestCase
     }
 
     /**
-     * The list endpoint stays company-wide for a manager — NOT because
-     * managers are still admin-equivalent (they aren't; `view()` below is
-     * scoped) but because `EmployeeService::list()` has its own separate,
-     * still-dormant `isAdmin()`-first guard that this policy change does not
-     * touch. This assertion currently disagrees with `view()`'s scoping
-     * (a manager can list an outsider here, then 403 opening their detail —
-     * see test_manager_cannot_view_out_of_scope_employee_detail) until the
-     * grant-removal task activates that guard too.
+     * The list endpoint is now scoped identically to `view()` — a manager
+     * sees only themselves plus members of projects they lead. HR direct
+     * reports (`manager_id`) and outsiders stay out, matching the detail
+     * endpoint (see test_manager_cannot_view_out_of_scope_employee_detail
+     * and test_manager_cannot_view_direct_report_without_project_membership).
      */
-    public function test_manager_index_returns_every_employee(): void
+    public function test_manager_index_returns_only_employees_in_reach(): void
     {
         $response = $this->as($this->managerUser)
             ->getJson('/api/v1/employees?per_page=100')
@@ -100,8 +94,8 @@ class EmployeeScopeTest extends TestCase
 
         $this->assertContains($this->managerEmployee->id, $ids);
         $this->assertContains($this->projectMember->id, $ids);
-        $this->assertContains($this->directReport->id, $ids);
-        $this->assertContains($this->outsider->id, $ids);
+        $this->assertNotContains($this->directReport->id, $ids);
+        $this->assertNotContains($this->outsider->id, $ids);
     }
 
     public function test_admin_index_returns_every_employee(): void
@@ -161,26 +155,20 @@ class EmployeeScopeTest extends TestCase
     }
 
     /**
-     * Salary + hourly rate follow the admin privilege level, and managers
-     * now share it — the compensation fields serialize for them too.
-     * Targets `projectMember` (in the manager's reach via project
-     * leadership) rather than `directReport`, which is out of reach now
-     * that HR direct reports don't count — see
-     * test_manager_cannot_view_direct_report_without_project_membership.
+     * Salary + hourly rate are literal-admin-only (BUG-002) — a manager
+     * never sees compensation data, even for an employee within their
+     * reach. `EmployeeResource` gates on `hasRole('admin')`, which is
+     * literal now that the admin-equivalence grant is gone.
      */
-    public function test_manager_sees_salary_fields(): void
+    public function test_manager_does_not_see_salary_fields(): void
     {
         $this->as($this->managerUser)
             ->getJson("/api/v1/employees/{$this->projectMember->id}")
             ->assertStatus(200)
-            ->assertJsonStructure([
-                'data' => [
-                    'basic_salary_egp',
-                    'basic_salary_piasters',
-                    'hourly_rate_egp',
-                    'hourly_rate_piasters',
-                ],
-            ]);
+            ->assertJsonMissingPath('data.basic_salary_egp')
+            ->assertJsonMissingPath('data.basic_salary_piasters')
+            ->assertJsonMissingPath('data.hourly_rate_egp')
+            ->assertJsonMissingPath('data.hourly_rate_piasters');
     }
 
     /**
