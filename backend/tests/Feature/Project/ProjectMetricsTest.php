@@ -90,6 +90,15 @@ class ProjectMetricsTest extends TestCase
         $kind = ProjectKind::factory()->create();
 
         $this->project = Project::factory()->create([
+            // Pinned rather than the factory's random `company — catchPhrase`
+            // default: several tests below PUT to this project, and
+            // `ProjectCodeGenerator` regenerates `code` from the FULL name
+            // on every update with no length cap against the `code`
+            // column — an unbounded Faker name can (rarely, depending on
+            // what else the suite has drawn from Faker beforehand) overflow
+            // it and fail with a DB truncation error unrelated to whatever
+            // the test is actually asserting.
+            'name' => 'Metrics Test Project',
             'client_id' => $client->id,
             'service_id' => $service->id,
             'project_kind_id' => $kind->id,
