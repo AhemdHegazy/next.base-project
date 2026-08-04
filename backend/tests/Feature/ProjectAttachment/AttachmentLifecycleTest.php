@@ -27,6 +27,8 @@ class AttachmentLifecycleTest extends TestCase
     private User $otherAccountant;
     private User $engineerUser;
     private Employee $engineerEmployee;
+    private User $managerUser;
+    private Employee $managerEmployee;
     private Project $project;
 
     protected function setUp(): void
@@ -65,6 +67,16 @@ class AttachmentLifecycleTest extends TestCase
         ]);
         $this->engineerEmployee = Employee::factory()->create([
             'user_id' => $this->engineerUser->id,
+        ]);
+
+        $this->managerUser = User::create([
+            'name' => 'Manager',
+            'email' => 'manager@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'manager',
+        ]);
+        $this->managerEmployee = Employee::factory()->create([
+            'user_id' => $this->managerUser->id,
         ]);
 
         $this->project = Project::factory()->create([
@@ -149,6 +161,54 @@ class AttachmentLifecycleTest extends TestCase
         $response->assertStatus(403);
     }
 
+    /**
+     * `ProjectAttachmentPolicy::create()`/`delete()` shipped literal-admin
+     * (+accountant) only, with no manager branch at all — "projects they
+     * lead" was never in the LOST list for the admin-equivalence
+     * revocation, so a PM should be able to manage attachments on their
+     * own project. The manager leads `$this->project` via the
+     * `project_manager` pivot (`Project::managers()`).
+     */
+    public function test_manager_who_leads_the_project_can_upload_attachment(): void
+    {
+        Storage::fake('local');
+        $this->project->managers()->attach($this->managerEmployee->id);
+
+        $file = UploadedFile::fake()->create('contract.pdf', 1000, 'application/pdf');
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->postJson("/api/v1/projects/{$this->project->id}/attachments", [
+                'file' => $file,
+                'file_type' => 'Contract',
+            ]);
+
+        $response->assertStatus(201);
+        $this->assertDatabaseHas('project_attachments', [
+            'project_id' => $this->project->id,
+            'uploaded_by_user_id' => $this->managerUser->id,
+        ]);
+    }
+
+    /**
+     * Negative counterpart — the manager has no `project_manager` pivot
+     * row for this project at all, so `create()` denies just like it did
+     * before this fix (no manager branch existed).
+     */
+    public function test_manager_who_does_not_lead_the_project_cannot_upload_attachment(): void
+    {
+        Storage::fake('local');
+
+        $file = UploadedFile::fake()->create('contract.pdf', 1000, 'application/pdf');
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->postJson("/api/v1/projects/{$this->project->id}/attachments", [
+                'file' => $file,
+                'file_type' => 'Contract',
+            ]);
+
+        $response->assertStatus(403);
+    }
+
     public function test_admin_can_delete_attachment_directly(): void
     {
         Storage::fake('local');
@@ -174,6 +234,56 @@ class AttachmentLifecycleTest extends TestCase
         $response->assertStatus(200);
         $this->assertDatabaseMissing('project_attachments', ['id' => $attachment->id]);
         Storage::disk('local')->assertMissing($path);
+    }
+
+    public function test_manager_who_leads_the_project_can_delete_attachment(): void
+    {
+        Storage::fake('local');
+        $this->project->managers()->attach($this->managerEmployee->id);
+
+        $file = UploadedFile::fake()->create('contract.pdf', 1000, 'application/pdf');
+        $path = $file->store('project-attachments/'.$this->project->id, 'local');
+
+        $attachment = ProjectAttachment::create([
+            'project_id' => $this->project->id,
+            'file_path' => $path,
+            'file_name' => 'contract.pdf',
+            'file_type' => ProjectAttachmentType::Contract->value,
+            'mime_type' => 'application/pdf',
+            'file_size_bytes' => 1000,
+            'uploaded_by_user_id' => $this->admin->id,
+        ]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->deleteJson("/api/v1/projects/{$this->project->id}/attachments/{$attachment->id}");
+
+        $response->assertStatus(200);
+        $this->assertDatabaseMissing('project_attachments', ['id' => $attachment->id]);
+    }
+
+    /**
+     * Negative counterpart — no `project_manager` pivot row for this
+     * project, so `delete()` denies, matching `create()`'s negative case.
+     */
+    public function test_manager_who_does_not_lead_the_project_cannot_delete_attachment(): void
+    {
+        Storage::fake('local');
+
+        $attachment = ProjectAttachment::create([
+            'project_id' => $this->project->id,
+            'file_path' => 'project-attachments/'.$this->project->id.'/test.pdf',
+            'file_name' => 'test.pdf',
+            'file_type' => ProjectAttachmentType::Contract->value,
+            'mime_type' => 'application/pdf',
+            'file_size_bytes' => 1000,
+            'uploaded_by_user_id' => $this->admin->id,
+        ]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->deleteJson("/api/v1/projects/{$this->project->id}/attachments/{$attachment->id}");
+
+        $response->assertStatus(403);
+        $this->assertDatabaseHas('project_attachments', ['id' => $attachment->id]);
     }
 
     public function test_accountant_can_request_deletion(): void
