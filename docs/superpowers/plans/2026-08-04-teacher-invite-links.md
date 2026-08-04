@@ -306,15 +306,20 @@ git commit -m "feat(teacher): give every teacher an invite code and lower the ca
 ### Task 2: public endpoint that resolves an invite code
 
 **Files:**
+- Create: `backend/app/Exceptions/InviteUnavailable.php`
 - Create: `backend/app/Http/Controllers/Api/Public/InviteController.php`
 - Modify: `backend/routes/api.php:95` (after the `/public/faqs` line)
+- Modify: `backend/tests/Pest.php` (shared roster helper)
 - Test: `backend/tests/Feature/Auth/InviteResolveTest.php`
 
 **Interfaces:**
 - Consumes: `User::MAX_STUDENTS`, `users.invite_code` (Task 1)
-- Produces: `GET /api/v1/public/invite/{code}` returning
-  `{ success: true, data: { teacher: {name}, area: string|null, department: string|null, school: string|null, seats_left: int } }`
-  Error codes: `INVITE_NOT_FOUND` (404), `INVITE_INACTIVE` (403), `INVITE_FULL` (409).
+- Produces:
+  - `InviteUnavailable::notFound()`, `::inactive()`, `::full()` — self-rendering exception owning all three refusal messages, codes and statuses. **Task 3 reuses these; the copy must live in exactly one place.**
+  - `attachStudents(User $teacher, int $count): void` — global Pest helper, used by Tasks 2 and 3.
+  - `GET /api/v1/public/invite/{code}` returning
+    `{ success: true, data: { teacher: {name}, area: string|null, department: string|null, school: string|null, seats_left: int } }`
+    Error codes: `INVITE_NOT_FOUND` (404), `INVITE_INACTIVE` (403), `INVITE_FULL` (409).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -328,7 +333,6 @@ use App\Models\Department;
 use App\Models\School;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -346,22 +350,6 @@ beforeEach(function () {
         'school_id'     => $this->school->id,
     ]);
 });
-
-/** Attach $count students to the teacher without going through the action. */
-function seedRoster(User $teacher, int $count): void
-{
-    for ($i = 0; $i < $count; $i++) {
-        $student = User::factory()->student()->create(['area_id' => $teacher->area_id]);
-        DB::table('teacher_student')->insert([
-            'teacher_id'  => $teacher->id,
-            'student_id'  => $student->id,
-            'assigned_by' => null,
-            'assigned_at' => now(),
-            'created_at'  => now(),
-            'updated_at'  => now(),
-        ]);
-    }
-}
 
 test('a valid code resolves to the teacher and their school', function () {
     $this->getJson("/api/v1/public/invite/{$this->teacher->invite_code}")
@@ -386,7 +374,7 @@ test('a deactivated teacher returns 403', function () {
 });
 
 test('a full teacher returns 409', function () {
-    seedRoster($this->teacher, User::MAX_STUDENTS);
+    attachStudents($this->teacher, User::MAX_STUDENTS);
 
     $this->getJson("/api/v1/public/invite/{$this->teacher->invite_code}")
         ->assertStatus(409)
@@ -394,7 +382,7 @@ test('a full teacher returns 409', function () {
 });
 
 test('seats_left counts down as the roster fills', function () {
-    seedRoster($this->teacher, 3);
+    attachStudents($this->teacher, 3);
 
     $this->getJson("/api/v1/public/invite/{$this->teacher->invite_code}")
         ->assertOk()
@@ -415,7 +403,110 @@ test('a student role code cannot resolve', function () {
 Run: `cd backend && php artisan test tests/Feature/Auth/InviteResolveTest.php`
 Expected: FAIL — 404 on every request, route does not exist.
 
-- [ ] **Step 3: Write the controller**
+- [ ] **Step 3: Add the shared Pest roster helper**
+
+In `backend/tests/Pest.php`, replace the placeholder `function something()` block at the bottom with:
+
+```php
+/**
+ * Attach $count students to a teacher directly, bypassing AssignStudentToTeacher.
+ *
+ * Capacity tests need to reach the cap cheaply; going through the action would make
+ * the cap enforce itself and the test could never set up the state it is testing.
+ */
+function attachStudents(\App\Models\User $teacher, int $count): void
+{
+    for ($i = 0; $i < $count; $i++) {
+        $student = \App\Models\User::factory()->student()->create(['area_id' => $teacher->area_id]);
+
+        \Illuminate\Support\Facades\DB::table('teacher_student')->insert([
+            'teacher_id'  => $teacher->id,
+            'student_id'  => $student->id,
+            'assigned_by' => null,
+            'assigned_at' => now(),
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
+    }
+}
+```
+
+- [ ] **Step 4: Write the shared refusal exception**
+
+All three refusal messages, codes and statuses live here and nowhere else — Task 3's registration endpoint throws the same three. `render()` means neither controller needs a try/catch: Laravel renders the exception itself, and because it is still a throwable, Task 3's `DB::transaction` rolls back when it propagates.
+
+Create `backend/app/Exceptions/InviteUnavailable.php`:
+
+```php
+<?php
+
+namespace App\Exceptions;
+
+use Illuminate\Http\JsonResponse;
+use RuntimeException;
+
+/**
+ * The single owner of every "this invite link cannot be used" outcome.
+ *
+ * Both the public resolve endpoint and the student registration endpoint refuse for
+ * the same three reasons with the same copy; keeping the strings here is what stops
+ * the two endpoints telling a student two different things.
+ *
+ * Self-rendering, so callers just throw. Inside a transaction that also rolls the
+ * write back rather than leaving a student with no teacher.
+ */
+class InviteUnavailable extends RuntimeException
+{
+    private function __construct(
+        string $message,
+        public readonly string $errorCode,
+        public readonly int $status
+    ) {
+        parent::__construct($message);
+    }
+
+    public static function notFound(): self
+    {
+        return new self(
+            'رابط غير صالح. تأكد من نسخ الرابط كاملاً أو اطلب رابطاً جديداً من الميسر.',
+            'INVITE_NOT_FOUND',
+            404
+        );
+    }
+
+    public static function inactive(): self
+    {
+        return new self(
+            'هذا الرابط غير مفعّل حالياً. يرجى التواصل مع الميسر.',
+            'INVITE_INACTIVE',
+            403
+        );
+    }
+
+    public static function full(): self
+    {
+        return new self(
+            'اكتمل العدد لدى هذا الميسر. يرجى التواصل معه.',
+            'INVITE_FULL',
+            409
+        );
+    }
+
+    /** Matches the {success, error:{message, code}} shape of ApiResponse::errorResponse(). */
+    public function render(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error'   => [
+                'message' => $this->getMessage(),
+                'code'    => $this->errorCode,
+            ],
+        ], $this->status);
+    }
+}
+```
+
+- [ ] **Step 5: Write the controller**
 
 Create `backend/app/Http/Controllers/Api/Public/InviteController.php`:
 
@@ -424,6 +515,7 @@ Create `backend/app/Http/Controllers/Api/Public/InviteController.php`:
 
 namespace App\Http\Controllers\Api\Public;
 
+use App\Exceptions\InviteUnavailable;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Models\User;
@@ -446,33 +538,20 @@ class InviteController extends Controller
             ->where('invite_code', $code)
             ->first();
 
+        // InviteUnavailable renders itself, so the three refusals need no try/catch and
+        // stay worded identically to the registration endpoint's.
         if (! $teacher) {
-            return $this->errorResponse(
-                'رابط غير صالح. تأكد من نسخ الرابط كاملاً أو اطلب رابطاً جديداً من الميسر.',
-                'INVITE_NOT_FOUND',
-                null,
-                404
-            );
+            throw InviteUnavailable::notFound();
         }
 
         if (! $teacher->is_active) {
-            return $this->errorResponse(
-                'هذا الرابط غير مفعّل حالياً. يرجى التواصل مع الميسر.',
-                'INVITE_INACTIVE',
-                null,
-                403
-            );
+            throw InviteUnavailable::inactive();
         }
 
         $count = $teacher->assignedStudents()->count();
 
         if ($count >= User::MAX_STUDENTS) {
-            return $this->errorResponse(
-                'اكتمل العدد لدى هذا الميسر. يرجى التواصل معه.',
-                'INVITE_FULL',
-                null,
-                409
-            );
+            throw InviteUnavailable::full();
         }
 
         return $this->successResponse([
@@ -486,7 +565,7 @@ class InviteController extends Controller
 }
 ```
 
-- [ ] **Step 4: Register the route**
+- [ ] **Step 6: Register the route**
 
 In `backend/routes/api.php`, add the import alongside the other `Api\Public` imports near line 80:
 
@@ -500,15 +579,17 @@ and add this line directly after `Route::get('/public/faqs', ...);` (line 95):
 Route::get('/public/invite/{code}', [InviteController::class, 'show'])->middleware('throttle:30,1');
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [ ] **Step 7: Run the test to verify it passes**
 
 Run: `cd backend && php artisan test tests/Feature/Auth/InviteResolveTest.php`
 Expected: PASS — 6 passed.
 
-- [ ] **Step 6: Commit**
+If the three refusal tests return 500 instead of 404/403/409, Laravel is not calling `render()` on the exception. Confirm `InviteUnavailable::render()` has no arguments and returns `JsonResponse`. Report if you had to change anything.
+
+- [ ] **Step 8: Commit**
 
 ```bash
-git add backend/app/Http/Controllers/Api/Public/InviteController.php backend/routes/api.php backend/tests/Feature/Auth/InviteResolveTest.php
+git add backend/app/Exceptions/InviteUnavailable.php backend/app/Http/Controllers/Api/Public/InviteController.php backend/routes/api.php backend/tests/Pest.php backend/tests/Feature/Auth/InviteResolveTest.php
 git commit -m "feat(invite): resolve a teacher invite code from a public endpoint"
 ```
 
@@ -523,8 +604,10 @@ git commit -m "feat(invite): resolve a teacher invite code from a public endpoin
 - Test: `backend/tests/Feature/Auth/StudentInviteRegistrationTest.php`
 
 **Interfaces:**
-- Consumes: `User::MAX_STUDENTS`, `AssignStudentToTeacher::execute(..., ?User $assignedBy = null)` (Task 1); the same three error codes as Task 2
+- Consumes: `User::MAX_STUDENTS`, `AssignStudentToTeacher::execute(..., ?User $assignedBy = null)` (Task 1); `InviteUnavailable::notFound()|inactive()|full()` and the `attachStudents()` Pest helper (Task 2)
 - Produces: `POST /api/v1/auth/register-student` → 201 `{ success: true, data: { user: {id,name,email,role} }, message: string }`. **No token is issued** — the SPA calls the existing `signIn()` afterwards.
+
+**Do not redefine the refusal messages, codes or statuses.** Task 2 created `InviteUnavailable` as their single owner; throw its factories. Do not create a second exception class and do not inline the Arabic strings here.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -538,7 +621,6 @@ use App\Models\Department;
 use App\Models\School;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -556,21 +638,6 @@ beforeEach(function () {
         'school_id'     => $this->school->id,
     ]);
 });
-
-function fillRoster(User $teacher, int $count): void
-{
-    for ($i = 0; $i < $count; $i++) {
-        $student = User::factory()->student()->create(['area_id' => $teacher->area_id]);
-        DB::table('teacher_student')->insert([
-            'teacher_id'  => $teacher->id,
-            'student_id'  => $student->id,
-            'assigned_by' => null,
-            'assigned_at' => now(),
-            'created_at'  => now(),
-            'updated_at'  => now(),
-        ]);
-    }
-}
 
 function payload(User $teacher, array $overrides = []): array
 {
@@ -634,7 +701,7 @@ test('a deactivated teacher is rejected', function () {
 });
 
 test('the fiftieth student is accepted and the fifty-first is not', function () {
-    fillRoster($this->teacher, User::MAX_STUDENTS - 1);
+    attachStudents($this->teacher, User::MAX_STUDENTS - 1);
 
     $this->postJson('/api/v1/auth/register-student', payload($this->teacher))
         ->assertCreated();
@@ -744,6 +811,7 @@ In `backend/app/Http/Controllers/Api/AuthController.php`, add these imports at t
 
 ```php
 use App\Domain\Users\Actions\AssignStudentToTeacher;
+use App\Exceptions\InviteUnavailable;
 use App\Http\Requests\Auth\RegisterStudentRequest;
 use Illuminate\Support\Facades\DB;
 ```
@@ -769,57 +837,43 @@ and add this method directly after `register()`:
     ): JsonResponse {
         $data = $request->validated();
 
-        try {
-            $user = DB::transaction(function () use ($data, $createUser, $assign) {
-                $teacher = User::where('role', 'teacher')
-                    ->where('invite_code', $data['invite_code'])
-                    ->lockForUpdate()
-                    ->first();
+        // No try/catch: InviteUnavailable renders itself, and letting it propagate out of
+        // the transaction is what rolls back a half-created student.
+        $user = DB::transaction(function () use ($data, $createUser, $assign) {
+            $teacher = User::where('role', 'teacher')
+                ->where('invite_code', $data['invite_code'])
+                ->lockForUpdate()
+                ->first();
 
-                if (! $teacher) {
-                    throw new InviteUnavailable(
-                        'رابط غير صالح. تأكد من نسخ الرابط كاملاً أو اطلب رابطاً جديداً من الميسر.',
-                        'INVITE_NOT_FOUND',
-                        404
-                    );
-                }
+            if (! $teacher) {
+                throw InviteUnavailable::notFound();
+            }
 
-                if (! $teacher->is_active) {
-                    throw new InviteUnavailable(
-                        'هذا الرابط غير مفعّل حالياً. يرجى التواصل مع الميسر.',
-                        'INVITE_INACTIVE',
-                        403
-                    );
-                }
+            if (! $teacher->is_active) {
+                throw InviteUnavailable::inactive();
+            }
 
-                if ($teacher->isAtCapacity()) {
-                    throw new InviteUnavailable(
-                        'اكتمل العدد لدى هذا الميسر. يرجى التواصل معه.',
-                        'INVITE_FULL',
-                        409
-                    );
-                }
+            if ($teacher->isAtCapacity()) {
+                throw InviteUnavailable::full();
+            }
 
-                $student = $createUser->execute([
-                    'name'          => $data['name'],
-                    'email'         => $data['email'],
-                    'password'      => $data['password'],
-                    'role'          => 'student',
-                    'is_active'     => true,
-                    'area_id'       => $teacher->area_id,
-                    'district_id'   => $teacher->district_id,
-                    'department_id' => $teacher->department_id,
-                    'school_id'     => $teacher->school_id,
-                ]);
+            $student = $createUser->execute([
+                'name'          => $data['name'],
+                'email'         => $data['email'],
+                'password'      => $data['password'],
+                'role'          => 'student',
+                'is_active'     => true,
+                'area_id'       => $teacher->area_id,
+                'district_id'   => $teacher->district_id,
+                'department_id' => $teacher->department_id,
+                'school_id'     => $teacher->school_id,
+            ]);
 
-                // assignedBy stays null — that is what "self-enrolled via link" looks like.
-                $assign->execute($teacher, $student);
+            // assignedBy stays null — that is what "self-enrolled via link" looks like.
+            $assign->execute($teacher, $student);
 
-                return $student;
-            });
-        } catch (InviteUnavailable $e) {
-            return $this->errorResponse($e->getMessage(), $e->errorCode, null, $e->status);
-        }
+            return $student;
+        });
 
         return $this->successResponse([
             'user' => [
@@ -832,36 +886,7 @@ and add this method directly after `register()`:
     }
 ```
 
-- [ ] **Step 5: Add the exception the transaction throws**
-
-Create `backend/app/Exceptions/InviteUnavailable.php`:
-
-```php
-<?php
-
-namespace App\Exceptions;
-
-use RuntimeException;
-
-/**
- * Thrown inside the registration transaction so an unusable invite link rolls the
- * whole thing back — a half-created student with no teacher is worse than a refusal.
- */
-class InviteUnavailable extends RuntimeException
-{
-    public function __construct(
-        string $message,
-        public readonly string $errorCode,
-        public readonly int $status
-    ) {
-        parent::__construct($message);
-    }
-}
-```
-
-Then add `use App\Exceptions\InviteUnavailable;` to the imports in `AuthController.php`.
-
-- [ ] **Step 6: Register the route**
+- [ ] **Step 5: Register the route**
 
 In `backend/routes/api.php`, inside the `Route::prefix('auth')` group, add directly after the existing `/register` line:
 
@@ -869,15 +894,15 @@ In `backend/routes/api.php`, inside the `Route::prefix('auth')` group, add direc
     Route::post('/register-student', [AuthController::class, 'registerStudent'])->middleware('throttle:5,1');
 ```
 
-- [ ] **Step 7: Run the test to verify it passes**
+- [ ] **Step 6: Run the test to verify it passes**
 
 Run: `cd backend && php artisan test tests/Feature/Auth/StudentInviteRegistrationTest.php`
 Expected: PASS — 9 passed.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add backend/app/Http/Requests/Auth/RegisterStudentRequest.php backend/app/Exceptions/InviteUnavailable.php backend/app/Http/Controllers/Api/AuthController.php backend/routes/api.php backend/tests/Feature/Auth/StudentInviteRegistrationTest.php
+git add backend/app/Http/Requests/Auth/RegisterStudentRequest.php backend/app/Http/Controllers/Api/AuthController.php backend/routes/api.php backend/tests/Feature/Auth/StudentInviteRegistrationTest.php
 git commit -m "feat(invite): let a student self-register through a teacher link"
 ```
 
