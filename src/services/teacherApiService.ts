@@ -105,4 +105,9 @@ export const teacherApi = {
     bulkApprove: async (stepId: number, tier: 'upper' | 'lower') =>
       wrap(await laravelPost(`/teacher/journey/steps/${stepId}/bulk-approve`, { tier })),
   },
+  invite: {
+    link: async () => wrap(await laravelGet<{
+      code: string; students_count: number; seats_left: number; max_students: number;
+    }>('/teacher/invite-link')),
+  },
 };

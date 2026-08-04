@@ -12,6 +12,7 @@ import { ChartCard, DonutChart, CategoryBars } from '@/components/reports/charts
 import { SummaryTiles } from '@/components/reports/ReportCharts';
 import { REPORT_COLORS, unwrap, type ReportAnalytics } from '@/components/reports/types';
 import { type QueueItem, QUEUE_TYPE_LABEL, queueItemHref } from '@/components/teacher/reviewQueue';
+import { TeacherInviteCard } from '@/components/teacher/TeacherInviteCard';
 
 /** Top-5 review queue with a count badge and a "view more" link. */
 function ReviewQueueWidget() {
@@ -102,6 +103,8 @@ export default function TeacherDashboard() {
 
   return (
     <TeacherLayout title="الرئيسية">
+      <TeacherInviteCard />
+
       {/* Welcome */}
       <Card className="mb-6 border-primary/20 bg-primary/5">
         <CardHeader>
