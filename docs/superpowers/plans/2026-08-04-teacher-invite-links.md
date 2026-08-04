@@ -8,7 +8,9 @@
 
 **Tech Stack:** Laravel 11 (Sanctum, Pest), React 18 + TypeScript + Vite, Tailwind, shadcn/ui, sonner.
 
-**Spec:** `docs/superpowers/specs/2026-08-04-teacher-invite-links-design.md`
+**Specs:**
+- Tasks 1-8 — `docs/superpowers/specs/2026-08-04-teacher-invite-links-design.md`
+- Tasks 9-11 — `docs/superpowers/specs/2026-08-04-teacher-onboarding-signals-design.md`
 
 ## Global Constraints
 
@@ -2086,12 +2088,693 @@ git commit -m "feat(admin): copy, share and rotate teacher invite links"
 
 ---
 
+### Task 9: make school optional at teacher registration
+
+**Spec:** `docs/superpowers/specs/2026-08-04-teacher-onboarding-signals-design.md` §1
+
+**Files:**
+- Modify: `backend/app/Http/Requests/Auth/RegisterStaffRequest.php:48`
+- Modify: `src/pages/StaffRegister.tsx:167` and the school field block at lines 466-489
+- Test: `backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php` (new file, extended in Tasks 10-11)
+
+**Interfaces:**
+- Consumes: nothing
+- Produces: `POST /api/v1/auth/register` accepts a teacher payload with no `school_id`
+
+- [ ] **Step 1: Write the failing test**
+
+Create `backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php`:
+
+```php
+<?php
+
+use App\Models\Area;
+use App\Models\Department;
+use App\Models\School;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->area      = Area::factory()->create();
+    $this->dept      = Department::factory()->create(['area_id' => $this->area->id]);
+    $this->otherDept = Department::factory()->create(['area_id' => $this->area->id]);
+    $this->school    = School::factory()->create([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+    ]);
+});
+
+function staffPayload(array $overrides = []): array
+{
+    return array_merge([
+        'name'                  => 'ميسر تجريبي',
+        'email'                 => 'teacher@example.com',
+        'password'              => 'Passw0rd!',
+        'password_confirmation' => 'Passw0rd!',
+        'role'                  => 'teacher',
+    ], $overrides);
+}
+
+test('a teacher can register without a school', function () {
+    $this->postJson('/api/v1/auth/register', staffPayload([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+    ]))->assertCreated();
+
+    expect(User::where('email', 'teacher@example.com')->value('school_id'))->toBeNull();
+});
+
+test('a teacher can still register with a school', function () {
+    $this->postJson('/api/v1/auth/register', staffPayload([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+        'school_id'     => $this->school->id,
+    ]))->assertCreated();
+
+    expect(User::where('email', 'teacher@example.com')->value('school_id'))->toBe($this->school->id);
+});
+
+test('a school outside the chosen department is still rejected', function () {
+    $this->postJson('/api/v1/auth/register', staffPayload([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->otherDept->id,
+        'school_id'     => $this->school->id,
+    ]))->assertStatus(422)->assertJsonValidationErrors(['school_id']);
+});
+```
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `cd backend && php artisan test tests/Feature/Auth/TeacherOnboardingSignalsTest.php`
+Expected: FAIL — the first test returns 422 with `school_id` required.
+
+- [ ] **Step 3: Relax the backend rule**
+
+In `backend/app/Http/Requests/Auth/RegisterStaffRequest.php`, replace the `school_id` rule and its comment (lines 45-48):
+
+```php
+            // Optional at sign-up. A teacher with no school is invisible to their manager —
+            // ManagerUserController scopes with whereHas('school', ...) — so the onboarding
+            // notification points a school-less teacher at their profile to complete it.
+            // The withValidator() department check below still runs whenever one IS supplied.
+            'school_id' => 'nullable|integer|exists:schools,id',
+```
+
+Do **not** touch `StoreUserRequest` — the admin create form keeps school required.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+Run: `cd backend && php artisan test tests/Feature/Auth/TeacherOnboardingSignalsTest.php`
+Expected: PASS — 3 passed.
+
+- [ ] **Step 5: Drop the client-side requirement**
+
+In `src/pages/StaffRegister.tsx`, delete this line from `validate()` (line 167):
+
+```typescript
+    if (isTeacher && !form.school_id) errs.school_id = 'المدرسة مطلوبة';
+```
+
+Change the school field's label (line 468) to mark it optional — the `Label` component already supports this:
+
+```tsx
+                        <Label required={false}>المدرسة</Label>
+```
+
+and replace the empty-schools hint block (lines 483-487) with a hint that always shows:
+
+```tsx
+                        {form.department_id && !loadingSchools && schools.length === 0 ? (
+                          <p className="text-xs text-gray-500 mt-1.5">
+                            لا توجد مدارس مسجّلة في هذه الإدارة التعليمية بعد.
+                          </p>
+                        ) : (
+                          <p className="text-xs text-gray-500 mt-1.5">
+                            يمكنك إضافتها لاحقاً من صفحة الملف الشخصي.
+                          </p>
+                        )}
+```
+
+- [ ] **Step 6: Typecheck**
+
+Run: `npx tsc -p tsconfig.app.json --noEmit 2>&1 | grep -i "StaffRegister"`
+Expected: no output.
+
+- [ ] **Step 7: Verify in the browser**
+
+Open `http://localhost:8080/teacher/register`, fill everything except school, and submit. Expected: the pending-approval confirmation screen, not a validation error.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add backend/app/Http/Requests/Auth/RegisterStaffRequest.php src/pages/StaffRegister.tsx backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php
+git commit -m "feat(auth): make school optional when a teacher registers"
+```
+
+---
+
+### Task 10: application-received email at self-registration
+
+**Spec:** `docs/superpowers/specs/2026-08-04-teacher-onboarding-signals-design.md` §2
+
+**Files:**
+- Create: `backend/app/Mail/TeacherApplicationReceivedMail.php`
+- Create: `backend/resources/views/emails/account/application-received.blade.php`
+- Create: `backend/app/Domain/Users/Actions/SendApplicationReceivedEmail.php`
+- Modify: `backend/app/Http/Controllers/Api/AuthController.php` (`register()`)
+- Test: `backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php` (append)
+
+**Interfaces:**
+- Consumes: nothing
+- Produces: `SendApplicationReceivedEmail::execute(User $user): bool` — best-effort, never throws
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php`, and add `use App\Mail\TeacherApplicationReceivedMail;` plus `use Illuminate\Support\Facades\Mail;` to its imports:
+
+```php
+test('self-registration emails an application receipt', function () {
+    Mail::fake();
+
+    $this->postJson('/api/v1/auth/register', staffPayload([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+    ]))->assertCreated();
+
+    Mail::assertSent(TeacherApplicationReceivedMail::class, fn ($mail) =>
+        $mail->hasTo('teacher@example.com'));
+});
+
+test('a manager also gets an application receipt', function () {
+    Mail::fake();
+
+    $this->postJson('/api/v1/auth/register', staffPayload([
+        'role'          => 'manager',
+        'email'         => 'manager@example.com',
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+    ]))->assertCreated();
+
+    Mail::assertSent(TeacherApplicationReceivedMail::class);
+});
+
+test('self-registration creates no notification', function () {
+    $this->postJson('/api/v1/auth/register', staffPayload([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+    ]))->assertCreated();
+
+    $user = User::where('email', 'teacher@example.com')->first();
+
+    expect($user->notifications()->count())->toBe(0);
+});
+
+test('a mail failure does not fail registration', function () {
+    Mail::shouldReceive('to')->andThrow(new RuntimeException('smtp down'));
+
+    $this->postJson('/api/v1/auth/register', staffPayload([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+    ]))->assertCreated();
+
+    expect(User::where('email', 'teacher@example.com')->exists())->toBeTrue();
+});
+```
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `cd backend && php artisan test tests/Feature/Auth/TeacherOnboardingSignalsTest.php`
+Expected: FAIL — `Class "App\Mail\TeacherApplicationReceivedMail" not found`.
+
+- [ ] **Step 3: Write the mailable**
+
+Create `backend/app/Mail/TeacherApplicationReceivedMail.php`:
+
+```php
+<?php
+
+namespace App\Mail;
+
+use App\Models\User;
+use Illuminate\Bus\Queueable;
+use Illuminate\Mail\Mailable;
+use Illuminate\Queue\SerializesModels;
+
+/**
+ * Receipt for a self-registered ميسر / منسق.
+ *
+ * Carries no password (the applicant chose their own) and no invite link (an inactive
+ * teacher's code resolves to INVITE_INACTIVE). The actionable welcome is a separate
+ * mail sent when an admin approves the account.
+ */
+class TeacherApplicationReceivedMail extends Mailable
+{
+    use Queueable, SerializesModels;
+
+    public function __construct(public User $user) {}
+
+    public function build()
+    {
+        $roleLabel = [
+            'teacher' => 'ميسر',
+            'manager' => 'منسق',
+        ][$this->user->role] ?? 'مستخدم';
+
+        return $this->subject('تم استلام طلب إنشاء حسابك')
+            ->view('emails.account.application-received', [
+                'name'      => $this->user->name,
+                'email'     => $this->user->email,
+                'roleLabel' => $roleLabel,
+                'loginUrl'  => rtrim((string) config('app.frontend_url'), '/').'/login',
+            ]);
+    }
+}
+```
+
+- [ ] **Step 4: Write the blade view**
+
+Create `backend/resources/views/emails/account/application-received.blade.php`:
+
+```blade
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تم استلام طلب إنشاء حسابك</title>
+</head>
+<body style="font-family: 'Tajawal', Arial, sans-serif; direction: rtl; text-align: right; line-height: 1.8; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+    <div style="background-color: #f8f9fa; padding: 30px; border-radius: 8px;">
+        <h1 style="color: #1F6B4C; margin-top: 0; text-align: right;">مرحباً {{ $name }}</h1>
+
+        <p style="text-align: right;">
+            استلمنا طلب إنشاء حساب {{ $roleLabel }} على منصة رحلة المعرفة بمهارات المستقبل.
+        </p>
+
+        <p style="text-align: right;">بريدك الإلكتروني المسجّل:</p>
+
+        <div style="background-color: #fff; border: 2px solid #1F6B4C; border-radius: 4px; padding: 15px; margin: 20px 0; text-align: center;">
+            <strong style="font-size: 16px; color: #2c3e50;" dir="ltr">{{ $email }}</strong>
+        </div>
+
+        <div style="background-color: #fff8e1; border-right: 4px solid #f0ad4e; padding: 15px; margin: 20px 0;">
+            <p style="text-align: right; margin: 0;">
+                حسابك قيد المراجعة من قِبل الإدارة. لن تتمكن من تسجيل الدخول قبل تفعيله،
+                وسنرسل لك رسالة أخرى فور الموافقة عليه.
+            </p>
+        </div>
+
+        <p style="text-align: right; color: #7f8c8d; font-size: 14px;">
+            إذا تأخر التفعيل، يرجى التواصل مع الإدارة التعليمية.
+        </p>
+
+        <p style="margin-top: 30px; color: #7f8c8d; font-size: 14px; text-align: right;">
+            هذه رسالة آلية، يرجى عدم الرد عليها.
+        </p>
+    </div>
+</body>
+</html>
+```
+
+- [ ] **Step 5: Write the action**
+
+Create `backend/app/Domain/Users/Actions/SendApplicationReceivedEmail.php`:
+
+```php
+<?php
+
+namespace App\Domain\Users\Actions;
+
+use App\Mail\TeacherApplicationReceivedMail;
+use App\Models\User;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+
+/**
+ * Best-effort receipt for a self-registered applicant. Never throws — a mail outage
+ * must not undo a successful registration. Mirrors SendWelcomeEmail.
+ */
+class SendApplicationReceivedEmail
+{
+    public function execute(User $user): bool
+    {
+        if (empty($user->email)) {
+            return false;
+        }
+
+        try {
+            Mail::to($user->email)->send(new TeacherApplicationReceivedMail($user));
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('Application-received email failed', ['user' => $user->id, 'e' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+}
+```
+
+- [ ] **Step 6: Call it from registration**
+
+In `backend/app/Http/Controllers/Api/AuthController.php`, add the import:
+
+```php
+use App\Domain\Users\Actions\SendApplicationReceivedEmail;
+```
+
+change the `register()` signature to:
+
+```php
+    public function register(
+        RegisterStaffRequest $request,
+        CreateUser $action,
+        SendApplicationReceivedEmail $receipt
+    ): JsonResponse {
+```
+
+and insert directly after `$user = $action->execute($data);`:
+
+```php
+        // Best-effort receipt. The actionable welcome mail and the onboarding
+        // notification wait until an admin approves the account — until then the
+        // applicant cannot log in and their invite code resolves INVITE_INACTIVE.
+        $receipt->execute($user);
+```
+
+Then update the class docblock above `register()`: replace the sentence *"No token is issued and no welcome mail is sent"* with *"No token is issued and no welcome mail is sent — only a receipt; the welcome follows on approval"*.
+
+- [ ] **Step 7: Run the test to verify it passes**
+
+Run: `cd backend && php artisan test tests/Feature/Auth/TeacherOnboardingSignalsTest.php`
+Expected: PASS — 7 passed.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add backend/app/Mail/TeacherApplicationReceivedMail.php backend/resources/views/emails/account/application-received.blade.php backend/app/Domain/Users/Actions/SendApplicationReceivedEmail.php backend/app/Http/Controllers/Api/AuthController.php backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php
+git commit -m "feat(auth): email a receipt when a teacher or manager self-registers"
+```
+
+---
+
+### Task 11: onboarding notification on activation and admin create
+
+**Spec:** `docs/superpowers/specs/2026-08-04-teacher-onboarding-signals-design.md` §3-4
+
+**Files:**
+- Create: `backend/app/Domain/Users/Actions/SendTeacherOnboarding.php`
+- Modify: `backend/app/Http/Controllers/Api/Admin/UserController.php` (`store()` at line 82, `activate()` at line 154)
+- Test: `backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php` (append)
+
+**Interfaces:**
+- Consumes: `SendWelcomeEmail::execute(User $user, ?string $plainPassword = null): bool` (existing); `GenericNotification::__construct(string $type, string $title, string $description = '', ?string $link = null, array $channels = ['database'], array $extra = [])` (existing)
+- Produces: `SendTeacherOnboarding::execute(User $teacher): bool` — idempotent, database channel only
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php`. Add `use App\Mail\WelcomeAccountMail;` to its imports:
+
+```php
+/** Admin actor for the routes below. */
+function actingAdmin($test): User
+{
+    $admin = User::factory()->admin()->create();
+    $test->actingAs($admin, 'sanctum');
+
+    return $admin;
+}
+
+test('admin-creating an active teacher creates one onboarding notification', function () {
+    actingAdmin($this);
+
+    $this->postJson('/api/v1/admin/users', [
+        'name'          => 'ميسر جديد',
+        'email'         => 'new-teacher@example.com',
+        'password'      => 'Passw0rd!',
+        'role'          => 'teacher',
+        'address'       => 'عنوان',
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+        'school_id'     => $this->school->id,
+    ])->assertCreated();
+
+    $teacher = User::where('email', 'new-teacher@example.com')->first();
+
+    expect($teacher->notifications()->count())->toBe(1)
+        ->and($teacher->notifications()->first()->data['type'])->toBe('teacher_onboarding');
+});
+
+test('activating an inactive teacher sends the welcome mail and the notification', function () {
+    Mail::fake();
+    actingAdmin($this);
+
+    $teacher = User::factory()->teacher()->inactive()->create([
+        'area_id'   => $this->area->id,
+        'school_id' => $this->school->id,
+    ]);
+
+    $this->postJson("/api/v1/admin/users/{$teacher->id}/activate")->assertOk();
+
+    Mail::assertSent(WelcomeAccountMail::class);
+    expect($teacher->notifications()->count())->toBe(1);
+});
+
+test('activating an already-active teacher sends nothing', function () {
+    Mail::fake();
+    actingAdmin($this);
+
+    $teacher = User::factory()->teacher()->create([
+        'area_id'   => $this->area->id,
+        'school_id' => $this->school->id,
+    ]);
+
+    $this->postJson("/api/v1/admin/users/{$teacher->id}/activate")->assertOk();
+
+    Mail::assertNothingSent();
+    expect($teacher->notifications()->count())->toBe(0);
+});
+
+test('deactivate then reactivate does not double-notify', function () {
+    actingAdmin($this);
+
+    $teacher = User::factory()->teacher()->inactive()->create([
+        'area_id'   => $this->area->id,
+        'school_id' => $this->school->id,
+    ]);
+
+    $this->postJson("/api/v1/admin/users/{$teacher->id}/activate")->assertOk();
+    $this->postJson("/api/v1/admin/users/{$teacher->id}/deactivate")->assertOk();
+    $this->postJson("/api/v1/admin/users/{$teacher->id}/activate")->assertOk();
+
+    expect($teacher->notifications()->count())->toBe(1);
+});
+
+test('activating a manager creates no teacher notification', function () {
+    actingAdmin($this);
+
+    $manager = User::factory()->manager()->inactive()->create([
+        'area_id'       => $this->area->id,
+        'department_id' => $this->dept->id,
+    ]);
+
+    $this->postJson("/api/v1/admin/users/{$manager->id}/activate")->assertOk();
+
+    expect($manager->notifications()->count())->toBe(0);
+});
+
+test('a school-less teacher is pointed at their profile', function () {
+    actingAdmin($this);
+
+    $teacher = User::factory()->teacher()->inactive()->create([
+        'area_id'   => $this->area->id,
+        'school_id' => null,
+    ]);
+
+    $this->postJson("/api/v1/admin/users/{$teacher->id}/activate")->assertOk();
+
+    expect($teacher->notifications()->first()->data['link'])->toBe('/teacher/profile');
+});
+
+test('a teacher with a school is pointed at their dashboard', function () {
+    actingAdmin($this);
+
+    $teacher = User::factory()->teacher()->inactive()->create([
+        'area_id'   => $this->area->id,
+        'school_id' => $this->school->id,
+    ]);
+
+    $this->postJson("/api/v1/admin/users/{$teacher->id}/activate")->assertOk();
+
+    expect($teacher->notifications()->first()->data['link'])->toBe('/teacher');
+});
+```
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `cd backend && php artisan test tests/Feature/Auth/TeacherOnboardingSignalsTest.php`
+Expected: FAIL — notification counts are `0` where `1` is expected.
+
+- [ ] **Step 3: Write the action**
+
+Create `backend/app/Domain/Users/Actions/SendTeacherOnboarding.php`:
+
+```php
+<?php
+
+namespace App\Domain\Users\Actions;
+
+use App\Models\User;
+use App\Notifications\GenericNotification;
+
+/**
+ * The in-app nudge a teacher sees the first time their account becomes usable:
+ * share your invite link, or finish your school first.
+ *
+ * Database channel only — the branded welcome mail already covers email, and a second
+ * plainer message beside it reads as duplicate mail.
+ */
+class SendTeacherOnboarding
+{
+    public const TYPE = 'teacher_onboarding';
+
+    public function execute(User $teacher): bool
+    {
+        if ($teacher->role !== 'teacher') {
+            return false;
+        }
+
+        // The notifications table is the record that this already happened — no extra
+        // column, and a deactivate/reactivate cycle cannot re-nudge.
+        $already = $teacher->notifications()
+            ->where('data->type', self::TYPE)
+            ->exists();
+
+        if ($already) {
+            return false;
+        }
+
+        // A teacher with no school is invisible to their manager (ManagerUserController
+        // scopes with whereHas('school', ...)), so send them to fix that before they
+        // start enrolling students who would inherit the same blind spot.
+        $hasSchool = ! empty($teacher->school_id);
+
+        $teacher->notify(new GenericNotification(
+            type: self::TYPE,
+            title: $hasSchool
+                ? 'مرحباً بك! ابدأ بإضافة طلابك'
+                : 'أكمل بياناتك ثم ابدأ بإضافة طلابك',
+            description: $hasSchool
+                ? 'شارك رابط التسجيل الخاص بك مع طلابك لينضموا إلى قائمتك مباشرة.'
+                : 'أضف مدرستك من صفحة الملف الشخصي، ثم شارك رابط التسجيل مع طلابك.',
+            link: $hasSchool ? '/teacher' : '/teacher/profile',
+            channels: ['database'],
+        ));
+
+        return true;
+    }
+}
+```
+
+- [ ] **Step 4: Wire it into admin create**
+
+In `backend/app/Http/Controllers/Api/Admin/UserController.php`, add the import:
+
+```php
+use App\Domain\Users\Actions\SendTeacherOnboarding;
+```
+
+change the `store()` signature to add the parameter:
+
+```php
+    public function store(
+        StoreUserRequest $request,
+        CreateUser $action,
+        SendWelcomeEmail $welcome,
+        SendTeacherOnboarding $onboard
+    ): JsonResponse {
+```
+
+and insert directly after the existing `$welcome->execute($user, $plain);` call:
+
+```php
+        // Admin-created accounts are active on creation (is_active defaults to true),
+        // so the teacher can act on this immediately. No-op for every other role.
+        if ($user->is_active) {
+            $onboard->execute($user);
+        }
+```
+
+- [ ] **Step 5: Wire it into activation**
+
+In the same file, replace `activate()` (lines 154-158) in full:
+
+```php
+    public function activate(
+        User $user,
+        SetUserActive $action,
+        SendWelcomeEmail $welcome,
+        SendTeacherOnboarding $onboard
+    ): JsonResponse {
+        // Read before the update: only a genuine inactive→active transition should
+        // signal. Re-activating an already-active user must stay silent.
+        $wasInactive = ! $user->is_active;
+
+        $action->execute($user, true);
+
+        if ($wasInactive && $user->role === 'teacher') {
+            // The applicant chose their own password, so pass none.
+            $welcome->execute($user->fresh());
+            $onboard->execute($user->fresh());
+        }
+
+        return response()->json(['success' => true, 'data' => null, 'message' => 'User activated']);
+    }
+```
+
+- [ ] **Step 6: Run the test to verify it passes**
+
+Run: `cd backend && php artisan test tests/Feature/Auth/TeacherOnboardingSignalsTest.php`
+Expected: PASS — 14 passed.
+
+If `where('data->type', ...)` errors on the configured database driver, replace the idempotency check with:
+
+```php
+        $already = $teacher->notifications()
+            ->get()
+            ->contains(fn ($n) => ($n->data['type'] ?? null) === self::TYPE);
+```
+
+Report which branch you used.
+
+- [ ] **Step 7: Verify the notification reaches the teacher UI**
+
+Activate an inactive teacher from `/admin/teachers`, then log in as that teacher and open `/teacher/notifications`. The nudge must appear, and clicking it must land on `/teacher` (or `/teacher/profile` when they have no school).
+
+- [ ] **Step 8: Run every new backend test file**
+
+Run: `cd backend && php artisan test tests/Feature/Auth/`
+Expected: PASS — 46 tests across 5 files.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add backend/app/Domain/Users/Actions/SendTeacherOnboarding.php backend/app/Http/Controllers/Api/Admin/UserController.php backend/tests/Feature/Auth/TeacherOnboardingSignalsTest.php
+git commit -m "feat(teacher): nudge a newly activated teacher to enroll their students"
+```
+
+---
+
 ## Verification summary for the final report
 
 State all of these plainly, including anything that did not pass:
 
-- `php artisan test tests/Feature/Auth/` — 32 tests across the 4 new files.
+- `php artisan test tests/Feature/Auth/` — 46 tests across the 5 new files.
 - The migration backfill checked against the dev database (Task 1, Step 9) — no teacher left with a null `invite_code`.
+- Which idempotency branch Task 11 Step 6 landed on (`data->type` JSON path, or the in-PHP fallback).
+- **Known accepted gap:** a teacher who registers without a school appears in no manager list, and students enrolled through that teacher's link inherit `school_id = null` and are likewise invisible to managers. `ManagerUserController` was deliberately not changed. Restate this in the final report.
 - `npx tsc -p tsconfig.app.json --noEmit` — pre-existing error count before vs after; **no new error may name a touched file**. `npx tsc --noEmit` and `npm run build` are both false greens here (root tsconfig is `files: []` + references; the build script is vite-only).
 - Browser checks for `/join/:code`, `/teacher`, `/admin/teachers`, `/admin/assignments`.
 - The full backend suite, `pint`, and `phpstan` were already failing on untouched code before this work. Do not run them as a gate and do not report a green suite.
