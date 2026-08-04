@@ -64,14 +64,19 @@ class ProjectManagerScopingTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so the project list is company-wide for
-     * them rather than limited to the ones they lead.
+     * A manager's project list is scoped to projects they lead (the
+     * `project_manager` pivot, via `Project::scopeManagedBy`) — matching
+     * `ProjectPolicy::view()`'s detail scoping. This used to return every
+     * project under the (now-revoked) admin-equivalence grant.
      */
-    public function test_manager_sees_every_project(): void
+    public function test_manager_sees_only_projects_they_manage(): void
     {
         $managed = Project::factory()->create([
             'project_manager_id' => $this->managerEmployee->id,
         ]);
+        // `project_manager_id` is a legacy mirror column only — the list
+        // scope reads the `project_manager` pivot, so attach there too.
+        $managed->managers()->attach($this->managerEmployee->id);
         $others = Project::factory()->count(3)->create();
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
@@ -81,7 +86,7 @@ class ProjectManagerScopingTest extends TestCase
         $ids = collect($response->json('data'))->pluck('id')->all();
         $this->assertContains($managed->id, $ids);
         foreach ($others as $other) {
-            $this->assertContains($other->id, $ids);
+            $this->assertNotContains($other->id, $ids);
         }
     }
 

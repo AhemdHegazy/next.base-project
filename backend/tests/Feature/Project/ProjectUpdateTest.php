@@ -301,15 +301,14 @@ class ProjectUpdateTest extends TestCase
 
     /**
      * A manager may pick the accountant when they create a project, but
-     * not swap the finance owner afterwards — that stays admin-only. The
-     * project form hides the picker on edit for managers; this is the
-     * server-side half of the same rule.
+     * not swap the finance owner afterwards — that stays admin-only
+     * (`UpdateProjectRequest::adminOnlyFieldRule()`). The project form
+     * hides the picker on edit for managers; this is the server-side half
+     * of the same rule. This used to pass at 200 under the (now-revoked)
+     * admin-equivalence grant, which let the field-level `isAdmin()` check
+     * through for managers too.
      */
-    /**
-     * `accountant_id` used to be an admin-only field. Managers are now
-     * admin-equivalent, so the reassignment goes through for them too.
-     */
-    public function test_manager_can_reassign_the_accountant(): void
+    public function test_manager_cannot_reassign_the_accountant(): void
     {
         $managerUser = User::create([
             'name' => 'Manager',
@@ -344,9 +343,10 @@ class ProjectUpdateTest extends TestCase
             ->putJson("/api/v1/projects/{$project->id}", [
                 'accountant_id' => $replacement->id,
             ])
-            ->assertStatus(200);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('accountant_id');
 
-        $this->assertSame($replacement->id, $project->refresh()->accountant_id);
+        $this->assertSame($original->id, $project->refresh()->accountant_id);
     }
 
     public function test_admin_can_add_and_remove_project_managers(): void
@@ -406,10 +406,14 @@ class ProjectUpdateTest extends TestCase
     }
 
     /**
-     * `manager_ids` used to be an admin-only field on update. Managers are
-     * now admin-equivalent, so they can hand a project to another manager.
+     * `manager_ids` is admin-only on update, same mechanism as
+     * `accountant_id` (`UpdateProjectRequest::adminOnlyFieldRule()`) — a PM
+     * may lead the project but cannot hand it to (or off of) themselves or
+     * another manager. The project form only renders this field for admins.
+     * This used to pass at 200 under the (now-revoked) admin-equivalence
+     * grant.
      */
-    public function test_manager_can_modify_manager_assignments(): void
+    public function test_manager_cannot_modify_manager_assignments(): void
     {
         $manager = $this->managerEmployee('locked-pm@regd.test');
         $otherManager = $this->managerEmployee('locked-other@regd.test');
@@ -420,9 +424,10 @@ class ProjectUpdateTest extends TestCase
             ->putJson("/api/v1/projects/{$project->id}", [
                 'manager_ids' => [$otherManager->id],
             ])
-            ->assertStatus(200);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('manager_ids');
 
-        $this->assertEquals([$otherManager->id], $project->refresh()->managers()->pluck('employees.id')->all());
+        $this->assertEquals([$manager->id], $project->refresh()->managers()->pluck('employees.id')->all());
     }
 
     private function managerEmployee(string $email): \App\Models\Employee
