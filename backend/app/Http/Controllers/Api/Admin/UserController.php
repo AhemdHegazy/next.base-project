@@ -175,7 +175,7 @@ class UserController extends Controller
         abort_if(!$deptId, 422, 'الميسر غير مرتبط بإدارة تعليمية');
 
         $current  = $user->assignedStudents()->count();
-        $capacity = 100 - $current;
+        $capacity = User::MAX_STUDENTS - $current;
 
         if ($capacity <= 0) {
             return $this->successResponse(['assigned' => 0, 'total' => $current]);

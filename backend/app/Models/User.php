@@ -27,11 +27,52 @@ class User extends Authenticatable
     }
 
     protected $fillable = [
-        'name', 'email', 'password', 'role',
+        'name', 'email', 'password', 'role', 'invite_code',
         'phone', 'address',
         'area_id', 'district_id', 'department_id', 'school_id',
         'is_active',
     ];
+
+    /**
+     * Maximum students one teacher may hold.
+     *
+     * Teachers who already exceed this keep their students — the cap blocks new
+     * assignments only, it never unassigns anyone.
+     */
+    public const MAX_STUDENTS = 50;
+
+    /** Alphabet with 0/O/1/l/I removed so a code retyped off a screenshot can't hit another teacher. */
+    private const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+
+    private const INVITE_LENGTH = 10;
+
+    public static function generateInviteCode(): string
+    {
+        do {
+            $code = '';
+            $max  = strlen(self::INVITE_ALPHABET) - 1;
+
+            for ($i = 0; $i < self::INVITE_LENGTH; $i++) {
+                $code .= self::INVITE_ALPHABET[random_int(0, $max)];
+            }
+        } while (static::where('invite_code', $code)->exists());
+
+        return $code;
+    }
+
+    /**
+     * A teacher can be born from four places — public registration, admin create, the
+     * CSV importer, and seeders — plus an admin editing an existing user's role. A model
+     * hook is the only spot that covers all of them.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $user) {
+            if ($user->role === 'teacher' && empty($user->invite_code)) {
+                $user->invite_code = static::generateInviteCode();
+            }
+        });
+    }
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -102,7 +143,7 @@ class User extends Authenticatable
 
     public function isAtCapacity(): bool
     {
-        return $this->assignedStudents()->count() >= 100;
+        return $this->assignedStudents()->count() >= self::MAX_STUDENTS;
     }
 
     public function hasEnumRole(array $roles): bool
