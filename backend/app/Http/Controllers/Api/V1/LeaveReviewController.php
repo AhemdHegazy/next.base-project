@@ -67,9 +67,9 @@ class LeaveReviewController extends Controller
             ->whereIn('status', $reviewableStatuses)
             ->oldest('created_at');
 
-        // Managers are admin-equivalent, so the review inbox is company-wide
-        // for them — matching LeaveRequestPolicy, which no longer limits who
-        // they may review.
+        // Managers are scoped to their ManagerScopeService reach — matching
+        // LeaveRequestPolicy's manager branch, so the inbox and the
+        // per-request review decision agree.
         if (! $user->isAdmin() && $user->isManager()) {
             $query->whereIn('employee_id', $this->managerScope->scopedEmployeeIds($user));
         }

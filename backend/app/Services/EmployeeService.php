@@ -42,10 +42,9 @@ class EmployeeService
         $query = Employee::query()
             ->with(['user', 'manager', 'position']);
 
-        // Managers are admin-equivalent, so they skip scoping and read the
-        // full roster — otherwise the list would disagree with EmployeePolicy,
-        // which now lets them open any employee. The narrowing stays in place
-        // for the day the grant is revoked.
+        // Managers are scoped to ManagerScopeService reach (own row + members
+        // of projects they lead) — matching EmployeePolicy::view(), so the
+        // list and detail endpoints agree.
         if ($actor && ! $actor->isAdmin() && $actor->isManager()) {
             $query->whereIn('id', $this->managerScope->scopedEmployeeIds($actor));
         }
