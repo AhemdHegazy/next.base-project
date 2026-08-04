@@ -247,6 +247,122 @@ class EmployeeScopeTest extends TestCase
             ->assertStatus(403);
     }
 
+    // ----------------------------------------------------------------
+    // basic_salary / hourly_rate_piasters — compensation stays literal-
+    // admin-only even though update() itself is reach-scoped for a
+    // manager. This is the write-side half of BUG-002: EmployeeResource
+    // already hides these fields from a manager's read; UpdateEmployeeRequest
+    // now hides them from a manager's write too, including on the
+    // manager's own employee row (ManagerScopeService::scopedEmployeeIds()
+    // always includes the manager's own id in their reach).
+    // ----------------------------------------------------------------
+
+    public function test_manager_cannot_change_hourly_rate_on_in_reach_employee(): void
+    {
+        // `hourly_rate_piasters` isn't set by the factory — it only picks
+        // up its DB-level default (0) on a fresh read, not on the
+        // in-memory instance from `create()`.
+        $original = $this->projectMember->fresh()->hourly_rate_piasters;
+
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/employees/{$this->projectMember->id}", [
+                'hourly_rate_piasters' => $original + 100_000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('hourly_rate_piasters');
+
+        $this->assertSame($original, $this->projectMember->fresh()->hourly_rate_piasters);
+    }
+
+    public function test_manager_cannot_change_basic_salary_on_in_reach_employee(): void
+    {
+        $original = $this->projectMember->basic_salary;
+
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/employees/{$this->projectMember->id}", [
+                'basic_salary' => $original + 500_000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('basic_salary');
+
+        $this->assertSame($original, $this->projectMember->fresh()->basic_salary);
+    }
+
+    /**
+     * `scopedEmployeeIds()` always pushes the manager's own employee id
+     * into their own reach, so `EmployeePolicy::update()` admits
+     * `PUT /employees/{own-id}` — this is the exact scenario Critical 2
+     * flagged: a manager editing their own pay via their own reach.
+     */
+    public function test_manager_cannot_change_their_own_hourly_rate(): void
+    {
+        $original = $this->managerEmployee->fresh()->hourly_rate_piasters;
+
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/employees/{$this->managerEmployee->id}", [
+                'hourly_rate_piasters' => $original + 100_000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('hourly_rate_piasters');
+
+        $this->assertSame($original, $this->managerEmployee->fresh()->hourly_rate_piasters);
+    }
+
+    public function test_manager_cannot_change_their_own_basic_salary(): void
+    {
+        $original = $this->managerEmployee->basic_salary;
+
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/employees/{$this->managerEmployee->id}", [
+                'basic_salary' => $original + 500_000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('basic_salary');
+
+        $this->assertSame($original, $this->managerEmployee->fresh()->basic_salary);
+    }
+
+    /**
+     * An unchanged resubmit of the money fields (e.g. a future manager-
+     * facing form that round-trips values it can't actually see) must not
+     * break a legitimate save of the fields a manager IS allowed to edit —
+     * mirrors the Project change-check semantics.
+     */
+    public function test_manager_can_resubmit_unchanged_salary_fields_alongside_a_real_change(): void
+    {
+        $employee = $this->projectMember->fresh();
+
+        $this->as($this->managerUser)
+            ->putJson("/api/v1/employees/{$employee->id}", [
+                'phone' => '+201000000001',
+                'basic_salary' => $employee->basic_salary,
+                'hourly_rate_piasters' => $employee->hourly_rate_piasters,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.phone', '+201000000001');
+
+        $unchanged = $this->projectMember->fresh();
+        $employee->refresh();
+        $this->assertSame($unchanged->basic_salary, $employee->basic_salary);
+        $this->assertSame($unchanged->hourly_rate_piasters, $employee->hourly_rate_piasters);
+    }
+
+    public function test_admin_can_change_salary_fields(): void
+    {
+        $employee = $this->projectMember;
+
+        $this->as($this->admin)
+            ->putJson("/api/v1/employees/{$employee->id}", [
+                'basic_salary' => 999_999,
+                'hourly_rate_piasters' => 55_555,
+            ])
+            ->assertStatus(200);
+
+        $employee->refresh();
+        $this->assertSame(999_999, $employee->basic_salary);
+        $this->assertSame(55_555, $employee->hourly_rate_piasters);
+    }
+
     /**
      * create()/delete() were NOT overturned — a brand-new or removed
      * employee has no project association, so "reach" is undefined for
