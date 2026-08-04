@@ -13,8 +13,17 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
  * BUG-002 — the manager employees view must only expose employees within the
- * manager's scope (own row + direct reports + members of projects they
- * manage), consistently between the list endpoint and the detail policy.
+ * manager's scope (own row + members of projects they lead).
+ *
+ * NOTE — list vs. detail currently disagree, on purpose, for now:
+ * `EmployeePolicy::view()`/`update()`/`toggleStatus()` are scoped (this
+ * file), but `EmployeeService::list()` (`app/Services/EmployeeService.php`)
+ * still carries its own dormant `! $actor->isAdmin() && $actor->isManager()`
+ * guard, short-circuited by the still-grant-inclusive `isAdmin()` — so the
+ * `GET /employees` list stays company-wide for a manager. That guard is out
+ * of scope for the policy work in this file and closes at the
+ * grant-removal task (same class of mismatch already disclosed for
+ * `LeaveRequestController::index()` in `LeaveCalendarTest`).
  */
 class EmployeeScopeTest extends TestCase
 {
@@ -72,9 +81,14 @@ class EmployeeScopeTest extends TestCase
     }
 
     /**
-     * Managers are admin-equivalent, so the roster is no longer narrowed to
-     * their team — the list now agrees with EmployeePolicy, which lets them
-     * open any employee.
+     * The list endpoint stays company-wide for a manager — NOT because
+     * managers are still admin-equivalent (they aren't; `view()` below is
+     * scoped) but because `EmployeeService::list()` has its own separate,
+     * still-dormant `isAdmin()`-first guard that this policy change does not
+     * touch. This assertion currently disagrees with `view()`'s scoping
+     * (a manager can list an outsider here, then 403 opening their detail —
+     * see test_manager_cannot_view_out_of_scope_employee_detail) until the
+     * grant-removal task activates that guard too.
      */
     public function test_manager_index_returns_every_employee(): void
     {
