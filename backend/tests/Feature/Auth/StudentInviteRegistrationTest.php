@@ -23,10 +23,14 @@ beforeEach(function () {
     ]);
 });
 
-function payload(User $teacher, array $overrides = []): array
+function registerUrl(User $teacher): string
+{
+    return "/api/v1/public/invite/{$teacher->invite_code}/register";
+}
+
+function payload(array $overrides = []): array
 {
     return array_merge([
-        'invite_code'           => $teacher->invite_code,
         'name'                  => 'طالب تجريبي',
         'email'                 => 'student@example.com',
         'password'              => 'Passw0rd!',
@@ -34,14 +38,19 @@ function payload(User $teacher, array $overrides = []): array
     ], $overrides);
 }
 
-test('a valid code creates an active student attached to the teacher', function () {
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher))
+test('a valid code creates an active student attached to the teacher and returns a token', function () {
+    $this->postJson(registerUrl($this->teacher), payload())
         ->assertCreated()
-        ->assertJsonPath('data.user.role', 'student');
+        ->assertJsonPath('data.user.role', 'student')
+        ->assertJsonStructure(['data' => ['access_token', 'token_type', 'expires_in']]);
 
     $student = User::where('email', 'student@example.com')->first();
 
-    expect($student->is_active)->toBeTrue();
+    expect($student->is_active)->toBeTrue()
+        ->and($student->role)->toBe('student')
+        ->and($student->area_id)->toBe($this->teacher->area_id)
+        ->and($student->department_id)->toBe($this->teacher->department_id)
+        ->and($student->school_id)->toBe($this->teacher->school_id);
 
     $this->assertDatabaseHas('teacher_student', [
         'teacher_id'  => $this->teacher->id,
@@ -50,27 +59,32 @@ test('a valid code creates an active student attached to the teacher', function 
     ]);
 });
 
-test('the student inherits the teacher geography', function () {
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher))
+test('phone is persisted when supplied and null when omitted', function () {
+    $this->postJson(registerUrl($this->teacher), payload(['phone' => '01012345678']))
         ->assertCreated();
 
-    $student = User::where('email', 'student@example.com')->first();
+    expect(User::where('email', 'student@example.com')->first()->phone)->toBe('01012345678');
 
-    expect($student->area_id)->toBe($this->teacher->area_id)
-        ->and($student->department_id)->toBe($this->teacher->department_id)
-        ->and($student->school_id)->toBe($this->teacher->school_id);
+    $this->postJson(registerUrl($this->teacher), payload(['email' => 'nophone@example.com']))
+        ->assertCreated();
+
+    expect(User::where('email', 'nophone@example.com')->first()->phone)->toBeNull();
 });
 
-test('no token is returned', function () {
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher))
-        ->assertCreated()
-        ->assertJsonMissingPath('data.access_token');
+test('the returned access token authenticates subsequent requests', function () {
+    $response = $this->postJson(registerUrl($this->teacher), payload())->assertCreated();
+
+    $token = $response->json('data.access_token');
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.user.email', 'student@example.com');
 });
 
 test('an unknown code is rejected', function () {
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher, [
-        'invite_code' => 'ZZZZZZZZZZ',
-    ]))->assertStatus(404)->assertJsonPath('error.code', 'INVITE_NOT_FOUND');
+    $this->postJson('/api/v1/public/invite/ZZZZZZZZZZ/register', payload())
+        ->assertStatus(404)->assertJsonPath('error.code', 'INVITE_NOT_FOUND');
 
     expect(User::where('email', 'student@example.com')->exists())->toBeFalse();
 });
@@ -78,7 +92,7 @@ test('an unknown code is rejected', function () {
 test('a deactivated teacher is rejected', function () {
     $this->teacher->update(['is_active' => false]);
 
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher))
+    $this->postJson(registerUrl($this->teacher), payload())
         ->assertStatus(403)->assertJsonPath('error.code', 'INVITE_INACTIVE');
 
     expect(User::where('email', 'student@example.com')->exists())->toBeFalse();
@@ -87,12 +101,11 @@ test('a deactivated teacher is rejected', function () {
 test('the fiftieth student is accepted and the fifty-first is not', function () {
     attachStudents($this->teacher, User::MAX_STUDENTS - 1);
 
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher))
+    $this->postJson(registerUrl($this->teacher), payload())
         ->assertCreated();
 
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher, [
-        'email' => 'overflow@example.com',
-    ]))->assertStatus(409)->assertJsonPath('error.code', 'INVITE_FULL');
+    $this->postJson(registerUrl($this->teacher), payload(['email' => 'overflow@example.com']))
+        ->assertStatus(409)->assertJsonPath('error.code', 'INVITE_FULL');
 
     expect(User::where('email', 'overflow@example.com')->exists())->toBeFalse();
 });
@@ -100,7 +113,7 @@ test('the fiftieth student is accepted and the fifty-first is not', function () 
 test('a duplicate email returns a field error and creates nothing', function () {
     User::factory()->student()->create(['email' => 'student@example.com']);
 
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher))
+    $this->postJson(registerUrl($this->teacher), payload())
         ->assertStatus(422)
         ->assertJsonValidationErrors(['email']);
 
@@ -108,13 +121,12 @@ test('a duplicate email returns a field error and creates nothing', function () 
 });
 
 test('a mismatched password confirmation is rejected', function () {
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher, [
-        'password_confirmation' => 'Different1!',
-    ]))->assertStatus(422)->assertJsonValidationErrors(['password']);
+    $this->postJson(registerUrl($this->teacher), payload(['password_confirmation' => 'Different1!']))
+        ->assertStatus(422)->assertJsonValidationErrors(['password']);
 });
 
 test('validation errors use the message-and-errors shape the SPA reads', function () {
-    $this->postJson('/api/v1/auth/register-student', payload($this->teacher, ['email' => 'not-an-email']))
+    $this->postJson(registerUrl($this->teacher), payload(['email' => 'not-an-email']))
         ->assertStatus(422)
         ->assertJsonStructure(['message', 'errors' => ['email']]);
 });
