@@ -13,6 +13,7 @@ import { SEO } from "@/components/SEO";
 
 import LandingPage from "./pages/public/LandingPage";
 import PassportPublicPage from "./pages/public/PassportPublicPage";
+import JoinPage from "./pages/public/JoinPage";
 import Auth from "./pages/Auth";
 import ResetPassword from "./pages/ResetPassword";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -144,6 +145,8 @@ const App = () => (
             <Route path="/" element={<LandingPage />} />
             {/* Public passport */}
             <Route path="/passport/:uuid" element={<PassportPublicPage />} />
+            {/* Student self-enrollment — public, reachable only with a teacher's invite code */}
+            <Route path="/join/:code" element={<JoinPage />} />
             {/* Auth routes */}
             <Route path="/login" element={<StudentLogin />} />
             <Route path="/auth" element={<AuthRouteGuard><Auth /></AuthRouteGuard>} />
