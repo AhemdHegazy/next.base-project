@@ -204,20 +204,24 @@ class TaskControllerTest extends TestCase
     }
 
     /**
-     * `create()` itself is unconditional for managers, but every payload
-     * here carries a required `assignments` entry (`StoreTaskRequest`
-     * enforces `min:1`), so `TaskService::createTask()` always calls
-     * `syncAssignments()`, which gates on `editAssignments()`. That ability
-     * is now scoped to `managesProject()`, so a manager who doesn't lead
-     * `otherProject` gets denied there and the whole creation rolls back
-     * inside the transaction. This used to pass at 201 under the
-     * (now-revoked) admin-equivalence grant.
+     * `create()` itself is unconditional for managers, but
+     * `TaskService::createTask()` guards `project_id` directly: a manager
+     * who doesn't lead the target project fails validation before the row
+     * is ever created — this fires whether or not the payload carries
+     * `assignments`, unlike relying on `editAssignments()` (which only
+     * runs when assignments are present and would leave a bare
+     * no-assignments task creation unguarded). Mirrors the sibling
+     * `assertProjectMembership()` guard one role down for engineers, which
+     * uses the same `ValidationException` shape. This used to pass at 201
+     * under the (now-revoked) admin-equivalence grant, which kept this
+     * guard dormant.
      */
     public function test_manager_cannot_create_task_in_unmanaged_project(): void
     {
         $this->as($this->managerUser)
             ->postJson('/api/v1/tasks', $this->validTaskPayload($this->otherProject, 'PM task'))
-            ->assertStatus(403);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('project_id');
 
         $this->assertDatabaseMissing('tasks', ['title' => 'PM task']);
     }
@@ -302,7 +306,14 @@ class TaskControllerTest extends TestCase
             ->assertStatus(403);
     }
 
-    public function test_manager_lists_tasks_across_all_projects(): void
+    /**
+     * `Task::scopeForUser()` scopes a manager to tasks on projects they
+     * lead (the `project_manager` pivot) — a task in `otherProject`, which
+     * this manager does not manage, stays out of the list. This used to
+     * return every task company-wide under the (now-revoked)
+     * admin-equivalence grant.
+     */
+    public function test_manager_lists_only_tasks_in_managed_projects(): void
     {
         $mine = $this->task($this->engineerUser);
         $unmanaged = $this->task($this->engineerUser, $this->otherProject);
@@ -311,7 +322,7 @@ class TaskControllerTest extends TestCase
 
         $response->assertStatus(200);
         $ids = collect($response->json('data'))->pluck('id')->all();
-        $this->assertEqualsCanonicalizing([$mine->id, $unmanaged->id], $ids);
+        $this->assertEqualsCanonicalizing([$mine->id], $ids);
     }
 
     // ---------------------------------------------------------------------
@@ -729,10 +740,15 @@ class TaskControllerTest extends TestCase
         $this->assertNotContains($noMatch->id, $ids);
     }
 
-    public function test_filters_apply_across_all_projects_for_a_manager(): void
+    /**
+     * Filters narrow within `Task::scopeForUser()`'s project scope, they
+     * don't widen it — a manager's search still only matches tasks in
+     * projects they lead. This used to match both projects under the
+     * (now-revoked) admin-equivalence grant.
+     */
+    public function test_filters_stay_scoped_to_managed_projects_for_a_manager(): void
     {
-        // Same search term in both a managed and an unmanaged project. A
-        // manager is admin-equivalent, so the filter matches both.
+        // Same search term in both a managed and an unmanaged project.
         $mine = $this->task($this->engineerUser, $this->managedProject, [
             'title' => 'Bridge survey alpha',
         ]);
@@ -745,7 +761,7 @@ class TaskControllerTest extends TestCase
             ->assertStatus(200);
 
         $ids = collect($response->json('data'))->pluck('id')->all();
-        $this->assertEqualsCanonicalizing([$mine->id, $unmanaged->id], $ids);
+        $this->assertEqualsCanonicalizing([$mine->id], $ids);
     }
 
     public function test_due_from_after_due_to_is_rejected(): void
