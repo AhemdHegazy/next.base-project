@@ -42,6 +42,7 @@ class LeaveRequestService
     public function __construct(
         private readonly LeaveDurationCalculator $duration,
         private readonly LeaveBalanceService $balances,
+        private readonly ManagerScopeService $managerScope,
     ) {}
 
     // ------------------------------------------------------------------
@@ -314,19 +315,32 @@ class LeaveRequestService
     // ------------------------------------------------------------------
 
     /**
-     * Users who review this employee's requests: the direct manager's
-     * user account when one exists, otherwise every admin.
+     * Users who review this employee's requests: the PMs of projects the
+     * employee is staffed on (`ManagerScopeService::reviewingManagersFor()`
+     * — i.e. every manager whose `scopedEmployeeIds()` reach includes this
+     * employee), union'd with every active admin. HR's `manager_id`
+     * relation is deliberately NOT consulted — that reach was dropped from
+     * `ManagerScopeService` (project leadership, not the org chart), and a
+     * `manager_id` reviewer would be notified of a request their own
+     * pending-review inbox (reach-scoped) can't open. Admins are always
+     * included so the request is never silently unreviewable; if even the
+     * active-admin set is empty (a very degenerate deployment), fall back
+     * to every admin regardless of suspension so somebody is notified.
      *
      * @return Collection<int, User>
      */
     public function reviewersFor(Employee $employee): Collection
     {
-        $managerUser = $employee->manager?->user;
-        if ($managerUser) {
-            return collect([$managerUser]);
+        $reviewers = $this->managerScope->reviewingManagersFor($employee)
+            ->merge(User::query()->where('role', 'admin')->whereNull('suspended_at')->get())
+            ->unique('id')
+            ->values();
+
+        if ($reviewers->isEmpty()) {
+            return User::query()->where('role', 'admin')->get();
         }
 
-        return User::query()->where('role', 'admin')->whereNull('suspended_at')->get();
+        return $reviewers;
     }
 
     public function recordAction(

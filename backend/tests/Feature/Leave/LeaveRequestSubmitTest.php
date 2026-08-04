@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Leave;
 
+use App\Models\Employee;
 use App\Models\FeatureFlag;
 use App\Models\LeaveType;
+use App\Models\Project;
 use App\Models\PublicHoliday;
 use App\Notifications\LeaveRequestSubmittedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,12 +34,59 @@ class LeaveRequestSubmitTest extends LeaveTestCase
         $this->assertSame(5.0, $balance->fresh()->pending_days);
         $this->assertStringStartsWith('LR-', $response->json('data.request_number'));
 
-        // History was written and the direct manager was notified.
+        // History was written and the project lead was notified (the
+        // shared fixture's manager is both the HR manager_id AND the PM
+        // of the engineer's project — see the dedicated test below for
+        // the case where those two differ).
         $this->assertDatabaseHas('leave_request_actions', [
             'leave_request_id' => $response->json('data.id'),
             'action' => 'submitted',
         ]);
         Notification::assertSentTo($this->managerUser, LeaveRequestSubmittedNotification::class);
+    }
+
+    /**
+     * `LeaveRequestService::reviewersFor()` resolves reviewers through
+     * `ManagerScopeService::reviewingManagersFor()` (the PMs of projects
+     * the employee is staffed on), NOT `employees.manager_id`. Set up an
+     * engineer whose HR manager_id and project PM are two different
+     * people — only the PM can review (via `ManagerScopeService` reach),
+     * so only the PM should be notified.
+     */
+    public function test_leave_request_notifies_the_project_lead_not_the_hr_manager(): void
+    {
+        Notification::fake();
+
+        $hrManagerUser = $this->makeUser('manager');
+        $hrManagerEmployee = Employee::factory()->create(['user_id' => $hrManagerUser->id]);
+
+        $pmUser = $this->makeUser('manager');
+        $pmEmployee = Employee::factory()->create(['user_id' => $pmUser->id]);
+
+        $engineerUser = $this->makeUser('user');
+        $engineer = Employee::factory()->create([
+            'user_id' => $engineerUser->id,
+            // HR reporting line — deliberately NOT the lead of any project
+            // this engineer is staffed on, so it must NOT be notified.
+            'manager_id' => $hrManagerEmployee->id,
+        ]);
+
+        $project = Project::factory()->create();
+        $project->managers()->attach($pmEmployee->id);
+        $project->employees()->attach($engineer->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $type = $this->annualType();
+        $this->allocate($engineer, $type, 21);
+
+        $this->as($engineerUser)
+            ->postJson('/api/v1/leave-requests', $this->submitPayload($type))
+            ->assertStatus(201);
+
+        Notification::assertSentTo($pmUser, LeaveRequestSubmittedNotification::class);
+        Notification::assertNotSentTo($hrManagerUser, LeaveRequestSubmittedNotification::class);
     }
 
     public function test_cannot_request_more_than_available_balance(): void
