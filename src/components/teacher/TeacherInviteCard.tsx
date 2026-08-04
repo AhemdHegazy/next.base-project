@@ -4,8 +4,10 @@ import { toast } from 'sonner';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { teacherApi } from '@/services/teacherApiService';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function TeacherInviteCard() {
+  const { user } = useAuth();
   const [code, setCode] = useState<string | null>(null);
   const [seatsLeft, setSeatsLeft] = useState<number | null>(null);
   const [studentsCount, setStudentsCount] = useState<number | null>(null);
@@ -39,7 +41,13 @@ export function TeacherInviteCard() {
 
   const shareWhatsApp = () => {
     if (!inviteUrl) return;
-    const msg = `مرحباً 👋 سجّل في المنصة عبر هذا الرابط لتنضم إلى مجموعتي:\n${inviteUrl}`;
+
+    // The asterisks are WhatsApp's bold markup, not literal characters — the platform
+    // name renders emphasised in the chat. The group is named after the facilitator so
+    // a student receiving several invites can tell whose link they opened.
+    const group = user?.name ? ` (مجموعة الميسر ${user.name})` : '';
+    const msg = `مرحباً، سجّل في منصة *رحلة المعرفة بمهارات المستقبل* عبر هذا الرابط لتنضم إلى مجموعتي${group}\n${inviteUrl}`;
+
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
