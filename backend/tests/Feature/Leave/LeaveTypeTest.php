@@ -70,15 +70,18 @@ class LeaveTypeTest extends LeaveTestCase
             ->assertStatus(403);
     }
 
-    /** Managers are admin-equivalent, so leave-type mutation is open to them. */
-    public function test_manager_can_mutate_leave_types(): void
+    /**
+     * Leave types are a reference-data catalog — mutation is literal-admin
+     * only, same as departments/positions/currencies. Managers read the
+     * active catalog like every other role but cannot mutate it.
+     */
+    public function test_manager_cannot_mutate_leave_types(): void
     {
         $type = LeaveType::factory()->create();
 
         $this->as($this->managerUser)
             ->putJson("/api/v1/leave-types/{$type->id}", ['name_en' => 'Y'])
-            ->assertStatus(200)
-            ->assertJsonPath('data.name_en', 'Y');
+            ->assertStatus(403);
     }
 
     public function test_non_admins_only_see_active_types(): void

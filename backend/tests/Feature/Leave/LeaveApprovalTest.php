@@ -262,11 +262,13 @@ class LeaveApprovalTest extends LeaveTestCase
     }
 
     /**
-     * Managers are admin-equivalent, so the inbox is company-wide. The one
-     * thing still filtered out is their own request — that exclusion is
-     * ownership-based, not role-based, so it survives the grant.
+     * The reviewer inbox is scoped to `ManagerScopeService` reach (own row +
+     * members of projects they lead) — an outsider with no project link to
+     * the manager never appears. Their own request is filtered out too, but
+     * that exclusion is ownership-based, not role-based, so it applies to
+     * admins reviewing their own requests as well.
      */
-    public function test_pending_review_inbox_is_company_wide_and_excludes_own_requests(): void
+    public function test_pending_review_inbox_is_scoped_to_reach_and_excludes_own_requests(): void
     {
         $type = $this->annualType();
         $this->allocate($this->engineer, $type, 21);
@@ -286,8 +288,7 @@ class LeaveApprovalTest extends LeaveTestCase
             ]))
             ->json('data.id');
 
-        // Outsider's request — outside the manager's team, but still theirs
-        // to review now that managers are admin-equivalent.
+        // Outsider's request — no project link to the manager, so out of reach.
         $outsiderUser = $this->makeUser('user');
         $outsider = Employee::factory()->create(['user_id' => $outsiderUser->id]);
         $this->allocate($outsider, $type, 21);
@@ -305,7 +306,7 @@ class LeaveApprovalTest extends LeaveTestCase
             ->json('data'))->pluck('id');
 
         $this->assertContains($scopedId, $ids);
-        $this->assertContains($outsiderId, $ids);
+        $this->assertNotContains($outsiderId, $ids);
         $this->assertNotContains($ownId, $ids);
 
         // Balance snapshot is attached for the reviewer column.
