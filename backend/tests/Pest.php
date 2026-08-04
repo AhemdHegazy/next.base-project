@@ -41,7 +41,24 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Attach $count students to a teacher directly, bypassing AssignStudentToTeacher.
+ *
+ * Capacity tests need to reach the cap cheaply; going through the action would make
+ * the cap enforce itself and the test could never set up the state it is testing.
+ */
+function attachStudents(\App\Models\User $teacher, int $count): void
 {
-    // ..
+    for ($i = 0; $i < $count; $i++) {
+        $student = \App\Models\User::factory()->student()->create(['area_id' => $teacher->area_id]);
+
+        \Illuminate\Support\Facades\DB::table('teacher_student')->insert([
+            'teacher_id'  => $teacher->id,
+            'student_id'  => $student->id,
+            'assigned_by' => null,
+            'assigned_at' => now(),
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
+    }
 }

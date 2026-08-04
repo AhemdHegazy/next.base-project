@@ -77,6 +77,7 @@ use App\Http\Controllers\Api\Student\ProfileController;
 use App\Http\Controllers\Api\Student\AssessmentController as StudentAssessmentController;
 use App\Http\Controllers\Api\Student\AttemptController as StudentAttemptController;
 use App\Http\Controllers\Api\Public\FaqController as PublicFaqController;
+use App\Http\Controllers\Api\Public\InviteController;
 use App\Http\Controllers\Api\Public\LandingController;
 use App\Http\Controllers\Api\Public\LocationController;
 use App\Http\Controllers\Api\Public\PassportController as PublicPassportController;
@@ -93,6 +94,7 @@ Route::get('/public/departments', [LocationController::class, 'departments']);
 Route::get('/public/schools', [LocationController::class, 'schools']);
 Route::post('/public/schools', [LocationController::class, 'storeSchool']);
 Route::get('/public/faqs', [PublicFaqController::class, 'index']);
+Route::get('/public/invite/{code}', [InviteController::class, 'show'])->middleware('throttle:30,1');
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
