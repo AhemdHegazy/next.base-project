@@ -12,6 +12,7 @@ import { AuthRouteGuard } from "@/components/AuthRouteGuard";
 import { SEO } from "@/components/SEO";
 
 import LandingPage from "./pages/public/LandingPage";
+import GuestPage from "./pages/public/GuestPage";
 import PassportPublicPage from "./pages/public/PassportPublicPage";
 import JoinPage from "./pages/public/JoinPage";
 import Auth from "./pages/Auth";
@@ -143,6 +144,7 @@ const App = () => (
           <Routes>
             {/* Landing page */}
             <Route path="/" element={<LandingPage />} />
+            <Route path="/guest" element={<GuestPage />} />
             {/* Public passport */}
             <Route path="/passport/:uuid" element={<PassportPublicPage />} />
             {/* Student self-enrollment — public, reachable only with a teacher's invite code */}
