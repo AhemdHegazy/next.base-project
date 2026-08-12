@@ -2,7 +2,6 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\PreferencesController;
 use App\Http\Controllers\Api\TourController;
 use App\Http\Controllers\Api\Admin\AreaController;
 use App\Http\Controllers\Api\Admin\DepartmentController;
@@ -56,8 +55,6 @@ use App\Http\Controllers\Api\Manager\ReportLinkController as ManagerReportLinkCo
 use App\Http\Controllers\Api\Manager\NotificationController as ManagerNotificationController;
 use App\Http\Controllers\Api\Student\NotificationController as StudentNotificationController;
 use App\Http\Controllers\Api\Teacher\NotificationController as TeacherNotificationController;
-use App\Http\Controllers\Api\Student\ChatController as StudentChatController;
-use App\Http\Controllers\Api\Teacher\ChatController as TeacherChatController;
 use App\Http\Controllers\Api\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Api\Admin\JourneyOverviewController;
 use App\Http\Controllers\Api\Admin\SkillPlanController as AdminSkillPlanController;
@@ -69,8 +66,6 @@ use App\Http\Controllers\Api\Teacher\CommunityController as TeacherCommunityCont
 use App\Http\Controllers\Api\Teacher\GradeController;
 use App\Http\Controllers\Api\Teacher\ProfileController as TeacherProfileController;
 use App\Http\Controllers\Api\Teacher\StudentController as TeacherStudentController;
-use App\Http\Controllers\Api\Teacher\StudentImportController as TeacherStudentImportController;
-use App\Http\Controllers\Api\Teacher\SupportingResourceController as TeacherSupportingResourceController;
 use App\Http\Controllers\Api\Student\JourneyController;
 use App\Http\Controllers\Api\Student\SkillPlanController;
 use App\Http\Controllers\Api\Student\SupportingResourceController as StudentSupportingResourceController;
@@ -105,14 +100,6 @@ Route::get('/public/faqs', [PublicFaqController::class, 'index']);
 Route::get('/public/invite/{code}', [InviteController::class, 'show'])->middleware('throttle:30,1');
 Route::post('/public/invite/{code}/register', [InviteController::class, 'register'])->middleware('throttle:5,1');
 
-// Signed PDF/study stream — no Authorization header (avoids CORS preflight races).
-Route::get('student/supporting-resources/{supportingResource}/file', [StudentSupportingResourceController::class, 'file'])
-    ->middleware('signed')
-    ->name('student.supporting-resource.file');
-Route::get('teacher/supporting-resources/{supportingResource}/file', [TeacherSupportingResourceController::class, 'file'])
-    ->middleware('signed')
-    ->name('teacher.supporting-resource.file');
-
 // ─── Auth ────────────────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
@@ -126,14 +113,10 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-// ─── Onboarding tour + account preferences (role-agnostic) ───────────────────
+// ─── Onboarding tour (role-agnostic) ─────────────────────────────────────────
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('tour/status', [TourController::class, 'status']);
     Route::post('tour/seen', [TourController::class, 'markSeen']);
-
-    // "Mute all sounds" — every role has one, so no role prefix.
-    Route::get('me/sound', [PreferencesController::class, 'showSound']);
-    Route::put('me/sound', [PreferencesController::class, 'updateSound']);
 });
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
@@ -151,7 +134,6 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::post('users/{user}/activate', [UserController::class, 'activate']);
     Route::post('users/{user}/deactivate', [UserController::class, 'deactivate']);
     Route::post('users/{user}/auto-assign-students', [UserController::class, 'autoAssignStudents']);
-    Route::post('users/{user}/ensure-invite-link', [UserController::class, 'ensureInviteLink']);
     Route::post('users/send-emails-bulk', [UserController::class, 'sendEmailsBulk']);
     Route::post('users/{user}/send-email', [UserController::class, 'sendEmail']);
     Route::post('users/{user}/password', [UserController::class, 'setPassword']);
@@ -306,8 +288,6 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::delete('journeys/{journey}/passport-designs/{category}/image/{which}', [PassportDesignController::class, 'destroyImage']);
 
     // ── Supporting Resources (Workshops) ────────────────────────────────────
-    // Declared before the apiResource so `upload-audio` is not shadowed by `{supportingResource}`.
-    Route::post('supporting-resources/upload-audio',                     [SupportingResourceController::class, 'uploadAudio']);
     Route::apiResource('supporting-resources', SupportingResourceController::class);
     Route::post('supporting-resources/reorder',                          [SupportingResourceController::class, 'reorder']);
     Route::delete('supporting-resources/{supportingResource}/files/{file}', [SupportingResourceController::class, 'removeFile']);
@@ -329,8 +309,6 @@ Route::prefix('manager')->middleware(['auth:sanctum', 'active', 'role:manager'])
     Route::apiResource('departments', ManagerDepartmentController::class);
     Route::apiResource('schools', ManagerSchoolController::class);
     Route::get('teachers', [ManagerUserController::class, 'teachers']);
-    Route::post('teachers', [ManagerUserController::class, 'storeTeacher']);
-    Route::post('teachers/{teacher}/ensure-invite-link', [ManagerUserController::class, 'ensureInviteLink']);
     Route::get('teachers/{teacher}/students', [ManagerUserController::class, 'teacherStudents']);
     Route::get('journey/overview', [ManagerJourneyController::class, 'overview']);
     Route::get('journey/map', [ManagerJourneyController::class, 'map']);
@@ -351,9 +329,6 @@ Route::prefix('manager')->middleware(['auth:sanctum', 'active', 'role:manager'])
 // ─── Teacher ─────────────────────────────────────────────────────────────────
 Route::prefix('teacher')->middleware(['auth:sanctum', 'active', 'role:teacher'])->group(function () {
     Route::get('students', [TeacherStudentController::class, 'index']);
-    Route::post('students', [TeacherStudentController::class, 'store']);
-    Route::get('students/import/template', [TeacherStudentImportController::class, 'template']);
-    Route::post('students/import', [TeacherStudentImportController::class, 'import']);
     Route::get('students/{student}', [TeacherStudentController::class, 'show']);
     Route::get('students/{student}/grades', [GradeController::class, 'studentGrades']);
     Route::get('activities', [GradeController::class, 'activities']);
@@ -388,16 +363,6 @@ Route::prefix('teacher')->middleware(['auth:sanctum', 'active', 'role:teacher'])
     Route::get('notifications/unread-count', [TeacherNotificationController::class, 'unreadCount']);
     Route::post('notifications/read-all', [TeacherNotificationController::class, 'markAllRead']);
     Route::post('notifications/{id}/read', [TeacherNotificationController::class, 'markRead']);
-
-    // ── Chat (1:1 with each assigned student) ───────────────────────────────
-    Route::get('chat/unread-count',                      [TeacherChatController::class, 'unreadCount']);
-    Route::get('chat/conversations',                     [TeacherChatController::class, 'conversations']);
-    Route::get('chat/conversations/{student}/messages',  [TeacherChatController::class, 'messages']);
-    Route::post('chat/conversations/{student}/messages', [TeacherChatController::class, 'send']);
-    Route::post('chat/conversations/{student}/read',     [TeacherChatController::class, 'read']);
-
-    Route::get('supporting-resources', [TeacherSupportingResourceController::class, 'index']);
-    Route::get('supporting-resources/{supportingResource}/file-url', [TeacherSupportingResourceController::class, 'fileUrl']);
 });
 
 // ─── Student ─────────────────────────────────────────────────────────────────
@@ -431,7 +396,7 @@ Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])
     Route::post('journey/passport/celebrate', [StudentPassportController::class, 'celebrate']);
 
     Route::get('supporting-resources', [StudentSupportingResourceController::class, 'index']);
-    Route::get('supporting-resources/{supportingResource}/file-url', [StudentSupportingResourceController::class, 'fileUrl']);
+    Route::get('supporting-resources/{supportingResource}/file', [StudentSupportingResourceController::class, 'file']);
     Route::get('grades', [StudentGradeController::class, 'index']);
     Route::get('teacher', [JourneyController::class, 'teacher']);
     Route::get('progress', [JourneyController::class, 'progress']);
@@ -454,11 +419,4 @@ Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])
     Route::get('notifications/unread-count', [StudentNotificationController::class, 'unreadCount']);
     Route::post('notifications/read-all', [StudentNotificationController::class, 'markAllRead']);
     Route::post('notifications/{id}/read', [StudentNotificationController::class, 'markRead']);
-
-    // ── Chat (single thread with the assigned teacher) ───────────────────────
-    Route::get('chat/unread-count', [StudentChatController::class, 'unreadCount']);
-    Route::get('chat/conversation', [StudentChatController::class, 'conversation']);
-    Route::get('chat/messages',     [StudentChatController::class, 'messages']);
-    Route::post('chat/messages',    [StudentChatController::class, 'send']);
-    Route::post('chat/read',        [StudentChatController::class, 'read']);
 });
