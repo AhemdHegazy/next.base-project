@@ -47,6 +47,7 @@ import AdminCategoryQuestionsPage from "./pages/admin/CategoryQuestionsPage";
 import AdminSkillsPage from "./pages/admin/SkillsPage";
 import AdminReportLinksPage from "./pages/admin/ReportLinksPage";
 import AdminSiteSettingsPage from "./pages/admin/SiteSettingsPage";
+import AdminGuestPageEditorPage from "./pages/admin/GuestPageEditorPage";
 import AdminCareerPathsPage from "./pages/admin/CareerPathsPage";
 import AdminCareerPathDetailPage from "./pages/admin/CareerPathDetailPage";
 import AdminSkillPlansPage from "./pages/admin/SkillPlansPage";
@@ -191,6 +192,7 @@ const App = () => (
             <Route path="/admin/reports" element={<AdminRouteGuard><AdminReportsPage /></AdminRouteGuard>} />
             <Route path="/admin/report-links" element={<AdminRouteGuard><AdminReportLinksPage /></AdminRouteGuard>} />
             <Route path="/admin/site-settings" element={<AdminRouteGuard><AdminSiteSettingsPage /></AdminRouteGuard>} />
+            <Route path="/admin/guest-page" element={<AdminRouteGuard><AdminGuestPageEditorPage /></AdminRouteGuard>} />
             {/* FAQs moved into إعدادات الموقع as a tab — keep the old path working. */}
             <Route path="/admin/faqs" element={<Navigate to="/admin/site-settings?tab=faqs" replace />} />
             <Route path="/admin/logs" element={<AdminRouteGuard><AdminLogsPage /></AdminRouteGuard>} />

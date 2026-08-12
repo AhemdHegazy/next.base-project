@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SEO } from '@/components/SEO';
-import { GuestPageView, GUEST_SITE_NAME } from '@/components/guest/GuestPageView';
+import { GuestPageView } from '@/components/guest/GuestPageView';
 import { laravelGet } from '@/integrations/laravel/client';
 
 interface GuestPageData {
@@ -16,8 +16,8 @@ export default function GuestPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await laravelGet<GuestPageData>('/public/guest-page');
-        if (!cancelled) setData(res);
+        const data = await laravelGet<GuestPageData>('/public/guest-page');
+        if (!cancelled) setData(data);
       } catch (err) {
         console.error(err);
         if (!cancelled) {
@@ -30,7 +30,7 @@ export default function GuestPage() {
 
   return (
     <>
-      <SEO title={data?.title_ar ?? GUEST_SITE_NAME} description={data?.description_ar ?? undefined} />
+      <SEO title={data?.title_ar ?? undefined} description={data?.description_ar ?? undefined} />
       <GuestPageView
         title={data?.title_ar ?? null}
         description={data?.description_ar ?? null}

@@ -45,6 +45,12 @@ export interface AxiosLikeResponse<T> {
   data: T;
 }
 
+export interface GuestPageData {
+  title_ar: string | null;
+  description_ar: string | null;
+  image_url: string | null;
+}
+
 type Params = Record<string, unknown> | undefined;
 
 const toQueryParams = (p?: Record<string, unknown>) => {
@@ -341,6 +347,14 @@ export const adminApi = {
       return wrap(await laravelPost(`/admin/partners/${id}`, formData));
     },
     remove: async (id: number) => wrap(await laravelDelete(`/admin/partners/${id}`)),
+  },
+  // Public guest-page content (singleton row)
+  guestPage: {
+    get: async () => wrap(await laravelGet<GuestPageData>('/admin/guest-page')),
+    update: async (formData: FormData) => {
+      formData.append('_method', 'PUT');
+      return wrap(await laravelPost<GuestPageData>('/admin/guest-page', formData));
+    },
   },
   // Footer contact details + social links (singleton row)
   siteSettings: {

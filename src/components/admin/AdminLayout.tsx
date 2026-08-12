@@ -26,6 +26,7 @@ import {
   Compass,
   Shapes,
   FileText,
+  FileImage,
   HelpCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -75,6 +76,7 @@ const systemSettingsItems = [
   { icon: Shield,     label: 'المشرفون',        path: '/admin/admin-users' },
   { icon: KeyRound,   label: 'الصلاحيات',       path: '/admin/roles' },
   { icon: HelpCircle, label: 'الأسئلة الشائعة', path: '/admin/faqs' },
+  { icon: FileImage,  label: 'صفحة الضيف',      path: '/admin/guest-page' },
 ];
 
 const assessmentSystemItems = [
