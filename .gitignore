@@ -61,3 +61,8 @@ migration/config/*.env
 # Anchored with a leading slash so backend/database/data/*.sql stays tracked.
 /bispacen_future.sql
 /u252359879_socities_db.sql
+# Local credentials for scripts/capture_docs_screenshots.py — never commit
+scripts/.docs-capture.env
+
+# Playwright MCP scratch output (snapshots, console logs)
+.playwright-mcp/
