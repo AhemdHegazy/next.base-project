@@ -209,6 +209,26 @@ class UserController extends Controller
         return $this->successResponse(['assigned' => $studentIds->count(), 'total' => $current + $studentIds->count()]);
     }
 
+    /**
+     * Return (and mint if missing) a teacher's public student-registration invite code.
+     * Covers legacy rows that bypassed the User::saving hook.
+     */
+    public function ensureInviteLink(User $user): JsonResponse
+    {
+        abort_if($user->role !== 'teacher', 422, 'رابط التسجيل متاح للميسرين فقط.');
+
+        $minted = empty($user->invite_code);
+        if ($minted) {
+            $user->save(); // User::saving fills invite_code for teachers
+            $user->refresh();
+        }
+
+        return $this->successResponse([
+            'code'   => $user->invite_code,
+            'minted' => $minted,
+        ]);
+    }
+
     public function setPassword(SetUserPasswordRequest $request, User $user, SetUserPassword $action): JsonResponse
     {
         // Admins rotate their own password through the profile screen — this endpoint

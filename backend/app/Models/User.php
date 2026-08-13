@@ -30,7 +30,7 @@ class User extends Authenticatable
         'name', 'email', 'password', 'role', 'invite_code',
         'phone', 'address',
         'area_id', 'district_id', 'department_id', 'school_id',
-        'is_active',
+        'is_active', 'sound_muted',
     ];
 
     /**
@@ -81,6 +81,7 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'sound_muted' => 'boolean',
             'onboarding_tour_seen_at' => 'datetime',
         ];
     }
