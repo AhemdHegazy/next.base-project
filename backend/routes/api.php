@@ -2,7 +2,11 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DocViewerController;
 use App\Http\Controllers\Api\TourController;
+use App\Http\Controllers\Api\Admin\DocController as AdminDocController;
+use App\Http\Controllers\Api\Admin\DocSectionController as AdminDocSectionController;
+use App\Http\Controllers\Api\Admin\DocTagController as AdminDocTagController;
 use App\Http\Controllers\Api\Admin\AreaController;
 use App\Http\Controllers\Api\Admin\DepartmentController;
 use App\Http\Controllers\Api\Admin\DistrictController;
@@ -100,6 +104,14 @@ Route::get('/public/faqs', [PublicFaqController::class, 'index']);
 Route::get('/public/invite/{code}', [InviteController::class, 'show'])->middleware('throttle:30,1');
 Route::post('/public/invite/{code}/register', [InviteController::class, 'register'])->middleware('throttle:5,1');
 
+// Docs centre, guest view. DocViewerController resolves the audience from the
+// caller, and an unauthenticated caller resolves to 'public' — so the same
+// controller backs the signed-in routes below. `search` is declared before the
+// `{slug}` wildcard so it is not swallowed by it.
+Route::get('/public/docs', [DocViewerController::class, 'index']);
+Route::get('/public/docs/search', [DocViewerController::class, 'search']);
+Route::get('/public/docs/{slug}', [DocViewerController::class, 'show']);
+
 // ─── Auth ────────────────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
@@ -117,6 +129,16 @@ Route::prefix('auth')->group(function () {
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('tour/status', [TourController::class, 'status']);
     Route::post('tour/seen', [TourController::class, 'markSeen']);
+});
+
+// ─── Docs centre (role-agnostic; audience resolved per caller) ────────────────
+Route::prefix('docs')->middleware(['auth:sanctum', 'active'])->group(function () {
+    // Literal segments before the `{slug}` wildcard, or it swallows them.
+    Route::get('search', [DocViewerController::class, 'search']);
+    Route::get('search-history', [DocViewerController::class, 'searchHistory']);
+    Route::delete('search-history', [DocViewerController::class, 'clearSearchHistory']);
+    Route::get('/', [DocViewerController::class, 'index']);
+    Route::get('{slug}', [DocViewerController::class, 'show']);
 });
 
 // ─── Admin ───────────────────────────────────────────────────────────────────
@@ -227,6 +249,17 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'active', 'role:admin'])->gr
     Route::get('guest-page', [AdminGuestPageController::class, 'show']);
     Route::put('guest-page', [AdminGuestPageController::class, 'update']);
     Route::apiResource('partners', PartnerController::class);
+
+    // ── Doc builder (مركز التوثيق) ────────────────────────────────────────────
+    // Literal segments are declared before each apiResource so `{doc}` and
+    // `{docSection}` do not shadow them.
+    Route::get('docs-search-stats', [AdminDocController::class, 'searchStats']);
+    Route::post('doc-sections/reorder', [AdminDocSectionController::class, 'reorder']);
+    Route::post('docs/reorder', [AdminDocController::class, 'reorder']);
+    Route::post('docs/{doc}/images', [AdminDocController::class, 'uploadImage']);
+    Route::apiResource('doc-sections', AdminDocSectionController::class)->except(['show']);
+    Route::apiResource('docs', AdminDocController::class);
+    Route::apiResource('doc-tags', AdminDocTagController::class)->except(['show']);
 
     Route::apiResource('levels', LevelController::class)->except(['show']);
     Route::post('levels/reorder', [LevelController::class, 'reorder']);
