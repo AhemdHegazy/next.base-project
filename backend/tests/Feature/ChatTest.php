@@ -193,6 +193,60 @@ test('an image attachment is stored on the public disk and serialized with a url
     Storage::disk('public')->assertExists($message->attachment_path);
 });
 
+/**
+ * Attachments are served from the app's own origin, where the bearer token
+ * lives in sessionStorage — so a renderable attachment is a session-stealing
+ * XSS, not just a bad upload. Only inert formats may be stored.
+ */
+test('a file attachment the browser would render as markup is rejected', function (string $name, string $mime) {
+    Storage::fake('public');
+
+    $this->actingAs($this->teacher, 'sanctum')
+        ->post("/api/v1/teacher/chat/conversations/{$this->student->id}/messages", [
+            'type' => 'file',
+            'attachment' => UploadedFile::fake()->createWithContent($name, '<script>alert(1)</script>'),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('attachment');
+
+    expect(Message::count())->toBe(0);
+    expect(Storage::disk('public')->allFiles())->toBeEmpty();
+})->with([
+    'html' => ['payload.html', 'text/html'],
+    'svg' => ['payload.svg', 'image/svg+xml'],
+    'xhtml' => ['payload.xhtml', 'application/xhtml+xml'],
+    'php' => ['payload.php', 'application/x-httpd-php'],
+]);
+
+test('a legitimate document attachment is still accepted', function () {
+    Storage::fake('public');
+
+    $this->actingAs($this->teacher, 'sanctum')
+        ->post("/api/v1/teacher/chat/conversations/{$this->student->id}/messages", [
+            'type' => 'file',
+            'attachment' => UploadedFile::fake()->create('notes.pdf', 12, 'application/pdf'),
+        ], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->assertJsonPath('data.type', 'file');
+
+    expect(Message::first()->attachment_name)->toBe('notes.pdf');
+});
+
+test('a text message may not smuggle an attachment past the type rules', function () {
+    Storage::fake('public');
+
+    $this->actingAs($this->teacher, 'sanctum')
+        ->post("/api/v1/teacher/chat/conversations/{$this->student->id}/messages", [
+            'type' => 'text',
+            'body' => 'مرحبا',
+            'attachment' => UploadedFile::fake()->createWithContent('payload.html', '<script>alert(1)</script>'),
+        ], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('attachment');
+
+    expect(Storage::disk('public')->allFiles())->toBeEmpty();
+});
+
 test('a message with neither a body nor an attachment is rejected', function () {
     $this->actingAs($this->teacher, 'sanctum')
         ->postJson("/api/v1/teacher/chat/conversations/{$this->student->id}/messages", ['type' => 'text'])
