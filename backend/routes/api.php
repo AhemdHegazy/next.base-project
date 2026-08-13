@@ -73,6 +73,7 @@ use App\Http\Controllers\Api\Teacher\StudentController as TeacherStudentControll
 use App\Http\Controllers\Api\Student\JourneyController;
 use App\Http\Controllers\Api\Student\SkillPlanController;
 use App\Http\Controllers\Api\Student\SupportingResourceController as StudentSupportingResourceController;
+use App\Http\Controllers\Api\Teacher\SupportingResourceController as TeacherSupportingResourceController;
 use App\Http\Controllers\Api\Student\StepController;
 use App\Http\Controllers\Api\Student\GroupBoardController;
 use App\Http\Controllers\Api\Student\GroupReactionController;
@@ -111,6 +112,15 @@ Route::post('/public/invite/{code}/register', [InviteController::class, 'registe
 Route::get('/public/docs', [DocViewerController::class, 'index']);
 Route::get('/public/docs/search', [DocViewerController::class, 'search']);
 Route::get('/public/docs/{slug}', [DocViewerController::class, 'show']);
+
+// Signed PDF/study stream — no Authorization header (avoids CORS preflight races).
+// The controllers still check isVisibleTo(), so a signature alone grants nothing.
+Route::get('student/supporting-resources/{supportingResource}/file', [StudentSupportingResourceController::class, 'file'])
+    ->middleware('signed')
+    ->name('student.supporting-resource.file');
+Route::get('teacher/supporting-resources/{supportingResource}/file', [TeacherSupportingResourceController::class, 'file'])
+    ->middleware('signed')
+    ->name('teacher.supporting-resource.file');
 
 // ─── Auth ────────────────────────────────────────────────────────────────────
 Route::prefix('auth')->group(function () {
@@ -388,6 +398,10 @@ Route::prefix('teacher')->middleware(['auth:sanctum', 'active', 'role:teacher'])
     Route::post('journey/posts/{post}/pin',                         [TeacherCommunityController::class, 'pin']);
     Route::post('journey/posts/{post}/nominate',                    [TeacherCommunityController::class, 'nominate']);
     Route::post('journey/steps/{step}/bulk-approve',                [TeacherCommunityController::class, 'bulkApprove']);
+    // المادة الإثرائية — every resource type, gated only on visible_to_teachers.
+    Route::get('supporting-resources', [TeacherSupportingResourceController::class, 'index']);
+    Route::get('supporting-resources/{supportingResource}/file-url', [TeacherSupportingResourceController::class, 'fileUrl']);
+
     Route::get('profile', [TeacherProfileController::class, 'show']);
     Route::put('profile', [TeacherProfileController::class, 'update']);
     Route::get('invite-link', [TeacherProfileController::class, 'inviteLink']);
@@ -429,7 +443,8 @@ Route::prefix('student')->middleware(['auth:sanctum', 'active', 'role:student'])
     Route::post('journey/passport/celebrate', [StudentPassportController::class, 'celebrate']);
 
     Route::get('supporting-resources', [StudentSupportingResourceController::class, 'index']);
-    Route::get('supporting-resources/{supportingResource}/file', [StudentSupportingResourceController::class, 'file']);
+    // The stream itself is the signed top-level route; this hands out its URL.
+    Route::get('supporting-resources/{supportingResource}/file-url', [StudentSupportingResourceController::class, 'fileUrl']);
     Route::get('grades', [StudentGradeController::class, 'index']);
     Route::get('teacher', [JourneyController::class, 'teacher']);
     Route::get('progress', [JourneyController::class, 'progress']);
