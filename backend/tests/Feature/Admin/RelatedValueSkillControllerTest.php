@@ -18,7 +18,13 @@ beforeEach(function () {
     $this->otherCategory = Category::where('name_ar', 'المهارات الرقمية')->first();
 
     // There is no SkillFactory — the model auto-generates `slug` from `name_en`.
-    $this->skill = Skill::create(['name_ar' => 'مهارة التفكير', 'name_en' => 'Thinking Skill']);
+    // The skill sits in `category`, so pairing it with `otherCategory` is the
+    // cross-domain case the store/update guard rejects.
+    $this->skill = Skill::create([
+        'name_ar'     => 'مهارة التفكير',
+        'name_en'     => 'Thinking Skill',
+        'category_id' => $this->category->id,
+    ]);
 
     $this->admin = User::factory()->admin()->create();
     $this->actingAs($this->admin, 'sanctum');
@@ -207,6 +213,67 @@ test('admin can link and then clear the optional skill', function () {
         ->assertJsonPath('data.skill_id', null);
 
     $this->assertDatabaseHas('related_value_skills', ['id' => $item->id, 'skill_id' => null]);
+});
+
+// ─── Domain integrity ─────────────────────────────────────────────────────────
+//
+// A value's skill has to live in the value's own domain. Otherwise the row is
+// offered by neither domain in the student worksheet — it just sits in the
+// table looking configured.
+
+test('creating a related value with a skill from another domain fails validation', function () {
+    $this->postJson('/api/v1/admin/related-value-skills', [
+        'category_id' => $this->otherCategory->id,   // المهارات الرقمية
+        'skill_id'    => $this->skill->id,           // lives in المهارات الذهنية
+        'title'       => 'قيمة مصنّفة خطأ',
+        'type'        => 'قيمة',
+    ])->assertUnprocessable()->assertJsonValidationErrors('skill_id');
+
+    $this->assertDatabaseMissing('related_value_skills', ['title' => 'قيمة مصنّفة خطأ']);
+});
+
+test('creating a related value with a skill from its own domain still works', function () {
+    $this->postJson('/api/v1/admin/related-value-skills', [
+        'category_id' => $this->category->id,
+        'skill_id'    => $this->skill->id,
+        'title'       => 'قيمة صحيحة',
+        'type'        => 'قيمة',
+    ])->assertCreated()->assertJsonPath('data.skill_id', $this->skill->id);
+});
+
+test('moving a related value to a domain its skill does not belong to fails validation', function () {
+    $item = RelatedValueSkill::factory()->create([
+        'category_id' => $this->category->id,
+        'skill_id'    => $this->skill->id,
+    ]);
+
+    $this->putJson("/api/v1/admin/related-value-skills/{$item->id}", [
+        'category_id' => $this->otherCategory->id,
+    ])->assertUnprocessable()->assertJsonValidationErrors('skill_id');
+});
+
+test('attaching a skill from another domain to an existing value fails validation', function () {
+    // The row keeps its own category_id, so the guard falls back to it when the
+    // request sends only skill_id.
+    $item = RelatedValueSkill::factory()->create([
+        'category_id' => $this->otherCategory->id,
+        'skill_id'    => null,
+    ]);
+
+    $this->putJson("/api/v1/admin/related-value-skills/{$item->id}", [
+        'skill_id' => $this->skill->id,
+    ])->assertUnprocessable()->assertJsonValidationErrors('skill_id');
+});
+
+test('a domain-wide value is unaffected by the domain guard', function () {
+    $item = RelatedValueSkill::factory()->create([
+        'category_id' => $this->category->id,
+        'skill_id'    => null,
+    ]);
+
+    $this->putJson("/api/v1/admin/related-value-skills/{$item->id}", [
+        'category_id' => $this->otherCategory->id,
+    ])->assertOk()->assertJsonPath('data.category_id', $this->otherCategory->id);
 });
 
 test('deleting a skill unlinks it but keeps the related value row', function () {

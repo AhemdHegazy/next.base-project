@@ -23,7 +23,12 @@ beforeEach(function () {
     $this->category = Category::where('name_ar', 'المهارات الذهنية')->first();
 
     // No SkillFactory — the model auto-generates `slug` from `name_en`.
-    $this->skill = Skill::create(['name_ar' => 'الإبداع والابتكار', 'name_en' => 'Creativity']);
+    // category_id matters: related values are scoped to the skill's own domain.
+    $this->skill = Skill::create([
+        'name_ar'     => 'الإبداع والابتكار',
+        'name_en'     => 'Creativity',
+        'category_id' => $this->category->id,
+    ]);
 
     // Skill-specific value (ordered ahead of the general ones in the payload).
     $this->relatedValue = RelatedValueSkill::factory()->create([
@@ -183,6 +188,80 @@ test('submitting with a non-existent related value fails validation', function (
 
     $this->postJson("/api/v1/student/journey/steps/{$this->step->id}/submit", $payload)
         ->assertUnprocessable();
+});
+
+// ─── Domain scoping ───────────────────────────────────────────────────────────
+//
+// A related value belongs to a skill domain and optionally to one skill. The
+// worksheet offers the chosen skill's values plus the domain-wide ones from
+// that same domain — `exists:` alone would let a crafted request store any row.
+
+test('a domain-wide value from the same domain is accepted', function () {
+    $this->actingAs($this->student, 'sanctum');
+
+    $payload = knowledgeMapPayload($this->skill, $this->generalValue);
+
+    $this->postJson("/api/v1/student/journey/steps/{$this->step->id}/submit", $payload)->assertOk();
+
+    expect(StepSubmission::where('step_id', $this->step->id)->first()->content_json['related_value'])
+        ->toBe('قيمة عامة');
+});
+
+test('a domain-wide value from another domain is rejected', function () {
+    $otherDomain = Category::where('name_ar', 'المهارات الرقمية')->first();
+    $foreignValue = RelatedValueSkill::factory()->create([
+        'category_id' => $otherDomain->id,
+        'skill_id'    => null,
+        'title'       => 'قيمة مجال آخر',
+        'type'        => 'value',
+    ]);
+
+    $this->actingAs($this->student, 'sanctum');
+
+    $this->postJson(
+        "/api/v1/student/journey/steps/{$this->step->id}/submit",
+        knowledgeMapPayload($this->skill, $foreignValue),
+    )->assertUnprocessable()->assertJsonValidationErrors('related_value_id');
+});
+
+test('a value bound to a different skill in the same domain is rejected', function () {
+    $sibling = Skill::create([
+        'name_ar'     => 'التحليل النقدي',
+        'name_en'     => 'Critical Thinking',
+        'category_id' => $this->category->id,
+    ]);
+    $siblingValue = RelatedValueSkill::factory()->create([
+        'category_id' => $this->category->id,
+        'skill_id'    => $sibling->id,
+        'title'       => 'قيمة مهارة أخرى',
+        'type'        => 'value',
+    ]);
+
+    $this->actingAs($this->student, 'sanctum');
+
+    $this->postJson(
+        "/api/v1/student/journey/steps/{$this->step->id}/submit",
+        knowledgeMapPayload($this->skill, $siblingValue),
+    )->assertUnprocessable()->assertJsonValidationErrors('related_value_id');
+});
+
+test('a value filed under a domain its own skill does not belong to is rejected', function () {
+    // The shape of the one bad row in production: points at a domain-1 skill
+    // while filed under another domain, so it is offered by neither.
+    $otherDomain = Category::where('name_ar', 'المهارات الرقمية')->first();
+    $misfiled = RelatedValueSkill::factory()->create([
+        'category_id' => $otherDomain->id,
+        'skill_id'    => $this->skill->id,
+        'title'       => 'قيمة مصنّفة خطأ',
+        'type'        => 'value',
+    ]);
+
+    $this->actingAs($this->student, 'sanctum');
+
+    $this->postJson(
+        "/api/v1/student/journey/steps/{$this->step->id}/submit",
+        knowledgeMapPayload($this->skill, $misfiled),
+    )->assertUnprocessable()->assertJsonValidationErrors('related_value_id');
 });
 
 // ─── Student: draft ───────────────────────────────────────────────────────────

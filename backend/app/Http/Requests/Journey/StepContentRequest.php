@@ -4,6 +4,8 @@ namespace App\Http\Requests\Journey;
 
 use App\Domain\Journey\ActivityConfig;
 use App\Models\Activity;
+use App\Models\RelatedValueSkill;
+use App\Models\Skill;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -65,13 +67,54 @@ class StepContentRequest extends FormRequest
             'expectations'               => "{$req}|string{$textMin}|max:50000",
             'skill_id'                   => "{$req}|integer|exists:skills,id",
             'definition_and_goal'        => "{$req}|string{$textMin}|max:50000",
-            'related_value_id'           => 'nullable|integer|exists:related_value_skills,id',
+            'related_value_id'           => ['nullable', 'integer', 'exists:related_value_skills,id', $this->relatedValueBelongsToSkill()],
             'governing_principles'       => "{$req}|string{$textMin}|max:50000",
             'mature_behaviors'           => "{$req}|string{$textMin}|max:50000",
             'applied_contexts'           => $strict ? 'required|array|min:1' : 'nullable|array',
             'applied_contexts.*'         => ['string', Rule::in(ActivityConfig::KNOWLEDGE_MAP_CONTEXTS)],
             'improvement_after_applying' => "{$req}|string{$textMin}|max:50000",
         ];
+    }
+
+    /**
+     * The chosen قيمة مرتبطة has to be one the chosen skill actually offers.
+     *
+     * A related value is filed under a skill domain (`category_id`) and
+     * optionally under one skill. The worksheet offers the skill's own values
+     * plus the domain-wide ones from that same domain — this closes the gap
+     * where a crafted request stores a value from another skill or domain,
+     * which `exists:` alone allows.
+     */
+    private function relatedValueBelongsToSkill(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            if (blank($value)) {
+                return;
+            }
+
+            $skillId = $this->input('skill_id');
+
+            // No skill chosen yet (a draft can be partial): nothing to check
+            // against, and strict mode already rejects a missing skill_id.
+            if (blank($skillId)) {
+                return;
+            }
+
+            $skillCategoryId = Skill::whereKey($skillId)->value('category_id');
+            $related = RelatedValueSkill::whereKey($value)->first(['skill_id', 'category_id']);
+
+            // A missing row is the `exists` rule's error to report, not ours.
+            if ($related === null || $skillCategoryId === null) {
+                return;
+            }
+
+            $sameDomain = (int) $related->category_id === (int) $skillCategoryId;
+            $forThisSkill = $related->skill_id === null || (int) $related->skill_id === (int) $skillId;
+
+            if (! $sameDomain || ! $forThisSkill) {
+                $fail('القيمة المرتبطة المختارة لا تتبع المهارة المختارة أو مجالها.');
+            }
+        };
     }
 
     /**
