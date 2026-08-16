@@ -7,6 +7,7 @@ use App\Domain\Journey\Compass\LegacyCompassAdapter;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
 use App\Domain\Journey\Services\StepLockResolver;
+use App\Domain\Notifications\NotificationMessages;
 use App\Domain\Passport\Services\TopCategoryResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Journey\StepContentRequest;
@@ -196,7 +197,7 @@ class StepController extends Controller
         $step = Activity::findOrFail($stepId);
 
         // Block submitting approved or attendance steps
-        if (in_array($step->type, ['attendance', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
+        if (in_array($step->type, ['attendance', 'attendance_workshop', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
             return $this->errorResponse('لا يمكن التقديم لهذا النوع من الأنشطة', null, null, 422);
         }
 
@@ -240,9 +241,8 @@ class StepController extends Controller
             }
 
             User::find($teacherId)?->notify(new GenericNotification(
+                ...NotificationMessages::activityAwaitingApproval($student->name, $step->title_ar),
                 type: 'activity',
-                title: 'نشاط بانتظار الاعتماد',
-                description: $student->name.' — '.$step->title_ar,
                 link: '/teacher/journey/queue',
             ));
         } catch (\Throwable $e) {
@@ -257,7 +257,7 @@ class StepController extends Controller
         $student = auth()->user();
         $step = Activity::findOrFail($stepId);
 
-        if (in_array($step->type, ['attendance', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
+        if (in_array($step->type, ['attendance', 'attendance_workshop', 'passport', 'badge', 'progress_report', 'nominations_view', 'final_report'])) {
             return $this->errorResponse('لا يمكن الحفظ لهذا النوع من الأنشطة', null, null, 422);
         }
 

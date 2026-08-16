@@ -25,19 +25,23 @@ class ReportLinkNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $name = trim((string) ($notifiable->name ?? ''));
+
         $mail = (new MailMessage)
-            ->subject('تقرير جديد: '.$this->reportLink->title)
-            ->greeting('مرحباً '.($notifiable->name ?? ''))
-            ->line('تمت إضافة تقرير جديد:')
-            ->line($this->reportLink->title);
+            ->subject('إضافة تقرير جديد: '.$this->reportLink->title)
+            ->greeting($name !== '' ? 'السلام عليكم '.$name : 'السلام عليكم')
+            ->line('تمت إضافة تقرير جديد إلى منصة رحلة المعرفة بمهارات المستقبل بعنوان «'
+                .$this->reportLink->title.'».');
 
         if ($this->reportLink->description) {
             $mail->line($this->reportLink->description);
         }
 
         return $mail
+            ->line('يمكنكم الاطّلاع على التقرير كاملًا عبر الزرّ أدناه، وهو متاح أيضًا من صفحة «روابط التقارير» في حسابكم.')
             ->action('فتح التقرير', $this->reportLink->link)
-            ->line('شكراً لك.');
+            ->line('هذه رسالة آلية من منصة رحلة المعرفة بمهارات المستقبل، ولا حاجة للردّ عليها.')
+            ->salutation('مع تحيات فريق رحلة المعرفة بمهارات المستقبل');
     }
 
     /** @return array<string,mixed> */

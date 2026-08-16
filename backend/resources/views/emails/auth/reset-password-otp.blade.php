@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html dir="rtl" lang="ar">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>Reset your password – BaseProject</title>
+    <title>إعادة تعيين كلمة المرور</title>
     <!--[if mso]>
     <style type="text/css">
         body, table, td {font-family: Arial, Helvetica, sans-serif !important;}
     </style>
     <![endif]-->
 </head>
-<body style="margin: 0; padding: 0; background-color: #F9FAFB; font-family: Arial, Helvetica, sans-serif;">
+<body style="margin: 0; padding: 0; background-color: #F9FAFB; font-family: 'Tajawal', Arial, Helvetica, sans-serif;">
     <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #F9FAFB;">
         <tr>
             <td align="center" style="padding: 40px 20px;">
@@ -20,22 +20,22 @@
                     <!-- Header -->
                     <tr>
                         <td align="center" style="padding: 40px 40px 20px 40px;">
-                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">BaseProject</div>
+                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">رحلة المعرفة بمهارات المستقبل</div>
                         </td>
                     </tr>
                     
                     <!-- Greeting -->
                     <tr>
                         <td style="padding: 0 40px 20px 40px;">
-                            <h1 style="margin: 0; font-size: 24px; font-weight: bold; color: #1A1A1A; line-height: 1.4;">Reset Your Password</h1>
+                            <h1 style="margin: 0; font-size: 24px; font-weight: bold; color: #1A1A1A; line-height: 1.4;">إعادة تعيين كلمة المرور</h1>
                         </td>
                     </tr>
                     
                     <!-- Message -->
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
-                            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Hello{{ isset($userName) && $userName ? ' ' . $userName : '' }},</p>
-                            <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">We received a request to reset your password. Use the code below to verify your identity and set a new password:</p>
+                            <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">السلام عليكم{{ isset($userName) && $userName ? ' ' . $userName : '' }}،</p>
+                            <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">وردنا طلب لإعادة تعيين كلمة المرور الخاصة بحسابكم. استخدموا الرمز الآتي لتأكيد هويّتكم وتعيين كلمة مرور جديدة:</p>
                         </td>
                     </tr>
                     
@@ -55,10 +55,10 @@
                     <!-- Expiration Warning -->
                     <tr>
                         <td style="padding: 0 40px 20px 40px;">
-                            <div style="background-color: #FEF3C7; border-left: 4px solid #F59E0B; padding: 16px 20px; border-radius: 6px;">
+                            <div style="background-color: #FEF3C7; border-right: 4px solid #F59E0B; padding: 16px 20px; border-radius: 6px;">
                                 <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #1A1A1A;">
-                                    <strong style="color: #92400E;">⏰ This code expires in {{ isset($expiresMinutes) ? $expiresMinutes : '10' }} minutes</strong><br>
-                                    <span style="color: #78350F;">Please complete your password reset promptly.</span>
+                                    <strong style="color: #92400E;">⏰ تنتهي صلاحية هذا الرمز خلال {{ isset($expiresMinutes) ? $expiresMinutes : '10' }} دقائق</strong><br>
+                                    <span style="color: #78350F;">يُرجى إتمام إعادة التعيين قبل انقضاء المدّة.</span>
                                 </p>
                             </div>
                         </td>
@@ -67,10 +67,10 @@
                     <!-- Security Notice -->
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
-                            <div style="background-color: #FEE2E2; border-left: 4px solid #EF4444; padding: 16px 20px; border-radius: 6px;">
+                            <div style="background-color: #FEE2E2; border-right: 4px solid #EF4444; padding: 16px 20px; border-radius: 6px;">
                                 <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #1A1A1A;">
-                                    <strong style="color: #991B1B;">🔒 Security Notice</strong><br>
-                                    <span style="color: #7F1D1D;">If you didn't request a password reset, please ignore this email. Your password will remain unchanged. BaseProject staff will never ask for this code.</span>
+                                    <strong style="color: #991B1B;">🔒 تنبيه أمني</strong><br>
+                                    <span style="color: #7F1D1D;">إن لم تكونوا قد طلبتم إعادة التعيين، فتجاهلوا هذه الرسالة، وستبقى كلمة المرور كما هي. ولن يطلب منكم فريق رحلة المعرفة بمهارات المستقبل هذا الرمز مطلقًا.</span>
                                 </p>
                             </div>
                         </td>
@@ -79,15 +79,15 @@
                     <!-- Footer Note -->
                     <tr>
                         <td style="padding: 0 40px 40px 40px;">
-                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #6B7280;">For your security, this code can only be used once. After resetting your password, this code will become invalid.</p>
+                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #6B7280;">حفاظًا على أمان حسابكم، يُستخدم هذا الرمز مرّة واحدة فقط، ويصبح لاغيًا بعد إعادة تعيين كلمة المرور.</p>
                         </td>
                     </tr>
                     
                     <!-- Footer -->
                     <tr>
                         <td style="padding: 30px 40px; border-top: 1px solid #E5E7EB;">
-                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated message from BaseProject. Please do not reply to this email.</p>
-                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} BaseProject. All rights reserved.</p>
+                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">هذه رسالة آلية من منصة رحلة المعرفة بمهارات المستقبل، ولا حاجة للردّ عليها.</p>
+                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} رحلة المعرفة بمهارات المستقبل. جميع الحقوق محفوظة.</p>
                         </td>
                     </tr>
                 </table>

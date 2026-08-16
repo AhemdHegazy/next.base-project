@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Package } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { adminApi } from '@/services/adminApiService';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { followNotificationLink } from '@/lib/notification-link';
 import { toast } from 'sonner';
 
 interface ApiNotification {
@@ -33,6 +35,7 @@ function timeAgo(date: Date): string {
 }
 
 export default function AdminNotificationsPage() {
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -70,7 +73,10 @@ export default function AdminNotificationsPage() {
   };
 
   const handleClick = async (n: Notification) => {
-    if (n.link) window.open(n.link, '_blank', 'noopener,noreferrer');
+    // Not window.open: a relative in-app link opened in a new tab boots with an
+    // empty sessionStorage and bounces to /login. followNotificationLink keeps
+    // relative paths in-place and only externalises absolute URLs.
+    if (n.link) followNotificationLink(n.link, navigate);
     if (n.read) return;
     setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
     try {
@@ -84,7 +90,7 @@ export default function AdminNotificationsPage() {
 
   return (
     <AdminLayout title="الإشعارات">
-      <div dir="rtl" className="mmmax-w-2xl mx-auto space-y-4">
+      <div dir="rtl" className="max-w-2xl mx-auto space-y-4">
         {/* Header row */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -127,7 +133,7 @@ export default function AdminNotificationsPage() {
               </div>
               <div>
                 <p className="text-base font-medium text-foreground">لا توجد إشعارات</p>
-                <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">ستظهر إشعاراتك الجديدة هنا</p>
+                <p className="text-sm text-muted-foreground mt-1">ستظهر إشعاراتك الجديدة هنا</p>
               </div>
             </div>
           ) : (

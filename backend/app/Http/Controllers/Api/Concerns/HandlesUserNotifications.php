@@ -48,13 +48,13 @@ trait HandlesUserNotifications
     {
         $request->user()->notifications()->where('id', $id)->first()?->markAsRead();
 
-        return response()->json(['success' => true, 'data' => null, 'message' => 'تم التحديد كمقروء']);
+        return response()->json(['success' => true, 'data' => null, 'message' => 'تمّ تحديد الإشعار كمقروء']);
     }
 
     public function markAllRead(Request $request): JsonResponse
     {
         $request->user()->unreadNotifications->markAsRead();
 
-        return response()->json(['success' => true, 'data' => null, 'message' => 'تم تحديد الكل كمقروء']);
+        return response()->json(['success' => true, 'data' => null, 'message' => 'تمّ تحديد جميع الإشعارات كمقروءة']);
     }
 }

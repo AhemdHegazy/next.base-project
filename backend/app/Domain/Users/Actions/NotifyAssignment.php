@@ -2,6 +2,7 @@
 
 namespace App\Domain\Users\Actions;
 
+use App\Domain\Notifications\NotificationMessages;
 use App\Models\User;
 use App\Notifications\GenericNotification;
 use Illuminate\Support\Collection;
@@ -21,18 +22,33 @@ class NotifyAssignment
     public function forSingle(User $teacher, User $student): void
     {
         $this->send($teacher, new GenericNotification(
+            ...NotificationMessages::studentAssignedToTeacher($student->name),
             type: 'assignment',
-            title: 'طالب جديد',
-            description: "تم إسناد الطالب {$student->name} إليك.",
             link: '/teacher/students',
         ), ['teacher' => $teacher->id, 'student' => $student->id]);
 
         $this->send($student, new GenericNotification(
+            ...NotificationMessages::teacherAssignedToStudent($teacher->name),
             type: 'assignment',
-            title: 'تم إسنادك إلى ميسر',
-            description: "تم إسنادك إلى الميسر {$teacher->name}.",
             link: '/journey',
             channels: ['database', 'mail'],
+        ), ['teacher' => $teacher->id, 'student' => $student->id]);
+    }
+
+    /**
+     * Notify only the teacher that a student enrolled themselves through the
+     * invite link.
+     *
+     * Deliberately not {@see forSingle}: that path also mails the student "you
+     * were assigned to X", which is news when an admin does it and noise when
+     * the student picked the facilitator seconds earlier and is already signed in.
+     */
+    public function forSelfEnrolled(User $teacher, User $student): void
+    {
+        $this->send($teacher, new GenericNotification(
+            ...NotificationMessages::studentSelfEnrolled($student->name),
+            type: 'assignment',
+            link: '/teacher/students',
         ), ['teacher' => $teacher->id, 'student' => $student->id]);
     }
 
@@ -47,9 +63,8 @@ class NotifyAssignment
     {
         foreach ($students as $student) {
             $this->send($student, new GenericNotification(
+                ...NotificationMessages::teacherAssignedToStudent($teacher->name),
                 type: 'assignment',
-                title: 'تم إسنادك إلى ميسر',
-                description: "تم إسنادك إلى الميسر {$teacher->name}.",
                 link: '/journey',
                 channels: ['database', 'mail'],
             ), ['teacher' => $teacher->id, 'student' => $student->id]);
@@ -60,9 +75,8 @@ class NotifyAssignment
         }
 
         $this->send($teacher, new GenericNotification(
+            ...NotificationMessages::studentsAssignedInBulk($students->count()),
             type: 'assignment',
-            title: 'طلاب جدد',
-            description: 'تم إسناد '.$students->count().' طالباً إليك.',
             link: '/teacher/students',
         ), ['teacher' => $teacher->id, 'count' => $students->count()]);
     }

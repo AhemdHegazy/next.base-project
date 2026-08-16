@@ -43,9 +43,13 @@ class GenericNotification extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $name = trim((string) ($notifiable->name ?? ''));
+
         $mail = (new MailMessage)
             ->subject($this->title)
-            ->greeting('مرحباً '.($notifiable->name ?? ''))
+            // Neutral greeting: `users` has no gender column, so «عزيزي» would be
+            // wrong for half the recipients.
+            ->greeting($name !== '' ? 'السلام عليكم '.$name : 'السلام عليكم')
             ->line($this->description !== '' ? $this->description : $this->title);
 
         if ($this->link) {
@@ -55,10 +59,12 @@ class GenericNotification extends Notification
                 ? rtrim((string) config('app.frontend_url'), '/').$this->link
                 : $this->link;
 
-            $mail->action('فتح', $url);
+            $mail->action('الانتقال إلى المنصة', $url);
         }
 
-        return $mail->line('شكراً لك.');
+        return $mail
+            ->line('هذه رسالة آلية من منصة رحلة المعرفة بمهارات المستقبل، ولا حاجة للردّ عليها.')
+            ->salutation('مع تحيات فريق رحلة المعرفة بمهارات المستقبل');
     }
 
     /** @return array<string,mixed> */

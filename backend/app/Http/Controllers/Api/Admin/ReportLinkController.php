@@ -63,13 +63,13 @@ class ReportLinkController extends Controller
     {
         $count = $action->execute($reportLink);
 
-        return $this->successResponse(['notified' => $count], 'تم إرسال الإشعار إلى المنسقين');
+        return $this->successResponse(['notified' => $count], 'تمّ إرسال الإشعار إلى المنسّقين داخل المنصة');
     }
 
     public function notifyEmail(ReportLink $reportLink, EmailManagersOfReportLink $action): JsonResponse
     {
         $count = $action->execute($reportLink);
 
-        return $this->successResponse(['notified' => $count], 'تم إرسال البريد إلى المنسقين');
+        return $this->successResponse(['notified' => $count], 'تمّ إرسال التقرير إلى المنسّقين عبر البريد الإلكتروني');
     }
 }

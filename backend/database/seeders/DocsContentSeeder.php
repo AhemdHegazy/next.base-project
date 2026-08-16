@@ -142,7 +142,15 @@ class DocsContentSeeder extends Seeder
         );
     }
 
-    /** @return array<int, array<string, mixed>> */
+    /**
+     * The guest-facing guide, reachable from the landing page.
+     *
+     * Deliberately `['public']` only: a signed-in reader sees their own role's
+     * guide and nothing else, so the docs centre never shows them material
+     * written for somebody else.
+     *
+     * @return array<int, array<string, mixed>>
+     */
     private function publicDocuments(): array
     {
         return [
@@ -151,7 +159,7 @@ class DocsContentSeeder extends Seeder
                 'section' => 'getting-started',
                 'title' => 'ما هي المنصة؟',
                 'summary' => 'نظرة عامة على «رحلة المعرفة بمهارات المستقبل» ولمن هي موجّهة.',
-                'audiences' => ['public', 'students', 'teachers', 'managers'],
+                'audiences' => ['public'],
                 'tags' => ['journey'],
                 'blocks' => [
                     $this->text('p-what-1', <<<'MD'
@@ -176,7 +184,7 @@ MD),
                 'section' => 'getting-started',
                 'title' => 'الأدوار في المنصة',
                 'summary' => 'من هو الطالب، ومن هو الميسّر، ومن هو المنسّق — وما الذي يستطيع كل منهم عمله.',
-                'audiences' => ['public', 'students', 'teachers', 'managers'],
+                'audiences' => ['public'],
                 'tags' => ['users'],
                 'blocks' => [
                     $this->text('p-roles-1', <<<'MD'
@@ -201,7 +209,7 @@ MD),
                 'section' => 'getting-started',
                 'title' => 'كيف أبدأ؟',
                 'summary' => 'طرق الحصول على حساب حسب دورك، وأول خطوة بعد الدخول.',
-                'audiences' => ['public', 'students', 'teachers', 'managers'],
+                'audiences' => ['public'],
                 'tags' => ['account'],
                 'blocks' => [
                     $this->text('p-start-1', <<<'MD'
@@ -222,7 +230,7 @@ MD),
                 'section' => 'getting-started',
                 'title' => 'كيف تستخدم دليل الاستخدام',
                 'summary' => 'البحث، سجلّ البحث، والوسوم — للوصول السريع إلى المعلومة.',
-                'audiences' => ['public', 'students', 'teachers', 'managers'],
+                'audiences' => ['public'],
                 'tags' => ['journey'],
                 'blocks' => [
                     $this->text('d-docs-1', <<<'MD'
@@ -254,7 +262,7 @@ MD),
                 'section' => 'student-guide',
                 'title' => 'التسجيل عبر رابط الميسّر',
                 'summary' => 'أنشئ حسابك وانضم إلى مجموعة ميسّرك في خطوتين.',
-                'audiences' => ['students', 'teachers'],
+                'audiences' => ['students'],
                 'tags' => ['account'],
                 'blocks' => [
                     $this->text('s-reg-1', <<<'MD'

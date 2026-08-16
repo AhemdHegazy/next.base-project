@@ -149,8 +149,11 @@ test('auto-assign notifies every student and sends the teacher a single summary'
     Notification::assertSentTo(
         $this->teacher,
         GenericNotification::class,
+        // Matched on a substring, not equality: the wording lives in
+        // NotificationMessages and is expected to be edited. What must hold is
+        // that this is the bulk summary and that it states the count.
         fn ($notification) => $notification->type === 'assignment'
-            && $notification->title === 'طلاب جدد'
+            && str_contains($notification->title, 'طلاب جدد')
             && $notification->link === '/teacher/students'
             && str_contains($notification->description, '3')
     );

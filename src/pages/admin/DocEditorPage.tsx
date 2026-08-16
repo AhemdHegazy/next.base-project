@@ -5,7 +5,8 @@ import MDEditor from '@uiw/react-md-editor';
 import '@uiw/react-md-editor/markdown-editor.css';
 import '@uiw/react-markdown-preview/markdown.css';
 import {
-  ArrowRight, Copy, GripVertical, Image as ImageIcon, Info, Loader2, Plus, Save, Trash2, Type, Video,
+  ArrowRight, Copy, GripVertical, Image as ImageIcon, ImageOff, Info, Loader2, Plus, Save, Trash2,
+  Type, Upload, Video, X,
 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { DocBlocksRenderer } from '@/components/docs/DocBlocksRenderer';
@@ -65,6 +66,106 @@ function resolveEmbed(url: string): { provider: 'youtube' | 'vimeo'; embed_id: s
 }
 
 const newId = () => `blk-${Math.random().toString(36).slice(2, 10)}`;
+
+/**
+ * Thumbnail + drop target for an image block.
+ *
+ * Without it the block is a bare path field, so a typo or a moved file looks
+ * identical to a working image until someone scrolls the preview column. The
+ * `broken` state exists for exactly that: a URL that is set but does not
+ * resolve should say so here, where the path is being edited.
+ */
+function ImageDropZone({
+  url,
+  alt,
+  uploading,
+  onPick,
+  onDropFile,
+  onClear,
+}: {
+  url: string;
+  alt: string | null;
+  uploading: boolean;
+  onPick: () => void;
+  onDropFile: (file: File) => void;
+  onClear: () => void;
+}) {
+  const [dragOver, setDragOver] = useState(false);
+  const [broken, setBroken] = useState(false);
+
+  // A fresh URL deserves a fresh verdict — otherwise a fixed path stays marked
+  // broken until the page reloads.
+  useEffect(() => setBroken(false), [url]);
+
+  const handleDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    setDragOver(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file?.type.startsWith('image/')) onDropFile(file);
+  };
+
+  if (!url) {
+    return (
+      <button
+        type="button"
+        onClick={onPick}
+        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={handleDrop}
+        className={cn(
+          'flex h-40 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed transition-colors',
+          dragOver ? 'border-[#38a093] bg-[#38a093]/[0.06]' : 'border-border hover:border-[#38a093]/50',
+        )}
+      >
+        {uploading ? (
+          <Loader2 className="h-6 w-6 animate-spin text-[#38a093]" />
+        ) : (
+          <ImageIcon className="h-6 w-6 text-muted-foreground" />
+        )}
+        <span className="text-sm text-muted-foreground">
+          {uploading ? 'جارٍ الرفع…' : 'اسحب صورة هنا أو اضغط للاختيار'}
+        </span>
+        <span className="text-[11px] text-muted-foreground/70">PNG أو JPG أو WEBP أو GIF — حتى ٨ ميجابايت</span>
+      </button>
+    );
+  }
+
+  return (
+    <div
+      onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={handleDrop}
+      className={cn(
+        'group relative overflow-hidden rounded-xl border bg-muted/30',
+        dragOver ? 'border-[#38a093]' : 'border-border',
+      )}
+    >
+      {broken ? (
+        <div className="flex h-40 flex-col items-center justify-center gap-2 text-center">
+          <ImageOff className="h-6 w-6 text-destructive" />
+          <span className="text-sm text-destructive">تعذّر تحميل الصورة من هذا المسار</span>
+          <span dir="ltr" className="max-w-full truncate px-4 text-[11px] text-muted-foreground">{url}</span>
+        </div>
+      ) : (
+        <img
+          src={url}
+          alt={alt ?? ''}
+          className="mx-auto max-h-56 w-auto object-contain"
+          onError={() => setBroken(true)}
+        />
+      )}
+
+      <div className="absolute left-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+        <Button type="button" size="icon" variant="secondary" className="h-7 w-7" onClick={onPick} aria-label="استبدال الصورة">
+          {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+        </Button>
+        <Button type="button" size="icon" variant="secondary" className="h-7 w-7" onClick={onClear} aria-label="إزالة الصورة">
+          <X className="h-3.5 w-3.5 text-destructive" />
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function blankBlock(type: DocBlock['type']): DocBlock {
   const id = newId();
@@ -420,17 +521,30 @@ export default function DocEditorPage() {
 
                     {block.type === 'image' ? (
                       <div className="space-y-3">
+                        <input
+                          ref={(el) => { fileInputs.current[block.id] = el; }}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) uploadBlockImage(block.id, file);
+                          }}
+                        />
+
+                        {/* The thumbnail is the point of this panel: an admin
+                            pasting a path needs to see whether it resolves
+                            without hunting for it in the preview column. */}
+                        <ImageDropZone
+                          url={block.url}
+                          alt={block.alt}
+                          uploading={uploadingId === block.id}
+                          onPick={() => fileInputs.current[block.id]?.click()}
+                          onDropFile={(file) => uploadBlockImage(block.id, file)}
+                          onClear={() => patchBlock(block.id, { url: '' } as Partial<DocBlock>)}
+                        />
+
                         <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            ref={(el) => { fileInputs.current[block.id] = el; }}
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,image/gif"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) uploadBlockImage(block.id, file);
-                            }}
-                          />
                           <Button
                             type="button"
                             variant="outline"
@@ -443,7 +557,7 @@ export default function DocEditorPage() {
                             ) : (
                               <Plus className="ml-1 h-3.5 w-3.5" />
                             )}
-                            رفع صورة
+                            {block.url ? 'استبدال الصورة' : 'رفع صورة'}
                           </Button>
                           <Select
                             value={block.size}

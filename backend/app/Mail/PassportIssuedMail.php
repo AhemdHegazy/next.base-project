@@ -17,7 +17,7 @@ class PassportIssuedMail extends Mailable
     {
         $record = $this->record->loadMissing('student', 'category');
 
-        return $this->subject('تم إصدار جواز المعرفة المهاري')
+        return $this->subject('صدور جواز المعرفة المهاري باسمكم')
             ->view('emails.passport.issued', [
                 'name'        => $record->student?->name ?? '',
                 'domain'      => $record->fields_json['domain'] ?? ($record->category?->name_ar ?? ''),

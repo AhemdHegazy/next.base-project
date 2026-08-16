@@ -6,6 +6,7 @@ use App\Domain\Journey\Compass\LegacyCompassAdapter;
 use App\Domain\Journey\Services\AttendanceQueueResolver;
 use App\Domain\Journey\Services\GuidedReadingCategoryLoader;
 use App\Domain\Journey\Services\SkillPlanLoader;
+use App\Domain\Notifications\NotificationMessages;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Jobs\CheckPassportEligibility;
@@ -109,9 +110,8 @@ class SubmissionController extends Controller
         CheckPassportEligibility::dispatch($sub->student_id);
 
         $this->notifyStudent($sub, new GenericNotification(
+            ...NotificationMessages::activityApproved($sub->step->title_ar, $grade),
             type: 'activity',
-            title: 'تم اعتماد نشاطك',
-            description: 'تم اعتماد: '.$sub->step->title_ar.' — يمكنك متابعة رحلتك.',
             link: '/journey/steps/'.$sub->step_id,
         ), 'Approval notification failed');
 
@@ -136,9 +136,8 @@ class SubmissionController extends Controller
         ]);
 
         $this->notifyStudent($sub, new GenericNotification(
+            ...NotificationMessages::activityNeedsRevision($sub->step->title_ar, $request->note_ar),
             type: 'activity',
-            title: 'نشاطك يحتاج إلى تعديل',
-            description: $sub->step->title_ar.' — راجع ملاحظات الميسر.',
             link: '/journey/steps/'.$sub->step_id,
         ), 'Revise notification failed');
 
@@ -188,12 +187,13 @@ class SubmissionController extends Controller
                 return;
             }
 
-            $studentName = User::find($sub->student_id)?->name ?? 'الطالب';
+            $studentName = User::find($sub->student_id)?->name;
 
             $teacher->notify(new GenericNotification(
+                // The student became due the moment this approval landed, so the
+                // approval timestamp is the date the facilitator cares about.
+                ...NotificationMessages::attendanceDue($studentName, $step->title_ar, $sub->approved_at),
                 type: 'attendance_due',
-                title: 'بانتظار تسجيل الحضور',
-                description: 'الطالب '.$studentName.' أكمل ما قبل «'.$step->title_ar.'» وبانتظار تسجيل حضوره.',
                 link: '/teacher/journey/steps/'.$step->id.'/attendance',
                 extra: ['student_id' => $sub->student_id, 'step_id' => $step->id],
             ));

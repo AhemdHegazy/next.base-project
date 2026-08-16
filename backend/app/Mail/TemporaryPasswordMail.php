@@ -18,7 +18,7 @@ class TemporaryPasswordMail extends Mailable
 
     public function build()
     {
-        return $this->subject('Your Temporary Password')
+        return $this->subject('كلمة مرور مؤقتة لحسابكم — رحلة المعرفة بمهارات المستقبل')
             ->view('emails.admin.temporary-password', [
                 'temporaryPassword' => $this->temporaryPassword,
                 'userName' => $this->userName,
