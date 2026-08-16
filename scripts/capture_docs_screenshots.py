@@ -90,6 +90,7 @@ ROLES: tuple[Role, ...] = (
             Shot("grades", "/grades"),
             Shot("my-teacher", "/my-teacher"),
             Shot("workshops", "/workshops"),
+            Shot("messages", "/messages"),
             Shot("notifications", "/notifications"),
             Shot("profile", "/profile"),
             Shot("docs", "/docs"),
