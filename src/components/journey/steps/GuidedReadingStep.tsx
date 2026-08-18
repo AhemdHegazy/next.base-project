@@ -266,7 +266,7 @@ export default function GuidedReadingStep({
       )}
 
       {status === 'in_progress' && !locked && (
-        <p className="text-xs text-muted-foreground text-center">المسودة محفوظة — لم يُرسل بعد للميسر</p>
+        <p className="text-xs text-muted-foreground pt-2text-center">المسودة محفوظة — لم يُرسل بعد للميسر</p>
       )}
 
       {isSubmitted && status === 'submitted' && (

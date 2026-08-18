@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import type { CompassData, StepData } from '@/pages/student/StepViewPage';
+import type { CompassCategoryItem, CompassData, StepData } from '@/pages/student/StepViewPage';
 import type { StepSubmissionSummary } from '@/types/journey';
 import { CelebrationBurst } from '@/components/journey/CelebrationBurst';
 import { CompassContentView, type CompassContent } from './CompassContentView';
@@ -108,7 +108,7 @@ function Chip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+        'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8A7A4A]',
         active
           ? 'border-[#8A7A4A] bg-[#8A7A4A] text-white'
@@ -126,6 +126,26 @@ function BubbleCard({ title, children }: { title: string; children: React.ReactN
       <h4 className="text-sm font-bold text-[#3E3A2F]">{title}</h4>
       {children}
     </section>
+  );
+}
+
+/** Degree (earned points) + optional level badge colored from the assessment bands. */
+function CategoryScoreMeta({ category }: { category: CompassCategoryItem }) {
+  return (
+    <>
+      <span className="mr-1 opacity-80 tabular-nums" dir="ltr">{category.earned_points}</span>
+      {category.level?.name_ar && (
+        <span
+          className="mr-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+          style={{
+            backgroundColor: category.level.color ?? '#8A7A4A',
+            color: '#fff',
+          }}
+        >
+          {category.level.name_ar}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -308,7 +328,7 @@ export default function CompassStep({
               <BubbleCard title="أعلى المجالات أداءً وفق نتائج القياس المهاري">
                 <div className="flex flex-wrap gap-2">
                   {categories.length === 0 && (
-                    <p className="text-xs text-muted-foreground">أكمل القياس المهاري القبلي لعرض نتائج المجالات.</p>
+                    <p className="text-xs text-muted-foreground pt-2">أكمل القياس المهاري القبلي لعرض نتائج المجالات.</p>
                   )}
                   {categories.map((c) => {
                     const active = form.top_performing_categories.includes(c.category_id);
@@ -317,7 +337,7 @@ export default function CompassStep({
                     return (
                       <Chip key={c.category_id} active={active} onClick={() => toggleId('top_performing_categories', c.category_id)}>
                         {c.name_ar}
-                        <span className="mr-1 opacity-70" dir="ltr">{Math.round(c.score_percentage)}%</span>
+                        <CategoryScoreMeta category={c} />
                         {isMeasuredTop && <span className="mr-1" title="الأعلى وفق القياس">★</span>}
                       </Chip>
                     );
@@ -332,7 +352,7 @@ export default function CompassStep({
               ] as const).map(([key, label]) => (
                 <BubbleCard key={key} title={label}>
                   <div className="flex flex-wrap gap-2">
-                    {skills.length === 0 && <p className="text-xs text-muted-foreground">لا توجد مهارات متاحة.</p>}
+                    {skills.length === 0 && <p className="text-xs text-muted-foreground pt-2">لا توجد مهارات متاحة.</p>}
                     {skills.map((s) => (
                       <Chip key={s.id} active={form[key].includes(s.id)} onClick={() => toggleId(key, s.id)}>
                         {s.name_ar}
@@ -381,8 +401,8 @@ export default function CompassStep({
                         {c.description_ar}
                       </p>
                     )}
-                    <span className="mt-auto text-xs font-medium text-[#3E3A2F]/60" dir="ltr">
-                      {Math.round(c.score_percentage)}%
+                    <span className="mt-auto flex flex-wrap items-center justify-center gap-1 text-xs font-medium text-[#3E3A2F]/70">
+                      <CategoryScoreMeta category={c} />
                     </span>
                   </button>
                 );
@@ -495,7 +515,7 @@ export default function CompassStep({
       </div>
 
       {status === 'in_progress' && (
-        <p className="text-center text-xs text-muted-foreground">المسودة محفوظة — لم تُرسل بعد للميسر</p>
+        <p className="text-center text-xs text-muted-foreground pt-2">المسودة محفوظة — لم تُرسل بعد للميسر</p>
       )}
     </div>
   );

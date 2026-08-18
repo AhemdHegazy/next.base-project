@@ -49,7 +49,7 @@ function WrittenAnswer({ content }: { content: Record<string, unknown> }) {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b py-2 last:border-b-0">
-      <span className="shrink-0 text-xs text-muted-foreground">{label}</span>
+      <span className="shrink-0 text-xs text-muted-foreground pt-2">{label}</span>
       <span className="text-left text-sm font-medium">{children}</span>
     </div>
   );
@@ -146,7 +146,7 @@ export function StepDetailSheet({ step, stationId, mode, open, onOpenChange }: S
                     </div>
                     {submission?.grade_awarded != null && (
                       <div className="rounded-xl border bg-green-50/50 p-3 dark:bg-green-950/20">
-                        <p className="text-xs text-muted-foreground">درجتك</p>
+                        <p className="text-xs text-muted-foreground pt-2">درجتك</p>
                         <p className="text-lg font-bold text-green-700 dark:text-green-400" dir="ltr">
                           {submission.grade_awarded}{shown.grade_upper != null && ` / ${shown.grade_upper}`}
                         </p>

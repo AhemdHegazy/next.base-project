@@ -296,7 +296,7 @@ export function PassportRender({
 
 Per‑category tab now has three zones:
 
-**A. Images** — three `ImagePickerTile`s: «صورة الغلاف», «الصورة الداخلية (صفحة البيانات)», «صورة البادج».
+**A. Images** — three `ImagePickerTile`s: «صورة الغلاف», «الصورة الداخلية (صفحة البيانات)», «صورة الشارة».
 Wire the inner image through the existing upload/preview/compress path (`setImage(catId, 'inner', file)`,
 `removeServerImage(catId, 'inner')`, `fd.append('inner_image', …)`). Keep cover color as a fallback control.
 

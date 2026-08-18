@@ -66,7 +66,7 @@ function ReviewQueueWidget() {
                   <div className="font-medium text-sm truncate">
                     {attendance ? (item.step?.title_ar ?? '—') : (item.student?.name ?? '—')}
                   </div>
-                  <div className="text-xs text-muted-foreground truncate">
+                  <div className="text-xs text-muted-foreground pt-2truncate">
                     {attendance
                       ? `بانتظار تسجيل حضور ${item.waiting_count ?? 0} طالب`
                       : (item.step?.title_ar ?? '—')}
@@ -153,10 +153,10 @@ export default function TeacherDashboard() {
               centerLabel={`${s.passports} من ${s.total_students}`}
             />
           </ChartCard>
-          <ChartCard title="البادج مقابل جميع الطلاب">
+          <ChartCard title="الشارة مقابل جميع الطلاب">
             <DonutChart
               slices={[
-                { name: 'بادج', value: s.badges, color: REPORT_COLORS.badge },
+                { name: 'شارة', value: s.badges, color: REPORT_COLORS.badge },
                 { name: 'بدون', value: Math.max(0, s.total_students - s.badges), color: REPORT_COLORS.neutral },
               ]}
               centerValue={`${s.badge_pct}%`}

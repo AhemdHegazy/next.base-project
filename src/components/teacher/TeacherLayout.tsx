@@ -12,6 +12,9 @@ import {
   ChevronRight,
   Map,
   Route,
+  MessageCircle,
+  Library,
+  BookOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -20,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { UserMenu } from '@/components/shared/UserMenu';
 import { NotificationBell } from '@/components/shared/NotificationBell';
+import { ChatButton } from '@/components/chat/ChatButton';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
 import { TourReplayButton } from '@/components/onboarding/TourReplayButton';
 import { SidebarShell } from '@/components/layout/SidebarShell';
@@ -42,6 +46,9 @@ const navSections: { label: string; items: NavItem[] }[] = [
     { icon: Users,     label: 'الطلاب',   path: '/teacher/students', tour: 'nav-students' },
     { icon: Map,       label: 'الرحلة',   path: '/teacher/journey', tour: 'nav-journey' },
     { icon: Route,     label: 'معاينة الرحلة', path: '/teacher/roadmap', tour: 'nav-roadmap' },
+    { icon: Library,   label: 'المادة الإثرائية', path: '/teacher/workshops', tour: 'nav-workshops' },
+    { icon: BookOpen,  label: 'دليل الاستخدام', path: '/docs', tour: 'nav-docs' },
+    { icon: MessageCircle, label: 'المحادثات', path: '/teacher/messages', tour: 'nav-messages' },
     { icon: BarChart3, label: 'التقارير', path: '/teacher/reports', tour: 'nav-reports' },
   ]},
   { label: 'الحساب', items: [
@@ -206,6 +213,9 @@ export function TeacherLayout({ children, title }: TeacherLayoutProps) {
               <span data-tour="tour-theme" className="inline-flex shrink-0">
                 <ThemeToggle />
               </span>
+              <span data-tour="tour-chat" className="inline-flex shrink-0">
+                <ChatButton />
+              </span>
               <span data-tour="tour-notifications" className="inline-flex shrink-0">
                 <NotificationBell />
               </span>
@@ -228,7 +238,7 @@ export function TeacherLayout({ children, title }: TeacherLayoutProps) {
         </main>
 
         <footer className="border-t border-border py-5  px-6">
-          <p className="text-xs text-muted-foreground text-center">
+          <p className="text-xs text-muted-foreground pt-2text-center">
           © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المعرفة بمهارات المستقبل
           </p>
         </footer>

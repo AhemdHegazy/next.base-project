@@ -117,11 +117,11 @@ Fields:
 
 **`community_forum`:**
 - No per-domain config (uses assessment categories).
-- Preview note: "ستُنشأ 4 لوحات مجتمعية تلقائياً بناءً على مجالات الاختبار."
+- Preview note: "ستُنشأ 4 لوحات مجتمعية تلقائياً بناءً على مجالات القياس."
 
 **`knowledge_map`:**
 - No per-domain config.
-- Preview note: "ستُنشأ 4 خرائط معرفية تلقائياً بناءً على مجالات الاختبار."
+- Preview note: "ستُنشأ 4 خرائط معرفية تلقائياً بناءً على مجالات القياس."
 
 **`compass`:**
 - top_skills_count: Number input (default 3).

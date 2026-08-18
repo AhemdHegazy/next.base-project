@@ -304,7 +304,7 @@ export function ImageDropzone({
             <div className="text-sm font-medium">
               اسحب وأفلت الصور هنا أو انقر للاختيار
             </div>
-            <div className="text-xs text-muted-foreground mt-0.5">
+            <div className="text-xs text-muted-foreground pt-2mt-0.5">
               {totalCount}/{maxImages} صورة • حد أقصى {maxSizeMB} ميجابايت لكل صورة
             </div>
           </div>

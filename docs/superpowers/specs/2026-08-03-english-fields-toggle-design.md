@@ -211,7 +211,7 @@ suite. Results are to be reported that way, explicitly.
 `tsc -p tsconfig.app.json`, which has pre-existing errors. Capture the baseline
 error count before making changes and confirm the count does not increase.
 
-**Manual.** With the toggle off, open «إضافة اختبار» on the Assessments page: one
+**Manual.** With the toggle off, open «إضافة قياس» on the Assessments page: one
 full-width field labelled `العنوان`, no English field, no English column in the
 list behind it, and the record saves. Toggle back on: the pair returns and the
 label reads `العنوان (عربي)`. Repeat on one manager page to confirm the flag

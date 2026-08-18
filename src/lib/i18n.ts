@@ -64,21 +64,9 @@ export const translations: Record<Lang, Record<string, string>> = {
     'how.s4.title': 'أثّر وأبدع',
     'how.s4.desc': 'طبّق ما اكتسبته وشارك منتجاتك المعرفية مع مجتمعك وتميّز.',
 
-    // FAQ
+    // FAQ — questions/answers are admin-managed and come from /public/faqs.
     'faq.title': 'الأسئلة الشائعة',
     'faq.subtitle': 'كل ما تريد معرفته عن رحلة المعرفة بمهارات المستقبل',
-    'faq.q1': 'من يستطيع الانضمام للرحلة؟',
-    'faq.a1': 'الطلاب الموهوبون في المرحلة الثانوية بالمملكة العربية السعودية المُرشَّحون من مدارسهم وإداراتهم التعليمية.',
-    'faq.q2': 'كم تستغرق الرحلة؟',
-    'faq.a2': '35 ساعة موزعة على ثلاث محطات تعليمية متكاملة — الاكتشاف (4 ساعات)، والاكتساب (14 ساعة)، والتأثير (17 ساعة).',
-    'faq.q3': 'هل البرنامج مجاني؟',
-    'faq.a3': 'نعم، البرنامج مقدَّم بالكامل بدون أي رسوم للطلاب المقبولين. نحن نؤمن بأن الموهبة لا ثمن لها.',
-    'faq.q4': 'ما المهارات التي سأكتسبها؟',
-    'faq.a4': 'ستكتسب أربع مهارات محورية: التواصل والتأثير، التفكير الناقد وحل المشكلات، العمل الجماعي والقيادة، والإبداع والابتكار.',
-    'faq.q5': 'كيف يُقيَّم الطالب في الرحلة؟',
-    'faq.a5': 'يُقيَّم الطالب عبر قياس مهاري قبلي وبعدي، وتقييم الأنشطة التفاعلية بمقياس من 8 إلى 10، بإشراف مباشر من الميسر.',
-    'faq.q6': 'هل يمكنني التواصل مع الميسر؟',
-    'faq.a6': 'بالتأكيد! كل طالب مرتبط بميسر متخصص يُرافقه طوال رحلته ويجيب على استفساراته عبر المنصة.',
 
     // Footer
     'footer.rights': 'جميع الحقوق محفوظة.',
@@ -145,18 +133,6 @@ export const translations: Record<Lang, Record<string, string>> = {
 
     'faq.title': 'Frequently Asked Questions',
     'faq.subtitle': 'Everything you need to know about the Skill Influencer Journey',
-    'faq.q1': 'Who can join the journey?',
-    'faq.a1': 'Gifted secondary school students in Saudi Arabia nominated by their schools and educational departments.',
-    'faq.q2': 'How long does the journey take?',
-    'faq.a2': '35 hours distributed across three integrated learning stations — Discovery (4h), Acquisition (14h), and Impact (17h).',
-    'faq.q3': 'Is the program free?',
-    'faq.a3': 'Yes, the program is completely free for accepted students. We believe talent is priceless.',
-    'faq.q4': 'What skills will I gain?',
-    'faq.a4': 'You will gain four core skills: Communication & Influence, Critical Thinking & Problem Solving, Collaboration & Leadership, and Creativity & Innovation.',
-    'faq.q5': 'How are students assessed?',
-    'faq.a5': 'Students are assessed through pre and post skill assessments, and interactive activity evaluations on a scale of 8-10, under direct facilitator supervision.',
-    'faq.q6': 'Can I communicate with my facilitator?',
-    'faq.a6': 'Absolutely! Every student is linked to a specialized facilitator who accompanies them throughout their journey.',
 
     'footer.rights': 'All rights reserved.',
     'footer.home': 'Home',

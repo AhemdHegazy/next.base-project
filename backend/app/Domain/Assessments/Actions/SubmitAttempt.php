@@ -14,7 +14,7 @@ class SubmitAttempt
     {
         if ($attempt->status !== 'in_progress') {
             throw new HttpResponseException(
-                Response::json(['success' => false, 'error' => ['message' => 'الاختبار غير قيد التقدم']], 422)
+                Response::json(['success' => false, 'error' => ['message' => 'القياس غير قيد التقدم']], 422)
             );
         }
 

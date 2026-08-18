@@ -15,7 +15,7 @@ At the finish line of the journey, fire three things from the existing eligibili
 1. **Passport issued →** the student gets a **database notification** *and* an **email**:
    **«تم إصدار جواز المعرفة المهاري»**, with a link to their passport (PDF / shareable page).
 2. **Badge issued** (`has_badge`) **→** the student gets a **database notification** *and* an **email**:
-   **«تم حصولك على بادج المؤثر المهاري»**, with the **badge image**.
+   **«تم حصولك على شارة المؤثر المهاري»**, with the **badge image**.
 3. **Whole journey completed →** the student's **teacher** gets a database notification:
    «أكمل الطالب {name} الرحلة كاملة».
 
@@ -120,7 +120,7 @@ class PassportIssuedMail extends Mailable
 }
 ```
 
-`backend/app/Mail/BadgeIssuedMail.php` — same shape, subject **«تم حصولك على بادج المؤثر المهاري»**,
+`backend/app/Mail/BadgeIssuedMail.php` — same shape, subject **«تم حصولك على شارة المؤثر المهاري»**,
 view `emails.passport.badge`, and pass a resolvable badge image URL:
 
 ```php
@@ -134,9 +134,9 @@ view `emails.passport.badge`, and pass a resolvable badge image URL:
 
 - `resources/views/emails/passport/issued.blade.php`: greeting «مبروك يا {{ $name }}!», line
   «لقد أصدرت جواز المعرفة المهاري في مجال {{ $domain }}.», a «عرض الجواز» button → `$passportUrl`.
-- `resources/views/emails/passport/badge.blade.php`: «تهانينا يا {{ $name }}!», line «حصلت على بادج
-  المؤثر المهاري 🏅», `@if($badgeUrl)<img src="{{ $badgeUrl }}" alt="بادج المؤثر" width="180" />@endif`,
-  a «عرض جوازك وبادجك» button → `$passportUrl`.
+- `resources/views/emails/passport/badge.blade.php`: «تهانينا يا {{ $name }}!», line «حصلت على شارة
+  المؤثر المهاري 🏅», `@if($badgeUrl)<img src="{{ $badgeUrl }}" alt="شارة المؤثر" width="180" />@endif`,
+  a «عرض جوازك وشارةك» button → `$passportUrl`.
 
 ### 4) The job — `backend/app/Jobs/CheckPassportEligibility.php`
 
@@ -216,8 +216,8 @@ private function notifyStudentArtifacts(PassportRecord $record, bool $hasBadge):
         try {
             $student->notify(new GenericNotification(
                 type: 'badge',
-                title: 'تم حصولك على بادج المؤثر المهاري',
-                description: 'أعلى وسام في الرحلة — بادج المؤثر المهاري 🏅',
+                title: 'تم حصولك على شارة المؤثر المهاري',
+                description: 'أعلى وسام في الرحلة — شارة المؤثر المهاري 🏅',
                 link: '/dashboard',
                 extra: ['passport_uuid' => $record->uuid],
             ));

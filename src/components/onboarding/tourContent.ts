@@ -135,17 +135,17 @@ const STUDENT_PAGES: TourPage[] = [
     route: '/journey',
     waitFor: '[data-tour="journey-progress"]',
     steps: [
-      intro(ICON.journey, 'رحلتك التعليمية', 'هذه هي الرحلة — تتنقّل بين محطاتك وأنشطتك حتى تصل لجواز المعرفة وبادج المؤثر.', '/journey/map/worldmap-title.png'),
+      intro(ICON.journey, 'رحلتك التعليمية', 'هذه هي الرحلة — تتنقّل بين محطاتك وأنشطتك حتى تصل لجواز المعرفة وشارة المؤثر.', '/journey/map/worldmap-title.png'),
       spot('[data-tour="nav-journey"]', ICON.journey, 'الرحلة', 'تعود إلى صفحة رحلتك من هنا في أي وقت.', 'left'),
-      spot('[data-tour="journey-progress"]', ICON.progress, 'تقدّمك', 'هنا تتابع نقاطك وتقدّمك نحو جواز المعرفة وبادج المؤثر.', 'bottom', 'start'),
+      spot('[data-tour="journey-progress"]', ICON.progress, 'تقدّمك', 'هنا تتابع نقاطك وتقدّمك نحو جواز المعرفة وشارة المؤثر.', 'bottom', 'start'),
       spot('[data-tour="journey-views"]', ICON.views, 'طرق العرض', 'بدّل بين الخريطة والمسار والقائمة حسب ما يناسبك لتصفح محطاتك.', 'bottom', 'start'),
     ],
   },
   {
     route: '/workshops',
     steps: [
-      intro(ICON.workshops, 'الورش', 'مرفقات مساندة تدعم رحلتك — ورش ومصادر إضافية تجدها كلها هنا.'),
-      spot('[data-tour="nav-workshops"]', ICON.workshops, 'الورش', 'تصل إلى الورش والمصادر المساندة من هذا الرابط.', 'left'),
+      intro(ICON.workshops, 'المادة الإثرائية', 'مرفقات مساندة تدعم رحلتك — ورش ومصادر إضافية تجدها كلها هنا.'),
+      spot('[data-tour="nav-workshops"]', ICON.workshops, 'المادة الإثرائية', 'تصل إلى المادة الإثرائية والمصادر المساندة من هذا الرابط.', 'left'),
       REPLAY_STEP,
     ],
   },

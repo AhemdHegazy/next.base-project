@@ -5,10 +5,10 @@
 - Frontend/repository root: `D:\Projects\Devolopment\bis.socitiesskill`
 - Backend path: `D:\Projects\Devolopment\bis.socitiesskill\backend`
 - Student journey page: `http://localhost:8080/journey`
-- Live branch: `feature/journey-registry-wave-b-reflections`
-- Live commit: `13a378f1ec060ccda87692c74a021e0db04683b3`
-- Captured: `2026-07-20 19:02:57 +03:00`
-- Working tree state: dirty. The modified/untracked files include the carried journey work plus T09 autosave hardening, T11 Wave A, and T12 Wave B. No reset, clean, stash, destructive database command, commit, or push was performed during T12.
+- Live branch: `feature/activity-visual-layout-admin`
+- Live/base commit: `830f92a7bae194dc79e96c2af2bccd375fb76c1e`
+- Captured: `2026-07-20`
+- Working tree state: dirty. The modified/untracked files include the Activity Visual Canvas backend foundation and docs. No reset, clean, stash, destructive database command, commit, push, `migrate:fresh`, `migrate:refresh`, `db:wipe`, or raw `DROP` was performed.
 
 ## Completed Tasks
 
@@ -24,6 +24,10 @@
 - T09 - `useAutosaveDraft` is hardened; see `docs/moather-mahary/T09-AUTOSAVE-HARDENING-REPORT.md`.
 - T11 - Wave A registry migration is implemented for `attendance`, `passport`, `badge`, `progress_report`, `nominations_view`, and `final_report`.
 - T12 - Wave B registry migration is implemented for `reflection`, `reflection_ambassador`, and `reflection_space`; see `docs/moather-mahary/PHASE-2-WAVE-B-REPORT.md`.
+- Activity Visual Canvas audit and plan - complete; see `docs/moather-mahary/ACTIVITY-VISUAL-CANVAS-PLAN.md`.
+- Activity Visual Canvas backend foundation - complete; see `docs/moather-mahary/ACTIVITY-VISUAL-CANVAS-BACKEND-REPORT.md`.
+- Activity Visual Canvas React admin editor - complete; see `docs/moather-mahary/ACTIVITY-VISUAL-CANVAS-ADMIN-REPORT.md`.
+- Activity Visual Canvas attendance student runtime - complete for `attendance` visual layouts. The student page now renders the uploaded background, CSS grayscale before approval, color after approval, and positioned `attendance_status`/`static_label` elements.
 
 ## Current Architecture
 
@@ -34,6 +38,12 @@
 - `ReflectionStep` now has autosave as an intentional UX improvement. `ReflectionSpaceStep` keeps the manual draft button, but it calls `autosave.saveNow()` rather than a separate API path.
 - `useAutosaveDraft` now returns a structured result with `status`, dirty/saving/pending flags, consecutive failure count, `lastSavedAt`, `error`, `saveNow()`, `retry()`, and `cancel()`. It suppresses initial and duplicate saved values, serializes one active save at a time, queues the latest edit, ignores stale request results, warns on unload only while dirty, and avoids state updates after unmount.
 - Laravel student save/submit endpoints remain `POST /api/v1/student/journey/steps/{step}/save` and `POST /api/v1/student/journey/steps/{step}/submit`.
+- `activity_visual_layouts` now provides one optional visual layout per `Activity` record. The supported layout schema version is `1`.
+- `ActivityResource` now returns optional `visual_layout`; activities without a layout return `visual_layout: null`.
+- Admin-only backend endpoints exist for activity visual layout read/update/reset and background upload/delete under `/api/v1/admin/activities/{activity}/visual-layout`.
+- Admin upload/edit entry point is the existing activity edit sheet on `/admin/journeys/{journeyId}/stations/{stationId}/steps` and `/admin/journeys/{journeyId}/phases/{phaseId}/activities`, tab `التصميم التفاعلي`, section `صورة الخلفية`.
+- Student attendance visual runtime lives in `src/components/journey/ActivityVisualCanvas.tsx` and is selected by `ActivityRenderer` only when `activity.type === 'attendance'` and `activity.visual_layout.background_image_url` exists. Other activity types still use the existing components until their adapters are implemented.
+- Visual layout storage is presentation-only. Do not store student answers in `elements_json`, `settings_json`, or images.
 - SkillPlan remains externally persisted through dedicated CRUD endpoints under `/student/journey/steps/{step}/plan/sections` and `/plan/works`. Do not convert it blindly to plain `content_json`.
 - `StepLockResolver` is the lock authority; do not add parallel locking/progress/scoring systems.
 - Map configuration is frontend-owned in `src/components/journey/map/mapAnchors.ts`; T24 database/admin-editable anchors are deferred.
@@ -57,23 +67,32 @@
 - TypeScript: `npx tsc -p tsconfig.app.json --noEmit` exits 1 with the same 31 pre-existing errors. No autosave, KnowledgeMap, or new test errors remain.
 - Lint: `npm run lint` is runnable again and reports 62 problems (27 errors / 35 warnings), matching the previous known count. The earlier missing Vite timestamp module did not reproduce on the final run.
 - Build: `npm run build` passes.
-- Frontend tests: `npm run test` passes, 5 files / 112 tests.
+- Frontend tests: `npm run test` passes, 8 files / 147 tests.
+- Activity visual admin targeted tests: `npm run test -- src/lib/activity-visual-layout.test.ts src/services/adminApiService.activityVisualLayout.test.ts` passes, 2 files / 31 tests.
+- Activity visual runtime targeted tests: `npm run test -- src/components/journey/ActivityVisualCanvas.test.tsx src/lib/activity-visual-layout.test.ts` passes, 2 files / 30 tests.
 - Targeted backend tests, sequential:
   - `php artisan test tests/Feature/Student/WaveAActivityContractTest.php`: 11 passed.
   - `php artisan test tests/Feature/Student/LegacyCompassAdapterTest.php tests/Feature/Student/StepLockParityTest.php tests/Feature/Student/KnowledgeMapStepTest.php`: 40 passed.
   - `php artisan test --filter=Reflection`: 9 passed.
   - `php artisan test tests/Feature/Student/ReflectionActivityContractTest.php`: 9 passed.
+  - `php artisan test tests/Feature/Admin/ActivityVisualLayoutBackendTest.php`: 24 passed, 101 assertions.
+  - `php artisan test --filter=Reflection`: 10 passed, 64 assertions on this branch because the filter also matches one new visual-layout test named with "reflection".
+  - `php artisan test tests/Feature/Student/KnowledgeMapStepTest.php`: 11 passed, 34 assertions.
+  - `php artisan test --filter=WaveAActivityContractTest`: 11 passed, 131 assertions.
+  - `php artisan test --filter=LegacyCompass`: 15 passed, 46 assertions.
+  - `php artisan test --filter=StepLock`: 14 passed, 50 assertions.
+  - `php artisan migrate --pretend`: inspected the additive `activity_visual_layouts` SQL only; migration was not applied.
   - `php artisan test --filter=MoatherMaharyTest`: 1 failed / 15 passed; failure is the known `student only sees published supporting resources`.
 - Backend test warning: do not run backend Pest suites in parallel. They share `baseproject_test`; parallel `RefreshDatabase` cycles race and produce table missing/table exists errors that are not product regressions.
 - Known pre-existing backend failures include stale `/api/...` tests that should call `/api/v1/...`, the Moather supporting-resource failure above, old full-suite failures documented in P0, and Pint/PHPStan configuration problems.
 
 ## Current Task
 
-T12 - migrate reflection activity types is complete.
+Activity Visual Canvas backend foundation, React admin editor, and attendance student runtime are complete.
 
-The next planned work is T13 - Guided Reading Wave C.
+The exact recommended next task is to continue student runtime adapters for reflection/reflection_space, guided_reading, and assessment actions while preserving existing save/submit, attendance, and assessment flows.
 
-Do not begin T13 until the next agent re-verifies the live Git state and reads this handoff plus the T12 report.
+Do not begin T13 Guided Reading until the visual-canvas runtime priority is confirmed or completed.
 
 ## Open Issues
 
@@ -87,6 +106,10 @@ Do not begin T13 until the next agent re-verifies the live Git state and reads t
 - P0 documentation corrects an earlier audit claim: progression did reset per phase; the real old bug was sticky station locking.
 - Browser unload persistence remains best-effort only; the hook warns while dirty and starts a normal async save, but browser shutdown does not guarantee completion.
 - An already-started draft HTTP request cannot be physically aborted by the hook; T09 cancels timers/queues and ignores stale client results, while the backend remains the final guard after submit.
+- SVG upload is deliberately deferred for activity visual backgrounds because no approved sanitizer exists in this feature path.
+- Direct database deletion of an activity will cascade-delete its visual layout row, but storage cleanup only runs through Eloquent/controller deletion paths.
+- `docs/moather-mahary/ACTIVITY-VISUAL-CANVAS-PLAN.md` was originally drafted with activity-table columns; it now records the implemented dedicated table.
+- Full authenticated browser verification of upload/drag/resize/save/reload and student attendance image display still needs a working admin/student session and backend data. Unauthenticated admin access was verified to redirect to `/admin/login` at 1366 x 768 and 390 x 844.
 
 ## Continuation Protocol
 
@@ -99,7 +122,7 @@ Do not begin T13 until the next agent re-verifies the live Git state and reads t
 2. Read this handoff first, then inspect the last commit and the current diff. Do not reset, clean, stash, discard, or switch branches until the dirty tree is understood.
 3. Re-run the safe frontend baselines: `npx tsc -p tsconfig.app.json --noEmit`, `npm run build`, `npm run test`, and `npm run lint` if the lint config can load.
 4. Run backend tests sequentially only. Do not run Pest suites in parallel against `baseproject_test`.
-5. Implement one task only. Next task is T13 Guided Reading Wave C unless source code proves it has already landed.
+5. Implement one task only. Next task should be chosen from the Current Task section above.
 6. Do not use destructive database commands: no `migrate:fresh`, `migrate:refresh`, `db:wipe`, raw `DROP`, destructive seed/reset commands, or `--env=testing` unless a safe isolated database is proven first.
 7. Preserve existing `content_json` shapes, routes, lock semantics, server-authoritative scores, frontend map config, and external SkillPlan persistence.
 8. Before stopping, update this file with the live branch, commit, dirty-tree state, baseline deltas, tests run, what changed, and the exact recommended next task.

@@ -27,7 +27,7 @@ export function PassportCelebrationDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const { totalScore, domain, pdfUrl } = useAchievement();
+  const { totalScore, domain, pdfUrl, coverImageUrl } = useAchievement();
   const stopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -50,26 +50,46 @@ export function PassportCelebrationDialog({
   }, [open]);
 
   const line = domain
-    ? `أتممت رحلة «${domain}»${totalScore != null ? ` بـ ${totalScore} نقطة` : ''} — جوازك المهاري جاهز.`
+    ? `أتممت رحلة هذا المجال${totalScore != null ? ` بـ ${totalScore} نقطة` : ''} — جوازك المهاري جاهز.`
     : `جوازك المهاري جاهز${totalScore != null ? ` — ${totalScore} نقطة` : ''}.`;
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-xl">🎉 مبروك! حصلت على جواز المعرفة</DialogTitle>
-          <DialogDescription>{line}</DialogDescription>
+        <DialogHeader className="space-y-3 text-center sm:text-center">
+          {/* Override DialogTitle's default leading-none — it clips Arabic + emoji. */}
+          <DialogTitle className="text-xl leading-relaxed tracking-normal">
+            🎉 مبروك! حصلت على جواز المعرفة
+          </DialogTitle>
+          {domain && (
+            <h2 className="text-lg font-bold text-foreground leading-relaxed">
+              {domain}
+            </h2>
+          )}
+          <DialogDescription className="leading-relaxed text-center">
+            {line}
+          </DialogDescription>
         </DialogHeader>
+
+        {coverImageUrl && (
+          <div className="flex justify-center py-1">
+            <img
+              src={coverImageUrl}
+              alt={domain ? `غلاف جواز ${domain}` : 'غلاف جواز المعرفة'}
+              className="max-h-56 w-auto max-w-full rounded-lg border object-contain shadow-md"
+            />
+          </div>
+        )}
 
         {/* The passport issues through a queued job, so the PDF can lag the crossing
             by a moment. */}
         {!pdfUrl && (
-          <p className="rounded-lg border bg-muted/30 p-3 text-center text-sm text-muted-foreground">
+          <p className="rounded-lg border bg-muted/30 p-3 text-center text-sm text-muted-foreground leading-relaxed">
             ملف الـ PDF قيد الإصدار…
           </p>
         )}
 
-        <DialogFooter className="gap-2 sm:justify-start">
+        <DialogFooter className="gap-2 sm:justify-center">
           {pdfUrl && (
             <Button asChild className="gap-2">
               <a href={pdfUrl} target="_blank" rel="noopener noreferrer">

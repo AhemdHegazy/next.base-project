@@ -73,7 +73,7 @@ class CategoryController extends Controller
         $skills    = Skill::where('category_id', $category->id)->count();
 
         if ($questions > 0 || $scores > 0 || $skills > 0) {
-            abort(422, "لا يمكن حذف المجال: مرتبط بـ {$skills} مهارة و {$questions} سؤال و {$scores} نتيجة اختبار. احذف أو انقل المحتوى أولاً.");
+            abort(422, "لا يمكن حذف المجال: مرتبط بـ {$skills} مهارة و {$questions} سؤال و {$scores} نتيجة قياس. احذف أو انقل المحتوى أولاً.");
         }
 
         $category->delete();

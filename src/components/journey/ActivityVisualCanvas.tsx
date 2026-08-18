@@ -1,5 +1,5 @@
 import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardCheck, Loader2 } from 'lucide-react';
-import type { ChangeEvent } from 'react';
+import { useEffect, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
@@ -17,6 +17,13 @@ import {
 } from '@/lib/activity-visual-layout';
 import type { StepStatus } from '@/components/journey/activityRegistry';
 import type { ActivityVisualLayout, VisualLayoutElement, VisualLayoutState } from '@/types/activityVisualLayout';
+
+export interface VisualStationInfo {
+  index: number;
+  isLast: boolean;
+  pageKey: string | null;
+  pageCount: number;
+}
 
 export interface AssessmentVisualAction {
   state: Extract<VisualLayoutState, 'assessment_not_started' | 'assessment_in_progress' | 'assessment_completed'>;
@@ -90,6 +97,8 @@ interface ActivityVisualCanvasProps {
   compassFields?: CompassVisualField[];
   /** Slide to open on, for worksheets drawn across several. Defaults to the first. */
   initialPageKey?: string;
+  /** Lets the parent gate submit until the student reaches the last slide. */
+  onStationChange?: (info: VisualStationInfo) => void;
 }
 
 function attendanceRegistered(status: StepStatus): boolean {
@@ -97,14 +106,14 @@ function attendanceRegistered(status: StepStatus): boolean {
 }
 
 function visualImageFilter(activityType: string, layout: ActivityVisualLayout, status: StepStatus): string | undefined {
-  if (activityType === 'attendance' && layout.pending_effect === 'grayscale' && !attendanceRegistered(status)) {
+  if ((activityType === 'attendance' || activityType === 'attendance_workshop') && layout.pending_effect === 'grayscale' && !attendanceRegistered(status)) {
     return 'grayscale(1)';
   }
   return undefined;
 }
 
 function renderElementContent(element: VisualLayoutElement, activityType: string, status: StepStatus) {
-  if (activityType === 'attendance' && element.type === 'attendance_status') {
+  if ((activityType === 'attendance' || activityType === 'attendance_workshop') && element.type === 'attendance_status') {
     return attendanceStatusText(attendanceRegistered(status) ? 'attendance_registered' : 'attendance_pending');
   }
 
@@ -123,7 +132,7 @@ function visualState(activityType: string, status: StepStatus, assessmentAction?
   if (['assessment', 'assessment_pre', 'assessment_post'].includes(activityType)) {
     return assessmentAction?.state ?? 'assessment_not_started';
   }
-  if (activityType === 'attendance') {
+  if (activityType === 'attendance' || activityType === 'attendance_workshop') {
     return attendanceRegistered(status) ? 'attendance_registered' : 'attendance_pending';
   }
   return status;
@@ -202,7 +211,7 @@ function elementTextStyle(element: VisualLayoutElement) {
   };
 }
 
-export function ActivityVisualCanvas({ layout, activityType, status, assessmentAction, reflectionField, guidedReadingFields, communityForumFields, knowledgeMapFields, compassFields, initialPageKey }: ActivityVisualCanvasProps) {
+export function ActivityVisualCanvas({ layout, activityType, status, assessmentAction, reflectionField, guidedReadingFields, communityForumFields, knowledgeMapFields, compassFields, initialPageKey, onStationChange }: ActivityVisualCanvasProps) {
   const visual = normalizeLayout(layout);
   const registered = attendanceRegistered(status);
   const state = visualState(activityType, status, assessmentAction);
@@ -215,6 +224,17 @@ export function ActivityVisualCanvas({ layout, activityType, status, assessmentA
   const { index: station, heading, goTo, isLast } = useStations(Math.max(pages.length, 1), startAt);
   const current = Math.min(station, Math.max(pages.length - 1, 0));
   const shown = paged ? pages.slice(current, current + 1) : pages;
+
+  const pageKey = pages[current]?.key ?? null;
+  const pageCount = pages.length;
+  useEffect(() => {
+    onStationChange?.({
+      index: current,
+      isLast: pageCount <= 1 || isLast,
+      pageKey,
+      pageCount,
+    });
+  }, [current, isLast, onStationChange, pageCount, pageKey]);
 
   return (
     <div className="space-y-3" dir="rtl">
@@ -536,7 +556,7 @@ export function ActivityVisualCanvas({ layout, activityType, status, assessmentA
         </div>
       )}
 
-      {activityType === 'attendance' && (
+      {(activityType === 'attendance' || activityType === 'attendance_workshop') && (
         <div className={cn(
           'flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm',
           registered ? 'border-green-200 bg-green-50 text-green-700' : 'bg-muted/30 text-muted-foreground',

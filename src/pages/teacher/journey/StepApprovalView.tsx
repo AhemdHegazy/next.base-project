@@ -69,19 +69,22 @@ function ContentPreview({
         <SkillPlanAssessmentSummary summary={planPayload.assessment_summary} />
         <SkillPlanSectionGroups
           plan={planPayload.plan}
-          editable={false}
-          onAdd={() => {}}
-          onEdit={() => {}}
-          onDelete={() => {}}
-        />
-        <SkillPlanWorksTable
-          plan={planPayload.plan}
           categories={planPayload.plan_options?.categories ?? []}
-          skills={planPayload.plan_options?.skills ?? []}
           editable={false}
           onAdd={() => {}}
           onEdit={() => {}}
           onDelete={() => {}}
+          worksSlot={(
+            <SkillPlanWorksTable
+              plan={planPayload.plan}
+              categories={planPayload.plan_options?.categories ?? []}
+              skills={planPayload.plan_options?.skills ?? []}
+              editable={false}
+              onAdd={() => {}}
+              onEdit={() => {}}
+              onDelete={() => {}}
+            />
+          )}
         />
       </div>
     );
@@ -173,7 +176,7 @@ export default function StepApprovalView() {
           <>
             {/* Header */}
             <div className="rounded-xl border bg-card p-5 space-y-1">
-              <p className="text-xs text-muted-foreground">الطالب</p>
+              <p className="text-xs text-muted-foreground pt-2">الطالب</p>
               <p className="font-bold text-lg">{detail.student?.name}</p>
               <p className="text-sm text-muted-foreground">{step?.title_ar}</p>
               {isApproved && (

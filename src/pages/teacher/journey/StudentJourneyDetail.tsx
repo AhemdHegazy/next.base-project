@@ -111,7 +111,7 @@ const STATUS_BG: Record<string, string> = {
 };
 
 const TYPE_LABEL: Record<string, string> = {
-  attendance: 'حضور', reflection: 'تأمل', reflection_ambassador: 'تأمل — مجالس السفراء',
+  attendance: 'حضور', attendance_workshop: 'حضور ورشة', reflection: 'تأمل', reflection_ambassador: 'تأمل — مجالس السفراء',
   reflection_space: 'تأمل — مساحات التأمل', guided_reading: 'قراءة موجهة',
   skill_plan: 'خطة مهارية', community_forum: 'مجتمع التطبيق', knowledge_map: 'خريطة المعرفة',
   compass: 'البوصلة', assessment: 'قياس', assessment_pre: 'قياس قبلي', assessment_post: 'قياس بعدي',
@@ -136,7 +136,7 @@ function collectSteps(phases: PhaseRow[]): StepRow[] {
 function needsFacilitatorAction(step: StepRow): boolean {
   if (step.approval_indicator === 'automated') return false;
   if (step.approval_indicator === 'facilitator_dropdown') return true;
-  return step.type === 'attendance' || SUBMISSION_TYPES.has(step.type);
+  return step.type === 'attendance' || step.type === 'attendance_workshop' || SUBMISSION_TYPES.has(step.type);
 }
 
 function defaultDraft(step: StepRow): StepDraft {
@@ -175,19 +175,22 @@ function ContentPreview({
           <SkillPlanAssessmentSummary summary={planPayload.assessment_summary} />
           <SkillPlanSectionGroups
             plan={planPayload.plan}
-            editable={false}
-            onAdd={() => {}}
-            onEdit={() => {}}
-            onDelete={() => {}}
-          />
-          <SkillPlanWorksTable
-            plan={planPayload.plan}
             categories={planPayload.plan_options?.categories ?? []}
-            skills={planPayload.plan_options?.skills ?? []}
             editable={false}
             onAdd={() => {}}
             onEdit={() => {}}
             onDelete={() => {}}
+            worksSlot={(
+              <SkillPlanWorksTable
+                plan={planPayload.plan}
+                categories={planPayload.plan_options?.categories ?? []}
+                skills={planPayload.plan_options?.skills ?? []}
+                editable={false}
+                onAdd={() => {}}
+                onEdit={() => {}}
+                onDelete={() => {}}
+              />
+            )}
           />
         </div>
       );
@@ -240,7 +243,7 @@ function StepActionCard({
 }: StepActionCardProps) {
   const status = step.submission?.status ?? 'not_started';
   const actionable = needsFacilitatorAction(step);
-  const isAttendance = step.type === 'attendance';
+  const isAttendance = step.type === 'attendance' || step.type === 'attendance_workshop';
   const canApproveSubmission = SUBMISSION_TYPES.has(step.type) && status === 'submitted' && step.submission;
   const canApproveAssessment = ASSESSMENT_TYPES.has(step.type) && status === 'submitted' && step.submission;
   const isApproved = status === 'approved';
@@ -256,7 +259,7 @@ function StepActionCard({
         {STATUS_ICON[status as keyof typeof STATUS_ICON] ?? STATUS_ICON.not_started}
         <div className="flex-1 min-w-0">
           <p className="font-medium text-sm">{step.title_ar}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground pt-2">
             {TYPE_LABEL[step.type] ?? step.type}
             {step.grade_upper != null && ` · حتى ${step.grade_upper} نقطة`}
           </p>
@@ -577,14 +580,14 @@ export default function StudentJourneyDetail() {
               <div>
                 <h1 className="text-xl font-bold">{data.student.name}</h1>
                 {data.journey && (
-                  <p className="text-xs text-muted-foreground mt-0.5">{data.journey.title_ar}</p>
+                  <p className="text-xs text-muted-foreground pt-2mt-0.5">{data.journey.title_ar}</p>
                 )}
-                <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">
+                <p className="text-sm text-muted-foreground mt-1">
                   {data.earned} / {data.total_points} نقطة
                 </p>
                 {data.passport?.has_passport && (
                   <div className="mt-2 space-y-3">
-                    <PassportBadge passport={data.passport} size="lg" />
+                    <PassportBadge passport={data.passport} size="lg" studentName={data.student.name} />
                     {/* The document itself, not just a link to it — the teacher
                         should see what they approved without leaving the page. */}
                     {data.passport.passport_uuid && (
@@ -602,7 +605,7 @@ export default function StudentJourneyDetail() {
                 <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
                   <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(pct, 100)}%` }} />
                 </div>
-                <p className="text-xs text-muted-foreground text-left">{pct}%</p>
+                <p className="text-xs text-muted-foreground pt-2text-left">{pct}%</p>
               </div>
             </div>
 
@@ -632,7 +635,7 @@ export default function StudentJourneyDetail() {
                       <div className="flex-1">
                         <p className="font-bold">{phase.title_ar}</p>
                         {phase.duration_hours != null && (
-                          <p className="text-xs text-muted-foreground">{phase.duration_hours} ساعة</p>
+                          <p className="text-xs text-muted-foreground pt-2">{phase.duration_hours} ساعة</p>
                         )}
                       </div>
                       <span className="text-sm text-muted-foreground shrink-0">
@@ -662,10 +665,10 @@ export default function StudentJourneyDetail() {
                                 <div className="flex-1">
                                   <p className="font-semibold text-sm">{station.title_ar}</p>
                                   {station.duration_hours != null && (
-                                    <p className="text-xs text-muted-foreground">{station.duration_hours} ساعة</p>
+                                    <p className="text-xs text-muted-foreground pt-2">{station.duration_hours} ساعة</p>
                                   )}
                                 </div>
-                                <span className="text-xs text-muted-foreground shrink-0">
+                                <span className="text-xs text-muted-foreground pt-2shrink-0">
                                   {stApproved} / {stTotal}
                                 </span>
                               </button>

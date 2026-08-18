@@ -261,7 +261,7 @@ export function ImageUpload({
           <span className="text-sm text-muted-foreground">
             {uploading ? 'Compressing & uploading...' : placeholder}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground pt-2">
             Drop image here or click to browse
           </span>
         </button>
@@ -520,14 +520,14 @@ export function GalleryUpload({
             ) : (
               <>
                 <Upload className="h-5 w-5 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">Add</span>
+                <span className="text-xs text-muted-foreground pt-2">Add</span>
               </>
             )}
           </button>
         )}
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground pt-2">
         {values.length}/{maxImages} images • Drag to reorder • Auto-compressed • Max 10MB each
       </p>
     </div>

@@ -30,7 +30,7 @@ class JourneyController extends Controller
             'passport_threshold'  => 'nullable|integer|min:0',
             'badge_threshold'     => 'nullable|integer|min:0|gte:passport_threshold',
         ], [
-            'badge_threshold.gte' => 'عتبة البادج لازم تكون أكبر من أو تساوي عتبة الجواز',
+            'badge_threshold.gte' => 'عتبة الشارة لازم تكون أكبر من أو تساوي عتبة الجواز',
         ]);
 
         $journey = Journey::create(array_merge($data, ['is_active' => false]));
@@ -73,7 +73,7 @@ class JourneyController extends Controller
             'passport_threshold'  => 'nullable|integer|min:0',
             'badge_threshold'     => 'nullable|integer|min:0|gte:passport_threshold',
         ], [
-            'badge_threshold.gte' => 'عتبة البادج لازم تكون أكبر من أو تساوي عتبة الجواز',
+            'badge_threshold.gte' => 'عتبة الشارة لازم تكون أكبر من أو تساوي عتبة الجواز',
         ]);
 
         $journey->update($data);

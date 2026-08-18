@@ -79,7 +79,7 @@ function StepCard({
     ? `/journey/stations/${stationId}/steps/${step.id}`
     : `/journey/steps/${step.id}`;
   const isAssessment = ASSESSMENT_TYPES.has(step.type);
-  const isAttendance = step.type === 'attendance';
+  const isAttendance = step.type === 'attendance' || step.type === 'attendance_workshop';
   const facilitatorNote = step.submission?.teacher_note_ar?.trim();
   const canViewResults = isAssessment && !!step.completed_attempt_id
     && (status === 'approved' || status === 'submitted');
@@ -95,8 +95,8 @@ function StepCard({
             <MessageSquare className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden />
           )}
         </div>
-        <div className="text-xs text-muted-foreground mt-0.5">
-          {step.is_primary && 'نشاط رئيسي'}
+        <div className="text-xs text-muted-foreground pt-2mt-0.5">
+          {step.is_primary && ' نشاط رئيسي '}
           {step.submission?.grade_awarded != null && (
             <span className={step.is_primary ? ' · ' : ''}>
               درجتك: {step.submission.grade_awarded}
@@ -213,7 +213,7 @@ function StationCard({
             )}
           </div>
           {station.duration_hours && (
-            <div className="text-xs text-muted-foreground">{station.duration_hours} ساعة</div>
+            <div className="text-xs text-muted-foreground pt-2">{station.duration_hours} ساعة</div>
           )}
         </div>
         <div className="text-sm text-muted-foreground shrink-0">
@@ -261,7 +261,7 @@ function PhaseCard({
           <CheckCircle className="h-5 w-5 text-green-600 shrink-0" />
           <div>
             <div className="font-semibold">{phase.title_ar}</div>
-            <div className="text-xs text-muted-foreground">مرحلة خارجية — تمت قبل الانضمام للمنصة</div>
+            <div className="text-xs text-muted-foreground pt-2">مرحلة خارجية — تمت قبل الانضمام للمنصة</div>
           </div>
         </div>
       </div>
@@ -298,7 +298,7 @@ function PhaseCard({
             )}
           </div>
           {phase.duration_hours && (
-            <div className="text-xs text-muted-foreground">{phase.duration_hours} ساعة إجمالية</div>
+            <div className="text-xs text-muted-foreground pt-2">{phase.duration_hours} ساعة إجمالية</div>
           )}
         </div>
         <div className="text-sm font-medium shrink-0">{approvedSteps} / {totalSteps} نشاط</div>
@@ -368,14 +368,42 @@ export default function StudentJourneyPage() {
     setResultsDialog({ attemptId: step.completed_attempt_id, title: step.title_ar });
   };
 
+  // Always re-fetch on mount and when the tab regains focus: facilitator
+  // approvals (e.g. اللقاء التعريفي) land while the student may still have
+  // this page open, and a single mount-only load left them on stale status.
   useEffect(() => {
-    studentApi.journey()
-      .then((r) => {
-        const payload = r.data as JourneyData | { data: JourneyData };
-        setData('journey' in (payload as JourneyData) ? (payload as JourneyData) : (payload as { data: JourneyData }).data);
-      })
-      .catch(() => toast.error('فشل تحميل الرحلة'))
-      .finally(() => setLoading(false));
+    let active = true;
+
+    const load = (showSpinner: boolean) => {
+      if (showSpinner) setLoading(true);
+      studentApi.journey()
+        .then((r) => {
+          if (!active) return;
+          const payload = r.data as JourneyData | { data: JourneyData };
+          setData('journey' in (payload as JourneyData) ? (payload as JourneyData) : (payload as { data: JourneyData }).data);
+        })
+        .catch(() => {
+          if (active) toast.error('فشل تحميل الرحلة');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+
+    load(true);
+
+    const onFocus = () => load(false);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') onFocus();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   const phases = data?.phases.filter((p) => !p.is_external) ?? [];
@@ -455,7 +483,7 @@ export default function StudentJourneyPage() {
                   passportThreshold={data.journey.passport_threshold}
                   badgeThreshold={data.journey.badge_threshold}
                 />
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
                   <span>{progress.approved_count} نشاط معتمد من {progress.total_steps}</span>
                   <span className="font-medium">{progress.score_percentage}%</span>
                 </div>
@@ -485,7 +513,7 @@ export default function StudentJourneyPage() {
             Takes precedence over the journey/no-journey states below. */}
         {!loading && data && !data.has_teacher && (
           <div className="text-center py-20 text-muted-foreground">
-            <p>لم يتم تعيين ميسير لك , انتظر حتي يتم اسناد معلم لك , سنقوم بأرسال إيميل لك</p>
+            <p>لم يتم تعيين ميسّر لك بعد. انتظر حتى يتم إسناد ميسّر لك، وسنرسل إليك بريداً عند التعيين.</p>
           </div>
         )}
 

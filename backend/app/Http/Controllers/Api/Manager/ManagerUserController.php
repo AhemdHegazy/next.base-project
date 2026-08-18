@@ -145,7 +145,7 @@ class ManagerUserController extends Controller
         $teacherDeptId = $teacher->school?->department_id;
 
         if (!$deptId || $teacherDeptId !== $deptId || $teacher->role !== 'teacher') {
-            return $this->errorResponse('Unauthorized', 403);
+            return $this->errorResponse('غير مصرح لك بهذا الإجراء', 403);
         }
 
         $query = User::where('role', 'student')

@@ -13,6 +13,7 @@ use App\Http\Traits\ApiResponse;
 use App\Jobs\CheckPassportEligibility;
 use App\Models\Assessment;
 use App\Models\AssessmentAttempt;
+use App\Models\Level;
 use App\Models\Option;
 use App\Models\Question;
 use App\Models\Recommendation;
@@ -53,10 +54,10 @@ class AttemptController extends Controller
         } elseif (SyncAssessmentStepSubmission::isLinkedToActiveJourney($assessment->id)) {
             $attempt = $action->executeForJourney($user, $assessment);
         } else {
-            return $this->errorResponse('غير مصرح لك بهذا الاختبار', 'UNAUTHORIZED', null, 403);
+            return $this->errorResponse('غير مصرح لك بهذا القياس', 'UNAUTHORIZED', null, 403);
         }
 
-        return $this->successResponse($this->buildTakePayload($attempt, $assessment), 'بدأ الاختبار');
+        return $this->successResponse($this->buildTakePayload($attempt, $assessment), 'بدأ القياس');
     }
 
     /**
@@ -98,7 +99,7 @@ class AttemptController extends Controller
         }
 
         if ($attempt->status !== 'in_progress') {
-            return $this->errorResponse('الاختبار غير قيد التقدم', 'ATTEMPT_NOT_ACTIVE', null, 422);
+            return $this->errorResponse('القياس غير قيد التقدم', 'ATTEMPT_NOT_ACTIVE', null, 422);
         }
 
         $request->validate([
@@ -133,7 +134,7 @@ class AttemptController extends Controller
         }
 
         if ($attempt->status !== 'in_progress') {
-            return $this->errorResponse('الاختبار غير قيد التقدم', 'ATTEMPT_NOT_ACTIVE', null, 422);
+            return $this->errorResponse('القياس غير قيد التقدم', 'ATTEMPT_NOT_ACTIVE', null, 422);
         }
 
         $scored = $action->execute($attempt, $scorer);
@@ -164,7 +165,7 @@ class AttemptController extends Controller
         }
 
         if ($attempt->status !== 'completed') {
-            return $this->errorResponse('الاختبار لم يكتمل بعد', 'ATTEMPT_NOT_COMPLETED', null, 422);
+            return $this->errorResponse('القياس لم يكتمل بعد', 'ATTEMPT_NOT_COMPLETED', null, 422);
         }
 
         $attempt->load([
@@ -193,9 +194,17 @@ class AttemptController extends Controller
         ]);
 
         $overallPct = $attempt->total_score_percentage ?? 0;
+        // Bands are raw points (see DefaultLevelBands). Sum from domain rows so
+        // the hero can show الدرجة نفسها, and re-resolve levels on read so
+        // attempts scored before points-based matching still land in the right band.
+        $earnedPoints = (int) $attempt->categoryScores->sum('earned_points');
+        $totalPoints  = (int) $attempt->categoryScores->sum('total_points');
+        $overallLevel = Level::forAssessment($attempt->assessment_id, $earnedPoints);
 
         // Category scores with recommendations
         $categoryScores = $attempt->categoryScores->map(function ($cs) use ($attempt) {
+            $categoryLevel = Level::forCategory((int) $cs->category_id, (int) $cs->earned_points);
+
             // Scoped to this assessment: domain-scoped recommendations are shared by
             // domain, so without it a sibling assessment's copies show up as extras.
             $recs = Recommendation::where('category_id', $cs->category_id)
@@ -215,10 +224,10 @@ class AttemptController extends Controller
                 'earned_points'    => $cs->earned_points,
                 'total_points'     => $cs->total_points,
                 'score_percentage' => $cs->score_percentage,
-                'level'            => $cs->level ? [
-                    'name_ar' => $cs->level->name_ar,
-                    'name_en' => $cs->level->name_en,
-                    'color'   => $cs->level->color,
+                'level'            => $categoryLevel ? [
+                    'name_ar' => $categoryLevel->name_ar,
+                    'name_en' => $categoryLevel->name_en,
+                    'color'   => $categoryLevel->color,
                 ] : null,
                 'recommendations'  => $recs->map(fn ($r) => [
                     'title_ar' => $r->title_ar,
@@ -231,30 +240,34 @@ class AttemptController extends Controller
         })->values();
 
         // Skill scores
-        $skillScores = $attempt->skillScores->map(fn ($ss) => [
-            'skill' => $ss->skill ? [
-                'id'       => $ss->skill->id,
-                'name_ar'  => $ss->skill->name_ar,
-                'name_en'  => $ss->skill->name_en,
-                'icon'     => $ss->skill->icon ?? null,
-                'color'    => $ss->skill->color ?? null,
-                // The domain this skill belongs to, so results can show/group by it.
-                'category' => $ss->skill->category ? [
-                    'id'      => $ss->skill->category->id,
-                    'name_ar' => $ss->skill->category->name_ar,
-                    'name_en' => $ss->skill->category->name_en,
-                    'color'   => $ss->skill->category->color,
+        $skillScores = $attempt->skillScores->map(function ($ss) {
+            $skillLevel = Level::forSkill((int) $ss->skill_id, (int) $ss->earned_points);
+
+            return [
+                'skill' => $ss->skill ? [
+                    'id'       => $ss->skill->id,
+                    'name_ar'  => $ss->skill->name_ar,
+                    'name_en'  => $ss->skill->name_en,
+                    'icon'     => $ss->skill->icon ?? null,
+                    'color'    => $ss->skill->color ?? null,
+                    // The domain this skill belongs to, so results can show/group by it.
+                    'category' => $ss->skill->category ? [
+                        'id'      => $ss->skill->category->id,
+                        'name_ar' => $ss->skill->category->name_ar,
+                        'name_en' => $ss->skill->category->name_en,
+                        'color'   => $ss->skill->category->color,
+                    ] : null,
                 ] : null,
-            ] : null,
-            'earned_points'    => $ss->earned_points,
-            'total_points'     => $ss->total_points,
-            'score_percentage' => $ss->score_percentage,
-            'level'            => $ss->level ? [
-                'name_ar' => $ss->level->name_ar,
-                'name_en' => $ss->level->name_en,
-                'color'   => $ss->level->color,
-            ] : null,
-        ])->values();
+                'earned_points'    => $ss->earned_points,
+                'total_points'     => $ss->total_points,
+                'score_percentage' => $ss->score_percentage,
+                'level'            => $skillLevel ? [
+                    'name_ar' => $skillLevel->name_ar,
+                    'name_en' => $skillLevel->name_en,
+                    'color'   => $skillLevel->color,
+                ] : null,
+            ];
+        })->values();
 
         // Overall recommendations
         $overallRecs = Recommendation::where('assessment_id', $attempt->assessment_id)
@@ -269,13 +282,15 @@ class AttemptController extends Controller
             'attempt' => [
                 'id'                     => $attempt->id,
                 'completed_at'           => $attempt->completed_at?->toISOString(),
+                'earned_points'          => $earnedPoints,
+                'total_points'           => $totalPoints,
                 'total_score_percentage' => $attempt->total_score_percentage,
                 'passed'                 => $attempt->passed,
-                'level'                  => $attempt->level ? [
-                    'id'      => $attempt->level->id,
-                    'name_ar' => $attempt->level->name_ar,
-                    'name_en' => $attempt->level->name_en,
-                    'color'   => $attempt->level->color,
+                'level'                  => $overallLevel ? [
+                    'id'      => $overallLevel->id,
+                    'name_ar' => $overallLevel->name_ar,
+                    'name_en' => $overallLevel->name_en,
+                    'color'   => $overallLevel->color,
                 ] : null,
             ],
             'assessment' => $attempt->assessment ? [

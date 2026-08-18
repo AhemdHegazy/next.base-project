@@ -116,3 +116,51 @@ test('public passport endpoint returns null design when none exists', function (
     expect($res->json('data.design'))->toBeNull();
     $res->assertJsonPath('data.values.student_name', 'سارة المطيري');
 });
+
+test('student passport heals missing badge_path from another category design', function () {
+    $journey = Journey::create(['title_ar' => 'رحلة', 'title_en' => 'J', 'is_active' => true]);
+    $personal = Category::firstOrCreate(
+        ['name_ar' => 'المهارات الشخصية'],
+        ['name_en' => 'Personal', 'order' => 92, 'weight' => 1],
+    );
+    $digital = Category::firstOrCreate(
+        ['name_ar' => 'المهارات الرقمية'],
+        ['name_en' => 'Digital', 'order' => 91, 'weight' => 1],
+    );
+
+    // Chosen domain has a design but no badge image uploaded.
+    PassportDesign::create([
+        'journey_id'       => $journey->id,
+        'category_id'      => $personal->id,
+        'cover_color'      => '#111111',
+        'cover_image_path' => 'passports/design/personal-cover.jpg',
+        'badge_image_path' => null,
+    ]);
+    // Another domain on the same journey has a badge — used as fallback.
+    PassportDesign::create([
+        'journey_id'       => $journey->id,
+        'category_id'      => $digital->id,
+        'cover_color'      => '#222222',
+        'badge_image_path' => 'passports/design/fallback-badge.png',
+    ]);
+
+    $student = User::factory()->student()->create();
+    $record = PassportRecord::create([
+        'student_id'       => $student->id,
+        'category_id'      => $personal->id,
+        'has_badge'        => true,
+        'total_score'      => 100,
+        'score_percentage' => 100,
+        'issued_at'        => now(),
+        'badge_path'       => null,
+        'fields_json'      => ['student_name' => 'طالب', 'domain' => $personal->name_ar],
+    ]);
+
+    $this->actingAs($student, 'sanctum')
+        ->getJson('/api/v1/student/journey/passport')
+        ->assertOk()
+        ->assertJsonPath('data.has_badge', true)
+        ->assertJsonPath('data.badge_url', fn ($u) => is_string($u) && str_contains($u, 'fallback-badge.png'));
+
+    expect($record->fresh()->badge_path)->toBe('passports/design/fallback-badge.png');
+});

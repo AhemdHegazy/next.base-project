@@ -178,7 +178,7 @@ export default function AdminRolesPermissionsPage() {
                 >
                   <div>
                     <div className="font-medium capitalize">{role.name}</div>
-                    <div className="text-xs text-muted-foreground flex gap-1 mt-0.5 flex-wrap">
+                    <div className="text-xs text-muted-foreground pt-2flex gap-1 mt-0.5 flex-wrap">
                       {role.permissions.slice(0, 3).map((p) => (
                         <Badge key={p.id} variant="secondary" className="text-xs">{permissionArLabel(p.name)}</Badge>
                       ))}
@@ -236,7 +236,7 @@ export default function AdminRolesPermissionsPage() {
                     />
                     <div className="flex-1 min-w-0 text-right">
                       <div className="text-sm font-medium leading-tight" dir="ltr">{permissionEnLabel(perm.name)}</div>
-                      <div className="text-xs text-muted-foreground leading-tight mt-0.5">{permissionArLabel(perm.name)}</div>
+                      <div className="text-xs text-muted-foreground pt-2leading-tight mt-0.5">{permissionArLabel(perm.name)}</div>
                     </div>
                   </label>
                 );

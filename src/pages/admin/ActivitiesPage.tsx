@@ -138,7 +138,7 @@ export default function AdminActivitiesPage() {
                         <tr key={act.id} className="border-t hover:bg-muted/30 transition-colors admin-row-in" style={{ animationDelay: `${(si * 4 + ri) * 35}ms` }}>
                           <td className="px-4 py-3">
                             <div>{act.title_en}</div>
-                            <div className="text-xs text-muted-foreground">{act.title_ar}</div>
+                            <div className="text-xs text-muted-foreground pt-2">{act.title_ar}</div>
                           </td>
                           <td className="px-4 py-3"><span dir="ltr">{act.duration_minutes}</span> دقيقة</td>
                           <td className="px-4 py-3">

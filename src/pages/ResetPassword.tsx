@@ -54,7 +54,7 @@ const THEMES: Record<Role, {
 const VALID_ROLES: Role[] = ['student', 'teacher', 'manager', 'admin'];
 
 const ROLE_REDIRECT: Record<Role, string> = {
-  student: '/student',
+  student: '/dashboard',
   teacher: '/teacher',
   manager: '/manager',
   admin: '/admin',

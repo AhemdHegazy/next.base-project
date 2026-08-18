@@ -64,7 +64,7 @@ function MapNotice({
     >
       <Icon className="h-8 w-8 text-muted-foreground" aria-hidden />
       <p className="text-sm font-semibold">{title}</p>
-      <p className="max-w-sm text-xs text-muted-foreground">{body}</p>
+      <p className="max-w-sm text-xs text-muted-foreground pt-2">{body}</p>
       {onShowList && (
         <button
           type="button"

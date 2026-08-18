@@ -22,6 +22,7 @@ Each phase doc is a self-contained engineering brief. Hand them to Claude Code (
 | `06_PHASE_4_FRONTEND.md` | Phase 4 | React SPA structure, landing page, RTL Arabic, screens, state. |
 | `07_PHASE_5_ADMIN_ANALYTICS_DEPLOYMENT.md` | Phase 5 | Admin panel, reporting, testing, CI/CD, deployment. |
 | `08_CLAUDE_CODE_PROMPTS.md` | All | Copy-pasteable Claude Code prompts per phase. |
+| `screens/` | — | Visual reference for the shipped UI: 58 annotated screenshots of the facilitator (ميسر) and student (طالب) screens, each with its route, UI elements and the `src/` components that render it. Start at `screens/README.md`. |
 
 Recommended reading order: **00 → 01 → 02 → 03 → 04 → 05 → 06 → 07 → 08**  
 Recommended build order: prompts in `08`, executed sequentially.

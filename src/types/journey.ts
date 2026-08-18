@@ -67,7 +67,7 @@ export interface JourneySummary {
   title_en: string;
   /** Absolute points earning جواز المعرفة. null = the admin disabled issuance. */
   passport_threshold?: number | null;
-  /** Absolute points earning بادج المؤثر. null = the admin disabled issuance. */
+  /** Absolute points earning شارة المؤثر. null = the admin disabled issuance. */
   badge_threshold?: number | null;
 }
 
@@ -114,7 +114,8 @@ export const STATUS_COLOR: Record<string, string> = {
  */
 export const STEP_TYPE_LABELS: Record<string, string> = {
   step:                   'نشاط',
-  attendance:             'حضور (لقاء/ورشة/مجلس السفراء)',
+  attendance:             'حضور (لقاء/مجلس السفراء)',
+  attendance_workshop:    'حضور (ورشة)',
   reflection_ambassador:  'تأمل — مجالس السفراء',
   reflection_space:       'تأمل — مساحات التأمل',
   guided_reading:         'قراءة موجهة',

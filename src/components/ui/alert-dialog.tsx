@@ -3,6 +3,7 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { partitionDialogChildren } from "@/components/ui/dialog-layout";
 
 const AlertDialog = AlertDialogPrimitive.Root;
 
@@ -28,25 +29,33 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <AlertDialogPortal>
-    <AlertDialogOverlay />
-    {/* Flex container for perfect centering - immune to parent transforms */}
-    <div className="fixed inset-0 z-[201] flex items-center justify-center p-4 pointer-events-none">
-      <AlertDialogPrimitive.Content
-        dir="rtl"
-        ref={ref}
-        className={cn(
-          "relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden border bg-background shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg pointer-events-auto",
-          className,
-        )}
-        {...props}
-      >
-        <div className="dialog-body nice-scrollbar" style={{ minHeight: "35px" }}>{children}</div>
-      </AlertDialogPrimitive.Content>
-    </div>
-  </AlertDialogPortal>
-));
+>(({ className, children, ...props }, ref) => {
+  const { headers, body, footers } = partitionDialogChildren(children);
+
+  return (
+    <AlertDialogPortal>
+      <AlertDialogOverlay />
+      {/* Flex container for perfect centering - immune to parent transforms */}
+      <div className="fixed inset-0 z-[201] flex items-center justify-center p-4 pointer-events-none">
+        <AlertDialogPrimitive.Content
+          dir="rtl"
+          ref={ref}
+          className={cn(
+            "relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden border bg-background shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg pointer-events-auto",
+            className,
+          )}
+          {...props}
+        >
+          <div className="dialog-shell">
+            {headers}
+            <div className="dialog-scroll nice-scrollbar" style={{ minHeight: "35px" }}>{body}</div>
+            {footers}
+          </div>
+        </AlertDialogPrimitive.Content>
+      </div>
+    </AlertDialogPortal>
+  );
+});
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName;
 
 const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (

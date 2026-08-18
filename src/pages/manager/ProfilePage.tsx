@@ -86,7 +86,7 @@ export default function ManagerProfilePage() {
           <div>
             <p className="text-lg font-semibold">{profile?.name ?? '—'}</p>
             <p className="text-sm text-muted-foreground">{profile?.email ?? '—'}</p>
-            {profile?.area && <p className="text-xs text-muted-foreground">{profile.area.name_ar} {profile.department ? `— ${profile.department.name_ar}` : ''}</p>}
+            {profile?.area && <p className="text-xs text-muted-foreground pt-2">{profile.area.name_ar} {profile.department ? `— ${profile.department.name_ar}` : ''}</p>}
           </div>
         </div>
 

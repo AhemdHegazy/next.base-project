@@ -3,12 +3,14 @@
 use App\Jobs\CheckPassportEligibility;
 use App\Models\Activity;
 use App\Models\AssessmentAttempt;
+use App\Models\AttemptCategoryScore;
 use App\Models\AttemptSkillScore;
 use App\Models\CareerPath;
 use App\Models\Category;
 use App\Models\Journey;
 use App\Models\JourneyPhase;
 use App\Models\JourneyStation;
+use App\Models\Level;
 use App\Models\PassportRecord;
 use App\Models\Skill;
 use App\Models\StepSubmission;
@@ -167,6 +169,60 @@ test('the compass payload carries the top skills of a completed pre-assessment',
         ->assertJsonPath('data.top_skills.0.skill_name_ar', 'الإبداع والابتكار')
         ->assertJsonPath('data.top_skills.0.current_level_label', 'مؤثر')
         ->assertJsonPath('data.top_skills.1.current_level_label', 'مبتدئ');
+});
+
+test('compass categories resolve scores from assessment_pre steps', function () {
+    Activity::create([
+        'journey_id'  => $this->journey->id,
+        'phase_id'    => $this->compassStep->phase_id,
+        'station_id'  => $this->compassStep->station_id,
+        'title_ar'    => 'القياس القبلي', 'title_en' => 'Pre-assessment',
+        'type'        => 'assessment_pre',
+        'is_active'   => true, 'order' => 0,
+        'config_json' => ['assessment_id' => 1, 'assessment_type' => 'pre'],
+    ]);
+
+    $level = Level::create([
+        'name_ar' => 'متوسط', 'name_en' => 'Mid', 'color' => '#86A15A',
+        'min_score' => 0, 'max_score' => 100, 'order' => 1,
+        'type' => 'category', 'category_id' => $this->digital->id,
+    ]);
+
+    $attempt = AssessmentAttempt::create([
+        'student_id'    => $this->student->id,
+        'assessment_id' => 1,
+        'started_at'    => now(),
+        'completed_at'  => now(),
+        'status'        => 'completed',
+    ]);
+
+    AttemptCategoryScore::create([
+        'attempt_id'       => $attempt->id,
+        'category_id'      => $this->digital->id,
+        'total_points'     => 40,
+        'earned_points'    => 28,
+        'score_percentage' => 70,
+        'level_id'         => $level->id,
+    ]);
+    AttemptCategoryScore::create([
+        'attempt_id'       => $attempt->id,
+        'category_id'      => $this->mental->id,
+        'total_points'     => 40,
+        'earned_points'    => 12,
+        'score_percentage' => 30,
+        'level_id'         => null,
+    ]);
+
+    $this->actingAs($this->student, 'sanctum');
+
+    $this->getJson("/api/v1/student/journey/steps/{$this->compassStep->id}")
+        ->assertOk()
+        ->assertJsonPath('data.compass.top_category_id', $this->digital->id)
+        ->assertJsonPath('data.compass.categories.0.category_id', $this->digital->id)
+        ->assertJsonPath('data.compass.categories.0.earned_points', 28)
+        ->assertJsonPath('data.compass.categories.0.level.name_ar', 'متوسط')
+        ->assertJsonPath('data.compass.categories.0.level.color', '#86A15A')
+        ->assertJsonPath('data.activity.config.compass.categories.0.earned_points', 28);
 });
 
 // ─── Student: submit ──────────────────────────────────────────────────────────

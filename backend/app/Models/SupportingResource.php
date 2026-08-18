@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
@@ -17,7 +18,7 @@ class SupportingResource extends Model
     ];
 
     protected $fillable = [
-        'title_ar', 'title_en', 'type', 'description_ar',
+        'title_ar', 'title_en', 'type', 'category_id', 'description_ar',
         'url', 'file_path', 'body_markdown',
         'order', 'is_published',
         'visible_to_students', 'visible_to_teachers',
@@ -50,6 +51,12 @@ class SupportingResource extends Model
     public function files(): HasMany
     {
         return $this->hasMany(SupportingResourceFile::class, 'resource_id')->orderBy('order');
+    }
+
+    /** The skill domain (مجال) this item is filed under, or null for "عام". */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 
     public function getFileUrlAttribute(): ?string
@@ -140,6 +147,15 @@ class SupportingResource extends Model
             'title_ar'            => $this->title_ar,
             'title_en'            => $this->title_en,
             'type'                => $this->type,
+            'category_id'         => $this->category_id,
+            'category'            => $this->relationLoaded('category') && $this->category
+                ? [
+                    'id'      => $this->category->id,
+                    'name_ar' => $this->category->name_ar,
+                    'name_en' => $this->category->name_en,
+                    'color'   => $this->category->color,
+                ]
+                : null,
             'description_ar'      => $this->description_ar,
             'url'                 => $this->url,
             'file_url'            => $this->file_url,

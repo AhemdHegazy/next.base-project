@@ -114,7 +114,7 @@ export default function TeacherJourneyDashboard() {
                         <div className="h-2 w-20 rounded-full bg-muted overflow-hidden">
                           <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(s.score_percentage, 100)}%` }} />
                         </div>
-                        <span className="text-xs text-muted-foreground">{s.score_percentage}%</span>
+                        <span className="text-xs text-muted-foreground pt-2">{s.score_percentage}%</span>
                       </div>
                     </TableCell>
                     <TableCell>

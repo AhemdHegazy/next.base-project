@@ -53,7 +53,7 @@ export const FormSelect = React.forwardRef<HTMLSelectElement, FormSelectProps>(
           </p>
         )}
         {helperText && !shouldShowError && (
-          <p id={`${props.id}-helper`} className="text-xs text-muted-foreground">
+          <p id={`${props.id}-helper`} className="text-xs text-muted-foreground pt-2">
             {helperText}
           </p>
         )}

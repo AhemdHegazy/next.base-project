@@ -1,7 +1,7 @@
-# MASTER PROMPT — جواز المعرفة & البادج redesign (run order + shared context)
+# MASTER PROMPT — جواز المعرفة & الشارة redesign (run order + shared context)
 
 > Index for four Claude Code prompts that redesign the **passport (جواز المعرفة المهاري)** and **badge
-> (بادج المؤثر المهاري)**. Run each prompt file **in order**, one Claude Code session per file, verifying
+> (شارة المؤثر المهاري)**. Run each prompt file **in order**, one Claude Code session per file, verifying
 > (`php artisan test`, `vendor/bin/pint`, `composer analyze`, `npm run build`, ESLint) before moving on.
 > Repo root: `D:\Projects\Devolopment\bis.socitiesskill`.
 

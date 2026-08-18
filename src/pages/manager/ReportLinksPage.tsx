@@ -47,7 +47,7 @@ export default function ManagerReportLinksPage() {
             </div>
             <div>
               <p className="text-base font-medium text-foreground">لا توجد تقارير</p>
-              <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">ستظهر روابط التقارير هنا عند إضافتها</p>
+              <p className="text-sm text-muted-foreground mt-1">ستظهر روابط التقارير هنا عند إضافتها</p>
             </div>
           </div>
         ) : (
@@ -59,7 +59,7 @@ export default function ManagerReportLinksPage() {
                   <h3 className="font-semibold text-sm leading-tight text-right flex-1">{item.title}</h3>
                 </div>
                 {item.description && (
-                  <p className="text-xs text-muted-foreground leading-relaxed text-right">{item.description}</p>
+                  <p className="text-xs text-muted-foreground pt-2leading-relaxed text-right">{item.description}</p>
                 )}
                 <Button asChild className="w-full mt-auto" size="sm">
                   <a href={item.link} target="_blank" rel="noopener noreferrer">

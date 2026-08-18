@@ -29,23 +29,40 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { FileDropzone } from '@/components/ui/file-dropzone';
+import { AudioUpload } from '@/components/ui/audio-upload';
 import { ImageDropzone, type ImageItem, type ExistingImage } from '@/components/ui/image-dropzone';
-import { RESOURCE_TYPE_LABELS, type ResourceType, type SupportingResource } from '@/types/resource';
+import {
+  RESOURCE_TYPE_LABELS,
+  type PodcastSource, type ResourceType, type SupportingResource, type UploadedAudio,
+} from '@/types/resource';
+import type { SkillDomain } from '@/pages/admin/CategoriesPage';
 import { useEnglishFields } from '@/hooks/useEnglishFields';
+
+/** Sentinel for the optional المجال select — shadcn Select forbids an empty-string value. */
+const NO_CATEGORY = 'none';
+/** Sentinel for the "كل المجالات" filter option, for the same reason. */
+const ALL_CATEGORIES = 'all';
 
 interface FormState {
   id: number | null;
   title_ar: string;
   title_en: string;
   type: ResourceType;
+  /** Category id as a string, or NO_CATEGORY. */
+  category_id: string;
   description_ar: string;
   url: string;
   body_markdown: string;
   is_published: boolean;
+  visible_to_students: boolean;
+  visible_to_teachers: boolean;
   order: number;
   file: File | null;
   existing_file_name?: string | null;
   existing_file_url?: string | null;
+  podcast_source: PodcastSource;
+  /** Audio already staged on the server by AudioUpload; null until one is uploaded. */
+  audio: UploadedAudio | null;
   images: ImageItem[];
   existing_images: ExistingImage[];
   removed_image_ids: Array<number | string>;
@@ -56,14 +73,19 @@ const emptyForm: FormState = {
   title_ar: '',
   title_en: '',
   type: 'video_youtube',
+  category_id: NO_CATEGORY,
   description_ar: '',
   url: '',
   body_markdown: '',
   is_published: true,
+  visible_to_students: true,
+  visible_to_teachers: false,
   order: 0,
   file: null,
   existing_file_name: null,
   existing_file_url: null,
+  podcast_source: 'link',
+  audio: null,
   images: [],
   existing_images: [],
   removed_image_ids: [],
@@ -81,12 +103,18 @@ const detectDir = (text?: string | null): 'rtl' | 'ltr' => {
 export default function WorkshopsPage() {
   const { enabled: enFields } = useEnglishFields();
   const [items, setItems] = useState<SupportingResource[]>([]);
+  const [categories, setCategories] = useState<SkillDomain[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [filterCategoryId, setFilterCategoryId] = useState<string>(ALL_CATEGORIES);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [deleteTarget, setDeleteTarget] = useState<SupportingResource | null>(null);
   const [saving, setSaving] = useState(false);
+  // Byte-level progress of the multipart save, so a 100MB PDF shows movement
+  // instead of a button that sits on "جارٍ الحفظ…" for a minute.
+  const [saveProgress, setSaveProgress] = useState<number | null>(null);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [reordering, setReordering] = useState(false);
@@ -102,24 +130,46 @@ export default function WorkshopsPage() {
       const data = (res.data as { data: SupportingResource[] }).data ?? (res.data as unknown as SupportingResource[]);
       setItems(Array.isArray(data) ? data : []);
     } catch {
-      toast.error('فشل تحميل الورش');
+      toast.error('فشل تحميل المادة الإثرائية');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  // The domains that populate both the filter and the form's المجال select.
+  const loadCategories = useCallback(async () => {
+    try {
+      const res = await adminApi.categories.list();
+      const payload = res.data as unknown as SkillDomain[] | { data: SkillDomain[] };
+      setCategories(Array.isArray(payload) ? payload : payload.data ?? []);
+    } catch {
+      toast.error('فشل تحميل المجالات');
+    }
+  }, []);
 
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadCategories(); }, [loadCategories]);
+
+  // Both filters run client-side: the page already pulls the whole list (per_page 100)
+  // and filters titles here, so narrowing by domain needs no extra request.
   const filtered = useMemo(
-    () => items.filter(i =>
-      !search || i.title_ar.toLowerCase().includes(search.toLowerCase()),
-    ),
-    [items, search],
+    () => items.filter(i => {
+      if (search && !i.title_ar.toLowerCase().includes(search.toLowerCase())) return false;
+      if (filterCategoryId === ALL_CATEGORIES) return true;
+      if (filterCategoryId === NO_CATEGORY) return !i.category_id;
+      return i.category_id === Number(filterCategoryId);
+    }),
+    [items, search, filterCategoryId],
   );
 
   const openCreate = () => {
-    setForm(emptyForm);
+    // Pre-select the filtered domain so adding inside a filtered view is one less click.
+    setForm({
+      ...emptyForm,
+      category_id: filterCategoryId === ALL_CATEGORIES ? NO_CATEGORY : filterCategoryId,
+    });
     setFieldErrors({});
+    setUploadingAudio(false);
     setArticleDir('rtl');
     setDialogOpen(true);
   };
@@ -130,14 +180,20 @@ export default function WorkshopsPage() {
       title_ar: r.title_ar,
       title_en: r.title_en ?? '',
       type: r.type,
+      category_id: r.category_id ? String(r.category_id) : NO_CATEGORY,
       description_ar: r.description_ar ?? '',
       url: r.url ?? '',
       body_markdown: r.body_markdown ?? '',
       is_published: r.is_published,
+      visible_to_students: r.visible_to_students ?? true,
+      visible_to_teachers: r.visible_to_teachers ?? false,
       order: r.order,
       file: null,
       existing_file_name: r.file_url ? r.file_url.split('/').pop() ?? null : null,
       existing_file_url: r.file_url ?? null,
+      // A stored file wins: dual-source types keep exactly one of link/file.
+      podcast_source: (r.type === 'podcast' || r.type === 'journey_workshop') && r.file_url ? 'file' : 'link',
+      audio: null,
       images: [],
       existing_images: r.files.map(f => ({
         id: f.id,
@@ -147,20 +203,37 @@ export default function WorkshopsPage() {
       removed_image_ids: [],
     });
     setFieldErrors({});
+    setUploadingAudio(false);
     setArticleDir(detectDir(r.body_markdown));
     setDialogOpen(true);
   };
 
   const save = async () => {
     setSaving(true);
+    setSaveProgress(form.file || form.images.length > 0 ? 0 : null);
     const fd = new FormData();
     fd.append('title_ar', form.title_ar);
     if (form.title_en) fd.append('title_en', form.title_en);
     fd.append('type', form.type);
+    // Empty string, not omitted: an edit that clears the domain must reach the backend,
+    // which collapses '' back to null.
+    fd.append('category_id', form.category_id === NO_CATEGORY ? '' : form.category_id);
     if (form.description_ar) fd.append('description_ar', form.description_ar);
-    if (form.url) fd.append('url', form.url);
+    if (form.type === 'podcast' || form.type === 'journey_workshop') {
+      fd.append('podcast_source', form.podcast_source);
+      // Only send audio_path when a new file was staged — omitting it on edit tells the
+      // backend to keep the audio already attached.
+      if (form.type === 'podcast' && form.podcast_source === 'file' && form.audio) {
+        fd.append('audio_path', form.audio.path);
+      }
+    }
+    if (form.url && !((form.type === 'podcast' || form.type === 'journey_workshop') && form.podcast_source === 'file')) {
+      fd.append('url', form.url);
+    }
     if (form.body_markdown) fd.append('body_markdown', form.body_markdown);
     fd.append('is_published', form.is_published ? '1' : '0');
+    fd.append('visible_to_students', form.visible_to_students ? '1' : '0');
+    fd.append('visible_to_teachers', form.visible_to_teachers ? '1' : '0');
     fd.append('order', String(form.order));
     if (form.file) fd.append('file', form.file);
     form.images.forEach(img => fd.append('images[]', img.file));
@@ -168,20 +241,23 @@ export default function WorkshopsPage() {
       form.removed_image_ids.forEach(id => fd.append('removed_image_ids[]', String(id)));
     }
 
+    const onProgress = (percent: number) => setSaveProgress(percent);
+
     try {
       if (form.id) {
-        await adminApi.supportingResources.update(form.id, fd);
-        toast.success('تم تحديث الورشة');
+        await adminApi.supportingResources.update(form.id, fd, { onProgress });
+        toast.success('تم تحديث المادة الإثرائية');
       } else {
-        await adminApi.supportingResources.create(fd);
-        toast.success('تمت إضافة الورشة');
+        await adminApi.supportingResources.create(fd, { onProgress });
+        toast.success('تمت إضافة المادة الإثرائية');
       }
       setDialogOpen(false);
       load();
     } catch (err) {
-      handleFormError(err, setFieldErrors, 'فشل حفظ الورشة');
+      handleFormError(err, setFieldErrors, 'فشل حفظ المادة الإثرائية');
     } finally {
       setSaving(false);
+      setSaveProgress(null);
     }
   };
 
@@ -189,7 +265,7 @@ export default function WorkshopsPage() {
     if (!deleteTarget) return;
     try {
       await adminApi.supportingResources.remove(deleteTarget.id);
-      toast.success('تم حذف الورشة');
+      toast.success('تم حذف المادة الإثرائية');
       setDeleteTarget(null);
       load();
     } catch {
@@ -231,8 +307,13 @@ export default function WorkshopsPage() {
     }
   };
 
-  const needsUrl = form.type === 'video_youtube' || form.type === 'podcast' || form.type === 'link';
-  const needsFile = form.type === 'pdf' || form.type === 'study';
+  const isPodcast = form.type === 'podcast';
+  const isJourneyWorkshop = form.type === 'journey_workshop';
+  const isDualSource = isPodcast || isJourneyWorkshop;
+  const dualFromFile = isDualSource && form.podcast_source === 'file';
+  const podcastFromFile = isPodcast && dualFromFile;
+  const needsUrl = form.type === 'video_youtube' || form.type === 'link' || (isDualSource && !dualFromFile);
+  const needsFile = form.type === 'pdf' || form.type === 'study' || (isJourneyWorkshop && dualFromFile);
   const needsBody = form.type === 'article';
   const needsImages = form.type === 'image';
 
@@ -241,7 +322,7 @@ export default function WorkshopsPage() {
       <div className="space-y-6" dir="rtl">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold">الورش</h1>
+            <h1 className="text-2xl font-bold">المادة الإثرائية</h1>
             <p className="text-muted-foreground text-sm mt-1">المرفقات المساندة للطلاب (فيديو · بودكاست · صور · مقالات · دراسات)</p>
           </div>
           <Button onClick={openCreate}>
@@ -260,6 +341,16 @@ export default function WorkshopsPage() {
               className="pr-9"
             />
           </div>
+          <Select value={filterCategoryId} onValueChange={setFilterCategoryId}>
+            <SelectTrigger className="w-[200px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_CATEGORIES}>كل المجالات</SelectItem>
+              <SelectItem value={NO_CATEGORY}>بدون مجال</SelectItem>
+              {categories.map(c => (
+                <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <p className="text-xs text-muted-foreground pt-2flex items-center gap-1">
             <GripVertical className="h-3 w-3" />
             اسحب الصفوف لإعادة الترتيب
@@ -277,6 +368,7 @@ export default function WorkshopsPage() {
                   <TableHead className="text-right w-10"></TableHead>
                   <TableHead className="text-right">العنوان</TableHead>
                   <TableHead className="text-right">النوع</TableHead>
+                  <TableHead className="text-right">المجال</TableHead>
                   <TableHead className="text-right">الحالة</TableHead>
                   <TableHead className="text-right">الترتيب</TableHead>
                   <TableHead className="text-right">الإجراءات</TableHead>
@@ -285,7 +377,7 @@ export default function WorkshopsPage() {
               <TableBody>
                 {filtered.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                       لا توجد ورش بعد
                     </TableCell>
                   </TableRow>
@@ -311,6 +403,20 @@ export default function WorkshopsPage() {
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline">{RESOURCE_TYPE_LABELS[r.type] ?? r.type}</Badge>
+                    </TableCell>
+                    <TableCell>
+                      {r.category ? (
+                        <Badge
+                          variant="outline"
+                          style={r.category.color
+                            ? { borderColor: r.category.color, color: r.category.color }
+                            : undefined}
+                        >
+                          {r.category.name_ar}
+                        </Badge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant={r.is_published ? 'default' : 'secondary'}>
@@ -343,7 +449,7 @@ export default function WorkshopsPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent dir="rtl" className="mmmax-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{form.id ? 'تعديل الورشة' : 'إضافة ورشة'}</DialogTitle>
+            <DialogTitle>{form.id ? 'تعديل المادة الإثرائية' : 'إضافة ورشة'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1">
@@ -398,6 +504,33 @@ export default function WorkshopsPage() {
             </div>
 
             <div className="space-y-1">
+              <Label>المجال (اختياري)</Label>
+              <Select
+                value={form.category_id}
+                onValueChange={(v) => { clearFieldError('category_id'); setForm({ ...form, category_id: v }); }}
+              >
+                <SelectTrigger className={cn(fieldErrors.category_id && 'border-destructive')}>
+                  <SelectValue placeholder="اختر المجال" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_CATEGORY}>بدون مجال (عام)</SelectItem>
+                  {categories.map(c => (
+                    <SelectItem key={c.id} value={String(c.id)}>
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border shrink-0"
+                          style={{ background: c.color ?? 'transparent' }}
+                        />
+                        {c.name_ar}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldError msg={fieldErrors.category_id} />
+            </div>
+
+            <div className="space-y-1">
               <Label>الوصف</Label>
               <Textarea
                 rows={3}
@@ -405,6 +538,66 @@ export default function WorkshopsPage() {
                 onChange={e => setForm({ ...form, description_ar: e.target.value })}
               />
             </div>
+
+            {isDualSource && (
+              <div className="space-y-2">
+                <Label>{isJourneyWorkshop ? 'مصدر محتوى الورشة *' : 'مصدر البودكاست *'}</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(isJourneyWorkshop
+                    ? ([
+                        { value: 'link', label: 'رابط خارجي', hint: 'يفتح في تبويب جديد للطالب' },
+                        { value: 'file', label: 'ملف PDF', hint: 'ارفع ملف الورشة من جهازك' },
+                      ] as const)
+                    : ([
+                        { value: 'link', label: 'رابط خارجي', hint: 'سبوتيفاي · ساوندكلاود · رابط MP3' },
+                        { value: 'file', label: 'ملف صوتي', hint: 'ارفع الحلقة من جهازك' },
+                      ] as const)
+                  ).map(opt => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        clearFieldError('url');
+                        clearFieldError('audio_path');
+                        clearFieldError('file');
+                        setForm(prev => ({ ...prev, podcast_source: opt.value, file: null }));
+                      }}
+                      className={cn(
+                        'rounded-lg border p-3 text-right transition-all',
+                        form.podcast_source === opt.value
+                          ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                          : 'hover:border-primary/50 hover:bg-muted/50',
+                      )}
+                    >
+                      <div className="text-sm font-medium">{opt.label}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">{opt.hint}</div>
+                    </button>
+                  ))}
+                </div>
+                <FieldError msg={fieldErrors.podcast_source} />
+              </div>
+            )}
+
+            {podcastFromFile && (
+              <div className="space-y-2">
+                <Label>الملف الصوتي *</Label>
+                <AudioUpload
+                  value={form.audio}
+                  existing={
+                    form.existing_file_url
+                      ? { name: form.existing_file_name ?? 'الملف الحالي', url: form.existing_file_url }
+                      : null
+                  }
+                  onChange={(audio) => {
+                    clearFieldError('audio_path');
+                    setForm(prev => ({ ...prev, audio }));
+                  }}
+                  onUploadingChange={setUploadingAudio}
+                  maxSizeMB={50}
+                  error={fieldErrors.audio_path}
+                />
+              </div>
+            )}
 
             {needsUrl && (
               <div className="space-y-1">
@@ -414,15 +607,27 @@ export default function WorkshopsPage() {
                   className={cn(fieldErrors.url && 'border-destructive')}
                   value={form.url}
                   onChange={e => { clearFieldError('url'); setForm({ ...form, url: e.target.value }); }}
-                  placeholder={form.type === 'video_youtube' ? 'https://www.youtube.com/watch?v=...' : 'https://...'}
+                  placeholder={
+                    form.type === 'video_youtube' ? 'https://www.youtube.com/watch?v=...'
+                      : isPodcast ? 'https://open.spotify.com/episode/... أو https://.../episode.mp3'
+                      : 'https://...'
+                  }
                 />
+                {isPodcast && (
+                  <p className="text-xs text-muted-foreground">
+                    روابط سبوتيفاي وساوندكلاود وآبل بودكاست ويوتيوب تُعرض داخل الصفحة، وروابط MP3 المباشرة تُشغَّل في المشغّل. أي رابط آخر يظهر كزر فتح.
+                  </p>
+                )}
                 <FieldError msg={fieldErrors.url} />
               </div>
             )}
 
             {needsFile && (
               <div className="space-y-2">
-                <Label>ملف {form.type === 'pdf' ? 'PDF' : 'الدراسة'}</Label>
+                <Label>
+                  ملف {form.type === 'study' ? 'الدراسة' : 'PDF'}
+                  {(form.type === 'pdf' || form.type === 'journey_workshop') ? ' *' : ''}
+                </Label>
                 <FileDropzone
                   value={form.file}
                   existingFile={
@@ -431,9 +636,13 @@ export default function WorkshopsPage() {
                       : null
                   }
                   onChange={f => { clearFieldError('file'); setForm({ ...form, file: f }); }}
-                  accept={form.type === 'pdf' ? '.pdf,application/pdf' : '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
-                  maxSizeMB={20}
-                  label={form.type === 'pdf' ? 'اسحب ملف PDF هنا أو انقر للاختيار' : 'اسحب ملف الدراسة هنا أو انقر للاختيار'}
+                  accept={form.type === 'study'
+                    ? '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                    : '.pdf,application/pdf'}
+                  maxSizeMB={100}
+                  label={form.type === 'study'
+                    ? 'اسحب ملف الدراسة هنا أو انقر للاختيار'
+                    : 'اسحب ملف PDF هنا أو انقر للاختيار'}
                   error={fieldErrors.file}
                 />
                 <FieldError msg={fieldErrors.file} />
@@ -504,7 +713,7 @@ export default function WorkshopsPage() {
               </div>
             )}
 
-            <div className="rounded-lg border bg-muted/30 p-3">
+            <div className="rounded-lg border bg-muted/30 p-3 space-y-3">
               <label
                 htmlFor="is_published"
                 className="flex items-center gap-3 cursor-pointer select-none"
@@ -515,21 +724,55 @@ export default function WorkshopsPage() {
                   onCheckedChange={(c) => setForm({ ...form, is_published: !!c })}
                 />
                 <div className="flex-1">
-                  <div className="text-sm font-medium">منشورة (تظهر للطلاب)</div>
+                  <div className="text-sm font-medium">منشورة</div>
                   <div className="text-xs text-muted-foreground pt-2">
-                    عند التفعيل، ستظهر هذه الورشة في صفحة الطالب فور الحفظ
+                    عند التفعيل، تظهر المادة للأدوار المحددة أدناه
                   </div>
                 </div>
                 <Badge variant={form.is_published ? 'default' : 'secondary'}>
                   {form.is_published ? 'منشور' : 'مسودة'}
                 </Badge>
               </label>
+
+              <div className="border-t pt-3 space-y-2">
+                <div className="text-xs font-medium text-muted-foreground">تظهر لـ</div>
+                <label
+                  htmlFor="visible_to_students"
+                  className="flex items-center gap-3 cursor-pointer select-none"
+                >
+                  <Checkbox
+                    id="visible_to_students"
+                    checked={form.visible_to_students}
+                    onCheckedChange={(c) => setForm({ ...form, visible_to_students: !!c })}
+                  />
+                  <span className="text-sm">طلاب</span>
+                </label>
+                <label
+                  htmlFor="visible_to_teachers"
+                  className="flex items-center gap-3 cursor-pointer select-none"
+                >
+                  <Checkbox
+                    id="visible_to_teachers"
+                    checked={form.visible_to_teachers}
+                    onCheckedChange={(c) => setForm({ ...form, visible_to_teachers: !!c })}
+                  />
+                  <span className="text-sm">ميسرون</span>
+                </label>
+              </div>
             </div>
 
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>إلغاء</Button>
-            <Button onClick={save} disabled={saving}>{saving ? 'جارٍ الحفظ…' : 'حفظ'}</Button>
+            {/* The audio is referenced by the path the upload returns, so saving before it
+                lands would store a reference to nothing. */}
+            <Button onClick={save} disabled={saving || uploadingAudio}>
+              {saving
+                ? (saveProgress !== null && saveProgress < 100
+                    ? `جارٍ الرفع… ${saveProgress}%`
+                    : 'جارٍ الحفظ…')
+                : uploadingAudio ? 'جارٍ رفع الملف…' : 'حفظ'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -537,7 +780,7 @@ export default function WorkshopsPage() {
       <AlertDialog open={!!deleteTarget} onOpenChange={v => !v && setDeleteTarget(null)}>
         <AlertDialogContent dir="rtl">
           <AlertDialogHeader>
-            <AlertDialogTitle>حذف الورشة</AlertDialogTitle>
+            <AlertDialogTitle>حذف المادة الإثرائية</AlertDialogTitle>
             <AlertDialogDescription>
               هل أنت متأكد من حذف "{deleteTarget?.title_ar}"؟
             </AlertDialogDescription>

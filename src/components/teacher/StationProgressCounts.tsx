@@ -91,7 +91,7 @@ export function StationProgressCounts({
             {phase.stations.map(station => (
               <div key={station.id} className="pr-3 border-r-2 border-muted space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">{station.title_ar}</span>
+                  <span className="text-xs text-muted-foreground pt-2">{station.title_ar}</span>
                   <CountRow counts={station.counts} />
                 </div>
                 <StepChips steps={station.steps} />
@@ -102,7 +102,7 @@ export function StationProgressCounts({
                 so they must be rendered here for the numbers to reconcile. */}
             {phase.activities && phase.activities.length > 0 && (
               <div className="pr-3 border-r-2 border-muted space-y-1.5">
-                <span className="text-xs text-muted-foreground">أنشطة المرحلة</span>
+                <span className="text-xs text-muted-foreground pt-2">أنشطة المرحلة</span>
                 <StepChips steps={phase.activities} />
               </div>
             )}

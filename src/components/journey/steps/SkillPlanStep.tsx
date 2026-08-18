@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
   Award,
@@ -37,12 +37,25 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { FieldError } from '@/components/ui/field-error';
 import { handleFormError } from '@/lib/handle-form-error';
 import { cn } from '@/lib/utils';
 import {
   PLAN_ITEM_TYPE_LABELS,
+  PLAN_ITEM_TYPES_WITH_CATEGORY,
+  SECTION_ADD_BUTTON_LABELS,
   SECTION_GROUPS,
+  SECTION_MODAL_TITLES,
   type AssessmentCategoryScore,
   type AssessmentSummary,
   type Plan,
@@ -74,7 +87,7 @@ const FIELD_SOURCE: Record<'goal' | 'activity' | 'period' | 'support' | 'indicat
   goal: 'goals_selection',
   activity: 'followup_activities',
   period: null,
-  support: 'guidelines',
+  support: null, // guidelines section retired
   indicator: 'followup_future_steps',
 };
 
@@ -88,7 +101,7 @@ interface Props {
   planOptions: PlanOptions | null;
 }
 
-type SectionDraft = { item_type: PlanItemType; description: string };
+type SectionDraft = { item_type: PlanItemType; category_id: number | null; description: string };
 type WorkDraft = {
   category_id: number | null;
   skill_id: number | null;
@@ -99,7 +112,9 @@ type WorkDraft = {
   indicator: string;
 };
 
-const emptySectionDraft: SectionDraft = { item_type: 'strengths_point', description: '' };
+const emptySectionDraft: SectionDraft = { item_type: 'strengths_point', category_id: null, description: '' };
+
+const needsSectionCategory = (type: PlanItemType) => PLAN_ITEM_TYPES_WITH_CATEGORY.includes(type);
 const emptyWorkDraft: WorkDraft = {
   category_id: null,
   skill_id: null,
@@ -205,6 +220,12 @@ export default function SkillPlanStep({
   const [savingSection, setSavingSection] = useState(false);
   const [savingWork, setSavingWork] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: 'section'; item: PlanSection }
+    | { kind: 'work'; item: PlanWork }
+    | null
+  >(null);
 
   const clearSectionFieldError = (f: string) =>
     setSectionErrors(p => { const n = { ...p }; delete n[f]; return n; });
@@ -215,7 +236,11 @@ export default function SkillPlanStep({
     setSectionErrors({});
     setSectionDialog({
       open: true,
-      draft: { ...emptySectionDraft, item_type: itemType ?? 'strengths_point' },
+      draft: {
+        ...emptySectionDraft,
+        item_type: itemType ?? 'strengths_point',
+        category_id: null,
+      },
       editing: null,
     });
   };
@@ -223,7 +248,11 @@ export default function SkillPlanStep({
     setSectionErrors({});
     setSectionDialog({
       open: true,
-      draft: { item_type: s.item_type, description: s.description ?? '' },
+      draft: {
+        item_type: s.item_type,
+        category_id: s.category_id ?? null,
+        description: s.description ?? '',
+      },
       editing: s,
     });
   };
@@ -252,18 +281,26 @@ export default function SkillPlanStep({
   const closeWorkDialog = () => setWorkDialog(d => ({ ...d, open: false }));
 
   const saveSection = async () => {
+    const type = sectionDialog.draft.item_type;
+    if (needsSectionCategory(type) && !sectionDialog.draft.category_id) {
+      setSectionErrors({ category_id: 'يجب اختيار المجال' });
+      toast.error('يوجد أخطاء في البيانات');
+      return;
+    }
+
     setSavingSection(true);
     try {
       const payload = {
-        item_type: sectionDialog.draft.item_type,
+        item_type: type,
+        category_id: needsSectionCategory(type) ? sectionDialog.draft.category_id : null,
         description: sectionDialog.draft.description,
       };
       if (sectionDialog.editing) {
         await studentApi.skillPlan.sections.update(step.id, sectionDialog.editing.id, payload);
-        toast.success('تم تحديث القسم');
+        toast.success('تم التحديث بنجاح');
       } else {
         await studentApi.skillPlan.sections.create(step.id, payload);
-        toast.success('تمت إضافة القسم');
+        toast.success('تمت الإضافة بنجاح');
       }
       // The submit complaint about this item_type is now satisfied — drop it rather
       // than leaving a stale red message above a section the student just filled.
@@ -292,43 +329,43 @@ export default function SkillPlanStep({
       };
       if (workDialog.editing) {
         await studentApi.skillPlan.works.update(step.id, workDialog.editing.id, payload);
-        toast.success('تم تحديث صف العمل');
+        toast.success('تم تحديث خطة العمل');
       } else {
         await studentApi.skillPlan.works.create(step.id, payload);
-        toast.success('تمت إضافة صف العمل');
+        toast.success('تمت إضافة خطة العمل');
       }
       setSubmitErrors(p => { const n = { ...p }; delete n.works; delete n.plan; return n; });
       closeWorkDialog();
       onRefresh();
     } catch (err) {
       console.error(err);
-      handleFormError(err, setWorkErrors, 'فشل حفظ صف العمل');
+      handleFormError(err, setWorkErrors, 'فشل حفظ خطة العمل');
     } finally {
       setSavingWork(false);
     }
   };
 
-  const deleteSection = async (s: PlanSection) => {
-    if (!window.confirm('هل تريد حذف هذا القسم؟')) return;
-    try {
-      await studentApi.skillPlan.sections.remove(step.id, s.id);
-      toast.success('تم حذف القسم');
-      onRefresh();
-    } catch (err) {
-      console.error(err);
-      toast.error('فشل حذف القسم');
-    }
-  };
+  const askDeleteSection = (s: PlanSection) => setDeleteTarget({ kind: 'section', item: s });
+  const askDeleteWork = (w: PlanWork) => setDeleteTarget({ kind: 'work', item: w });
 
-  const deleteWork = async (w: PlanWork) => {
-    if (!window.confirm('هل تريد حذف صف العمل هذا؟')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await studentApi.skillPlan.works.remove(step.id, w.id);
-      toast.success('تم حذف صف العمل');
+      if (deleteTarget.kind === 'section') {
+        await studentApi.skillPlan.sections.remove(step.id, deleteTarget.item.id);
+        toast.success('تم الحذف بنجاح');
+      } else {
+        await studentApi.skillPlan.works.remove(step.id, deleteTarget.item.id);
+        toast.success('تم الحذف بنجاح');
+      }
+      setDeleteTarget(null);
       onRefresh();
     } catch (err) {
       console.error(err);
-      toast.error('فشل حذف صف العمل');
+      toast.error('فشل الحذف');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -366,16 +403,17 @@ export default function SkillPlanStep({
         </div>
       )}
 
-      {SECTION_GROUPS.map(group => (
+      {SECTION_GROUPS.slice(0, 2).map(group => (
         <SectionGroup
           key={group.title}
           title={group.title}
           itemTypes={group.items}
           sections={sections}
+          categories={planOptions?.categories ?? []}
           editable={editable}
           onAdd={openCreateSection}
           onEdit={openEditSection}
-          onDelete={deleteSection}
+          onDelete={askDeleteSection}
           errors={submitErrors}
         />
       ))}
@@ -387,9 +425,24 @@ export default function SkillPlanStep({
         editable={editable}
         onAdd={openCreateWork}
         onEdit={openEditWork}
-        onDelete={deleteWork}
+        onDelete={askDeleteWork}
         error={submitErrors.works}
       />
+
+      {SECTION_GROUPS.slice(2).map(group => (
+        <SectionGroup
+          key={group.title}
+          title={group.title}
+          itemTypes={group.items}
+          sections={sections}
+          categories={planOptions?.categories ?? []}
+          editable={editable}
+          onAdd={openCreateSection}
+          onEdit={openEditSection}
+          onDelete={askDeleteSection}
+          errors={submitErrors}
+        />
+      ))}
 
       {editable && (
         <div className="sticky bottom-0 -mx-4 px-4 py-3 bg-background/95 backdrop-blur border-t">
@@ -408,30 +461,40 @@ export default function SkillPlanStep({
       <Dialog open={sectionDialog.open} onOpenChange={o => !o && closeSectionDialog()}>
         <DialogContent className="max-w-lg" dir="rtl">
           <DialogHeader>
-            <DialogTitle>{sectionDialog.editing ? 'تعديل قسم' : 'إضافة قسم'}</DialogTitle>
+            <DialogTitle>
+              {(() => {
+                const titles = SECTION_MODAL_TITLES[sectionDialog.draft.item_type];
+                return sectionDialog.editing ? titles.edit : titles.create;
+              })()}
+            </DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <Label className="mb-1 block">نوع القسم</Label>
-              <Select
-                value={sectionDialog.draft.item_type}
-                onValueChange={v => {
-                  clearSectionFieldError('item_type');
-                  setSectionDialog(d => ({ ...d, draft: { ...d.draft, item_type: v as PlanItemType } }));
-                }}
-              >
-                <SelectTrigger className={cn(sectionErrors.item_type && 'border-destructive')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(PLAN_ITEM_TYPE_LABELS).map(([k, v]) => (
-                    <SelectItem key={k} value={k}>{v}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FieldError msg={sectionErrors.item_type} />
-            </div>
-            <div>
+          <div className="space-y-3 pb-6">
+            {needsSectionCategory(sectionDialog.draft.item_type) && (
+              <div>
+                <Label className="mb-1 block">المجال <span className="text-destructive">*</span></Label>
+                <Select
+                  value={sectionDialog.draft.category_id != null ? String(sectionDialog.draft.category_id) : ''}
+                  onValueChange={v => {
+                    clearSectionFieldError('category_id');
+                    setSectionDialog(d => ({
+                      ...d,
+                      draft: { ...d.draft, category_id: v ? Number(v) : null },
+                    }));
+                  }}
+                >
+                  <SelectTrigger className={cn(sectionErrors.category_id && 'border-destructive')}>
+                    <SelectValue placeholder="اختر المجال" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(planOptions?.categories ?? []).map(c => (
+                      <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldError msg={sectionErrors.category_id} />
+              </div>
+            )}
+            <div className="pb-2">
               <Label className="mb-1 block">الوصف</Label>
               <Textarea
                 rows={5}
@@ -441,12 +504,12 @@ export default function SkillPlanStep({
                   setSectionDialog(d => ({ ...d, draft: { ...d.draft, description: e.target.value } }));
                 }}
                 className={cn(sectionErrors.description && 'border-destructive')}
-                placeholder="اكتب وصف القسم…"
+                placeholder="اكتب الوصف…"
               />
               <FieldError msg={sectionErrors.description} />
             </div>
           </div>
-          <DialogFooter className="gap-2">
+          <DialogFooter className="gap-2 !pt-4 !pb-4">
             <Button variant="outline" onClick={closeSectionDialog}>إلغاء</Button>
             <Button onClick={saveSection} disabled={savingSection}>
               {savingSection ? 'جارٍ الحفظ…' : sectionDialog.editing ? 'تحديث' : 'إضافة'}
@@ -456,9 +519,9 @@ export default function SkillPlanStep({
       </Dialog>
 
       <Dialog open={workDialog.open} onOpenChange={o => !o && closeWorkDialog()}>
-        <DialogContent className="mmmax-w-2xl" dir="rtl">
+        <DialogContent className="max-w-2xl" dir="rtl">
           <DialogHeader>
-            <DialogTitle>{workDialog.editing ? 'تعديل صف عمل' : 'إضافة صف عمل'}</DialogTitle>
+            <DialogTitle>{workDialog.editing ? 'تعديل خطة عمل' : 'إضافة خطة عمل'}</DialogTitle>
           </DialogHeader>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
@@ -467,7 +530,17 @@ export default function SkillPlanStep({
                 value={workDialog.draft.category_id != null ? String(workDialog.draft.category_id) : ''}
                 onValueChange={v => {
                   clearWorkFieldError('category_id');
-                  setWorkDialog(d => ({ ...d, draft: { ...d.draft, category_id: v ? Number(v) : null } }));
+                  clearWorkFieldError('skill_id');
+                  const nextCategoryId = v ? Number(v) : null;
+                  setWorkDialog(d => ({
+                    ...d,
+                    draft: {
+                      ...d.draft,
+                      category_id: nextCategoryId,
+                      // Changing المجال invalidates a skill from another domain.
+                      skill_id: null,
+                    },
+                  }));
                 }}
               >
                 <SelectTrigger className={cn(workErrors.category_id && 'border-destructive')}>
@@ -489,14 +562,17 @@ export default function SkillPlanStep({
                   clearWorkFieldError('skill_id');
                   setWorkDialog(d => ({ ...d, draft: { ...d.draft, skill_id: v ? Number(v) : null } }));
                 }}
+                disabled={workDialog.draft.category_id == null}
               >
                 <SelectTrigger className={cn(workErrors.skill_id && 'border-destructive')}>
-                  <SelectValue placeholder="اختر المهارة" />
+                  <SelectValue placeholder={workDialog.draft.category_id == null ? 'اختر المجال أولاً' : 'اختر المهارة'} />
                 </SelectTrigger>
                 <SelectContent>
-                  {(planOptions?.skills ?? []).map(s => (
-                    <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>
-                  ))}
+                  {(planOptions?.skills ?? [])
+                    .filter(s => s.category_id === workDialog.draft.category_id)
+                    .map(s => (
+                      <SelectItem key={s.id} value={String(s.id)}>{s.name_ar}</SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
               <FieldError msg={workErrors.skill_id} />
@@ -593,7 +669,7 @@ export default function SkillPlanStep({
               />
               <FieldError msg={workErrors.support} />
             </div>
-            <div className="md:col-span-2">
+            <div className="md:col-span-2 mb-3">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <Label>المؤشر</Label>
                 <SectionPicker
@@ -625,6 +701,29 @@ export default function SkillPlanStep({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && !deleting && setDeleteTarget(null)}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>تأكيد الحذف</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget?.kind === 'work'
+                ? 'هل تريد حذف خطة العمل هذه؟ لا يمكن التراجع عن هذا الإجراء.'
+                : 'هل تريد حذف هذا العنصر؟ لا يمكن التراجع عن هذا الإجراء.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-row-reverse gap-2">
+            <AlertDialogCancel disabled={deleting}>إلغاء</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={e => { e.preventDefault(); void confirmDelete(); }}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleting ? 'جارٍ الحذف…' : 'حذف'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -652,7 +751,7 @@ function AssessmentSummaryCard({ summary }: { summary: AssessmentSummary | null 
       {attempt && (
         <div className="flex items-center justify-between rounded-lg bg-muted/40 px-4 py-3">
           <div>
-            <p className="text-xs text-muted-foreground">النتيجة الإجمالية</p>
+            <p className="text-xs text-muted-foreground pt-2">النتيجة الإجمالية</p>
             <p className="text-2xl font-bold" style={{ color: levelColor }}>
               {Math.round(totalPercent)}%
             </p>
@@ -680,7 +779,7 @@ function AssessmentSummaryCard({ summary }: { summary: AssessmentSummary | null 
         <details className="rounded-lg border bg-muted/20 p-3">
           <summary className="cursor-pointer text-sm font-medium">نتائج المهارات ({summary.skill_scores.length})</summary>
           <div className="mt-3 grid gap-1">
-            {summary.skill_scores.slice(0, 10).map(ss => (
+            {summary.skill_scores.map(ss => (
               <div key={ss.skill_id} className="flex items-center justify-between text-xs">
                 <span>{ss.name_ar}</span>
                 <span style={{ color: ss.color ?? undefined }}>{Math.round(ss.score_percentage)}%</span>
@@ -705,7 +804,7 @@ function CategoryScoreRow({ cs }: { cs: AssessmentCategoryScore }) {
         <div className="h-2 rounded" style={{ width: `${Math.min(100, cs.score_percentage)}%`, backgroundColor: color }} />
       </div>
       {cs.level?.name_ar && (
-        <p className="text-xs text-muted-foreground">{cs.level.name_ar}</p>
+        <p className="text-xs text-muted-foreground pt-2">{cs.level.name_ar}</p>
       )}
       {cs.recommendations.length > 0 && (
         <div className="space-y-1 pt-1 border-t">
@@ -725,6 +824,7 @@ function SectionGroup({
   title,
   itemTypes,
   sections,
+  categories,
   editable,
   onAdd,
   onEdit,
@@ -734,6 +834,7 @@ function SectionGroup({
   title: string;
   itemTypes: PlanItemType[];
   sections: PlanSection[];
+  categories: { id: number; name_ar: string }[];
   editable: boolean;
   onAdd: (type: PlanItemType) => void;
   onEdit: (s: PlanSection) => void;
@@ -745,6 +846,8 @@ function SectionGroup({
   // The API rejects the plan per item_type, so surface each message against the
   // type it names rather than lumping them under the group heading.
   const groupErrors = itemTypes.filter(t => errors?.[t]);
+  const categoryName = (id: number | null | undefined) =>
+    id != null ? categories.find(c => c.id === id)?.name_ar ?? null : null;
 
   return (
     <div className={cn(
@@ -754,8 +857,7 @@ function SectionGroup({
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{title}</h3>
         {editable && (
-          // A group with more than one kind needs to say which kind it is adding —
-          // otherwise the button can only ever add the first one.
+          // Each button opens the dialog locked to that kind — no type picker inside.
           <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
             {itemTypes.map(t => {
               const Icon = ITEM_TYPE_ICONS[t];
@@ -764,7 +866,7 @@ function SectionGroup({
                 <Button key={t} size="sm" variant="outline" onClick={() => onAdd(t)}>
                   <Plus className="ml-1 h-3.5 w-3.5" />
                   <Icon className="ml-1 h-3.5 w-3.5" />
-                  {itemTypes.length > 1 ? PLAN_ITEM_TYPE_LABELS[t] : 'إضافة'}
+                  {SECTION_ADD_BUTTON_LABELS[t] ?? PLAN_ITEM_TYPE_LABELS[t]}
                 </Button>
               );
             })}
@@ -782,6 +884,7 @@ function SectionGroup({
         <ul className="space-y-2">
           {groupSections.map(s => {
             const Icon = ITEM_TYPE_ICONS[s.item_type];
+            const cat = categoryName(s.category_id);
 
             return (
             <li key={s.id} className="rounded-lg border bg-background p-3">
@@ -791,10 +894,16 @@ function SectionGroup({
                     <Icon className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    {/* Two kinds share this card, so each item names its own. */}
-                    <p className="text-[11px] font-medium text-muted-foreground">
-                      {PLAN_ITEM_TYPE_LABELS[s.item_type]}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="text-[11px] font-medium text-muted-foreground">
+                        {PLAN_ITEM_TYPE_LABELS[s.item_type]}
+                      </p>
+                      {cat && (
+                        <Badge variant="secondary" className="text-[10px] font-medium">
+                          المجال: {cat}
+                        </Badge>
+                      )}
+                    </div>
                     <div className="whitespace-pre-wrap text-sm">{s.description}</div>
                   </div>
                 </div>
@@ -846,11 +955,11 @@ function WorksTable({
       <div className="flex items-center justify-between">
         <h3 className="text-base font-semibold flex items-center gap-2">
           <ClipboardList className="h-5 w-5" />
-          خطة العمل
+          القسم الثالث: خطة العمل
         </h3>
         {editable && (
           <Button size="sm" onClick={onAdd}>
-            <Plus className="ml-1 h-4 w-4" /> إضافة صف
+            <Plus className="ml-1 h-4 w-4" /> إضافة خطة عمل
           </Button>
         )}
       </div>
@@ -942,26 +1051,46 @@ export function SkillPlanAssessmentSummary({ summary }: { summary: AssessmentSum
 
 export function SkillPlanSectionGroups({
   plan,
+  categories = [],
   editable,
   onAdd,
   onEdit,
   onDelete,
+  worksSlot,
 }: {
   plan: Plan | null;
+  categories?: { id: number; name_ar: string }[];
   editable: boolean;
   onAdd: (type: PlanItemType) => void;
   onEdit: (s: PlanSection) => void;
   onDelete: (s: PlanSection) => void;
+  /** Rendered as القسم الثالث between goals and follow-up. */
+  worksSlot?: ReactNode;
 }) {
   const sections = plan?.sections ?? [];
   return (
     <>
-      {SECTION_GROUPS.map(group => (
+      {SECTION_GROUPS.slice(0, 2).map(group => (
         <SectionGroup
           key={group.title}
           title={group.title}
           itemTypes={group.items}
           sections={sections}
+          categories={categories}
+          editable={editable}
+          onAdd={onAdd}
+          onEdit={onEdit}
+          onDelete={onDelete}
+        />
+      ))}
+      {worksSlot}
+      {SECTION_GROUPS.slice(2).map(group => (
+        <SectionGroup
+          key={group.title}
+          title={group.title}
+          itemTypes={group.items}
+          sections={sections}
+          categories={categories}
           editable={editable}
           onAdd={onAdd}
           onEdit={onEdit}

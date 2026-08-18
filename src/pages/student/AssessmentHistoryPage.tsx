@@ -62,11 +62,11 @@ export default function AssessmentHistoryPage() {
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="text-base flex items-center gap-2">
             <BarChart2 className="h-4 w-4 text-primary" />
-            سجل الاختبارات
+            سجل قياس المهارات
           </CardTitle>
           {meta && (
-            <span className="text-xs text-muted-foreground">
-              إجمالي {meta.total} اختبار
+            <span className="text-xs text-muted-foreground pt-2">
+              إجمالي {meta.total} قياس
             </span>
           )}
         </CardHeader>
@@ -77,7 +77,7 @@ export default function AssessmentHistoryPage() {
             </div>
           ) : attempts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
-              لا توجد اختبارات مكتملة بعد
+              لا توجد قياسات مكتملة بعد
             </div>
           ) : (
             <>
@@ -85,7 +85,7 @@ export default function AssessmentHistoryPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="text-right">الاختبار</TableHead>
+                      <TableHead className="text-right">القياس</TableHead>
                       <TableHead className="text-right hidden sm:table-cell">التاريخ</TableHead>
                       <TableHead className="text-center">النتيجة</TableHead>
                       <TableHead className="text-center hidden md:table-cell">المستوى</TableHead>
@@ -143,7 +143,7 @@ export default function AssessmentHistoryPage() {
               {/* Pagination */}
               {meta && meta.last_page > 1 && (
                 <div className="flex items-center justify-between mt-4">
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-muted-foreground pt-2">
                     صفحة {meta.current_page} من {meta.last_page}
                   </span>
                   <div className="flex gap-1">

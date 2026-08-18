@@ -30,7 +30,7 @@ uses(RefreshDatabase::class);
 function pbnFinishedJourney(User $student, int $grade, int $passport = 50, int $badge = 90): Journey
 {
     $journey = Journey::create([
-        'title_ar'           => 'رحلة اختبار',
+        'title_ar'           => 'رحلة قياس',
         'title_en'           => 'Test Journey',
         'is_active'          => true,
         'passport_threshold' => $passport,
@@ -46,7 +46,7 @@ function pbnFinishedJourney(User $student, int $grade, int $passport = 50, int $
     $step = Activity::create([
         'journey_id'  => $journey->id,
         'station_id'  => $station->id,
-        'title_ar'    => 'خطوة اختبار',
+        'title_ar'    => 'خطوة قياس',
         'title_en'    => 'Test step',
         'type'        => 'reflection',
         'is_active'   => true,
@@ -114,7 +114,7 @@ test('the passport email renders with a working passport link', function () {
     // blade or a null frontend_url would pass assertSent silently. Render for real.
     config(['app.frontend_url' => 'https://example.test']);
 
-    $student = User::factory()->student()->create(['name' => 'طالب الاختبار']);
+    $student = User::factory()->student()->create(['name' => 'طالب القياس']);
     $record  = PassportRecord::create([
         'student_id'       => $student->id,
         'score_percentage' => 60,
@@ -127,7 +127,7 @@ test('the passport email renders with a working passport link', function () {
     $html = (new PassportIssuedMail($record))->render();
 
     expect($html)->toContain('https://example.test/passport/'.$record->uuid);
-    expect($html)->toContain('طالب الاختبار');
+    expect($html)->toContain('طالب القياس');
     expect($html)->toContain('المهارات الذهنية');
     expect($html)->toContain('dir="rtl"');
 });
@@ -162,7 +162,7 @@ test('crossing the badge threshold notifies and emails the badge once', function
 test('the badge email renders and omits the image when no badge art is resolved', function () {
     config(['app.frontend_url' => 'https://example.test']);
 
-    $student = User::factory()->student()->create(['name' => 'طالب البادج']);
+    $student = User::factory()->student()->create(['name' => 'طالب الشارة']);
     $record  = PassportRecord::create([
         'student_id'       => $student->id,
         'score_percentage' => 100,
@@ -175,7 +175,7 @@ test('the badge email renders and omits the image when no badge art is resolved'
     $html = (new BadgeIssuedMail($record))->render();
 
     expect($html)->toContain('https://example.test/passport/'.$record->uuid);
-    expect($html)->toContain('طالب البادج');
+    expect($html)->toContain('طالب الشارة');
     expect($html)->toContain('dir="rtl"');
     expect($html)->not->toContain('<img'); // badge_path is null here
 
@@ -274,13 +274,124 @@ test('a student with no assigned teacher finishes the journey without error', fu
     Mail::fake();
 
     $student = User::factory()->student()->create();
-    pbnFinishedJourney($student, 60);
+    pbnFinishedJourney($student, 100); // clears both thresholds
 
     (new CheckPassportEligibility($student->id))->handle();
 
-    // The passport still issues; the teacher alert simply no-ops.
+    // The passport still issues; every teacher-facing alert simply no-ops.
     expect(PassportRecord::where('student_id', $student->id)->exists())->toBeTrue();
-    expect(DB::table('notifications')->where('data->type', 'journey_complete')->count())->toBe(0);
+    expect(DB::table('notifications')
+        ->whereIn('data->type', ['journey_complete', 'passport_student', 'badge_student'])
+        ->count())->toBe(0);
+});
+
+// ─── Teacher passport / badge ────────────────────────────────────────────────
+//
+// Same contract as journey-complete above, and the same testing caveat: the
+// once-guard reads the real `notifications` table, so these must NOT fake the
+// notification channel. The teacher types are deliberately distinct from the
+// student's `passport` / `badge` so the two never collide in that guard.
+
+/** Rows of a given notification type written to a user's real inbox. */
+function pbnTeacherRows(User $teacher, string $type)
+{
+    return DB::table('notifications')
+        ->where('notifiable_id', $teacher->id)
+        ->where('notifiable_type', User::class)
+        ->where('data->type', $type)
+        ->get();
+}
+
+test('issuing a passport tells the assigned teacher once', function () {
+    Queue::fake();
+    Mail::fake();
+
+    $teacher = User::factory()->teacher()->create();
+    $student = User::factory()->student()->create(['name' => 'سارة']);
+    DB::table('teacher_student')->insert([
+        'teacher_id' => $teacher->id, 'student_id' => $student->id, 'assigned_at' => now(),
+    ]);
+
+    pbnFinishedJourney($student, 60); // >= passport (50), < badge (90)
+
+    (new CheckPassportEligibility($student->id))->handle();
+    (new CheckPassportEligibility($student->id))->handle();
+
+    $rows = pbnTeacherRows($teacher, 'passport_student');
+    expect($rows)->toHaveCount(1);
+
+    $data = json_decode($rows->first()->data, true);
+    expect($data['student_id'])->toBe($student->id);
+    expect($data['link'])->toBe('/teacher/journey/students/'.$student->id);
+    expect($data['description'])->toContain('سارة');
+
+    // The student's own alert is untouched by the teacher's.
+    expect(DB::table('notifications')
+        ->where('notifiable_id', $student->id)
+        ->where('data->type', 'passport')
+        ->count())->toBe(1);
+});
+
+test('crossing the badge threshold tells the teacher about the badge too', function () {
+    Queue::fake();
+    Mail::fake();
+
+    $teacher = User::factory()->teacher()->create();
+    $student = User::factory()->student()->create(['name' => 'ريم']);
+    DB::table('teacher_student')->insert([
+        'teacher_id' => $teacher->id, 'student_id' => $student->id, 'assigned_at' => now(),
+    ]);
+
+    pbnFinishedJourney($student, 100); // >= badge (90)
+
+    (new CheckPassportEligibility($student->id))->handle();
+    (new CheckPassportEligibility($student->id))->handle();
+
+    expect(pbnTeacherRows($teacher, 'badge_student'))->toHaveCount(1);
+    expect(pbnTeacherRows($teacher, 'passport_student'))->toHaveCount(1);
+
+    $data = json_decode(pbnTeacherRows($teacher, 'badge_student')->first()->data, true);
+    expect($data['student_id'])->toBe($student->id);
+    expect($data['link'])->toBe('/teacher/journey/students/'.$student->id);
+    expect($data['description'])->toContain('ريم');
+});
+
+test('a teacher hears about the passport but not a badge the student never earned', function () {
+    Queue::fake();
+    Mail::fake();
+
+    $teacher = User::factory()->teacher()->create();
+    $student = User::factory()->student()->create();
+    DB::table('teacher_student')->insert([
+        'teacher_id' => $teacher->id, 'student_id' => $student->id, 'assigned_at' => now(),
+    ]);
+
+    pbnFinishedJourney($student, 60); // >= passport, < badge
+
+    (new CheckPassportEligibility($student->id))->handle();
+
+    expect(pbnTeacherRows($teacher, 'passport_student'))->toHaveCount(1);
+    expect(pbnTeacherRows($teacher, 'badge_student'))->toHaveCount(0);
+});
+
+test('a below-threshold student raises no teacher passport alert', function () {
+    Queue::fake();
+    Mail::fake();
+
+    $teacher = User::factory()->teacher()->create();
+    $student = User::factory()->student()->create();
+    DB::table('teacher_student')->insert([
+        'teacher_id' => $teacher->id, 'student_id' => $student->id, 'assigned_at' => now(),
+    ]);
+
+    pbnFinishedJourney($student, 10, passport: 50); // finished, but no passport
+
+    (new CheckPassportEligibility($student->id))->handle();
+
+    expect(pbnTeacherRows($teacher, 'passport_student'))->toHaveCount(0);
+    expect(pbnTeacherRows($teacher, 'badge_student'))->toHaveCount(0);
+    // The completion alert is a separate event and still fires.
+    expect(pbnTeacherRows($teacher, 'journey_complete'))->toHaveCount(1);
 });
 
 // ─── Best-effort contract ────────────────────────────────────────────────────

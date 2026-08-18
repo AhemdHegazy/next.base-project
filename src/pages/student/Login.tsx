@@ -68,7 +68,12 @@ export default function StudentLogin() {
       const { error } = await signIn(email, password);
       if (error) {
         const msg = error.message;
-        if (msg.includes('invalidCredentials') || msg.includes('Invalid login credentials') || msg.includes('invalid_credentials'))
+        // The API owns this copy and already answers in Arabic — show it verbatim.
+        // The matches below stay as a fallback for a backend that still replies
+        // with a raw `auth.*` key, and for client-side network/throttle errors.
+        if (/[\u0600-\u06FF]/.test(msg))
+          setFormError(msg);
+        else if (msg.includes('invalidCredentials') || msg.includes('Invalid login credentials') || msg.includes('invalid_credentials'))
           setFormError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
         else if (msg.includes('inactive') || msg.includes('accountInactive'))
           setFormError('الحساب غير نشط، يرجى التواصل مع الإدارة التعليمية');
@@ -216,7 +221,7 @@ export default function StudentLogin() {
                   >
                     <span className="flex items-center gap-1.5">
                       <FlaskConical size={13} />
-                      وضع الاختبار — تعبئة بيانات تلقائية
+                      وضع القياس — تعبئة بيانات تلقائية
                     </span>
                     <span className="font-mono opacity-70 truncate max-w-[180px]">{TEST_EMAIL}</span>
                   </button>

@@ -108,15 +108,15 @@ export default function PassportPublicPage() {
               />
             </div>
             {data.issued_at && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground pt-2">
                 تاريخ الإصدار: {formatDate(data.issued_at)}
               </p>
             )}
-            <p className="text-xs text-muted-foreground font-mono break-all">#{data.uuid}</p>
+            <p className="text-xs text-muted-foreground pt-2font-mono break-all">#{data.uuid}</p>
           </div>
         </div>
 
-        <p className="text-center text-xs text-muted-foreground mt-4">
+        <p className="text-center text-xs text-muted-foreground pt-2mt-4">
           هذا الجواز صادر عن برنامج رحلة المعرفة بمهارات المستقبل
         </p>
       </div>

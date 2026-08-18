@@ -305,13 +305,13 @@ export interface StaffRegisterPayload {
  */
 export async function registerStaff(
   payload: StaffRegisterPayload
-): Promise<{ id: number; name: string; email: string; role: string }> {
+): Promise<{ user: { id: number; name: string; email: string; role: string }; pending_approval: boolean }> {
   const response = await laravelPost<{
     user: { id: number; name: string; email: string; role: string };
     pending_approval: boolean;
   }>('/auth/register', payload);
 
-  return response.user;
+  return response;
 }
 
 /**

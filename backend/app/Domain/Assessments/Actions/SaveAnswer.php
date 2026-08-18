@@ -15,7 +15,7 @@ class SaveAnswer
     {
         if ($attempt->status !== 'in_progress') {
             throw new HttpResponseException(
-                Response::json(['success' => false, 'error' => ['message' => 'لا يمكن تعديل إجابات اختبار مكتمل']], 422)
+                Response::json(['success' => false, 'error' => ['message' => 'لا يمكن تعديل إجابات قياس مكتمل']], 422)
             );
         }
 
@@ -23,7 +23,7 @@ class SaveAnswer
         // would pass for every assessment, since domains are shared.
         if ((int) $question->assessment_id !== (int) $attempt->assessment_id) {
             throw new HttpResponseException(
-                Response::json(['success' => false, 'error' => ['message' => 'السؤال لا ينتمي لهذا الاختبار']], 422)
+                Response::json(['success' => false, 'error' => ['message' => 'السؤال لا ينتمي لهذا القياس']], 422)
             );
         }
 

@@ -35,7 +35,7 @@ class CategoryOptionController extends Controller
         $assessment->load('options');
 
         if ($assessment->options->isNotEmpty()) {
-            abort(422, 'هذا الاختبار يحتوي على خيارات عامة. أزلها أولاً قبل إضافة خيارات للمجال.');
+            abort(422, 'هذا القياس يحتوي على خيارات عامة. أزلها أولاً قبل إضافة خيارات للمجال.');
         }
 
         $data = array_merge($request->validated(), [

@@ -59,10 +59,28 @@ const SelectScrollDownButton = React.forwardRef<
 ));
 SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayName;
 
+/**
+ * One option row: `py-1.5` (6px + 6px) around a `text-sm` 20px line box. Six of
+ * them plus the viewport's `p-1` is what `maxItems` resolves to.
+ */
+const SELECT_ITEM_HEIGHT_REM = 2;
+
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = "popper", ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & {
+    /**
+     * How many options are visible before the list scrolls. Every dropdown in
+     * the app shows six and scrolls the rest behind a visible scrollbar: an
+     * unbounded list (regions, departments, schools) otherwise ran past the
+     * dialog it opened in and gave no hint of how much lay below.
+     *
+     * Lists shorter than this just render in full — the cap only ever bites on
+     * a long list. Pass `0` to opt a dropdown out and restore Radix's default
+     * chevron buttons.
+     */
+    maxItems?: number;
+  }
+>(({ className, children, position = "popper", maxItems = 6, ...props }, ref) => (
   <SelectPrimitive.Portal>
     <SelectPrimitive.Content
       ref={ref}
@@ -76,17 +94,27 @@ const SelectContent = React.forwardRef<
       position={position}
       {...props}
     >
-      <SelectScrollUpButton />
+      {!maxItems && <SelectScrollUpButton />}
       <SelectPrimitive.Viewport
         className={cn(
           "p-1",
+          maxItems && "select-scrollbar",
           position === "popper" &&
             "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]",
         )}
+        // Inline, because Radix spreads viewport styles last and this must also
+        // beat the popper `h-[…]` class above so `maxHeight` is what bounds it.
+        style={
+          maxItems
+            ? { height: "auto", maxHeight: `calc(${maxItems * SELECT_ITEM_HEIGHT_REM}rem + 0.5rem)` }
+            : undefined
+        }
       >
-        {children}
+        {/* The viewport is flipped to `ltr` to park the scrollbar on the right,
+            so the options need their own direction back. */}
+        {maxItems ? <div dir="rtl">{children}</div> : children}
       </SelectPrimitive.Viewport>
-      <SelectScrollDownButton />
+      {!maxItems && <SelectScrollDownButton />}
     </SelectPrimitive.Content>
   </SelectPrimitive.Portal>
 ));

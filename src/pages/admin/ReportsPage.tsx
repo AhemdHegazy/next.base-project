@@ -67,7 +67,7 @@ export default function AdminReportsPage() {
 
             <ChartCard
               title="المقارنة بين الوحدات"
-              description="الطلاب / الجواز / البادج / المكتمل"
+              description="الطلاب / الجواز / الشارة / المكتمل"
               action={
                 <div className="flex gap-1">
                   {(['areas', 'managers', 'teachers'] as Grouping[]).map((g) => (
@@ -83,7 +83,7 @@ export default function AdminReportsPage() {
                 metrics={[
                   { key: 'students', label: 'الطلاب', color: REPORT_COLORS.students },
                   { key: 'passports', label: 'الجواز', color: REPORT_COLORS.passport },
-                  { key: 'badges', label: 'البادج', color: REPORT_COLORS.badge },
+                  { key: 'badges', label: 'الشارة', color: REPORT_COLORS.badge },
                   { key: 'completed', label: 'المكتمل', color: REPORT_COLORS.completed },
                 ]}
               />
@@ -91,11 +91,11 @@ export default function AdminReportsPage() {
 
             {data.category_cross_tab && data.category_cross_tab.length > 0 && (
               <ChartCard
-                title="الجواز/البادج لكل ميسر حسب المجال"
+                title="الجواز/الشارة لكل ميسر حسب المجال"
                 action={
                   <div className="flex gap-1">
                     <Button size="sm" variant={crossMetric === 'passports' ? 'default' : 'outline'} className="h-7 px-2 text-xs" onClick={() => setCrossMetric('passports')}>الجواز</Button>
-                    <Button size="sm" variant={crossMetric === 'badges' ? 'default' : 'outline'} className="h-7 px-2 text-xs" onClick={() => setCrossMetric('badges')}>البادج</Button>
+                    <Button size="sm" variant={crossMetric === 'badges' ? 'default' : 'outline'} className="h-7 px-2 text-xs" onClick={() => setCrossMetric('badges')}>الشارة</Button>
                   </div>
                 }
               >

@@ -179,7 +179,8 @@ export default function CareerPathDetailPage() {
     name: form.name,
     icon: form.icon || null,
     type: form.type,
-    category_id: form.category_id ? Number(form.category_id) : null,
+    // Domain is fixed by the route (/admin/career-paths/:categoryId).
+    category_id: categoryId ? Number(categoryId) : null,
   });
 
   const submitCreate = async () => {
@@ -253,37 +254,21 @@ export default function CareerPathDetailPage() {
         <IconPicker value={form.icon} onChange={(v) => { clearFieldError('icon'); setForm({ ...form, icon: v }); }} />
         <FieldError msg={fieldErrors.icon} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>النوع</Label>
-          <Select
-            value={form.type}
-            onValueChange={(v) => { clearFieldError('type'); setForm({ ...form, type: v as CareerPathType }); }}
-          >
-            <SelectTrigger><SelectValue placeholder="اختر النوع" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="path">مسار</SelectItem>
-              <SelectItem value="role">دور</SelectItem>
-            </SelectContent>
-          </Select>
-          <FieldError msg={fieldErrors.type} />
-        </div>
-        <div className="space-y-2">
-          <Label>المجال</Label>
-          <Select
-            value={form.category_id}
-            onValueChange={(v) => { clearFieldError('category_id'); setForm({ ...form, category_id: v }); }}
-          >
-            <SelectTrigger><SelectValue placeholder="اختر المجال" /></SelectTrigger>
-            <SelectContent>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldError msg={fieldErrors.category_id} />
-        </div>
+      <div className="space-y-2">
+        <Label>النوع</Label>
+        <Select
+          value={form.type}
+          onValueChange={(v) => { clearFieldError('type'); setForm({ ...form, type: v as CareerPathType }); }}
+        >
+          <SelectTrigger><SelectValue placeholder="اختر النوع" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="path">مسار</SelectItem>
+            <SelectItem value="role">دور</SelectItem>
+          </SelectContent>
+        </Select>
+        <FieldError msg={fieldErrors.type} />
       </div>
+      {fieldErrors.category_id && <FieldError msg={fieldErrors.category_id} />}
     </div>
   );
 
@@ -403,7 +388,6 @@ export default function CareerPathDetailPage() {
         {tab === 'related' ? (
           <RelatedValueSkillsPanel
             categoryId={categoryId}
-            categories={categories}
             activeCategoryName={activeCategoryName}
           />
         ) : (
@@ -440,7 +424,7 @@ export default function CareerPathDetailPage() {
                       <TableRow key={item.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
                         <TableCell className="text-right">
                           {Icon
-                            ? <span className="flex items-center gap-1 justify-start"><Icon className="h-4 w-4 flex-shrink-0" /><span className="text-xs text-muted-foreground font-mono" dir="ltr">{item.icon}</span></span>
+                            ? <span className="flex items-center gap-1 justify-start"><Icon className="h-4 w-4 flex-shrink-0" /><span className="text-xs text-muted-foreground pt-2font-mono" dir="ltr">{item.icon}</span></span>
                             : <span className="text-muted-foreground">—</span>}
                         </TableCell>
                         <TableCell className="text-right font-medium">{item.name}</TableCell>
@@ -475,14 +459,14 @@ export default function CareerPathDetailPage() {
                         <div className={cn('p-2 rounded-lg flex-shrink-0', Icon ? 'bg-primary/10' : 'bg-muted')}>
                           {Icon
                             ? <Icon className="h-4 w-4 text-primary" />
-                            : <span className="block h-4 w-4 text-xs text-muted-foreground text-center leading-4">—</span>}
+                            : <span className="block h-4 w-4 text-xs text-muted-foreground pt-2text-center leading-4">—</span>}
                         </div>
                         <span className="font-semibold text-sm truncate text-right">{item.name}</span>
                       </div>
                       <ActionMenu item={item} />
                     </div>
                     <div className="flex items-center justify-between mt-auto pt-2 border-t">
-                      <span className="font-mono text-xs text-muted-foreground truncate max-w-[8rem]" dir="ltr">
+                      <span className="font-mono text-xs text-muted-foreground pt-2truncate max-w-[8rem]" dir="ltr">
                         {item.icon || '—'}
                       </span>
                       <Badge variant="outline" className="text-xs">{TYPE_LABELS[item.type]}</Badge>

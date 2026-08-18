@@ -22,10 +22,13 @@ export default {
       },
     },
     extend: {
+      // "FS Digits" is a unicode-range face (U+0030-0039 only, see src/index.css) that
+      // serves Latin digits, because GE SS Two renders 0-9 as Arabic-Indic glyphs. It
+      // must stay FIRST; it contributes nothing outside the digit range.
       fontFamily: {
-        sans: ["GE SS Two", "system-ui", "sans-serif"],
-        display: ["GE SS Two", "system-ui", "sans-serif"],
-        arabic: ["GE SS Two", "system-ui", "sans-serif"],
+        sans: ["FS Digits", "GE SS Two", "system-ui", "sans-serif"],
+        display: ["FS Digits", "GE SS Two", "system-ui", "sans-serif"],
+        arabic: ["FS Digits", "GE SS Two", "system-ui", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",

@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { handleFormError } from '@/lib/handle-form-error';
 import { registerStaff } from '@/services/authService';
+import { laravelGet } from '@/integrations/laravel/client';
 // getAreas/getDepartments/getSchools hit the shared unauthenticated /public/* endpoints;
 // they live on studentApi only because the student profile page was their first consumer.
 import { studentApi } from '@/services/studentApiService';
@@ -101,6 +102,8 @@ export default function StaffRegister() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+  const [pendingApproval, setPendingApproval] = useState(true);
+  const [autoApprove, setAutoApprove] = useState(false);
 
   const [areas, setAreas] = useState<LookupItem[]>([]);
   const [departments, setDepartments] = useState<LookupItem[]>([]);
@@ -117,6 +120,17 @@ export default function StaffRegister() {
       .then(res => setAreas(asLookups(res.data)))
       .catch(() => toast.error('فشل تحميل المناطق'));
   }, []);
+
+  useEffect(() => {
+    laravelGet<{ registration?: { teacher_auto_approve?: boolean; manager_auto_approve?: boolean } }>(
+      '/public/site-config',
+    )
+      .then(res => {
+        const reg = res.registration;
+        setAutoApprove(isTeacher ? !!reg?.teacher_auto_approve : !!reg?.manager_auto_approve);
+      })
+      .catch(() => { /* keep default: manual approval */ });
+  }, [isTeacher]);
 
   useEffect(() => {
     if (!form.area_id) { setDepartments([]); return; }
@@ -179,7 +193,7 @@ export default function StaffRegister() {
 
     setSaving(true);
     try {
-      await registerStaff({
+      const result = await registerStaff({
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password,
@@ -189,6 +203,7 @@ export default function StaffRegister() {
         department_id: form.department_id!,
         ...(isTeacher ? { school_id: form.school_id! } : {}),
       });
+      setPendingApproval(result.pending_approval);
       setDone(true);
     } catch (err) {
       console.error(err);
@@ -350,6 +365,7 @@ export default function StaffRegister() {
 
             <div className="p-8">
               {done ? (
+                pendingApproval ? (
                 /* ── Pending-approval confirmation ── */
                 <div className="text-center space-y-5 py-4">
                   <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto" style={{ background: `${accent}15` }}>
@@ -377,6 +393,29 @@ export default function StaffRegister() {
                     الذهاب لتسجيل الدخول
                   </button>
                 </div>
+                ) : (
+                /* ── Auto-approved confirmation ── */
+                <div className="text-center space-y-5 py-4">
+                  <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto" style={{ background: `${accent}15` }}>
+                    <CheckCircle2 className="h-8 w-8" style={{ color: accent }} />
+                  </div>
+                  <div className="space-y-2">
+                    <p className="font-bold text-gray-900 dark:text-white text-lg">تم إنشاء حسابك بنجاح!</p>
+                    <p className="text-sm text-gray-500 leading-relaxed">
+                      حسابك جاهز الآن. يمكنك تسجيل الدخول مباشرة باستخدام بريدك الإلكتروني
+                      وكلمة المرور التي اخترتها.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => navigate(loginPath)}
+                    className="w-full h-11 rounded-xl font-semibold text-sm transition-all duration-200 flex items-center justify-center gap-2 hover:opacity-90 text-white"
+                    style={{ background: `linear-gradient(135deg, ${accent} 0%, ${accentLight} 100%)` }}
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                    تسجيل الدخول الآن
+                  </button>
+                </div>
+                )
               ) : (
                 <>
                   <div className="flex items-center gap-4 mb-8">
@@ -544,8 +583,17 @@ export default function StaffRegister() {
                       className="rounded-xl px-4 py-3 text-xs text-gray-600 dark:text-gray-400 text-right leading-relaxed flex items-start gap-2"
                       style={{ background: `${accent}0d`, border: `1px solid ${accent}25` }}
                     >
-                      <Clock className="h-4 w-4 shrink-0 mt-0.5" style={{ color: accent }} />
-                      <span>سيتم مراجعة حسابك من قِبل الإدارة قبل تفعيله. ستتمكن من تسجيل الدخول بعد الموافقة.</span>
+                      {autoApprove ? (
+                        <>
+                          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" style={{ color: accent }} />
+                          <span>سيتم تفعيل حسابك تلقائياً بعد الإنشاء ويمكنك تسجيل الدخول مباشرة.</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-4 w-4 shrink-0 mt-0.5" style={{ color: accent }} />
+                          <span>سيتم مراجعة حسابك من قِبل الإدارة قبل تفعيله. ستتمكن من تسجيل الدخول بعد الموافقة.</span>
+                        </>
+                      )}
                     </div>
 
                     <button

@@ -15,10 +15,13 @@ class SiteSetting extends Model
 
     protected $fillable = [
         'english_fields_enabled',
+        'teacher_registration_auto_approve',
+        'manager_registration_auto_approve',
         'contact_email',
         'contact_email_visible',
         'contact_location_ar',
         'contact_location_en',
+        'contact_location_url',
         'contact_location_visible',
         'contact_phone',
         'contact_phone_visible',
@@ -35,7 +38,9 @@ class SiteSetting extends Model
     ];
 
     protected $casts = [
-        'english_fields_enabled'   => 'boolean',
+        'english_fields_enabled'              => 'boolean',
+        'teacher_registration_auto_approve'   => 'boolean',
+        'manager_registration_auto_approve'   => 'boolean',
         'contact_email_visible'    => 'boolean',
         'contact_location_visible' => 'boolean',
         'contact_phone_visible'    => 'boolean',

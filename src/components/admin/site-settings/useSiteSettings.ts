@@ -6,10 +6,13 @@ import { toast } from 'sonner';
 export interface SiteSettings {
   id: number;
   english_fields_enabled: boolean;
+  teacher_registration_auto_approve: boolean;
+  manager_registration_auto_approve: boolean;
   contact_email: string | null;
   contact_email_visible: boolean;
   contact_location_ar: string | null;
   contact_location_en: string | null;
+  contact_location_url: string | null;
   contact_location_visible: boolean;
   contact_phone: string | null;
   contact_phone_visible: boolean;

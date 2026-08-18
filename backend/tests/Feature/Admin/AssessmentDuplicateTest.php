@@ -37,7 +37,7 @@ function seedSourceTree(User $admin): array
     $level = Level::create(['name_ar' => 'مستوى', 'name_en' => 'Level', 'min_score' => 0, 'max_score' => 50]);
 
     $source = Assessment::create([
-        'title_ar' => 'اختبار المصدر', 'title_en' => 'Source Assessment',
+        'title_ar' => 'قياس المصدر', 'title_en' => 'Source Assessment',
         'description_ar' => 'وصف', 'description_en' => 'Desc',
         'duration_minutes' => 30, 'pass_score' => 70, 'is_active' => false,
     ]);
@@ -82,11 +82,11 @@ function seedSourceTree(User $admin): array
     }
 
     Option::create([  // assessment-level option
-        'assessment_id' => $source->id, 'text_ar' => 'خيار اختبار', 'text_en' => 'AsmOpt',
+        'assessment_id' => $source->id, 'text_ar' => 'خيار قياس', 'text_en' => 'AsmOpt',
         'weight' => 7, 'type' => 'negative', 'order' => 1,
     ]);
     Recommendation::create([  // assessment-level recommendation
-        'assessment_id' => $source->id, 'title_ar' => 'توصية اختبار', 'title_en' => 'AsmRec',
+        'assessment_id' => $source->id, 'title_ar' => 'توصية قياس', 'title_en' => 'AsmRec',
         'body_ar' => 'نص', 'body_en' => 'body', 'min_score' => 51, 'max_score' => 100, 'type' => 'excellence',
     ]);
 
@@ -103,12 +103,12 @@ test('admin deep-clones an assessment with its full content tree', function () {
     $catB = $categories['CatB'];
 
     $response = $this->postJson("/api/v1/admin/assessments/{$source->id}/duplicate", [
-        'title_ar' => 'اختبار منسوخ', 'title_en' => 'Copied Assessment',
+        'title_ar' => 'قياس منسوخ', 'title_en' => 'Copied Assessment',
     ]);
 
     // (a) a new assessment id + unique slug that is derived from title_en
     $response->assertCreated()
-        ->assertJsonPath('data.title_ar', 'اختبار منسوخ')
+        ->assertJsonPath('data.title_ar', 'قياس منسوخ')
         ->assertJsonPath('data.title_en', 'Copied Assessment')
         ->assertJsonPath('data.slug', 'copied-assessment');
 

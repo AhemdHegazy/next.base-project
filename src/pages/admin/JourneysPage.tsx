@@ -182,7 +182,7 @@ export default function JourneysPage() {
                   <TableHead className="text-right">العنوان</TableHead>
                   <TableHead className="text-right">الحالة</TableHead>
                   <TableHead className="text-right">المراحل</TableHead>
-                  <TableHead className="text-right">عتبات الجواز/البادج</TableHead>
+                  <TableHead className="text-right">عتبات الجواز/الشارة</TableHead>
                   <TableHead className="text-right">الإجراءات</TableHead>
                 </TableRow>
               </TableHeader>
@@ -209,7 +209,7 @@ export default function JourneysPage() {
                     <TableCell>
                       <div className="text-xs">
                         <div>جواز: {j.passport_threshold ?? '—'}</div>
-                        <div>بادج: {j.badge_threshold ?? '—'}</div>
+                        <div>شارة: {j.badge_threshold ?? '—'}</div>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -285,7 +285,7 @@ export default function JourneysPage() {
 
             <div className="rounded-md border bg-muted/30 p-3 space-y-3">
               <p className="text-xs text-muted-foreground pt-2">
-                عتبات إصدار الجواز والبادج محسوبة كنقاط مطلقة (مجموع درجات التسليمات المعتمَدة).
+                عتبات إصدار الجواز والشارة محسوبة كنقاط مطلقة (مجموع درجات التسليمات المعتمَدة).
               </p>
               <div className="space-y-1">
                 <Label>عتبة جواز المعرفة (مجموع النقاط)</Label>
@@ -300,7 +300,7 @@ export default function JourneysPage() {
                 <FieldError msg={fieldErrors.passport_threshold} />
               </div>
               <div className="space-y-1">
-                <Label>عتبة بادج المؤثر (مجموع النقاط)</Label>
+                <Label>عتبة شارة المؤثر (مجموع النقاط)</Label>
                 <Input
                   type="number"
                   min={0}

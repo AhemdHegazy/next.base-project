@@ -13,7 +13,9 @@ return [
     |
     */
 
-    'default' => env('QUEUE_CONNECTION', 'database'),
+    // sync = run jobs inline. This deployment has no queue worker; do not switch
+    // to database/redis unless a worker (or Horizon) is actually running.
+    'default' => env('QUEUE_CONNECTION', 'sync'),
 
     /*
     |--------------------------------------------------------------------------

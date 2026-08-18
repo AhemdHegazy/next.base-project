@@ -45,7 +45,7 @@
   teacher are untouched and don't need the provider). Prefer the prop — it keeps `UserMenu` provider‑agnostic.
 - **Themes are CSS classes** toggled on the header and sidebar roots by level, defined as animated gradients
   in `src/index.css` with `@keyframes`. No inline canvas. `prefers-reduced-motion` freezes them.
-- **Top‑bar artifacts are small (h‑8) rounded thumbnails** with tooltips («جواز المعرفة» / «بادج المؤثر
+- **Top‑bar artifacts are small (h‑8) rounded thumbnails** with tooltips («جواز المعرفة» / «شارة المؤثر
   المهاري»), placed in the header identity cluster before the `UserMenu`; clicking one routes to
   `/achievements` (C4) — until C4 exists, route to `/dashboard`.
 - Nothing here fires confetti (that's C2). This is pure chrome; it reads status only.
@@ -120,7 +120,7 @@ helper but feed it a derived level: `hasBadge ? 2 : hasPassport ? 1 : 0`.
       </button>
     </TooltipTrigger><TooltipContent>جواز المعرفة</TooltipContent></Tooltip>
   )}
-  {hasBadge && badgeUrl && ( /* same, badgeUrl, alt/tooltip «بادج المؤثر المهاري» */ )}
+  {hasBadge && badgeUrl && ( /* same, badgeUrl, alt/tooltip «شارة المؤثر المهاري» */ )}
   ```
   Wrap the cluster in a `TooltipProvider` if one isn't already in scope. If `coverImageUrl` is null (design
   has no cover image yet), fall back to a lucide `BadgeCheck` chip so the passport still shows.

@@ -5,10 +5,12 @@
  * Mirrors the shape previously exposed by `frontend/src/api/teacher.ts`.
  */
 import {
+  laravelDownload,
   laravelGet,
   laravelPost,
   laravelPut,
 } from '@/integrations/laravel/client';
+import { getAccessToken } from '@/services/authService';
 import type { AxiosLikeResponse, PaginatedResult } from './adminApiService';
 
 export interface TeacherProfilePayload {
@@ -47,10 +49,31 @@ export const teacherApi = {
   students: {
     list: async (p?: Params) =>
       wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/teacher/students', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/teacher/students', d)),
     show: async (id: number) =>
       wrap(await laravelGet(`/teacher/students/${id}`)),
     grades: async (id: number) =>
       wrap(await laravelGet(`/teacher/students/${id}/grades`)),
+    importTemplate: async () => laravelDownload('/teacher/students/import/template'),
+    importUpload: async (formData: FormData) => {
+      const baseUrl = (import.meta.env.VITE_LARAVEL_API_BASE_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
+      const token = getAccessToken();
+      const res = await fetch(`${baseUrl}/teacher/students/import`, {
+        method: 'POST',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/json' },
+        body: formData,
+      });
+      const json = await res.json() as {
+        success: boolean;
+        data?: { imported: number; errors: { row: number; message: string }[] };
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'فشل الاستيراد');
+      }
+      return json.data!;
+    },
   },
   activities: {
     list: async () => wrap(await laravelGet('/teacher/activities')),
@@ -109,5 +132,24 @@ export const teacherApi = {
     link: async () => wrap(await laravelGet<{
       code: string; students_count: number; seats_left: number; max_students: number;
     }>('/teacher/invite-link')),
+  },
+  /** One thread per assigned student. `after_id` keeps polling cheap. */
+  chat: {
+    conversations: async () => wrap(await laravelGet('/teacher/chat/conversations')),
+    messages: async (studentId: number, p?: { after_id?: number; per_page?: number }) =>
+      wrap(await laravelGet(`/teacher/chat/conversations/${studentId}/messages`, toQueryParams(p))),
+    send: async (studentId: number, formData: FormData) =>
+      wrap(await laravelPost(`/teacher/chat/conversations/${studentId}/messages`, formData)),
+    markRead: async (studentId: number) =>
+      wrap(await laravelPost(`/teacher/chat/conversations/${studentId}/read`)),
+    unreadCount: async () => wrap(await laravelGet('/teacher/chat/unread-count')),
+  },
+  supportingResources: {
+    list: async (p?: { type?: string }) =>
+      wrap(await laravelGet('/teacher/supporting-resources', toQueryParams(p))),
+    fileUrl: async (id: number) =>
+      wrap(await laravelGet<{ url?: string | null; base64?: string | null; mime?: string | null }>(
+        `/teacher/supporting-resources/${id}/file-url`,
+      )),
   },
 };

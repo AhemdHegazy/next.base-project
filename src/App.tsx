@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { SoundProvider } from "@/contexts/SoundContext";
 import { UiConfigProvider } from "@/contexts/UiConfigContext";
 import { OnboardingProvider } from "@/components/onboarding/OnboardingProvider";
 import { AuthRouteGuard } from "@/components/AuthRouteGuard";
@@ -13,6 +14,7 @@ import { SEO } from "@/components/SEO";
 
 import LandingPage from "./pages/public/LandingPage";
 import GuestPage from "./pages/public/GuestPage";
+import DocsPage from "./pages/DocsPage";
 import PassportPublicPage from "./pages/public/PassportPublicPage";
 import JoinPage from "./pages/public/JoinPage";
 import Auth from "./pages/Auth";
@@ -48,6 +50,8 @@ import AdminSkillsPage from "./pages/admin/SkillsPage";
 import AdminReportLinksPage from "./pages/admin/ReportLinksPage";
 import AdminSiteSettingsPage from "./pages/admin/SiteSettingsPage";
 import AdminGuestPageEditorPage from "./pages/admin/GuestPageEditorPage";
+import AdminDocsPage from "./pages/admin/DocsAdminPage";
+import AdminDocEditorPage from "./pages/admin/DocEditorPage";
 import AdminCareerPathsPage from "./pages/admin/CareerPathsPage";
 import AdminCareerPathDetailPage from "./pages/admin/CareerPathDetailPage";
 import AdminSkillPlansPage from "./pages/admin/SkillPlansPage";
@@ -86,6 +90,8 @@ import TeacherStudentsPage from "./pages/teacher/StudentsPage";
 import TeacherReportsPage from "./pages/teacher/ReportsPage";
 import TeacherProfilePage from "./pages/teacher/ProfilePage";
 import TeacherNotificationsPage from "./pages/teacher/NotificationsPage";
+import TeacherMessagesPage from "./pages/teacher/MessagesPage";
+import TeacherWorkshopsPage from "./pages/teacher/WorkshopsPage";
 import TeacherStudentDetailPage from "./pages/teacher/StudentDetailPage";
 import TeacherJourneyDashboard from "./pages/teacher/journey/TeacherJourneyDashboard";
 import TeacherApprovalQueue from "./pages/teacher/journey/ApprovalQueue";
@@ -97,7 +103,7 @@ import TeacherJourneyPreview from "./pages/teacher/journey/JourneyPreview";
 import { TeacherRouteGuard } from "@/components/teacher/TeacherRouteGuard";
 
 // Student pages
-import StudentLogin from "./pages/student/Login";
+import StudentLogin from "./pages/login";
 import StudentDashboard from "./pages/student/Dashboard";
 import StudentAchievementsPage from "./pages/student/AchievementsPage";
 import StudentPassportPage from "./pages/student/PassportPage";
@@ -106,6 +112,7 @@ import StudentStepViewPage from "./pages/student/StepViewPage";
 import StudentGradesPage from "./pages/student/GradesPage";
 import StudentTeacherPage from "./pages/student/TeacherPage";
 import StudentNotificationsPage from "./pages/student/NotificationsPage";
+import StudentMessagesPage from "./pages/student/MessagesPage";
 import StudentProfilePage from "./pages/student/ProfilePage";
 import AssessmentsPage from "./pages/student/AssessmentsPage";
 import AssessmentTakePage from "./pages/student/AssessmentTakePage";
@@ -121,12 +128,15 @@ const HotspotEditorPage = lazy(() => import("./pages/dev/HotspotEditorPage"));
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000, // 5 minutes - data is fresh for 5 minutes
-      gcTime: 10 * 60 * 1000, // 10 minutes (formerly cacheTime)
-      refetchOnWindowFocus: false, // Don't refetch on window focus
-      refetchOnMount: false, // Don't refetch on mount if data exists
-      refetchOnReconnect: false, // Don't refetch on reconnect
-      retry: 1, // Only retry once on failure
+      // Short stale window so facilitator approvals (attendance, reviews) reach
+      // the student without a full reload. Previously 5 min + refetchOnMount:false
+      // left journey status stuck after the teacher marked اللقاء التعريفي.
+      staleTime: 30 * 1000,
+      gcTime: 10 * 60 * 1000,
+      refetchOnWindowFocus: true,
+      refetchOnMount: true,
+      refetchOnReconnect: true,
+      retry: 1,
     },
   },
 });
@@ -137,6 +147,8 @@ const App = () => (
     <TooltipProvider>
       <BrowserRouter>
         <AuthProvider>
+          {/* Inside AuthProvider: the mute is an account preference, so it needs a user. */}
+          <SoundProvider>
           <UiConfigProvider>
           <OnboardingProvider>
           <SEO />
@@ -146,6 +158,10 @@ const App = () => (
             {/* Landing page */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/guest" element={<GuestPage />} />
+            {/* Docs centre — intentionally unguarded: guests read the public
+                documents, signed-in readers get their own role's inside their
+                own layout, and one shared link works for everybody. */}
+            <Route path="/docs" element={<DocsPage />} />
             {/* Public passport */}
             <Route path="/passport/:uuid" element={<PassportPublicPage />} />
             {/* Student self-enrollment — public, reachable only with a teacher's invite code */}
@@ -193,6 +209,8 @@ const App = () => (
             <Route path="/admin/report-links" element={<AdminRouteGuard><AdminReportLinksPage /></AdminRouteGuard>} />
             <Route path="/admin/site-settings" element={<AdminRouteGuard><AdminSiteSettingsPage /></AdminRouteGuard>} />
             <Route path="/admin/guest-page" element={<AdminRouteGuard><AdminGuestPageEditorPage /></AdminRouteGuard>} />
+            <Route path="/admin/docs" element={<AdminRouteGuard><AdminDocsPage /></AdminRouteGuard>} />
+            <Route path="/admin/docs/:id" element={<AdminRouteGuard><AdminDocEditorPage /></AdminRouteGuard>} />
             {/* FAQs moved into إعدادات الموقع as a tab — keep the old path working. */}
             <Route path="/admin/faqs" element={<Navigate to="/admin/site-settings?tab=faqs" replace />} />
             <Route path="/admin/logs" element={<AdminRouteGuard><AdminLogsPage /></AdminRouteGuard>} />
@@ -249,6 +267,8 @@ const App = () => (
             <Route path="/teacher/reports" element={<TeacherRouteGuard><TeacherReportsPage /></TeacherRouteGuard>} />
             <Route path="/teacher/profile" element={<TeacherRouteGuard><TeacherProfilePage /></TeacherRouteGuard>} />
             <Route path="/teacher/notifications" element={<TeacherRouteGuard><TeacherNotificationsPage /></TeacherRouteGuard>} />
+            <Route path="/teacher/messages" element={<TeacherRouteGuard><TeacherMessagesPage /></TeacherRouteGuard>} />
+            <Route path="/teacher/workshops" element={<TeacherRouteGuard><TeacherWorkshopsPage /></TeacherRouteGuard>} />
 
             {/* Student Routes (no /student prefix) */}
             <Route path="/dashboard"     element={<StudentRouteGuard><StudentDashboard /></StudentRouteGuard>} />
@@ -260,6 +280,7 @@ const App = () => (
             <Route path="/grades"        element={<StudentRouteGuard><StudentGradesPage /></StudentRouteGuard>} />
             <Route path="/my-teacher"    element={<StudentRouteGuard><StudentTeacherPage /></StudentRouteGuard>} />
             <Route path="/notifications" element={<StudentRouteGuard><StudentNotificationsPage /></StudentRouteGuard>} />
+            <Route path="/messages"      element={<StudentRouteGuard><StudentMessagesPage /></StudentRouteGuard>} />
             <Route path="/profile"       element={<StudentRouteGuard><StudentProfilePage /></StudentRouteGuard>} />
             <Route path="/assessments"   element={<StudentRouteGuard><AssessmentsPage /></StudentRouteGuard>} />
             <Route path="/workshops"    element={<StudentRouteGuard><StudentWorkshopsPage /></StudentRouteGuard>} />
@@ -284,6 +305,7 @@ const App = () => (
           </Routes>
           </OnboardingProvider>
           </UiConfigProvider>
+          </SoundProvider>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

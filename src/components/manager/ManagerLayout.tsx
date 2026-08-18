@@ -13,6 +13,7 @@ import {
   Route,
   FileText,
   Bell,
+  BookOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -52,6 +53,7 @@ const navSections: { label: string; items: NavItem[] }[] = [
     { icon: BarChart3, label: 'التقارير', path: '/manager/reports', tour: 'nav-reports' },
     { icon: FileText,  label: 'روابط التقارير', path: '/manager/report-links', tour: 'nav-report-links' },
     { icon: Bell,      label: 'الإشعارات', path: '/manager/notifications', tour: 'nav-notifications' },
+    { icon: BookOpen,  label: 'دليل الاستخدام', path: '/docs', tour: 'nav-docs' },
   ]},
 ];
 
@@ -233,7 +235,7 @@ export function ManagerLayout({ children, title }: ManagerLayoutProps) {
         </main>
 
         <footer className="border-t border-border py-5  px-6">
-          <p className="text-xs text-muted-foreground text-center">
+          <p className="text-xs text-muted-foreground pt-2text-center">
           © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المعرفة بمهارات المستقبل
           </p>
         </footer>

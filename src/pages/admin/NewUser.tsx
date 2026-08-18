@@ -175,7 +175,7 @@ export default function AdminNewUser() {
                   <SelectItem value="admin">Admin</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground mt-2">
+              <p className="text-xs text-muted-foreground pt-2mt-2">
                 <strong>User:</strong> Regular app user with basic access<br/>
                 <strong>Assistant:</strong> Can help manage content but with limited permissions<br/>
                 <strong>Admin:</strong> Full access to admin dashboard and all features

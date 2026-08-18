@@ -17,7 +17,14 @@ const Switch = React.forwardRef<
   >
     <SwitchPrimitives.Thumb
       className={cn(
-        "pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=unchecked]:translate-x-0 ltr:data-[state=checked]:translate-x-5 rtl:data-[state=checked]:-translate-x-5",
+        // Positioned with margin-inline-start rather than translate-x. Tailwind's
+        // ltr:/rtl: variants compile to ancestor selectors of equal specificity
+        // (`:where([dir=ltr] *)` / `:where([dir=rtl] *)`), so a <Switch dir="ltr">
+        // nested in the RTL document matched BOTH and the later rtl: rule shoved the
+        // thumb out of the track. A logical property resolves against this element's
+        // own direction, so it works whether the root inherits rtl or overrides to ltr.
+        // Travel is 20px: track is w-11 minus border-2 both sides (40px), thumb is 20px.
+        "pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-[margin] duration-200 ms-0 data-[state=checked]:ms-5",
       )}
     />
   </SwitchPrimitives.Root>

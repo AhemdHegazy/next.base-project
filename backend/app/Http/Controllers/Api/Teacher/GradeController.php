@@ -53,13 +53,13 @@ class GradeController extends Controller
 
         if ($request->score < $activity->min_score || $request->score > $activity->max_score) {
             return $this->errorResponse(
-                "Score must be between {$activity->min_score} and {$activity->max_score}",
+                "يجب أن تكون الدرجة بين {$activity->min_score} و {$activity->max_score}",
                 'SCORE_OUT_OF_RANGE', null, 422
             );
         }
 
         if (StudentGrade::where('student_id', $request->student_id)->where('activity_id', $request->activity_id)->exists()) {
-            return $this->errorResponse('Grade already exists, use PUT to update', 'GRADE_EXISTS', null, 422);
+            return $this->errorResponse('الدرجة مسجلة بالفعل، استخدم التحديث لتعديلها', 'GRADE_EXISTS', null, 422);
         }
 
         $grade = StudentGrade::create([
@@ -97,7 +97,7 @@ class GradeController extends Controller
             $activity = $grade->activity;
             if ($request->score < $activity->min_score || $request->score > $activity->max_score) {
                 return $this->errorResponse(
-                    "Score must be between {$activity->min_score} and {$activity->max_score}",
+                    "يجب أن تكون الدرجة بين {$activity->min_score} و {$activity->max_score}",
                     'SCORE_OUT_OF_RANGE', null, 422
                 );
             }

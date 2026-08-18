@@ -207,12 +207,12 @@ export default function CommunityOverview() {
                   <div className="space-y-1 text-sm">
                     {Object.entries(post.content_json).map(([k, v]) => (
                       <div key={k}>
-                        <span className="font-medium text-xs text-muted-foreground">{MAP_FIELD_LABELS[k] ?? k}: </span>
+                        <span className="font-medium text-xs text-muted-foreground pt-2">{MAP_FIELD_LABELS[k] ?? k}: </span>
                         <span>{v}</span>
                       </div>
                     ))}
                   </div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="text-xs text-muted-foreground pt-2">
                     {post.reactions_count} تفاعل · {post.comments_count} تعليق
                   </div>
                 </div>

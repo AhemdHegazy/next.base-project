@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, MoreVertical, Pencil, Trash2, Power, Download, Eye, Upload, FileDown, UserPlus, Mail, KeyRound } from 'lucide-react';
+import { Plus, MoreVertical, Pencil, Trash2, Power, Download, Eye, Upload, FileDown, UserPlus, Mail, KeyRound, Link2, Copy } from 'lucide-react';
+import { copyTeacherInviteLink, teacherInviteUrl } from '@/lib/teacher-invite';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError } from '@/components/ui/field-error';
 import { handleFormError } from '@/lib/handle-form-error';
@@ -53,6 +54,7 @@ interface User {
   email: string;
   is_active: boolean;
   role: UserRole;
+  invite_code?: string | null;
   area?: Area;
   department?: Department;
   school?: School;
@@ -175,6 +177,7 @@ export default function AdminUsersPage({ role }: Props) {
   const [allDepartments,  setAllDepartments]  = useState<Department[]>([]);
   const [importSchools,   setImportSchools]   = useState<School[]>([]);
   const [downloadingTpl,  setDownloadingTpl]  = useState(false);
+  const [createdInvite, setCreatedInvite] = useState<{ name: string; code: string } | null>(null);
 
   const label = roleLabel(role);
   const singular = roleSingular(role);
@@ -234,6 +237,24 @@ export default function AdminUsersPage({ role }: Props) {
     setEditing(u);
   };
 
+  const copyInviteForUser = async (u: User) => {
+    try {
+      let code = u.invite_code ?? null;
+      if (!code) {
+        const res = await adminApi.users.ensureInviteLink(u.id);
+        code = (res.data as { code: string }).code;
+        setItems((prev) => prev.map((row) => (row.id === u.id ? { ...row, invite_code: code } : row)));
+        if (viewItem?.id === u.id) setViewItem({ ...viewItem, invite_code: code });
+      }
+      if (!code) throw new Error('no code');
+      await copyTeacherInviteLink(code);
+      toast.success(u.invite_code ? 'تم نسخ رابط التسجيل' : 'تم إنشاء الرابط ونسخه');
+    } catch (err) {
+      console.error(err);
+      toast.error('تعذّر نسخ رابط التسجيل');
+    }
+  };
+
   const submitCreate = async () => {
     setSaving(true);
     try {
@@ -244,9 +265,14 @@ export default function AdminUsersPage({ role }: Props) {
       if (form.area_id) payload.area_id = form.area_id;
       if (form.department_id) payload.department_id = form.department_id;
       if (form.school_id) payload.school_id = form.school_id;
-      await adminApi.users.create(payload);
+      const res = await adminApi.users.create(payload);
+      const created = res.data as unknown as User;
       toast.success(`تمت إضافة ${singular}`);
-      setCreating(false); await load();
+      setCreating(false);
+      if (role === 'teacher' && created.invite_code) {
+        setCreatedInvite({ name: created.name, code: created.invite_code });
+      }
+      await load();
     } catch (err) {
       console.error(err);
       handleFormError(err, setFieldErrors, `فشل إضافة ${singular}`);
@@ -484,9 +510,15 @@ export default function AdminUsersPage({ role }: Props) {
           <Mail className="ml-2 h-4 w-4" /> إرسال بريد ترحيبي
         </DropdownMenuItem>
         {role === 'teacher' && (
-          <DropdownMenuItem onClick={() => autoAssign(u)}>
-            <UserPlus className="ml-2 h-4 w-4 text-blue-600" /> تعيين طلاب تلقائياً
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem onClick={() => void copyInviteForUser(u)}>
+              <Link2 className="ml-2 h-4 w-4 text-primary" />
+              {u.invite_code ? 'نسخ رابط تسجيل الطلاب' : 'إنشاء ونسخ رابط التسجيل'}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => autoAssign(u)}>
+              <UserPlus className="ml-2 h-4 w-4 text-blue-600" /> تعيين طلاب تلقائياً
+            </DropdownMenuItem>
+          </>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem className="text-destructive" onClick={() => setDeleteId(u.id)}>
@@ -687,7 +719,7 @@ export default function AdminUsersPage({ role }: Props) {
                   </CardHeader>
                   <CardContent className="text-right">
                     <p className="font-semibold">{u.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5" dir="ltr">{u.email}</p>
+                    <p className="text-xs text-muted-foreground pt-2mt-0.5" dir="ltr">{u.email}</p>
                     <div className="flex gap-2 mt-3 justify-end flex-wrap">
                       <Badge variant={u.is_active ? 'default' : 'secondary'}>
                         {u.is_active ? 'نشط' : 'غير نشط'}
@@ -755,7 +787,7 @@ export default function AdminUsersPage({ role }: Props) {
                           </Avatar>
                           <div>
                             <p className="font-medium">{u.name}</p>
-                            <p className="text-xs text-muted-foreground" dir="ltr">{u.email}</p>
+                            <p className="text-xs text-muted-foreground pt-2" dir="ltr">{u.email}</p>
                           </div>
                         </div>
                       </TableCell>
@@ -791,7 +823,7 @@ export default function AdminUsersPage({ role }: Props) {
                       )}
                       {role === 'student' && (
                         <TableCell className={cn('text-right', !isVisible('passport') && 'hidden')}>
-                          <PassportBadge passport={u.passport} size="sm" />
+                          <PassportBadge passport={u.passport} size="sm" studentName={u.name} />
                         </TableCell>
                       )}
                       <TableCell className={cn('text-right', !isVisible('status') && 'hidden')}>
@@ -910,10 +942,26 @@ export default function AdminUsersPage({ role }: Props) {
                     </div>
                   ))}
                 </div>
+                {role === 'teacher' && viewItem && (
+                  <div className="mt-3 pt-3 border-t space-y-2">
+                    <p className="text-muted-foreground text-sm">رابط تسجيل الطلاب</p>
+                    {viewItem.invite_code ? (
+                      <code dir="ltr" className="block truncate rounded-md border bg-muted/40 px-3 py-2 text-xs">
+                        {teacherInviteUrl(viewItem.invite_code)}
+                      </code>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">لا يوجد رابط بعد — أنشئه من القائمة.</p>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => void copyInviteForUser(viewItem)}>
+                      <Copy className="ml-2 h-4 w-4" />
+                      {viewItem.invite_code ? 'نسخ الرابط' : 'إنشاء ونسخ الرابط'}
+                    </Button>
+                  </div>
+                )}
                 {viewItem?.passport?.has_passport && (
                   <div className="mt-3 pt-3 border-t">
                     <p className="text-muted-foreground text-sm mb-2">الإنجازات</p>
-                    <PassportBadge passport={viewItem.passport} size="lg" />
+                    <PassportBadge passport={viewItem.passport} size="lg" studentName={viewItem.name} />
                   </div>
                 )}
               </TabsContent>
@@ -934,6 +982,36 @@ export default function AdminUsersPage({ role }: Props) {
             </Tabs>
           </DialogContent>
         </Dialog>
+        <Dialog open={!!createdInvite} onOpenChange={(o) => { if (!o) setCreatedInvite(null); }}>
+          <DialogContent dir="rtl">
+            <DialogHeader><DialogTitle>رابط تسجيل طلاب الميسر</DialogTitle></DialogHeader>
+            <div className="space-y-4 mt-2">
+              <p className="text-sm text-muted-foreground">
+                تم إنشاء الميسر <span className="font-medium text-foreground">{createdInvite?.name}</span>.
+                شارك معه رابط تسجيل الطلاب:
+              </p>
+              <code dir="ltr" className="block truncate rounded-lg border bg-muted/40 px-3 py-2 text-sm">
+                {createdInvite ? teacherInviteUrl(createdInvite.code) : ''}
+              </code>
+              <Button
+                className="w-full"
+                onClick={async () => {
+                  if (!createdInvite) return;
+                  try {
+                    await copyTeacherInviteLink(createdInvite.code);
+                    toast.success('تم نسخ الرابط');
+                  } catch {
+                    toast.error('تعذّر النسخ');
+                  }
+                }}
+              >
+                <Copy className="ml-2 h-4 w-4" /> نسخ الرابط
+              </Button>
+              <Button variant="outline" className="w-full" onClick={() => setCreatedInvite(null)}>تم</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
         {/* Import Dialog */}
         <Dialog open={importOpen} onOpenChange={(o) => { if (!o) { setImportOpen(false); if (importResult?.imported) load(); } }}>
           <DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto">
@@ -1015,7 +1093,7 @@ export default function AdminUsersPage({ role }: Props) {
                     className="block w-full text-sm file:ml-3 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground cursor-pointer"
                     onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
                   />
-                  <p className="text-xs text-muted-foreground">يُقبل: xlsx, xls — كلمة المرور الافتراضية: Welcome@2025</p>
+                  <p className="text-xs text-muted-foreground pt-2">يُقبل: xlsx, xls — كلمة المرور الافتراضية: Welcome@2025</p>
                 </div>
                 <Button onClick={handleImport} disabled={importing || !importFile} className="w-full">
                   {importing ? 'جارٍ الاستيراد...' : 'استيراد'}

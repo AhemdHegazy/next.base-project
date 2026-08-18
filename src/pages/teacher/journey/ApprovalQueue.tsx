@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ClipboardCheck, Users } from 'lucide-react';
 import { TeacherLayout } from '@/components/teacher/TeacherLayout';
@@ -9,20 +9,42 @@ import { Badge } from '@/components/ui/badge';
 
 import { type QueueItem, QUEUE_TYPE_LABEL as TYPE_LABEL, fmtQueueDate as fmtDate } from '@/components/teacher/reviewQueue';
 
+/** Refresh the review queue so new submissions appear without a manual reload. */
+const POLL_MS = 10_000;
+
 export default function ApprovalQueue() {
   const navigate = useNavigate();
   const [items, setItems] = useState<QueueItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    teacherApi.journey.queue()
-      .then(r => {
-        const d = r.data as QueueItem[] | { data: QueueItem[] };
-        setItems(Array.isArray(d) ? d : (d as { data: QueueItem[] }).data ?? []);
-      })
-      .catch(() => toast.error('فشل تحميل الطابور'))
-      .finally(() => setLoading(false));
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
+    try {
+      const r = await teacherApi.journey.queue();
+      const d = r.data as QueueItem[] | { data: QueueItem[] };
+      setItems(Array.isArray(d) ? d : (d as { data: QueueItem[] }).data ?? []);
+    } catch {
+      if (!opts?.silent) toast.error('فشل تحميل الطابور');
+    } finally {
+      if (!opts?.silent) setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') void load({ silent: true });
+    };
+    const id = window.setInterval(tick, POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [load]);
 
   return (
     <TeacherLayout>
@@ -90,11 +112,11 @@ export default function ApprovalQueue() {
                 </div>
                 <div className="text-left shrink-0 space-y-1">
                   {item.step?.grade_upper != null && (
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-muted-foreground pt-2">
                       حتى {item.step.grade_upper} نقطة
                     </div>
                   )}
-                  {!isAttendance && <div className="text-xs text-muted-foreground">{fmtDate(item.updated_at)}</div>}
+                  {!isAttendance && <div className="text-xs text-muted-foreground pt-2">{fmtDate(item.updated_at)}</div>}
                 </div>
                 <Button size="sm" variant="outline">{isAttendance ? 'تسجيل الحضور' : 'مراجعة'}</Button>
               </div>

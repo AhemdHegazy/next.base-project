@@ -15,7 +15,7 @@ export function ReflectionAutosaveStatus({ autosave }: { autosave: AutosaveResul
   );
 
   if (autosave.status === 'saving') {
-    return <p className="text-xs text-muted-foreground text-center">يُحفظ…</p>;
+    return <p className="text-xs text-muted-foreground pt-2text-center">يُحفظ…</p>;
   }
 
   if (autosave.status === 'saved') {
@@ -23,7 +23,7 @@ export function ReflectionAutosaveStatus({ autosave }: { autosave: AutosaveResul
   }
 
   if (autosave.status === 'dirty') {
-    return <p className="text-xs text-muted-foreground text-center">توجد تغييرات غير محفوظة</p>;
+    return <p className="text-xs text-muted-foreground pt-2text-center">توجد تغييرات غير محفوظة</p>;
   }
 
   if (autosave.status === 'error') {
@@ -35,5 +35,5 @@ export function ReflectionAutosaveStatus({ autosave }: { autosave: AutosaveResul
     );
   }
 
-  return <p className="text-xs text-muted-foreground text-center">يُحفظ تلقائياً أثناء الكتابة</p>;
+  return <p className="text-xs text-muted-foreground pt-2text-center">يُحفظ تلقائياً أثناء الكتابة</p>;
 }

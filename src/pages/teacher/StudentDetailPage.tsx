@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowRight, User, School, MapPin, ClipboardList } from 'lucide-react';
+import { ArrowRight, User, School, MapPin, ClipboardList, MessageCircle } from 'lucide-react';
 import { TeacherLayout } from '@/components/teacher/TeacherLayout';
 import { teacherApi } from '@/services/teacherApiService';
 import { Button } from '@/components/ui/button';
@@ -117,18 +117,29 @@ export default function TeacherStudentDetailPage() {
                     )}
                     {student.passport?.has_passport && (
                       <div className="mt-2">
-                        <PassportBadge passport={student.passport} size="lg" />
+                        <PassportBadge passport={student.passport} size="lg" studentName={student.name} />
                       </div>
                     )}
                   </div>
-                  <Button
-                    size="sm"
-                    onClick={() => navigate(`/teacher/journey?student=${student.id}`)}
-                    className="gap-1.5 shrink-0"
-                  >
-                    <ClipboardList className="h-4 w-4" />
-                    تقييم
-                  </Button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigate(`/teacher/messages?student=${student.id}`)}
+                      className="gap-1.5"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      مراسلة
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => navigate(`/teacher/journey?student=${student.id}`)}
+                      className="gap-1.5"
+                    >
+                      <ClipboardList className="h-4 w-4" />
+                      تقييم
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
 
@@ -150,7 +161,7 @@ export default function TeacherStudentDetailPage() {
 
                 {/* Progress bar */}
                 <div className="pt-2">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground pt-2mb-1.5">
                     <span>نسبة إكمال الرحلة</span>
                     <span>{completion}%</span>
                   </div>
@@ -192,7 +203,7 @@ export default function TeacherStudentDetailPage() {
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-medium truncate">{g.activity.title_ar}</p>
                               {g.notes && (
-                                <p className="text-xs text-muted-foreground mt-0.5 truncate">{g.notes}</p>
+                                <p className="text-xs text-muted-foreground pt-2mt-0.5 truncate">{g.notes}</p>
                               )}
                             </div>
                             <Badge

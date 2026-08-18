@@ -8,6 +8,7 @@ import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { relatedValueStillValid, relatedValuesForSkill } from '@/lib/knowledge-map-related-values';
 import { useAutosaveDraft, type AutosaveResult } from '@/hooks/useAutosaveDraft';
 import type { ActivityComponentProps } from '@/components/journey/activityRegistry';
 import {
@@ -25,7 +26,8 @@ const STATIONS: Station[] = [
 
 const INK = '#7E7B3B';
 
-export interface SkillOption { id: number; name_ar: string }
+/** `category_id` is the skill's domain — it scopes which related values apply. */
+export interface SkillOption { id: number; name_ar: string; category_id: number }
 export interface RelatedValueOption {
   id: number;
   name: string;
@@ -98,10 +100,10 @@ function FieldLabel({ children, index }: { children: React.ReactNode; index: num
 
 function AutosaveHint({ autosave }: { autosave: AutosaveResult }) {
   if (autosave.status === 'saving') {
-    return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> يُحفظ…</span>;
+    return <span className="flex items-center gap-1 text-xs text-muted-foreground pt-2"><Loader2 className="h-3 w-3 animate-spin" /> يُحفظ…</span>;
   }
   if (autosave.status === 'saved') {
-    return <span className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="h-3 w-3" /> تم الحفظ تلقائياً</span>;
+    return <span className="flex items-center gap-1 text-xs text-muted-foreground pt-2"><Check className="h-3 w-3" /> تم الحفظ تلقائياً</span>;
   }
   if (autosave.status === 'error') {
     return (
@@ -120,7 +122,7 @@ function AutosaveHint({ autosave }: { autosave: AutosaveResult }) {
   if (autosave.status === 'dirty') {
     return <span className="text-xs text-amber-600">توجد تغييرات غير محفوظة</span>;
   }
-  return <span className="text-xs text-muted-foreground">يُحفظ تلقائياً أثناء الكتابة</span>;
+  return <span className="text-xs text-muted-foreground pt-2">يُحفظ تلقائياً أثناء الكتابة</span>;
 }
 
 /**
@@ -160,6 +162,20 @@ export default function KnowledgeMapStep({
 
   const content = useMemo(() => buildContent(form), [form]);
 
+  const canSubmit = useMemo(() => {
+    const textOk = [
+      form.expectations,
+      form.definition_and_goal,
+      form.governing_principles,
+      form.mature_behaviors,
+      form.improvement_after_applying,
+    ].every((text) => text.trim().length > 0);
+    return textOk
+      && Boolean(form.skill_id)
+      && form.applied_contexts.length > 0
+      && (!requireRelatedValue || Boolean(form.related_value_id));
+  }, [form, requireRelatedValue]);
+
   const autosave = useAutosaveDraft(
     content,
     (v) => onSave(v, { mode: 'draft' }),
@@ -180,30 +196,28 @@ export default function KnowledgeMapStep({
 
   const selectedSkillId = form.skill_id ? Number(form.skill_id) : null;
 
-  // القيم المرتبطة: the values tied to the chosen skill, plus the general ones
-  // (skill_id === null) that apply to any skill — split into two labelled groups
-  // so the student can tell them apart. Values bound to a *different* skill are
-  // hidden. With no skill chosen yet, only the general values show.
+  // القيم المرتبطة: the values tied to the chosen skill, plus the domain-wide
+  // ones (skill_id === null) filed under that skill's own domain — split into
+  // two labelled groups so the student can tell them apart. Values from another
+  // skill or another domain are hidden, and nothing shows until a skill is
+  // chosen, because without one there is no domain to scope by.
   const { specificValues, generalValues } = useMemo(() => {
-    const specific: RelatedValueOption[] = [];
-    const general: RelatedValueOption[] = [];
-    for (const v of relatedValues) {
-      if (v.skill_id == null) general.push(v);
-      else if (v.skill_id === selectedSkillId) specific.push(v);
-    }
-    return { specificValues: specific, generalValues: general };
-  }, [relatedValues, selectedSkillId]);
+    const offered = relatedValuesForSkill(relatedValues, skills, selectedSkillId);
+    return {
+      specificValues: offered.filter((v) => v.skill_id != null),
+      generalValues: offered.filter((v) => v.skill_id == null),
+    };
+  }, [relatedValues, skills, selectedSkillId]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  // Changing the skill drops a previously-chosen skill-specific value that no
-  // longer belongs to the new skill (general values survive).
+  // Changing the skill drops a previously-chosen value that the new skill no
+  // longer offers — including a domain-wide value whose domain no longer
+  // matches, which would otherwise stay selected but invisible in the list.
   const onSkillChange = (v: string) =>
     setForm((prev) => {
-      const newSkillId = v ? Number(v) : null;
-      const chosen = relatedValues.find((rv) => String(rv.id) === prev.related_value_id);
-      const keep = !chosen || chosen.skill_id == null || chosen.skill_id === newSkillId;
+      const keep = relatedValueStillValid(relatedValues, skills, prev.related_value_id, v ? Number(v) : null);
       return { ...prev, skill_id: v, related_value_id: keep ? prev.related_value_id : '' };
     });
 
@@ -345,14 +359,17 @@ export default function KnowledgeMapStep({
                   )}
                   {generalValues.length > 0 && (
                     <SelectGroup>
-                      <SelectLabel>قيم عامة</SelectLabel>
+                      {/* Domain-wide, not universal — the label says which. */}
+                      <SelectLabel>قيم عامة للمجال</SelectLabel>
                       {generalValues.map((v) => (
                         <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>
                       ))}
                     </SelectGroup>
                   )}
                   {specificValues.length === 0 && generalValues.length === 0 && (
-                    <div className="px-2 py-1.5 text-xs text-muted-foreground">لا توجد قيم مرتبطة</div>
+                    <div className="px-2 py-1.5 text-xs text-muted-foreground pt-2">
+                      {selectedSkillId == null ? 'اختر المهارة أولاً' : 'لا توجد قيم مرتبطة'}
+                    </div>
                   )}
                 </SelectContent>
               </Select>
@@ -449,7 +466,7 @@ export default function KnowledgeMapStep({
         <AutosaveHint autosave={autosave} />
 
         {isLast ? (
-          <Button type="button" onClick={submit} disabled={submitting}>
+          <Button type="button" onClick={submit} disabled={submitting || !canSubmit}>
             {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
           </Button>
         ) : (

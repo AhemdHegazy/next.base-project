@@ -1,5 +1,5 @@
 /**
- * The two point targets of the journey: جواز المعرفة and بادج المؤثر.
+ * The two point targets of the journey: جواز المعرفة and شارة المؤثر.
  *
  * These are ABSOLUTE POINTS, not percentages — the backend compares them against
  * the sum of `grade_awarded` over approved phase-2 steps (see the
@@ -76,14 +76,14 @@ export function motivationalMessage(
 
   const next = nextThreshold(earned, passport, badge);
   if (next) {
-    const name = next.target === 'passport' ? 'جواز المعرفة' : 'بادج المؤثر';
+    const name = next.target === 'passport' ? 'جواز المعرفة' : 'شارة المؤثر';
     const icon = next.target === 'passport' ? '🔥' : '🏅';
     return `${icon} باقي ${pointsLabel(next.remaining)} على ${name}!`;
   }
 
   // Everything configured has been reached. Name only what actually exists — a
   // fixed string would credit the student with an artifact the admin disabled.
-  if (hasPassport && hasBadge) return '🏆 حصلت على جواز المعرفة وبادج المؤثر!';
+  if (hasPassport && hasBadge) return '🏆 حصلت على جواز المعرفة وشارة المؤثر!';
   if (hasPassport) return '🏅 حصلت على جواز المعرفة!';
-  return '🏆 حصلت على بادج المؤثر!';
+  return '🏆 حصلت على شارة المؤثر!';
 }

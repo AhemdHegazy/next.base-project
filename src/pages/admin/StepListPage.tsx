@@ -73,6 +73,15 @@ interface Step {
   config_json?: Record<string, unknown> | null;
   is_active: boolean;
   submissions_count?: number;
+  station_id?: number | null;
+}
+
+interface StationGroup {
+  id: number;
+  title_ar: string;
+  title_en: string;
+  order: number;
+  activities: Step[];
 }
 
 // The map itself now lives in @/types/journey so the student views can read it
@@ -89,6 +98,7 @@ const HIDDEN_STEP_TYPES = new Set(['reflection_ambassador']);
 
 const TYPE_BADGE_COLORS: Record<string, string> = {
   attendance:      'bg-blue-100 text-blue-800',
+  attendance_workshop: 'bg-sky-100 text-sky-800',
   assessment:      'bg-purple-100 text-purple-800',
   passport:        'bg-amber-100 text-amber-800',
   badge:           'bg-green-100 text-green-800',
@@ -242,12 +252,13 @@ function TypeConfigFields({ form, setForm, assessments }: { form: FormState; set
     case 'guided_reading':
       return (
         <div className="border-t pt-3">
-          <p className="text-xs text-muted-foreground pt-2">التعليمات للقراءة الموجهة تُحدَّد ديناميكياً من فئات الاختبار المرتبط.</p>
+          <p className="text-xs text-muted-foreground pt-2">التعليمات للقراءة الموجهة تُحدَّد ديناميكياً من فئات القياس المرتبط.</p>
         </div>
       );
     case 'community_forum':
     case 'knowledge_map':
     case 'attendance':
+    case 'attendance_workshop':
     case 'passport':
     case 'badge':
     case 'progress_report':
@@ -267,22 +278,15 @@ export default function StepListPage() {
   const pid = Number(phaseId);
   const jid = Number(journeyId);
 
-  // Two modes: station steps (default) or activities attached directly to a phase.
-  // Both are called أنشطة — the mode only decides which endpoint they come from and
-  // which parent they hang off, not what they're named.
+  // Two modes: station steps (default) or phase overview of all station activities.
+  // Phase mode lists every activity under the phase's stations, grouped by station.
   const isPhaseMode = !!phaseId;
   const noun = 'النشاط';
   const nounIndef = 'نشاط';
 
-  const api = {
-    list: () => isPhaseMode ? adminApi.journeyActivities.list(jid, pid) : adminApi.journeySteps.list(sid),
-    create: (d: Record<string, unknown>) => isPhaseMode ? adminApi.journeyActivities.create(jid, pid, d) : adminApi.journeySteps.create(sid, d),
-    update: (id: number, d: Record<string, unknown>) => isPhaseMode ? adminApi.journeyActivities.update(jid, pid, id, d) : adminApi.journeySteps.update(sid, id, d),
-    remove: (id: number) => isPhaseMode ? adminApi.journeyActivities.remove(jid, pid, id) : adminApi.journeySteps.remove(sid, id),
-    reorder: (ids: number[]) => isPhaseMode ? adminApi.journeyActivities.reorder(jid, pid, ids) : adminApi.journeySteps.reorder(sid, ids),
-  };
-
   const [steps, setSteps] = useState<Step[]>([]);
+  const [stationGroups, setStationGroups] = useState<StationGroup[]>([]);
+  const [createStationId, setCreateStationId] = useState<number | null>(null);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [guidedReadingCategories, setGuidedReadingCategories] = useState<Category[]>([]);
   const [fallbackCategories, setFallbackCategories] = useState<Category[]>([]);
@@ -299,6 +303,11 @@ export default function StepListPage() {
   const [deleteTarget, setDeleteTarget] = useState<Step | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
 
+  const resolveStationId = (step?: Step | null): number | null => {
+    if (!isPhaseMode) return sid || null;
+    return step?.station_id ?? createStationId;
+  };
+
   // A plain "نشاط" has no approval indicator and no criteria.
   const isPlainStep = form.type === 'step';
 
@@ -307,16 +316,45 @@ export default function StepListPage() {
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.list();
-      const s = (res.data as { data: Step[] }).data ?? res.data as Step[];
-      setSteps(s.sort((a, b) => a.order - b.order));
+      if (isPhaseMode) {
+        const stationsRes = await adminApi.journeyStations.list(pid);
+        const stations = ((stationsRes.data as { data: StationGroup[] }).data
+          ?? stationsRes.data as StationGroup[])
+          .slice()
+          .sort((a, b) => a.order - b.order);
+
+        const groups = await Promise.all(
+          stations.map(async (station) => {
+            const stepsRes = await adminApi.journeySteps.list(station.id);
+            const activities = ((stepsRes.data as { data: Step[] }).data ?? stepsRes.data as Step[])
+              .slice()
+              .sort((a, b) => a.order - b.order)
+              .map((step) => ({ ...step, station_id: station.id }));
+            return {
+              id: station.id,
+              title_ar: station.title_ar,
+              title_en: station.title_en,
+              order: station.order,
+              activities,
+            };
+          }),
+        );
+
+        setStationGroups(groups);
+        setSteps(groups.flatMap((g) => g.activities));
+        setCreateStationId((prev) => prev ?? groups[0]?.id ?? null);
+      } else {
+        const res = await adminApi.journeySteps.list(sid);
+        const s = (res.data as { data: Step[] }).data ?? res.data as Step[];
+        setStationGroups([]);
+        setSteps(s.sort((a, b) => a.order - b.order));
+      }
     } catch {
       toast.error('فشل تحميل الأنشطة');
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPhaseMode, sid, pid, jid]);
+  }, [isPhaseMode, sid, pid]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -420,7 +458,15 @@ export default function StepListPage() {
     })(),
   });
 
-  const openCreate = () => {
+  const openCreate = (stationIdForCreate?: number) => {
+    if (isPhaseMode) {
+      const target = stationIdForCreate ?? createStationId ?? stationGroups[0]?.id ?? null;
+      if (!target) {
+        toast.error('أضف محطة أولاً قبل إنشاء نشاط');
+        return;
+      }
+      setCreateStationId(target);
+    }
     setEditingStep(null);
     setForm(emptyForm);
     setFieldErrors({});
@@ -430,6 +476,7 @@ export default function StepListPage() {
 
   const openEdit = (s: Step) => {
     setEditingStep(s);
+    if (s.station_id) setCreateStationId(s.station_id);
     setForm(formFromStep(s));
     setFieldErrors({});
     setSheetTab('details');
@@ -437,6 +484,12 @@ export default function StepListPage() {
   };
 
   const save = async () => {
+    const stationId = resolveStationId(editingStep);
+    if (!stationId) {
+      toast.error(isPhaseMode ? 'اختر المحطة أولاً' : 'تعذّر تحديد المحطة');
+      return;
+    }
+
     setSaving(true);
     const payload = {
       title_ar: form.title_ar,
@@ -453,10 +506,10 @@ export default function StepListPage() {
     };
     try {
       if (editingStep) {
-        await api.update(editingStep.id, payload);
+        await adminApi.journeySteps.update(stationId, editingStep.id, payload);
         toast.success(`تم تحديث ${noun}`);
       } else {
-        await api.create(payload);
+        await adminApi.journeySteps.create(stationId, payload);
         toast.success(`تمت إضافة ${noun}`);
       }
       setSheetOpen(false);
@@ -470,8 +523,13 @@ export default function StepListPage() {
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
+    const stationId = resolveStationId(deleteTarget);
+    if (!stationId) {
+      toast.error(`فشل حذف ${noun}`);
+      return;
+    }
     try {
-      await api.remove(deleteTarget.id);
+      await adminApi.journeySteps.remove(stationId, deleteTarget.id);
       toast.success(`تم حذف ${noun}`);
       setDeleteTarget(null);
       load();
@@ -544,11 +602,11 @@ export default function StepListPage() {
       }
     : null;
 
-  // Simple drag-and-drop reorder
+  // Simple drag-and-drop reorder (station mode only — phase view is grouped by station)
   const handleDragStart = (id: number) => setDragging(id);
   const handleDragOver = (e: React.DragEvent, targetId: number) => {
     e.preventDefault();
-    if (dragging === null || dragging === targetId) return;
+    if (isPhaseMode || dragging === null || dragging === targetId) return;
     setSteps(prev => {
       const from = prev.findIndex(s => s.id === dragging);
       const to = prev.findIndex(s => s.id === targetId);
@@ -560,13 +618,61 @@ export default function StepListPage() {
     });
   };
   const handleDragEnd = async () => {
+    if (isPhaseMode) {
+      setDragging(null);
+      return;
+    }
     setDragging(null);
     try {
-      await api.reorder(steps.map(s => s.id));
+      await adminApi.journeySteps.reorder(sid, steps.map(s => s.id));
     } catch {
       toast.error('فشل حفظ الترتيب');
     }
   };
+
+  const renderStepRow = (step: Step, opts?: { draggable?: boolean }) => (
+    <div
+      key={step.id}
+      draggable={opts?.draggable}
+      onDragStart={opts?.draggable ? () => handleDragStart(step.id) : undefined}
+      onDragOver={opts?.draggable ? (e) => handleDragOver(e, step.id) : undefined}
+      onDragEnd={opts?.draggable ? handleDragEnd : undefined}
+      className={cn(
+        'flex items-center gap-3 rounded-lg border bg-card px-4 py-3 transition-opacity',
+        opts?.draggable && 'cursor-grab active:cursor-grabbing',
+        dragging === step.id && 'opacity-50',
+      )}
+    >
+      {opts?.draggable && <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />}
+      <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center text-xs font-bold shrink-0">
+        {step.order}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-medium">{step.title_ar}</span>
+          {step.is_primary && <Badge className="text-xs bg-amber-100 text-amber-800 hover:bg-amber-100">رئيسي</Badge>}
+          <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', TYPE_BADGE_COLORS[step.type] ?? 'bg-slate-100 text-slate-700')}>
+            {STEP_TYPE_LABELS[step.type] ?? step.type}
+          </span>
+        </div>
+        <div className="text-xs text-muted-foreground pt-2 mt-0.5">
+          {step.grade_upper != null && `الأعلى: ${step.grade_upper}`}
+          {step.grade_lower != null && ` · الأقل: ${step.grade_lower}`}
+          {step.grade_upper == null && step.grade_lower == null && 'بدون درجة'}
+          {step.duration_hours != null && ` · ${step.duration_hours} ساعة`}
+          {step.approval_indicator && ` · ${step.approval_indicator === 'automated' ? 'آلي' : 'ميسر'}`}
+        </div>
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        <Button size="sm" variant="ghost" onClick={() => openEdit(step)}>
+          <Pencil className="h-3 w-3" />
+        </Button>
+        <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(step)}>
+          <Trash2 className="h-3 w-3" />
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <AdminLayout>
@@ -583,68 +689,63 @@ export default function StepListPage() {
 
         {isPhaseMode && (
           <p className="text-sm text-muted-foreground rounded-lg border border-dashed px-4 py-2 bg-muted/30">
-            أنشطة مباشرة على المرحلة — للتوثيق فقط، لا تظهر للطالب ولا تُحتسب في تقدّمه.
+            جميع أنشطة المحطات داخل هذه المرحلة — مجمّعة باسم المحطة مع إمكانية التعديل والحذف.
           </p>
         )}
 
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">اسحب لإعادة الترتيب</p>
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="h-4 w-4 ml-1" />
-            إضافة {nounIndef}
-          </Button>
-        </div>
+        {!isPhaseMode && (
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">اسحب لإعادة الترتيب</p>
+            <Button size="sm" onClick={() => openCreate()}>
+              <Plus className="h-4 w-4 ml-1" />
+              إضافة {nounIndef}
+            </Button>
+          </div>
+        )}
 
         {loading ? (
           <div className="text-center py-12 text-muted-foreground">جارٍ التحميل…</div>
+        ) : isPhaseMode ? (
+          stationGroups.length === 0 ? (
+            <div className="text-center py-16 text-muted-foreground rounded-lg border border-dashed">
+              لا توجد محطات في هذه المرحلة — أضف محطة من محرر الرحلة أولاً
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {stationGroups.map((group) => (
+                <section key={group.id} className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-semibold">{group.title_ar}</h2>
+                      {group.title_en && (
+                        <p className="text-xs text-muted-foreground">{group.title_en}</p>
+                      )}
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => openCreate(group.id)}>
+                      <Plus className="h-3 w-3 ml-1" />
+                      إضافة نشاط
+                    </Button>
+                  </div>
+                  {group.activities.length === 0 ? (
+                    <div className="text-center py-6 text-sm text-muted-foreground rounded-lg border border-dashed">
+                      لا توجد أنشطة في هذه المحطة
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {group.activities.map((step) => renderStepRow(step))}
+                    </div>
+                  )}
+                </section>
+              ))}
+            </div>
+          )
         ) : steps.length === 0 ? (
           <div className="text-center py-16 text-muted-foreground rounded-lg border border-dashed">
             {`لا توجد أنشطة — أضف ${nounIndef} للبدء`}
           </div>
         ) : (
           <div className="space-y-2">
-            {steps.map(step => (
-              <div
-                key={step.id}
-                draggable
-                onDragStart={() => handleDragStart(step.id)}
-                onDragOver={e => handleDragOver(e, step.id)}
-                onDragEnd={handleDragEnd}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg border bg-card px-4 py-3 cursor-grab active:cursor-grabbing transition-opacity',
-                  dragging === step.id && 'opacity-50'
-                )}
-              >
-                <GripVertical className="h-4 w-4 text-muted-foreground shrink-0" />
-                <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center text-xs font-bold shrink-0">
-                  {step.order}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium">{step.title_ar}</span>
-                    {step.is_primary && <Badge className="text-xs bg-amber-100 text-amber-800 hover:bg-amber-100">رئيسي</Badge>}
-                    <span className={cn('text-xs px-2 py-0.5 rounded-full font-medium', TYPE_BADGE_COLORS[step.type] ?? 'bg-slate-100 text-slate-700')}>
-                      {STEP_TYPE_LABELS[step.type] ?? step.type}
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground pt-2mt-0.5">
-                    {step.grade_upper != null && `الأعلى: ${step.grade_upper}`}
-                    {step.grade_lower != null && ` · الأقل: ${step.grade_lower}`}
-                    {step.grade_upper == null && step.grade_lower == null && 'بدون درجة'}
-                    {step.duration_hours != null && ` · ${step.duration_hours} ساعة`}
-                    {step.approval_indicator && ` · ${step.approval_indicator === 'automated' ? 'آلي' : 'ميسر'}`}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <Button size="sm" variant="ghost" onClick={() => openEdit(step)}>
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                  <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDeleteTarget(step)}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+            {steps.map((step) => renderStepRow(step, { draggable: true }))}
           </div>
         )}
       </div>
@@ -661,6 +762,30 @@ export default function StepListPage() {
               <TabsTrigger value="visual" disabled={!editingStep}>التصميم التفاعلي</TabsTrigger>
             </TabsList>
             <TabsContent value="details" className="space-y-4">
+            {isPhaseMode && !editingStep && (
+              <div className="space-y-1">
+                <Label>المحطة *</Label>
+                <Select
+                  value={createStationId ? String(createStationId) : ''}
+                  onValueChange={(v) => setCreateStationId(Number(v))}
+                  dir="rtl"
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="اختر المحطة" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {stationGroups.map((g) => (
+                      <SelectItem key={g.id} value={String(g.id)}>{g.title_ar}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {isPhaseMode && editingStep && (
+              <p className="text-sm text-muted-foreground rounded-md border px-3 py-2 bg-muted/30">
+                المحطة: {stationGroups.find((g) => g.id === editingStep.station_id)?.title_ar ?? '—'}
+              </p>
+            )}
             {/* Common fields */}
             <div className="space-y-1">
               <Label>العنوان بالعربية *</Label>
@@ -702,10 +827,10 @@ export default function StepListPage() {
             </div>
             {(form.type === 'assessment_pre' || form.type === 'assessment_post') && (
               <div className="space-y-1">
-                <Label>الاختبار المرتبط</Label>
+                <Label>القياس المرتبط</Label>
                 <Select value={form.assessment_id} onValueChange={v => setForm({ ...form, assessment_id: v })}>
                   <SelectTrigger dir="rtl" className="text-right [&>span]:text-right">
-                    <SelectValue placeholder={assessments.length ? 'اختر الاختبار' : 'لا توجد اختبارات'} />
+                    <SelectValue placeholder={assessments.length ? 'اختر القياس' : 'لا توجد قياسات'} />
                   </SelectTrigger>
                   <SelectContent dir="rtl">
                     {assessments.map(a => (

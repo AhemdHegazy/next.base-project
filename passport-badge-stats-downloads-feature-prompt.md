@@ -11,7 +11,7 @@
 
 Give the **الميسر (facilitator = teacher)**, **المنسق (coordinator = manager)** and **الأدمن (admin)**:
 
-1. **View + download** each qualifying student's **جواز المعرفة (passport PDF)** and **بادج المؤثر
+1. **View + download** each qualifying student's **جواز المعرفة (passport PDF)** and **شارة المؤثر
    المهاري (badge image)** — for every student who earned them, within that role's scope.
 2. **Counts**, visible at a glance:
    - How many students earned the **passport** — total **and per skill‑domain (مجال / category)**.
@@ -157,7 +157,7 @@ Reused by all three role pages.
 ### 7) Downloads — small shared control
 
 `src/components/passport/PassportDownloads.tsx`: given `{ pdf_url, badge_url, name }`, render «تحميل الجواز»
-(→ `pdf_url`) and «تحميل البادج» (→ `badge_url`) as `download`/`target=_blank` buttons, each disabled/hidden
+(→ `pdf_url`) and «تحميل الشارة» (→ `badge_url`) as `download`/`target=_blank` buttons, each disabled/hidden
 when its url is null. Drop this into each role's student row/detail (admin overview drill‑down, manager &
 teacher student detail) alongside the existing `PassportBadge`.
 

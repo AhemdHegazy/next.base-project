@@ -68,7 +68,12 @@ export default function AdminLogin() {
       const { error } = await signIn(email, password);
       if (error) {
         const msg = error.message;
-        if (msg.includes('invalidCredentials') || msg.includes('Invalid login credentials') || msg.includes('invalid_credentials'))
+        // The API owns this copy and already answers in Arabic — show it verbatim.
+        // The matches below stay as a fallback for a backend that still replies
+        // with a raw `auth.*` key, and for client-side network/throttle errors.
+        if (/[\u0600-\u06FF]/.test(msg))
+          setFormError(msg);
+        else if (msg.includes('invalidCredentials') || msg.includes('Invalid login credentials') || msg.includes('invalid_credentials'))
           setFormError('البريد الإلكتروني أو كلمة المرور غير صحيحة');
         else if (msg.includes('inactive') || msg.includes('accountInactive'))
           setFormError('الحساب غير نشط، يرجى التواصل مع الإدارة التعليمية');
@@ -217,7 +222,7 @@ export default function AdminLogin() {
                     onClick={() => { setEmail(TEST_EMAIL); setPassword(TEST_PASSWORD); setErrors({}); setFormError(''); }}
                     className="w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl text-xs font-medium border transition-colors hover:opacity-80"
                     style={{ background: '#fef9c3', borderColor: '#fde047', color: '#713f12' }}>
-                    <span className="flex items-center gap-1.5"><FlaskConical size={13} />وضع الاختبار — تعبئة بيانات تلقائية</span>
+                    <span className="flex items-center gap-1.5"><FlaskConical size={13} />وضع القياس — تعبئة بيانات تلقائية</span>
                     <span className="font-mono opacity-70 truncate max-w-[160px]">{TEST_EMAIL}</span>
                   </button>
                 )}

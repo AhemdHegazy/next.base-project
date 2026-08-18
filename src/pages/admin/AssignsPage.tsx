@@ -118,7 +118,7 @@ export default function AssignsPage() {
 
   const buildPayload = () => {
     if (!form.assessment_id || !form.assignable_id) {
-      toast.error('الاختبار والجهة مطلوبان');
+      toast.error('القياس والجهة مطلوبان');
       return null;
     }
     return { assessment_id: Number(form.assessment_id), assignable_type: form.assignable_type, assignable_id: Number(form.assignable_id), starts_at: form.starts_at || null, ends_at: form.ends_at || null };
@@ -184,22 +184,22 @@ export default function AssignsPage() {
         <div className="flex items-center gap-2 flex-wrap justify-between">
           <div className="flex gap-2">
             <Select value={filterAssessmentId || 'all'} onValueChange={(v) => { setPage(1); setFilterAssessmentId(v === 'all' ? '' : v); }}>
-              <SelectTrigger className="w-44"><SelectValue placeholder="كل الاختبارات" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">كل الاختبارات</SelectItem>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-44"><SelectValue placeholder="كل قياس المهارات" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">كل قياس المهارات</SelectItem>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={filterType || 'all'} onValueChange={(v) => { setPage(1); setFilterType(v === 'all' ? '' : v); }}>
               <SelectTrigger className="w-36"><SelectValue placeholder="كل الأنواع" /></SelectTrigger>
               <SelectContent><SelectItem value="all">الكل</SelectItem><SelectItem value="department">إدارة تعليمية</SelectItem><SelectItem value="school">مدرسة</SelectItem></SelectContent>
             </Select>
           </div>
-          <Button onClick={() => { setForm(emptyForm); setFieldErrors({}); setCreating(true); }}><Plus className="h-4 w-4 ml-2" /> تعيين اختبار</Button>
+          <Button onClick={() => { setForm(emptyForm); setFieldErrors({}); setCreating(true); }}><Plus className="h-4 w-4 ml-2" /> تعيين قياس</Button>
         </div>
 
         <AdminTableShell>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="text-right">الاختبار</TableHead>
+                <TableHead className="text-right">القياس</TableHead>
                 <TableHead className="text-right">النوع</TableHead>
                 <TableHead className="text-right">الجهة</TableHead>
                 <TableHead className="text-right">عيّن بواسطة</TableHead>
@@ -237,12 +237,12 @@ export default function AssignsPage() {
         {/* Create Dialog */}
         <Dialog open={creating} onOpenChange={(o) => { if (!o) { setCreating(false); setFieldErrors({}); } }}>
           <DialogContent className="max-w-lg">
-            <DialogHeader><DialogTitle>تعيين اختبار</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>تعيين قياس</DialogTitle></DialogHeader>
             <div className="space-y-4 mt-4 mb-4">
               <div className="space-y-2">
-                <Label>الاختبار</Label>
+                <Label>القياس</Label>
                 <Select value={form.assessment_id} onValueChange={(v) => { clearFieldError('assessment_id'); setForm({ ...form, assessment_id: v }); }}>
-                  <SelectTrigger><SelectValue placeholder="اختر الاختبار" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="اختر القياس" /></SelectTrigger>
                   <SelectContent>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
                 </Select>
                 <FieldError msg={fieldErrors.assessment_id} />

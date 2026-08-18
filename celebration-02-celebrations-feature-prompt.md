@@ -11,7 +11,7 @@
 > |---|---|---|
 > | An activity is approved (or an auto step like an assessment finishes) | ✨ nice burst | toast |
 > | Crossing **جواز المعرفة** (passport threshold) | 🎉 **big** | celebratory dialog + header/sidebar «passport» theme |
-> | Earning **بادج المؤثر المهاري** | 🏆 **huge fireworks** | popup showing the **badge image** + «حسناً»; header/sidebar «badge» theme |
+> | Earning **شارة المؤثر المهاري** | 🏆 **huge fireworks** | popup showing the **badge image** + «حسناً»; header/sidebar «badge» theme |
 >
 > The passport/badge celebrations fire **once**, gated by the server `celebration_level` (C1), on
 > whichever surface the student lands on first (**dashboard or journey**). C3 does the header/sidebar
@@ -109,8 +109,8 @@ Rework `ThresholdCelebrationDialog.tsx` (or add `PassportCelebrationDialog.tsx`)
 New `src/components/student/BadgeCelebrationDialog.tsx`, context‑driven:
 - Props `{ open, onClose }`. On open: `fireFireworks()` (huge). Center the **badge image**
   (`useAchievement().badgeUrl`) large with a tasteful pop‑in (respect reduced motion), title
-  «🏆 المؤثر المهاري!» + a line naming both artifacts («حصلت على جواز المعرفة وبادج المؤثر — أعلى وسام في
-  الرحلة»). Buttons: **تحميل البادج** (→ `badgeUrl`) and **حسناً** → `onClose()`.
+  «🏆 المؤثر المهاري!» + a line naming both artifacts («حصلت على جواز المعرفة وشارة المؤثر — أعلى وسام في
+  الرحلة»). Buttons: **تحميل الشارة** (→ `badgeUrl`) and **حسناً** → `onClose()`.
 - On close/حسناً the host calls `acknowledge(2)` so the popup never returns. Stop the fireworks loop on
   unmount.
 

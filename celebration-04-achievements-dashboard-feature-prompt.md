@@ -12,7 +12,7 @@
 Two surfaces that make the student's journey feel like a story of achievements:
 
 **A. New «الاحتفاءات» page** (`/achievements`, sidebar link):
-- **At the top:** the earned **جواز المعرفة** and **بادج المؤثر المهاري** — view + download — or an
+- **At the top:** the earned **جواز المعرفة** and **شارة المؤثر المهاري** — view + download — or an
   encouraging "keep going" state.
 - **All completed activities** with **encouraging messages**, each activity's **points**, and the overall
   **progress + motivation** line.
@@ -21,7 +21,7 @@ Two surfaces that make the student's journey feel like a story of achievements:
 - **Number of activities** in the current journey, **completed** activities, **grade out of 100**
   (percentage), and the **teacher (ميسّر) name**.
 - A **progress‑over‑time chart** (points across the days).
-- The **جواز المعرفة** and **بادج المؤثر** (with download) when earned — the celebration itself is handled
+- The **جواز المعرفة** and **شارة المؤثر** (with download) when earned — the celebration itself is handled
   by C2's `CelebrationHost`; this shows the standing artifacts.
 - The activity log (recent approved/graded activities with their messages).
 
@@ -142,9 +142,9 @@ Route::get('dashboard', [\App\Http\Controllers\Api\Student\DashboardController::
 `StudentLayout title="الاحتفاءات"`, `dir="rtl"`, one `studentApi.dashboard()` load + `useAchievement()`.
 Sections (each a `Card`, with tasteful motion per `dataviz`/reduced‑motion):
 
-1. **الجواز والبادج** (top): when `hasPassport`, a celebratory panel — the passport (reuse
+1. **الجواز والشارة** (top): when `hasPassport`, a celebratory panel — the passport (reuse
    `StudentPassportViewer` if it exists, else the `coverImageUrl` + a **تحميل الجواز** button → `pdfUrl`),
-   and when `hasBadge` the **badge image** + **تحميل البادج** (→ `badgeUrl`). Else an encouraging locked
+   and when `hasBadge` the **badge image** + **تحميل الشارة** (→ `badgeUrl`). Else an encouraging locked
    state («واصل رحلتك لتحصل على جواز المعرفة» + `motivationalMessage(...)`).
 2. **تقدّمي** — a progress ring/bar from `points.percentage` + «{earned} / {total} نقطة» + the
    `motivationalMessage` line.
@@ -168,7 +168,7 @@ and add:
   `points.percentage`, «ميسّري» = `teacher?.name ?? '—'`. (Four tiles; keep the existing responsive grid.)
 - **Passport/badge card:** keep the existing card but drive it from `useAchievement()` — when `hasPassport`
   show the passport (cover thumbnail + `PassportBadge` + **تحميل الجواز** → `pdfUrl`) and, when `hasBadge`,
-  the **badge image** + **تحميل البادج**. Else the current «لم تحصل على الجواز بعد» state. (The big
+  the **badge image** + **تحميل الشارة**. Else the current «لم تحصل على الجواز بعد» state. (The big
   celebration is C2's job; this is the standing display.)
 - **Progress chart:** a **points‑over‑days** area/line chart from `timeline` (`{date, points}` cumulative),
   per the `dataviz` skill — teal accent, RTL‑aware axis, легible in light/dark, graceful empty state

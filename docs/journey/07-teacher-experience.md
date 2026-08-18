@@ -2,6 +2,16 @@
 
 > Previous: [06-student-experience](06-student-experience.md) | Next: [08-group-activities](08-group-activities.md)
 
+> **Screens:** the ASCII mockups below are the original design intent. For screenshots of
+> what actually shipped, see [`../screens/teacher.md`](../screens/teacher.md) — 18 annotated
+> facilitator screens with routes, UI elements and the components that render them.
+> Quick links: [journey dashboard](../screens/teacher.md#t01) ·
+> [task queue](../screens/teacher.md#t02) ·
+> [attendance roster](../screens/teacher.md#t03) ·
+> [submission review](../screens/teacher.md#t07) ·
+> [empty queue](../screens/teacher.md#t16) ·
+> [chat](../screens/teacher.md#t17)
+
 ---
 
 ## 1. Teacher's Journey Role

@@ -79,7 +79,7 @@ export function UserMenu({ onLogoutRequest, titleOverride }: UserMenuProps) {
         <DropdownMenuLabel className="py-2">
           <div className="flex flex-col text-right gap-0.5">
             <span className="font-semibold text-foreground text-sm truncate">{user?.name ?? 'المستخدم'}</span>
-            <span className="text-xs text-muted-foreground font-normal truncate">{user?.email}</span>
+            <span className="text-xs text-muted-foreground pt-2font-normal truncate">{user?.email}</span>
           </div>
         </DropdownMenuLabel>
 

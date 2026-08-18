@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Domain\Users\Actions\CreateUser;
+use App\Models\SiteSetting;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterStaffRequest;
 use App\Http\Traits\ApiResponse;
@@ -34,11 +35,22 @@ class AuthController extends Controller
 
         unset($data['password_confirmation']);
 
-        // Never trust the client for this: the request rules already restrict role to
-        // teacher|manager, and the account must land in the pending-approval state.
-        $data['is_active'] = false;
+        $role = $data['role'];
+        $settings = SiteSetting::current();
+
+        $autoApprove = $role === 'teacher'
+            ? $settings->teacher_registration_auto_approve
+            : $settings->manager_registration_auto_approve;
+
+        // Never trust the client for this — only the platform setting decides whether
+        // the account can sign in immediately or waits for admin approval.
+        $data['is_active'] = $autoApprove;
 
         $user = $action->execute($data);
+
+        $message = $autoApprove
+            ? 'تم إنشاء الحساب بنجاح. يمكنك تسجيل الدخول الآن.'
+            : 'تم إنشاء الحساب بنجاح. سيتم تفعيله بعد مراجعة الإدارة.';
 
         return $this->successResponse([
             'user' => [
@@ -47,8 +59,8 @@ class AuthController extends Controller
                 'email' => $user->email,
                 'role'  => $user->role,
             ],
-            'pending_approval' => true,
-        ], 'تم إنشاء الحساب بنجاح. سيتم تفعيله بعد مراجعة الإدارة.', 201);
+            'pending_approval' => ! $autoApprove,
+        ], $message, 201);
     }
 
     public function login(Request $request): JsonResponse
@@ -83,7 +95,7 @@ class AuthController extends Controller
             'access_token' => $token,
             'token_type'   => 'Bearer',
             'expires_in'   => 31536000, // Sanctum tokens don't expire — send 1yr for client compatibility
-        ], 'Login successful');
+        ], 'تم تسجيل الدخول بنجاح');
     }
 
     public function me(Request $request): JsonResponse
@@ -97,7 +109,7 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()->delete();
 
-        return $this->successResponse(null, 'Logged out successfully');
+        return $this->successResponse(null, 'تم تسجيل الخروج بنجاح');
     }
 
     public function forgotPassword(Request $request): JsonResponse
@@ -121,7 +133,7 @@ class AuthController extends Controller
             Mail::to($email)->send(new PasswordResetOtpMail($otp, $user->name));
         }
 
-        return $this->successResponse(null, 'If this email is registered, an OTP has been sent.');
+        return $this->successResponse(null, 'إذا كان هذا البريد الإلكتروني مسجلاً لدينا، فقد تم إرسال رمز التحقق إليه.');
     }
 
     public function resetPassword(Request $request): JsonResponse
@@ -144,13 +156,13 @@ class AuthController extends Controller
         $user = User::where('email', $request->email)->first();
 
         if (! $user) {
-            return $this->errorResponse('User not found', 'USER_NOT_FOUND', null, 404);
+            return $this->errorResponse('المستخدم غير موجود', 'USER_NOT_FOUND', null, 404);
         }
 
         $user->forceFill(['password' => Hash::make($request->password)])->save();
 
         $record->update(['used_at' => now()]);
 
-        return $this->successResponse(null, 'Password reset successfully.');
+        return $this->successResponse(null, 'تم تعيين كلمة المرور الجديدة بنجاح.');
     }
 }

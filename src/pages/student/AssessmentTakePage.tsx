@@ -117,7 +117,7 @@ export default function AssessmentTakePage() {
           applySavedAnswers(mergeAttemptAnswers(fromPayload, fromApi));
         }
       } catch {
-        toast.error('فشل تحميل الاختبار');
+        toast.error('فشل تحميل القياس');
         navigate('/journey', { replace: true });
       } finally {
         setLoading(false);
@@ -196,7 +196,7 @@ export default function AssessmentTakePage() {
 
     const fromJourney = journeyStepId || !!payload?.journey_step;
     if (fromJourney) {
-      toast.success('تم تسليم الاختبار بنجاح');
+      toast.success('تم تسليم القياس بنجاح');
       navigate('/journey', { replace: true });
     } else {
       navigate(`/assessment/${idNum}/results`, { replace: true });
@@ -208,7 +208,7 @@ export default function AssessmentTakePage() {
     try {
       await navigateAfterSubmit();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'فشل تسليم الاختبار');
+      toast.error(err instanceof Error ? err.message : 'فشل تسليم القياس');
       navigate('/journey', { replace: true });
     }
   }, [navigateAfterSubmit, navigate]);
@@ -238,7 +238,7 @@ export default function AssessmentTakePage() {
     try {
       await navigateAfterSubmit();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'فشل تسليم الاختبار');
+      toast.error(err instanceof Error ? err.message : 'فشل تسليم القياس');
     } finally {
       setSubmitting(false);
       setSubmitDialog(false);
@@ -247,7 +247,7 @@ export default function AssessmentTakePage() {
 
   if (loading || !assessmentData) {
     return (
-      <StudentLayout title="الاختبار" flush>
+      <StudentLayout title="القياس" flush>
         <div className="flex items-center justify-center py-32">
           <Loader2 className="h-10 w-10 animate-spin text-primary" />
         </div>
@@ -306,7 +306,7 @@ export default function AssessmentTakePage() {
           <div className="mmax-w-5xl mx-auto py-3 flex items-center justify-between gap-4">
             <h2 className="text-sm font-semibold text-foreground truncate">{assessment.title_ar}</h2>
             <div className="flex items-center gap-3 shrink-0">
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs text-muted-foreground pt-2">
                 {answeredQ} / {totalQ} إجابة
               </span>
               {timeRemaining !== null && <TimerBadge seconds={timeRemaining} />}
@@ -465,22 +465,22 @@ export default function AssessmentTakePage() {
                   );
                 })}
 
-                <div className="flex justify-between pt-2 sticky bottom-4 bg-background/90 backdrop-blur-sm rounded-xl p-3 border border-border shadow-sm">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={goPrev}
-                    disabled={catIndex === 0}
-                    className="gap-1"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                    القسم السابق
-                  </Button>
-                  {/* On the last section the "next" button is dead, and the only
-                      way to submit was the header — off-screen once the student
-                      has scrolled down to review their answers. Hand them the
-                      submit action where the review actually ends. */}
-                  {catIndex === categories.length - 1 ? (
+                <div className="grid grid-cols-3 items-center gap-2 pt-2 sticky bottom-4 bg-background/90 backdrop-blur-sm rounded-xl p-3 border border-border shadow-sm">
+                  <div className="justify-self-start">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={goPrev}
+                      disabled={catIndex === 0}
+                      className="gap-1"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                      القسم السابق
+                    </Button>
+                  </div>
+                  {/* Always centered between prev/next so submit stays reachable
+                      while reviewing mid-assessment, not only on the last section. */}
+                  <div className="justify-self-center">
                     <Button
                       size="sm"
                       disabled={!canSubmit || submitting}
@@ -488,19 +488,22 @@ export default function AssessmentTakePage() {
                       className="gap-1"
                     >
                       <Send className="h-4 w-4" />
-                      تسليم الاختبار
+                      تسليم القياس
                     </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={goNext}
-                      className="gap-1"
-                    >
-                      القسم التالي
-                      <ChevronLeft className="h-4 w-4" />
-                    </Button>
-                  )}
+                  </div>
+                  <div className="justify-self-end">
+                    {catIndex < categories.length - 1 ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={goNext}
+                        className="gap-1"
+                      >
+                        القسم التالي
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             )}
@@ -579,7 +582,7 @@ function SubmitAssessmentDialog({
 
           <AlertDialogHeader className="space-y-1.5 text-center sm:text-center">
             <AlertDialogTitle className="text-xl font-bold tracking-tight">
-              {isComplete ? 'جاهز للتسليم؟' : 'تسليم الاختبار'}
+              {isComplete ? 'جاهز للتسليم؟' : 'تسليم القياس'}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-sm leading-relaxed text-muted-foreground">
               {isComplete

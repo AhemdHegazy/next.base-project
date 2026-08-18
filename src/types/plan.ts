@@ -8,7 +8,7 @@ export type PlanItemType =
   | 'guidelines';
 
 export const PLAN_ITEM_TYPE_LABELS: Record<PlanItemType, string> = {
-  strengths_point: 'نقاط القوة',
+  strengths_point: 'نقاط القوة وأوجه التأثير',
   fields_of_development: 'مجالات التطوير',
   goals_selection: 'الأهداف',
   followup_activities: 'أنشطة المتابعة',
@@ -21,6 +21,7 @@ export interface PlanSection {
   id: number;
   plan_id?: number;
   item_type: PlanItemType;
+  category_id?: number | null;
   description: string | null;
   order: number;
 }
@@ -63,6 +64,8 @@ export interface PlanSkillOption {
   name_en?: string | null;
   icon?: string | null;
   color?: string | null;
+  /** Used to filter skills by the selected المجال in the work-row dialog. */
+  category_id?: number | null;
 }
 
 export interface PlanOptions {
@@ -117,15 +120,71 @@ export const SECTION_GROUPS: Array<{ title: string; items: PlanItemType[] }> = [
     items: ['strengths_point', 'fields_of_development'],
   },
   {
-    title: 'القسم الثاني: الأهداف',
+    title: 'القسم الثاني: الأهداف الذكية والتطويرية',
     items: ['goals_selection'],
   },
+  // القسم الثالث is خطة العمل (WorksTable) — rendered separately in SkillPlanStep.
   {
-    title: 'القسم الثالث: المتابعة',
+    title: 'القسم الرابع: التقويم والمتابعة',
     items: ['followup_activities', 'followup_challenges', 'followup_future_steps'],
   },
-  {
-    title: 'القسم الرابع: إرشادات عامة',
-    items: ['guidelines'],
-  },
 ];
+
+/** Types still creatable from the student UI (guidelines retired). */
+export const CREATABLE_PLAN_ITEM_TYPES: PlanItemType[] = [
+  'strengths_point',
+  'fields_of_development',
+  'goals_selection',
+  'followup_activities',
+  'followup_challenges',
+  'followup_future_steps',
+];
+
+/** Section kinds that require choosing a المجال. */
+export const PLAN_ITEM_TYPES_WITH_CATEGORY: PlanItemType[] = [
+  'strengths_point',
+  'fields_of_development',
+  'goals_selection',
+  'followup_activities',
+];
+
+export const SECTION_MODAL_TITLES: Record<PlanItemType, { create: string; edit: string }> = {
+  strengths_point: {
+    create: 'إضافة نقاط القوة وأوجه التأثير',
+    edit: 'تعديل نقاط القوة وأوجه التأثير',
+  },
+  fields_of_development: {
+    create: 'إضافة مجالات التطوير',
+    edit: 'تعديل مجالات التطوير',
+  },
+  goals_selection: {
+    create: 'إضافة الأهداف الذكية والتطويرية',
+    edit: 'تعديل الأهداف الذكية والتطويرية',
+  },
+  followup_activities: {
+    create: 'إضافة أنشطة المتابعة',
+    edit: 'تعديل أنشطة المتابعة',
+  },
+  followup_challenges: {
+    create: 'إضافة تحديات',
+    edit: 'تعديل تحديات',
+  },
+  followup_future_steps: {
+    create: 'إضافة الخطوات المستقبلية',
+    edit: 'تعديل الخطوات المستقبلية',
+  },
+  guidelines: {
+    create: 'إضافة إرشادات عامة',
+    edit: 'تعديل إرشادات عامة',
+  },
+};
+
+/** Button label next to + in each section group. */
+export const SECTION_ADD_BUTTON_LABELS: Partial<Record<PlanItemType, string>> = {
+  strengths_point: 'نقاط القوة وأوجه التأثير',
+  fields_of_development: 'مجالات التطوير',
+  goals_selection: 'إضافة هدف',
+  followup_activities: 'أنشطة المتابعة',
+  followup_challenges: 'تحديات',
+  followup_future_steps: 'الخطوات المستقبلية',
+};

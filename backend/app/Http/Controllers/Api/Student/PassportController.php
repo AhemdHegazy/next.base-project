@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Student;
 
+use App\Domain\Passport\Services\PassportPdfService;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
 use App\Http\Traits\ResolvesPassportPresentation;
@@ -24,6 +25,13 @@ class PassportController extends Controller
 
         if (!$passport) {
             return $this->successResponse(null);
+        }
+
+        // Heal older records that earned the badge before a design image existed
+        // (or for a category whose badge image was never uploaded).
+        if ($passport->has_badge && ! $passport->badge_path) {
+            app(PassportPdfService::class)->resolveBadge($passport);
+            $passport->refresh();
         }
 
         return $this->successResponse($this->passportData($passport));

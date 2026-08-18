@@ -54,6 +54,10 @@ export const managerApi = {
   teachers: {
     list: async (p?: Params) =>
       wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>('/manager/teachers', toQueryParams(p))),
+    create: async (d: Record<string, unknown>) =>
+      wrap(await laravelPost('/manager/teachers', d)),
+    ensureInviteLink: async (teacherId: number) =>
+      wrap(await laravelPost<{ code: string; minted: boolean }>(`/manager/teachers/${teacherId}/ensure-invite-link`)),
     students: async (teacherId: number, p?: Params) =>
       wrap(await laravelGet<PaginatedResult<Record<string, unknown>>>(`/manager/teachers/${teacherId}/students`, toQueryParams(p))),
   },

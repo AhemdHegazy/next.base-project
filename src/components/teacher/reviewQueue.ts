@@ -23,6 +23,7 @@ export const QUEUE_TYPE_LABEL: Record<string, string> = {
   compass:         'البوصلة المهارية',
   assessment:      'قياس',
   attendance:      'حضور',
+  attendance_workshop: 'حضور ورشة',
 };
 
 export const fmtQueueDate = (d?: string | null): string => formatDateTimeShort(d);

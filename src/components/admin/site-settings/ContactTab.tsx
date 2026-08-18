@@ -29,6 +29,7 @@ export function ContactTab() {
         contact_email_visible: settings.contact_email_visible,
         contact_location_ar: settings.contact_location_ar,
         contact_location_en: settings.contact_location_en,
+        contact_location_url: settings.contact_location_url,
         contact_location_visible: settings.contact_location_visible,
         contact_phone: settings.contact_phone,
         contact_phone_visible: settings.contact_phone_visible,
@@ -102,6 +103,21 @@ export function ContactTab() {
                 <FieldError msg={fieldErrors.contact_location_en} />
               </div>
             )}
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">رابط الخريطة (اختياري)</Label>
+            <Input
+              dir="ltr"
+              type="url"
+              placeholder="https://maps.app.goo.gl/…"
+              className={cn(fieldErrors.contact_location_url && 'border-destructive')}
+              value={settings.contact_location_url ?? ''}
+              onChange={e => { clearFieldError('contact_location_url'); patch({ contact_location_url: e.target.value }); }}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              عند إضافته يصبح الموقع في التذييل رابطًا يفتح في تبويب جديد. اتركه فارغًا ليظهر كنص فقط.
+            </p>
+            <FieldError msg={fieldErrors.contact_location_url} />
           </div>
         </CardContent>
       </Card>

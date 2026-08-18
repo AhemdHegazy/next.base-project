@@ -42,12 +42,12 @@ import { useEnglishFields } from '@/hooks/useEnglishFields';
 type LevelType = 'assessment' | 'category' | 'skill';
 
 const TYPE_OPTIONS: { value: LevelType; label: string; ownerLabel: string; placeholder: string }[] = [
-  { value: 'assessment', label: 'اختبار', ownerLabel: 'الاختبار', placeholder: 'اختر الاختبار' },
+  { value: 'assessment', label: 'قياس', ownerLabel: 'القياس', placeholder: 'اختر القياس' },
   { value: 'category',   label: 'مجال',   ownerLabel: 'المجال',   placeholder: 'اختر المجال' },
   { value: 'skill',      label: 'مهارة',  ownerLabel: 'المهارة',  placeholder: 'اختر المهارة' },
 ];
 const typeLabel = (t?: LevelType | null) =>
-  TYPE_OPTIONS.find((o) => o.value === t)?.label ?? 'اختبار';
+  TYPE_OPTIONS.find((o) => o.value === t)?.label ?? 'قياس';
 /** type => the payload key holding its owner id. */
 const OWNER_KEY: Record<LevelType, 'assessment_id' | 'category_id' | 'skill_id'> = {
   assessment: 'assessment_id', category: 'category_id', skill: 'skill_id',
@@ -122,6 +122,8 @@ export default function LevelsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('');
+  /** Set only when type is assessment/category — drives the band bar + owner filter. */
+  const [filterOwnerId, setFilterOwnerId] = useState('');
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -216,7 +218,11 @@ export default function LevelsPage() {
       || l.name_ar.includes(search)
       || l.name_en.toLowerCase().includes(search.toLowerCase());
     const matchesType = !filterType || (l.type ?? 'assessment') === filterType;
-    return matchesSearch && matchesType;
+    const ownerKey = filterType === 'assessment' || filterType === 'category' || filterType === 'skill'
+      ? OWNER_KEY[filterType as LevelType]
+      : null;
+    const matchesOwner = !filterOwnerId || !ownerKey || String(l[ownerKey] ?? '') === filterOwnerId;
+    return matchesSearch && matchesType && matchesOwner;
   });
 
   const paginatedItems = filteredItems.slice((levelsPage - 1) * levelsPerPage, levelsPage * levelsPerPage);
@@ -507,34 +513,42 @@ export default function LevelsPage() {
     </div>
   );
 
-  // Bands from different scopes cover different point ranges, so the bar shows
-  // one scope at a time: whichever the type filter selects, assessments by
-  // default. Widths are normalised against the displayed set's own span —
-  // min_score/max_score are raw points, not percentages, so using them as
-  // widths directly overflowed (the three assessment bands sum to 161).
-  const barType: LevelType = (filterType as LevelType) || 'assessment';
+  // Bar only for a concrete assessment or category — mixing owners (or skill
+  // bands) produces a meaningless span. Widths are normalised against that
+  // owner's own min/max; raw points used as % widths overflowed (assessment
+  // bands alone sum to 161).
+  const showLevelBar =
+    (filterType === 'assessment' || filterType === 'category') && !!filterOwnerId;
+
   const LevelBar = () => {
-    const byName = new Map<string, Level>();
-    for (const l of items) {
-      if ((l.type ?? 'assessment') !== barType) continue;
-      if (!byName.has(l.name_ar)) byName.set(l.name_ar, l);
-    }
-    const sorted = [...byName.values()].sort((a, b) => a.min_score - b.min_score);
+    if (!showLevelBar) return null;
+    const barType = filterType as 'assessment' | 'category';
+    const ownerKey = OWNER_KEY[barType];
+    const ownerLabel = barType === 'assessment'
+      ? assessments.find((a) => String(a.id) === filterOwnerId)?.title_ar
+      : categories.find((c) => String(c.id) === filterOwnerId)?.name_ar;
+
+    const sorted = items
+      .filter((l) => (l.type ?? 'assessment') === barType && String(l[ownerKey] ?? '') === filterOwnerId)
+      .sort((a, b) => a.min_score - b.min_score);
     if (sorted.length === 0) return null;
+
     const floor = sorted[0].min_score;
     const ceiling = Math.max(...sorted.map((l) => l.max_score));
     const span = Math.max(1, ceiling - floor + 1);
     return (
       <div className="rounded-xl border p-4 bg-card">
         <p className="text-sm font-medium text-right mb-3 text-muted-foreground">
-          شريط مستويات {typeLabel(barType)} ({sorted.map((l) => l.name_ar).join(' – ')})
+          شريط مستويات {typeLabel(barType)}
+          {ownerLabel ? ` — ${ownerLabel}` : ''}
+          {' '}({sorted.map((l) => l.name_ar).join(' – ')})
         </p>
         <div className="relative h-8 w-full rounded-full overflow-hidden bg-muted flex">
           {sorted.map((l) => {
             const share = ((l.max_score - l.min_score + 1) / span) * 100;
             return (
               <div
-                key={l.name_ar}
+                key={l.id}
                 className="h-full flex items-center justify-center text-xs font-bold text-white overflow-hidden"
                 style={{ width: `${share}%`, background: l.color ?? '#94a3b8' }}
                 title={`${l.name_ar}: ${l.min_score} – ${l.max_score} نقطة`}
@@ -565,7 +579,11 @@ export default function LevelsPage() {
             />
             <Select
               value={filterType || 'all'}
-              onValueChange={(v) => { setLevelsPage(1); setFilterType(v === 'all' ? '' : v); }}
+              onValueChange={(v) => {
+                setLevelsPage(1);
+                setFilterType(v === 'all' ? '' : v);
+                setFilterOwnerId('');
+              }}
             >
               <SelectTrigger className="w-36"><SelectValue placeholder="كل الأنواع" /></SelectTrigger>
               <SelectContent>
@@ -573,6 +591,34 @@ export default function LevelsPage() {
                 {TYPE_OPTIONS.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
               </SelectContent>
             </Select>
+            {filterType === 'assessment' && (
+              <Select
+                value={filterOwnerId || 'all'}
+                onValueChange={(v) => { setLevelsPage(1); setFilterOwnerId(v === 'all' ? '' : v); }}
+              >
+                <SelectTrigger className="w-52"><SelectValue placeholder="اختر القياس" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">كل قياس المهارات</SelectItem>
+                  {assessments.map((a) => (
+                    <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {filterType === 'category' && (
+              <Select
+                value={filterOwnerId || 'all'}
+                onValueChange={(v) => { setLevelsPage(1); setFilterOwnerId(v === 'all' ? '' : v); }}
+              >
+                <SelectTrigger className="w-52"><SelectValue placeholder="اختر المجال" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">كل المجالات</SelectItem>
+                  {categories.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ViewToggle view={view} onChange={handleViewChange} />
@@ -583,7 +629,7 @@ export default function LevelsPage() {
           </div>
         </div>
 
-        {items.length > 0 && <LevelBar />}
+        <LevelBar />
 
         {view === 'table' ? (
           <div dir="rtl">
@@ -611,7 +657,7 @@ export default function LevelsPage() {
                   ) : (
                     [...paginatedItems].sort((a, b) => a.min_score - b.min_score).map((item, idx) => (
                       <TableRow key={item.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
-                        <TableCell className="text-right">{item.order}</TableCell>
+                        <TableCell className="text-right">{(levelsPage - 1) * levelsPerPage + idx + 1}</TableCell>
                         <TableCell className="text-right font-medium">
                           <div className="flex items-center gap-2 justify-start">
                             {item.name_ar}
@@ -675,7 +721,7 @@ export default function LevelsPage() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground pt-2">ترتيب {item.order}</span>
+                      <span className="text-xs text-muted-foreground pt-2">ترتيب {(levelsPage - 1) * levelsPerPage + idx + 1}</span>
                       <span className="font-mono text-xs font-semibold" dir="ltr">{item.min_score} – {item.max_score}</span>
                     </div>
                     <div className="flex justify-end mt-1">

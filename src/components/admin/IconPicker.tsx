@@ -238,7 +238,7 @@ const ICON_KEYWORDS: Record<string, string> = {
   'list-checks': 'مهام إنجاز تدقيق',
   'notebook-pen': 'بحث تدوين دراسة',
   route: 'مسار رحلة تخطيط',
-  milestone: 'مرحلة إنجاز معلم',
+  milestone: 'مرحلة إنجاز محطة علامة',
   signpost: 'اتجاه توجيه مسار',
   blocks: 'نماذج بناء مكونات',
   boxes: 'نماذج أعمال مكونات',
@@ -283,7 +283,7 @@ const ICON_KEYWORDS: Record<string, string> = {
   server: 'خادم استضافة بنية تحتية',
   'hard-drive': 'تخزين بيانات قرص',
   container: 'حاويات نشر تشغيل',
-  bug: 'خطأ اختبار جودة برمجة',
+  bug: 'خطأ قياس جودة برمجة',
   'shield-check': 'أمن سيبراني حماية تحقق',
   'key-round': 'تشفير أمن مفتاح',
   fingerprint: 'هوية أمن بصمة',
@@ -427,7 +427,7 @@ export function IconPicker({ value, onChange }: { value: string; onChange: (v: s
             </button>
           ))}
           {filtered.length === 0 && (
-            <p className="col-span-7 text-center text-xs text-muted-foreground py-4">لا نتائج</p>
+            <p className="col-span-7 text-center text-xs text-muted-foreground pt-2py-4">لا نتائج</p>
           )}
         </div>
         {value && (

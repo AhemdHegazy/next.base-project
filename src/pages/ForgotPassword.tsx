@@ -82,7 +82,8 @@ export default function ForgotPassword() {
 
   const role = resolveRole(location.pathname, searchParams.get('role'));
   const { accent, accentLight, panel, label, sublabel, Icon, patternId } = THEMES[role];
-  const loginPath = `/${role}/login`;
+  // Student login lives at /login; other roles keep /{role}/login.
+  const loginPath = role === 'student' ? '/login' : `/${role}/login`;
 
   const [step, setStep] = useState<Step>('email');
   const [submittedEmail, setSubmittedEmail] = useState('');

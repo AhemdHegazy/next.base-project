@@ -1223,7 +1223,7 @@ use the same `enFields` / `arLabel` / `pairGrid`.
 
 - [ ] **Step 2: Verify by hand**
 
-With the switch off, open «إضافة اختبار» on `/admin/assessments`. Expected: a single full-width field labelled `العنوان`, no `العنوان (إنجليزي)`, no `الوصف (إنجليزي)` textarea, and the assessment saves. Repeat for `/admin/levels`, `/admin/skills`, `/admin/categories`.
+With the switch off, open «إضافة قياس» on `/admin/assessments`. Expected: a single full-width field labelled `العنوان`, no `العنوان (إنجليزي)`, no `الوصف (إنجليزي)` textarea, and the assessment saves. Repeat for `/admin/levels`, `/admin/skills`, `/admin/categories`.
 
 - [ ] **Step 3: Verify no new type errors**
 
@@ -1428,7 +1428,7 @@ Expected: no more failures than the Task 1 Step 1 baseline, plus the 11 new test
 
 Turn the switch **on** again in `/admin/site-settings` → عام. Walk the same screens. Expected: every English input, column and view row is back exactly as it was before this feature, and the Arabic labels read `الاسم (عربي)` / `العنوان (عربي)` again.
 
-Then turn it **off** and confirm the original screenshot's case: `/admin/assessments` → «إضافة اختبار» shows one full-width `العنوان` field and no English input.
+Then turn it **off** and confirm the original screenshot's case: `/admin/assessments` → «إضافة قياس» shows one full-width `العنوان` field and no English input.
 
 - [ ] **Step 8: Commit**
 

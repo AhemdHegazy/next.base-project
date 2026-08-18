@@ -3,7 +3,21 @@ import * as TabsPrimitive from "@radix-ui/react-tabs";
 
 import { cn } from "@/lib/utils";
 
-const Tabs = TabsPrimitive.Root;
+/**
+ * Radix resolves direction via `useDirection(dir)`, which falls back to "ltr" and
+ * writes a literal dir="ltr" onto the root — it does NOT inherit from <html dir="rtl">.
+ * Every <Tabs> without an explicit dir therefore rendered its triggers left-to-right
+ * and forced LTR bidi on the panel text (trailing Arabic punctuation jumped to the
+ * wrong edge). Defaulting to "rtl" here matches the app shell; pass dir="ltr"
+ * explicitly for the rare panel that genuinely needs it.
+ */
+const Tabs = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root>
+>(({ dir = "rtl", ...props }, ref) => (
+  <TabsPrimitive.Root ref={ref} dir={dir} {...props} />
+));
+Tabs.displayName = TabsPrimitive.Root.displayName;
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,

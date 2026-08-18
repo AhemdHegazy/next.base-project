@@ -326,7 +326,7 @@ export default function SkillPlansPage() {
                         <User className="h-4 w-4 text-muted-foreground" />
                         <div>
                           <p className="font-medium">{p.student?.name ?? '—'}</p>
-                          {p.student?.email && <p className="text-xs text-muted-foreground">{p.student.email}</p>}
+                          {p.student?.email && <p className="text-xs text-muted-foreground pt-2">{p.student.email}</p>}
                         </div>
                       </div>
                     </TableCell>
@@ -354,7 +354,7 @@ export default function SkillPlansPage() {
                     </TableCell>
                     <TableCell>{p.grade_awarded ?? '—'}</TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground pt-2">
                         <Calendar className="h-3 w-3" />
                         {formatDateShort(p.updated_at)}
                       </div>
@@ -386,17 +386,17 @@ export default function SkillPlansPage() {
                 <div className="flex items-start justify-between">
                   <div>
                     <p className="font-medium">{p.student?.name ?? '—'}</p>
-                    <p className="text-xs text-muted-foreground">{p.journey?.title_ar ?? '—'}</p>
+                    <p className="text-xs text-muted-foreground pt-2">{p.journey?.title_ar ?? '—'}</p>
                   </div>
                   <Badge className={STATUS_COLORS[p.status] ?? ''}>{STATUS_LABELS[p.status] ?? p.status}</Badge>
                 </div>
                 {p.seeding_assessment && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground pt-2">
                     تقييم قبلي: {p.seeding_assessment.score_percent ?? '—'}%
                   </p>
                 )}
                 <div className="flex items-center justify-between pt-2 border-t">
-                  <span className="text-xs text-muted-foreground">
+                  <span className="text-xs text-muted-foreground pt-2">
                     {formatDateShort(p.updated_at, '')}
                   </span>
                   <div className="flex gap-1">
@@ -427,32 +427,32 @@ export default function SkillPlansPage() {
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-3 text-sm">
                   <div>
-                    <p className="text-xs text-muted-foreground">الطالب</p>
+                    <p className="text-xs text-muted-foreground pt-2">الطالب</p>
                     <p className="font-medium">{detail.student?.name ?? '—'}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">الرحلة</p>
+                    <p className="text-xs text-muted-foreground pt-2">الرحلة</p>
                     <p className="font-medium">{detail.journey?.title_ar ?? '—'}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">النشاط</p>
+                    <p className="text-xs text-muted-foreground pt-2">النشاط</p>
                     <p className="font-medium">{detail.step?.title_ar ?? '—'}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted-foreground">الحالة</p>
+                    <p className="text-xs text-muted-foreground pt-2">الحالة</p>
                     <Badge className={STATUS_COLORS[detail.submission?.status ?? 'not_started'] ?? ''}>
                       {STATUS_LABELS[detail.submission?.status ?? 'not_started'] ?? detail.submission?.status}
                     </Badge>
                   </div>
                   {detail.submission?.grade_awarded != null && (
                     <div>
-                      <p className="text-xs text-muted-foreground">الدرجة</p>
+                      <p className="text-xs text-muted-foreground pt-2">الدرجة</p>
                       <p className="font-medium">{detail.submission.grade_awarded}</p>
                     </div>
                   )}
                   {detail.submission?.approved_at && (
                     <div>
-                      <p className="text-xs text-muted-foreground">تاريخ الاعتماد</p>
+                      <p className="text-xs text-muted-foreground pt-2">تاريخ الاعتماد</p>
                       <p className="font-medium">{formatDateTime(detail.submission.approved_at)}</p>
                     </div>
                   )}
@@ -469,20 +469,22 @@ export default function SkillPlansPage() {
 
                 <SkillPlanSectionGroups
                   plan={detail.plan}
-                  editable={false}
-                  onAdd={() => {}}
-                  onEdit={() => {}}
-                  onDelete={() => {}}
-                />
-
-                <SkillPlanWorksTable
-                  plan={detail.plan}
                   categories={detail.plan_options?.categories ?? []}
-                  skills={detail.plan_options?.skills ?? []}
                   editable={false}
                   onAdd={() => {}}
                   onEdit={() => {}}
                   onDelete={() => {}}
+                  worksSlot={(
+                    <SkillPlanWorksTable
+                      plan={detail.plan}
+                      categories={detail.plan_options?.categories ?? []}
+                      skills={detail.plan_options?.skills ?? []}
+                      editable={false}
+                      onAdd={() => {}}
+                      onEdit={() => {}}
+                      onDelete={() => {}}
+                    />
+                  )}
                 />
 
                 <div className="rounded-lg border bg-muted/20 p-3 space-y-2">

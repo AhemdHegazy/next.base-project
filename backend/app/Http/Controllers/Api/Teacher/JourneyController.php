@@ -190,7 +190,7 @@ class JourneyController extends Controller
             'step'          => [
                 'id'          => $step->id,
                 'title_ar'    => $step->title_ar,
-                'type'        => 'attendance',
+                'type'        => $step->type,
                 'grade_upper' => $step->grade_upper,
             ],
             'waiting_count' => $waitingCount,

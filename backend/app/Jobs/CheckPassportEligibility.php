@@ -8,6 +8,7 @@ use App\Models\Journey;
 use App\Models\PassportRecord;
 use App\Models\StepSubmission;
 use App\Models\User;
+use App\Domain\Notifications\NotificationMessages;
 use App\Domain\Passport\Services\PassportPdfService;
 use App\Domain\Passport\Services\TopCategoryResolver;
 use App\Mail\BadgeIssuedMail;
@@ -16,15 +17,15 @@ use App\Notifications\GenericNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
 
-class CheckPassportEligibility implements ShouldQueue
+/**
+ * Runs inline (not queued). Production has no queue worker, so this must stay
+ * synchronous — {@see ShouldQueue} would park passport/badge issuance forever.
+ */
+class CheckPassportEligibility
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable;
 
     public function __construct(public readonly int $studentId) {}
 
@@ -229,14 +230,47 @@ class CheckPassportEligibility implements ShouldQueue
             if ($already) return;
 
             User::find($teacherId)?->notify(new GenericNotification(
+                ...NotificationMessages::journeyCompleted($student->name, now()),
                 type: 'journey_complete',
-                title: 'إكمال الرحلة',
-                description: 'أكمل الطالب '.$student->name.' الرحلة كاملة.',
                 link: '/teacher/journey/students/'.$studentId,
                 extra: ['student_id' => $studentId],
             ));
         } catch (\Throwable $e) {
             Log::warning('Journey-complete notification failed', ['student' => $studentId, 'e' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Tell the student's teacher their student earned an artifact (passport / badge).
+     * Fires once per (teacher, type, student), guarded by a notifications-table
+     * lookup since no natural column records it — the same shape as
+     * {@see notifyTeacherJourneyComplete}. Best-effort: never fails the job.
+     */
+    /** @param  array{title: string, description: string}  $message */
+    private function notifyTeacherOfArtifact(User $student, string $type, array $message): void
+    {
+        try {
+            $teacherId = DB::table('teacher_student')->where('student_id', $student->id)->value('teacher_id');
+            if (! $teacherId) return;
+
+            $already = DB::table('notifications')
+                ->where('notifiable_id', $teacherId)
+                ->where('notifiable_type', User::class)
+                ->where('data->type', $type)
+                ->where('data->student_id', $student->id)
+                ->exists();
+            if ($already) return;
+
+            User::find($teacherId)?->notify(new GenericNotification(
+                ...$message,
+                type: $type,
+                link: '/teacher/journey/students/'.$student->id,
+                extra: ['student_id' => $student->id],
+            ));
+        } catch (\Throwable $e) {
+            Log::warning('Teacher artifact notification failed', [
+                'student' => $student->id, 'type' => $type, 'e' => $e->getMessage(),
+            ]);
         }
     }
 
@@ -250,13 +284,29 @@ class CheckPassportEligibility implements ShouldQueue
         $student = $record->student ?: User::find($record->student_id);
         if (! $student) return;
 
+        // The teacher's copies sit outside the student's *_notified_at guards below,
+        // so a passport issued before this feature existed still reaches the teacher.
+        // Their own existence check keeps each one to a single row.
+        $this->notifyTeacherOfArtifact(
+            $student,
+            'passport_student',
+            NotificationMessages::studentPassportIssued($student->name, $record->issued_at ?: now()),
+        );
+
+        if ($hasBadge) {
+            $this->notifyTeacherOfArtifact(
+                $student,
+                'badge_student',
+                NotificationMessages::studentBadgeIssued($student->name, $record->issued_at ?: now()),
+            );
+        }
+
         // Passport — once.
         if ($record->passport_notified_at === null) {
             try {
                 $student->notify(new GenericNotification(
+                    ...NotificationMessages::passportIssued($record->category?->name_ar, $record->issued_at ?: now()),
                     type: 'passport',
-                    title: 'تم إصدار جواز المعرفة المهاري',
-                    description: 'مبروك! أصبح جوازك المهاري جاهزاً.',
                     link: '/dashboard',
                     extra: ['passport_uuid' => $record->uuid],
                 ));
@@ -273,9 +323,8 @@ class CheckPassportEligibility implements ShouldQueue
         if ($hasBadge && $record->badge_notified_at === null) {
             try {
                 $student->notify(new GenericNotification(
+                    ...NotificationMessages::badgeIssued($record->issued_at ?: now()),
                     type: 'badge',
-                    title: 'تم حصولك على بادج المعرفة بمهارات المستقبل',
-                    description: 'أعلى وسام في الرحلة — بادج المعرفة بمهارات المستقبل 🏅',
                     link: '/dashboard',
                     extra: ['passport_uuid' => $record->uuid],
                 ));

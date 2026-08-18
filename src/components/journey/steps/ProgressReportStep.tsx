@@ -85,7 +85,7 @@ export default function ProgressReportStep(_: ActivityComponentProps<DisplayOnly
               style={{ width: `${Math.min(summary.percentage, 100)}%` }}
             />
           </div>
-          <p className="text-xs text-muted-foreground text-left">{summary.percentage}%</p>
+          <p className="text-xs text-muted-foreground pt-2text-left">{summary.percentage}%</p>
         </div>
       </div>
 
@@ -135,7 +135,7 @@ export default function ProgressReportStep(_: ActivityComponentProps<DisplayOnly
                     style={{ width: `${Math.min(cs.score_percentage, 100)}%` }}
                   />
                 </div>
-                <p className="text-xs text-muted-foreground text-left">{Math.round(cs.score_percentage)}%</p>
+                <p className="text-xs text-muted-foreground pt-2text-left">{Math.round(cs.score_percentage)}%</p>
               </div>
             </div>
           ))}

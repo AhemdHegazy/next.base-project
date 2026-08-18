@@ -11,7 +11,7 @@
 
 ## Goal
 
-Surface the **جواز المعرفة (passport)** and **بادج المؤثر (badge)** a student has earned everywhere a
+Surface the **جواز المعرفة (passport)** and **شارة المؤثر (badge)** a student has earned everywhere a
 human looks at that student:
 
 - **Student home** (`/dashboard`) — a card showing the student's own passport + badge (or a "keep going"
@@ -154,12 +154,12 @@ export function PassportBadge({ passport, size = 'sm' }: { passport?: PassportSu
           <TooltipTrigger asChild>
             <span className={cn('inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-700 px-2 py-0.5', lg && 'px-3 py-1 text-sm')}>
               {passport.badge_url
-                ? <img src={passport.badge_url} alt="بادج المؤثر" className={cn('h-4 w-4 rounded-full object-contain', lg && 'h-6 w-6')} />
+                ? <img src={passport.badge_url} alt="شارة المؤثر" className={cn('h-4 w-4 rounded-full object-contain', lg && 'h-6 w-6')} />
                 : <Award className={cn('h-3.5 w-3.5', lg && 'h-4 w-4')} />}
-              بادج المؤثر
+              شارة المؤثر
             </span>
           </TooltipTrigger>
-          <TooltipContent>بادج المؤثر المهاري</TooltipContent>
+          <TooltipContent>شارة المؤثر المهاري</TooltipContent>
         </Tooltip>
       )}
     </div>

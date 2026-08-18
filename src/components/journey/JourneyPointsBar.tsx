@@ -13,7 +13,7 @@ export interface JourneyPointsBarProps {
 
 const MARKERS: Record<ThresholdTarget, { label: string; icon: typeof Award; color: string }> = {
   passport: { label: 'جواز المعرفة', icon: Award, color: 'text-primary' },
-  badge: { label: 'بادج المؤثر', icon: Medal, color: 'text-amber-600 dark:text-amber-500' },
+  badge: { label: 'شارة المؤثر', icon: Medal, color: 'text-amber-600 dark:text-amber-500' },
 };
 
 /**

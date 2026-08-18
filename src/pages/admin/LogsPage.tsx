@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Search, Trash2 } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { ColumnToggle } from '@/components/admin/TableControls';
 import { useColumnVisibility, type ColumnConfig } from '@/hooks/useAdminTable';
@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { DateField } from '@/components/ui/date-field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -53,6 +54,15 @@ interface LogEntry {
   created_at: string;
 }
 
+interface LogsFilters {
+  event: string;
+  subject: string;
+  dateFrom: string;
+  dateTo: string;
+}
+
+const EMPTY_FILTERS: LogsFilters = { event: '', subject: '', dateFrom: '', dateTo: '' };
+
 const fmtDate = (d?: string) => {
   if (!d) return '—';
   const dt = new Date(d);
@@ -81,10 +91,10 @@ export default function AdminLogsPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(15);
-  const [filterEvent, setFilterEvent] = useState('');
-  const [filterSubject, setFilterSubject] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  /** Form values — changing these alone does not hit the API. */
+  const [draft, setDraft] = useState<LogsFilters>(EMPTY_FILTERS);
+  /** Filters last submitted via بحث / مسح — what `load` actually sends. */
+  const [applied, setApplied] = useState<LogsFilters>(EMPTY_FILTERS);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [deleting, setDeleting] = useState(false);
@@ -93,10 +103,10 @@ export default function AdminLogsPage() {
     setLoading(true);
     try {
       const params: Record<string, unknown> = { page, per_page: perPage };
-      if (filterEvent) params.event = filterEvent;
-      if (filterSubject) params.subject_type = filterSubject;
-      if (dateFrom) params.date_from = dateFrom;
-      if (dateTo) params.date_to = dateTo;
+      if (applied.event) params.event = applied.event;
+      if (applied.subject) params.subject_type = applied.subject;
+      if (applied.dateFrom) params.date_from = applied.dateFrom;
+      if (applied.dateTo) params.date_to = applied.dateTo;
       const res = await adminApi.logs.list(params);
       const payload = res.data as unknown as { data: LogEntry[]; meta?: PaginatedMeta };
       setItems(payload.data ?? []);
@@ -108,9 +118,20 @@ export default function AdminLogsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, perPage, filterEvent, filterSubject, dateFrom, dateTo]);
+  }, [page, perPage, applied]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { void load(); }, [load]);
+
+  const runSearch = () => {
+    setPage(1);
+    setApplied({ ...draft });
+  };
+
+  const clearFilters = () => {
+    setDraft(EMPTY_FILTERS);
+    setPage(1);
+    setApplied(EMPTY_FILTERS);
+  };
 
   const toggleExpand = (id: number) =>
     setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -153,7 +174,10 @@ export default function AdminLogsPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[130px] space-y-1">
             <Label className="text-xs">الحدث</Label>
-            <Select value={filterEvent || 'all'} onValueChange={(v) => { setPage(1); setFilterEvent(v === 'all' ? '' : v); }}>
+            <Select
+              value={draft.event || 'all'}
+              onValueChange={(v) => setDraft((prev) => ({ ...prev, event: v === 'all' ? '' : v }))}
+            >
               <SelectTrigger className="w-full"><SelectValue placeholder="كل الأحداث" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">كل الأحداث</SelectItem>
@@ -167,20 +191,33 @@ export default function AdminLogsPage() {
             <Label className="text-xs">نوع الموضوع</Label>
             <Input
               placeholder="مثال: User, Area"
-              value={filterSubject}
-              onChange={(e) => { setPage(1); setFilterSubject(e.target.value); }}
+              value={draft.subject}
+              onChange={(e) => setDraft((prev) => ({ ...prev, subject: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === 'Enter') runSearch(); }}
               className="w-full"
             />
           </div>
-          <div className="flex-1 min-w-[130px] space-y-1">
+          <div className="flex-1 min-w-[150px] space-y-1">
             <Label className="text-xs">من</Label>
-            <Input type="date" value={dateFrom} onChange={(e) => { setPage(1); setDateFrom(e.target.value); }} className="w-full" />
+            <DateField
+              aria-label="من تاريخ"
+              value={draft.dateFrom}
+              onChange={(v) => setDraft((prev) => ({ ...prev, dateFrom: v }))}
+            />
           </div>
-          <div className="flex-1 min-w-[130px] space-y-1">
+          <div className="flex-1 min-w-[150px] space-y-1">
             <Label className="text-xs">إلى</Label>
-            <Input type="date" value={dateTo} onChange={(e) => { setPage(1); setDateTo(e.target.value); }} className="w-full" />
+            <DateField
+              aria-label="إلى تاريخ"
+              value={draft.dateTo}
+              onChange={(v) => setDraft((prev) => ({ ...prev, dateTo: v }))}
+            />
           </div>
-          <Button variant="outline" onClick={() => { setPage(1); setFilterEvent(''); setFilterSubject(''); setDateFrom(''); setDateTo(''); }}>
+          <Button onClick={runSearch} className="gap-1.5">
+            <Search className="h-4 w-4" />
+            بحث
+          </Button>
+          <Button variant="outline" onClick={clearFilters}>
             مسح
           </Button>
           <ColumnToggle columns={LOGS_COLS} visibleColumns={visibleColumns} onToggle={toggleColumn} />
@@ -249,7 +286,7 @@ export default function AdminLogsPage() {
                           ? (expanded[log.id] ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />)
                           : null}
                       </TableCell>
-                      <TableCell className={cn('text-xs text-muted-foreground whitespace-nowrap', !isVisible('time') && 'hidden')}>
+                      <TableCell className={cn('text-xs text-muted-foreground pt-2whitespace-nowrap', !isVisible('time') && 'hidden')}>
                         {fmtDate(log.created_at)}
                       </TableCell>
                       <TableCell>
@@ -259,7 +296,7 @@ export default function AdminLogsPage() {
                       </TableCell>
                       <TableCell className={cn(!isVisible('subject') && 'hidden')}>
                         <span className="text-xs font-medium">{log.subject_type}</span>
-                        {log.subject && <span className="text-xs text-muted-foreground ml-1">#{log.subject.display}</span>}
+                        {log.subject && <span className="text-xs text-muted-foreground pt-2ml-1">#{log.subject.display}</span>}
                       </TableCell>
                       <TableCell className={cn(!isVisible('actor') && 'hidden')}>
                         {log.causer ? (

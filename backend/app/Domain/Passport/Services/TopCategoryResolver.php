@@ -10,7 +10,7 @@ use App\Models\Journey;
 
 /**
  * Shared between CheckPassportEligibility and the compass student endpoint.
- * Returns category percentages from the most recent assessment (post first, then pre).
+ * Returns category scores from the most recent assessment (post first, then pre).
  */
 class TopCategoryResolver
 {
@@ -26,32 +26,41 @@ class TopCategoryResolver
     {
         $journey = Journey::where('is_active', true)->first();
 
-        $assessmentId = null;
-        $attempt      = null;
+        $attempt = null;
 
         if ($journey) {
-            // Prefer post-assessment; fall back to pre.
+            // Prefer post-assessment; fall back to pre. Steps may be typed as
+            // assessment_pre / assessment_post, or as assessment + assessment_type.
             foreach (['post', 'pre'] as $type) {
+                $dedicatedType = $type === 'post' ? 'assessment_post' : 'assessment_pre';
+
                 $step = Activity::where('journey_id', $journey->id)
-                    ->where('type', 'assessment')
-                    ->whereJsonContains('config_json->assessment_type', $type)
+                    ->where(function ($q) use ($type, $dedicatedType) {
+                        $q->where('type', $dedicatedType)
+                            ->orWhere(function ($q2) use ($type) {
+                                $q2->where('type', 'assessment')
+                                    ->whereJsonContains('config_json->assessment_type', $type);
+                            });
+                    })
                     ->first();
-                if (!$step || empty($step->config_json['assessment_id'])) {
+
+                if (! $step || empty($step->config_json['assessment_id'])) {
                     continue;
                 }
+
                 $attempt = AssessmentAttempt::where('student_id', $studentId)
                     ->where('assessment_id', $step->config_json['assessment_id'])
                     ->where('status', 'completed')
                     ->latest()
                     ->first();
+
                 if ($attempt) {
-                    $assessmentId = $step->config_json['assessment_id'];
                     break;
                 }
             }
         }
 
-        if (!$attempt) {
+        if (! $attempt) {
             // No assessment yet → return the skill domains with zero scores. These are
             // global now, so this no longer has to guess that assessment 1 owns them.
             $categoryList = Category::orderBy('order')
@@ -76,6 +85,7 @@ class TopCategoryResolver
 
         $scores = AttemptCategoryScore::where('attempt_id', $attempt->id)
             ->with(['category:id,name_ar,name_en,description_ar', 'level:id,name_ar,color'])
+            ->orderByDesc('earned_points')
             ->orderByDesc('score_percentage')
             ->get();
 

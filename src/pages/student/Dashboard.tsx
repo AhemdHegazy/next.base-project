@@ -95,14 +95,22 @@ export default function StudentDashboard() {
                 )}
                 <div className="space-y-2">
                   <p className="font-semibold">إنجازاتك</p>
-                  <PassportBadge passport={passportSummary} size="lg" />
+                  {/* The student's own chip opens their passport page, not the
+                      public `/passport/:uuid` document in a new tab. */}
+                  <PassportBadge passport={passportSummary} size="lg" to="/passport" />
                 </div>
-                {hasBadge && badgeUrl && (
-                  <img
-                    src={badgeUrl}
-                    alt="بادج المعرفة بمهارات المستقبل"
-                    className="h-16 w-16 object-contain drop-shadow"
-                  />
+                {hasBadge && (
+                  badgeUrl ? (
+                    <img
+                      src={badgeUrl}
+                      alt="شارة المعرفة بمهارات المستقبل"
+                      className="h-16 w-16 object-contain drop-shadow"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 items-center justify-center rounded-lg border bg-amber-50">
+                      <Trophy className="h-7 w-7 text-amber-600" />
+                    </div>
+                  )
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -124,7 +132,7 @@ export default function StudentDashboard() {
                   <Button asChild variant="outline" size="sm">
                     <a href={badgeUrl} target="_blank" rel="noopener noreferrer" download>
                       <Download className="ml-2 h-4 w-4" />
-                      تحميل البادج
+                      تحميل الشارة
                     </a>
                   </Button>
                 )}
@@ -255,7 +263,7 @@ export default function StudentDashboard() {
                     >
                       <div className="flex items-center justify-between gap-3">
                         <span className="font-medium">{item.title_ar ?? 'نشاط'}</span>
-                        <span className="shrink-0 text-xs text-muted-foreground">
+                        <span className="shrink-0 text-xs text-muted-foreground pt-2">
                           {item.grade_awarded}{upper > 0 && <> / {upper}</>} نقطة
                         </span>
                       </div>

@@ -77,7 +77,7 @@ class AssessmentController extends Controller
         $assign = $this->findActiveAssign($assessment->id, $user, $now);
 
         if (! $assign && ! SyncAssessmentStepSubmission::isLinkedToActiveJourney($assessment->id)) {
-            return $this->errorResponse('غير مصرح لك بهذا الاختبار', 'UNAUTHORIZED', null, 403);
+            return $this->errorResponse('غير مصرح لك بهذا القياس', 'UNAUTHORIZED', null, 403);
         }
 
         // Counts must be scoped to this assessment — a shared domain's questions

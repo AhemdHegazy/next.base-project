@@ -424,7 +424,7 @@ export function bindingOptionsForActivity(activityType: string, config?: Record<
   if (activityType === 'community_forum') return getCommunityForumBindingOptions(config);
   if (activityType === 'knowledge_map') return getKnowledgeMapBindingOptions(config);
   if (activityType === 'compass') return getCompassBindingOptions(config);
-  if (activityType === 'attendance') {
+  if (activityType === 'attendance' || activityType === 'attendance_workshop') {
     return [{ label: 'حالة الحضور', value: 'attendance_status', binding: { kind: 'attendance_status' }, elementTypes: ['attendance_status'] }];
   }
   if (['assessment', 'assessment_pre', 'assessment_post'].includes(activityType)) {
@@ -491,6 +491,7 @@ export function previewImageFilter(layout: ActivityVisualLayout, state: VisualLa
 export function shouldRenderVisualActivity(activityType: string, layout: ActivityVisualLayout | null | undefined): layout is ActivityVisualLayout {
   return [
     'attendance',
+    'attendance_workshop',
     'assessment',
     'assessment_pre',
     'assessment_post',

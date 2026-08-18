@@ -36,7 +36,7 @@ class ActivityController extends Controller
         $maxScore = $data['max_score'] ?? $activity->max_score;
 
         if ($minScore >= $maxScore) {
-            return $this->errorResponse('min_score must be less than max_score', 'INVALID_SCORE_RANGE', null, 422);
+            return $this->errorResponse('الحد الأدنى للدرجة يجب أن يكون أقل من الحد الأعلى', 'INVALID_SCORE_RANGE', null, 422);
         }
 
         $activity->update($data);

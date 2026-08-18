@@ -276,7 +276,7 @@ class ActivityVisualLayoutValidator
         $kind = $binding['kind'] ?? null;
 
         if ($type === 'attendance_status') {
-            if ($activity->type !== 'attendance' || $kind !== 'attendance_status' || count($binding) !== 1) {
+            if (! in_array($activity->type, ['attendance', 'attendance_workshop'], true) || $kind !== 'attendance_status' || count($binding) !== 1) {
                 $errors[$path][] = 'Attendance status elements may only bind to attendance_status on attendance activities.';
             }
             return;

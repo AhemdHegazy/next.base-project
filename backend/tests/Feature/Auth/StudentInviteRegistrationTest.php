@@ -4,7 +4,10 @@ use App\Models\Area;
 use App\Models\Department;
 use App\Models\School;
 use App\Models\User;
+use App\Notifications\GenericNotification;
+use Illuminate\Contracts\Notifications\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
 
@@ -56,6 +59,51 @@ test('a valid code creates an active student attached to the teacher and returns
         'teacher_id'  => $this->teacher->id,
         'student_id'  => $student->id,
         'assigned_by' => null,
+    ]);
+});
+
+// ─── Teacher notification ─────────────────────────────────────────────────────
+
+test('registering through an invite link tells the teacher a student joined', function () {
+    Notification::fake();
+
+    $this->postJson(registerUrl($this->teacher), payload(['name' => 'سارة']))->assertCreated();
+
+    Notification::assertSentTo(
+        $this->teacher,
+        GenericNotification::class,
+        fn (GenericNotification $n, array $channels) => $n->type === 'assignment'
+            && $n->link === '/teacher/students'
+            && str_contains($n->description, 'سارة')
+            && $channels === ['database']
+    );
+});
+
+/**
+ * The admin-assignment path also emails the student "you were assigned to X".
+ * A self-enrolling student picked that facilitator seconds ago and is already
+ * signed in, so that mail is noise — only the teacher is told.
+ */
+test('self-registration never notifies the student they were assigned', function () {
+    Notification::fake();
+
+    $this->postJson(registerUrl($this->teacher), payload())->assertCreated();
+
+    $student = User::where('email', 'student@example.com')->first();
+    Notification::assertNothingSentTo($student);
+    Notification::assertSentToTimes($this->teacher, GenericNotification::class, 1);
+});
+
+test('a failing teacher notification never breaks the registration', function () {
+    $this->mock(Dispatcher::class, function ($mock) {
+        $mock->shouldReceive('send')->andThrow(new RuntimeException('notify exploded'));
+    });
+
+    $this->postJson(registerUrl($this->teacher), payload())->assertCreated();
+
+    $this->assertDatabaseHas('teacher_student', [
+        'teacher_id' => $this->teacher->id,
+        'student_id' => User::where('email', 'student@example.com')->value('id'),
     ]);
 });
 

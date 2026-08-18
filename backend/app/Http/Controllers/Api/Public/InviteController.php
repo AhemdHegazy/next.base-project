@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Public;
 
 use App\Domain\Users\Actions\AssignStudentToTeacher;
+use App\Domain\Users\Actions\NotifyAssignment;
 use App\Exceptions\InviteUnavailable;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterStudentRequest;
@@ -46,8 +47,12 @@ class InviteController extends Controller
      * Unlike the retired /auth/register-student endpoint, this issues a token
      * immediately so the SPA can sign the student straight in.
      */
-    public function register(RegisterStudentRequest $request, string $code, AssignStudentToTeacher $assign): JsonResponse
-    {
+    public function register(
+        RegisterStudentRequest $request,
+        string $code,
+        AssignStudentToTeacher $assign,
+        NotifyAssignment $notify,
+    ): JsonResponse {
         $teacher = $this->resolveTeacherOrFail($code);
         $data    = $request->validated();
 
@@ -70,6 +75,11 @@ class InviteController extends Controller
 
             return $student;
         });
+
+        // After the pivot has committed — a notification written inside the
+        // transaction would roll back with it, and would fire before the
+        // assignment it announces actually exists.
+        $notify->forSelfEnrolled($teacher, $student);
 
         $token = $student->createToken('api')->plainTextToken;
 

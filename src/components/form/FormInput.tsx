@@ -46,7 +46,7 @@ export const FormInput = React.forwardRef<HTMLInputElement, FormInputProps>(
           </p>
         )}
         {helperText && !shouldShowError && (
-          <p id={`${props.id}-helper`} className="text-xs text-muted-foreground">
+          <p id={`${props.id}-helper`} className="text-xs text-muted-foreground pt-2">
             {helperText}
           </p>
         )}

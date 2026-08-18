@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ChevronDown, Mail, MapPin, GraduationCap, School, MapPinned, ClipboardList } from 'lucide-react'
+import * as LucideIcons from 'lucide-react'
+import { ChevronDown, Mail, MapPin, MessageCircle, Phone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -20,30 +20,28 @@ import {
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { LangProvider, useLang } from '@/contexts/LangContext'
 import { formatNumber } from '@/lib/format-ar';
+import { laravelGet } from '@/integrations/laravel/client'
+import { RoleAccessSection, scrollToAccessSection } from '@/components/landing/RoleAccessSection'
 
 // ── Content data ────────────────────────────────────────────────────────────
-const SKILL_BANNERS = [
-  {
-    icon: '/branding/icons/mental-skills.png',
-    title: 'المهارات الذهنية',
-    desc: 'التحليل النقدي، الإبداع والابتكار، الإدارة التعليمية المالية، حل المشكلات واتخاذ القرار',
-  },
-  {
-    icon: '/branding/icons/digital-skills.png',
-    title: 'المهارات الرقمية',
-    desc: 'التعلم والتفاعل الرقمي (التكنولوجي)، البحث واستخدام البيانات',
-  },
-  {
-    icon: '/branding/icons/personal-skills.png',
-    title: 'المهارات الشخصية',
-    desc: 'إدارة الوقت، القيادة، الاتصال والتواصل، الوعي الوظيفي والمهني',
-  },
-  {
-    icon: '/branding/icons/social-skills.png',
-    title: 'المهارات الاجتماعية',
-    desc: 'التعايش واحترام الآخر، الذكاء العاطفي، المواطنة',
-  },
+/** Fallback icons when a category name matches the seeded domains. */
+const CATEGORY_ICON_BY_NAME: Record<string, string> = {
+  'المهارات الذهنية': '/branding/icons/mental-skills.png',
+  'المهارات الرقمية': '/branding/icons/digital-skills.png',
+  'المهارات الشخصية': '/branding/icons/personal-skills.png',
+  'المهارات الاجتماعية': '/branding/icons/social-skills.png',
+}
+
+const CATEGORY_ICON_FALLBACKS = [
+  '/branding/icons/mental-skills.png',
+  '/branding/icons/digital-skills.png',
+  '/branding/icons/personal-skills.png',
+  '/branding/icons/social-skills.png',
 ]
+
+function categoryIcon(nameAr: string, index: number): string {
+  return CATEGORY_ICON_BY_NAME[nameAr] ?? CATEGORY_ICON_FALLBACKS[index % CATEGORY_ICON_FALLBACKS.length]
+}
 
 const METHODOLOGY_ITEMS = [
   {
@@ -68,13 +66,47 @@ const METHODOLOGY_ITEMS = [
   },
 ]
 
-const PARTNER_LOGOS = [
-  '/branding/logo-2.png',
-  '/branding/logo-5.png',
-  '/branding/logo-6.png',
-  '/branding/logo-7.png',
-  '/branding/logo-8.png',
-  '/branding/logo-9.png',
+/**
+ * Footer social marks. The set is fixed because each platform needs its own
+ * glyph — admins control the URL and visibility, not which platforms exist.
+ */
+const SOCIAL_PLATFORMS: { key: 'x' | 'instagram' | 'linkedin' | 'youtube'; label: string; icon: JSX.Element }[] = [
+  {
+    key: 'x',
+    label: 'X (Twitter)',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.911-5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'instagram',
+    label: 'Instagram',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
+        <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'linkedin',
+    label: 'LinkedIn',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
+        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+      </svg>
+    ),
+  },
+  {
+    key: 'youtube',
+    label: 'YouTube',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
+        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+      </svg>
+    ),
+  },
 ]
 
 const JOURNEY_STATIONS = [
@@ -133,8 +165,6 @@ const HOW_STEPS = [
   { step: '03', key: 'how.s3', icon: '📚' },
   { step: '04', key: 'how.s4', icon: '✨' },
 ]
-
-const FAQ_KEYS = ['faq.q1', 'faq.q2', 'faq.q3', 'faq.q4', 'faq.q5', 'faq.q6']
 
 const STATION_ACTIVITIES = [
   {
@@ -245,17 +275,46 @@ function JourneyActivities() {
   )
 }
 
-// ── Stats hook ───────────────────────────────────────────────────────────────
-interface Stats { students: number; schools: number; areas: number; activities: number }
-function useStats() {
-  const [stats, setStats] = useState<Stats | null>(null)
+// ── Site config hook ─────────────────────────────────────────────────────────
+interface StatCard { key: string; label_ar: string; label_en: string | null; value: number; icon_key: string; color: string }
+interface PartnerItem { id: number; name_ar: string; name_en: string | null; logo_url: string | null; url: string | null }
+interface LandingSkill { id: number; name_ar: string; name_en: string | null }
+interface LandingCategory {
+  id: number
+  name_ar: string
+  name_en: string | null
+  color: string | null
+  order: number
+  skills: LandingSkill[]
+}
+interface SiteConfig {
+  stats: StatCard[]
+  partners: PartnerItem[]
+  categories: LandingCategory[]
+  /** Hidden rows are stripped server-side, so any key present is meant to show. */
+  contact: { email?: string; location?: { ar: string; en: string | null; url: string | null }; phone?: string; whatsapp?: string }
+  social: Partial<Record<'x' | 'instagram' | 'linkedin' | 'youtube', string>>
+}
+
+const EMPTY_CONFIG: SiteConfig = { stats: [], partners: [], categories: [], contact: {}, social: {} }
+
+function useSiteConfig() {
+  const [config, setConfig] = useState<SiteConfig>(EMPTY_CONFIG)
   useEffect(() => {
-    fetch('/api/v1/public/stats')
-      .then(r => r.json())
-      .then(d => setStats(d?.data ?? d))
-      .catch(() => setStats({ students: 500, schools: 120, areas: 13, activities: 12 }))
+    // Goes through the shared client: the API is on its own origin, so the
+    // relative fetch this replaced never resolved in dev.
+    laravelGet<SiteConfig>('/public/site-config')
+      .then(d => setConfig({ ...EMPTY_CONFIG, ...d }))
+      .catch(err => { console.error(err); setConfig(EMPTY_CONFIG) })
   }, [])
-  return stats
+  return config
+}
+
+/** Stat icons are admin-selected by name, so resolve them from the lucide namespace. */
+function StatIcon({ name, className }: { name: string; className?: string }) {
+  const Resolved = (LucideIcons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name]
+    ?? LucideIcons.ClipboardList
+  return <Resolved className={className} />
 }
 
 // ── FAQ hook ─────────────────────────────────────────────────────────────────
@@ -267,37 +326,38 @@ interface ApiFaq {
   answer_en?: string | null
 }
 /**
- * Admin-managed FAQ, ordered server-side. Stays null until the request settles so
- * the accordion can fall back to the bundled `faq.q*` copy on a failed or empty fetch
- * instead of rendering an empty section.
+ * Admin-managed FAQ, ordered server-side, and the only source for the accordion —
+ * there is no bundled copy to fall back on, so an admin who deactivates every row
+ * empties the section. Goes through the shared client: the API is on its own origin,
+ * so the relative fetch this replaced resolved against the frontend host and only
+ * ever got back index.html.
+ *
+ * Null while the request is in flight so the section stays hidden instead of
+ * flashing empty; `[]` once it settles empty or failed.
  */
 function useFaqs() {
   const [faqs, setFaqs] = useState<ApiFaq[] | null>(null)
   useEffect(() => {
-    fetch('/api/v1/public/faqs')
-      .then(r => r.json())
-      .then(d => setFaqs(Array.isArray(d?.data) ? d.data : null))
-      .catch(() => setFaqs(null))
+    laravelGet<ApiFaq[]>('/public/faqs')
+      .then(d => setFaqs(Array.isArray(d) ? d : []))
+      .catch(err => { console.error(err); setFaqs([]) })
   }, [])
   return faqs
 }
 
 // ── Inner component (uses useLang) ───────────────────────────────────────────
 function LandingContent() {
-  const navigate = useNavigate()
   const { t, lang, setLang, isRtl } = useLang()
-  const stats = useStats()
+  const { stats, partners, categories, contact, social } = useSiteConfig()
   const faqs = useFaqs()
 
   // English is optional per row, so an untranslated entry falls back to the Arabic copy
   // rather than collapsing to an empty accordion row.
-  const faqItems = faqs?.length
-    ? faqs.map(f => ({
-        key: `faq-${f.id}`,
-        q: (lang === 'en' ? f.question_en : f.question_ar) || f.question_ar,
-        a: (lang === 'en' ? f.answer_en : f.answer_ar) || f.answer_ar,
-      }))
-    : FAQ_KEYS.map(k => ({ key: k, q: t(k), a: t(k.replace('.q', '.a')) }))
+  const faqItems = (faqs ?? []).map(f => ({
+    key: `faq-${f.id}`,
+    q: (lang === 'en' ? f.question_en : f.question_ar) || f.question_ar,
+    a: (lang === 'en' ? f.answer_en : f.answer_ar) || f.answer_ar,
+  }))
   const [partnerApi, setPartnerApi] = useState<CarouselApi>()
   const [activePartnerIdx, setActivePartnerIdx] = useState(0)
 
@@ -329,11 +389,17 @@ function LandingContent() {
             >
               {t('nav.lang')}
             </button>
+            <a
+              href="/docs"
+              className="rounded-md px-3 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              دليل الاستخدام
+            </a>
             <ThemeToggle />
             <Button
               size="sm"
               className="bg-[#e86a4a] hover:bg-[#e86a4a]/90 text-white"
-              onClick={() => navigate('/login')}
+              onClick={scrollToAccessSection}
             >
               {t('nav.login')}
             </Button>
@@ -369,7 +435,7 @@ function LandingContent() {
             <Button
               size="lg"
               className="bg-[#e86a4a] hover:bg-[#e86a4a]/90 hover:scale-105 hover:shadow-[0_8px_30px_rgba(232,106,74,0.4)] text-white px-8 py-6 text-lg rounded-xl shadow-lg transition-all duration-300"
-              onClick={() => navigate('/login')}
+              onClick={scrollToAccessSection}
             >
               {t('hero.cta')}
             </Button>
@@ -388,30 +454,47 @@ function LandingContent() {
         </div>
       </section>
 
+      <RoleAccessSection />
+
       {/* ── SKILL BANNER CARDS ─────────────────────────────────────────── */}
-      <section className="py-12 px-4 bg-muted/40">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {SKILL_BANNERS.map(s => (
-              <div
-                key={s.title}
-                className="group flex flex-col items-center text-center p-6 rounded-2xl bg-card border border-border hover:-translate-y-2 hover:border-[#38a093] hover:scale-[1.03] hover:shadow-[0_12px_40px_rgba(56,160,147,0.18)] transition-all duration-300 cursor-default"
-              >
-                <div className="mb-3 transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-1">
-                  <img
-                    src={s.icon}
-                    alt={s.title}
-                    className="h-14 w-14 object-contain"
-                    onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
-                  />
+      {categories.length > 0 && (
+        <section className="py-12 px-4 bg-muted/40">
+          <div className="max-w-7xl mx-auto">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {categories.map((cat, index) => (
+                <div
+                  key={cat.id}
+                  className="group flex flex-col items-center text-center p-6 rounded-2xl bg-card border border-border hover:-translate-y-2 hover:border-[#38a093] hover:scale-[1.03] hover:shadow-[0_12px_40px_rgba(56,160,147,0.18)] transition-all duration-300 cursor-default"
+                >
+                  <div className="mb-3 transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-1">
+                    <img
+                      src={categoryIcon(cat.name_ar, index)}
+                      alt={cat.name_ar}
+                      className="h-14 w-14 object-contain"
+                      onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
+                    />
+                  </div>
+                  <h3 className="text-base font-bold text-foreground mb-3 transition-colors duration-300 group-hover:text-[#38a093]">
+                    {(lang === 'en' && cat.name_en) ? cat.name_en : cat.name_ar}
+                  </h3>
+                  {cat.skills.length > 0 && (
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {cat.skills.map(skill => (
+                        <span
+                          key={skill.id}
+                          className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-xs text-muted-foreground group-hover:border-[#38a093]/40 group-hover:text-foreground transition-colors duration-300"
+                        >
+                          {(lang === 'en' && skill.name_en) ? skill.name_en : skill.name_ar}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <h3 className="text-base font-bold text-foreground mb-2 transition-colors duration-300 group-hover:text-[#38a093]">{s.title}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">{s.desc}</p>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ── METHODOLOGY ────────────────────────────────────────────────── */}
       <section id="about" className="py-20 px-4">
@@ -676,23 +759,20 @@ function LandingContent() {
             <p className="text-[#c4cfcf] mt-2">{t('stats.subtitle')}</p>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-            {[
-              { value: stats?.students, label: t('stats.students'), Icon: GraduationCap, color: '#38a093' },
-              { value: stats?.schools, label: t('stats.schools'), Icon: School, color: '#e86a4a' },
-              { value: stats?.areas, label: t('stats.areas'), Icon: MapPinned, color: '#f4a361' },
-              { value: stats?.activities, label: t('stats.activities'), Icon: ClipboardList, color: '#38a093' },
-            ].map(item => (
+            {stats.map(item => (
               <div
-                key={item.label}
+                key={item.key}
                 className="group text-center p-6 rounded-2xl bg-white/10 backdrop-blur-sm border border-white/20 hover:bg-white/20 hover:scale-105 hover:shadow-[0_8px_32px_rgba(56,160,147,0.25)] hover:border-white/40 transition-all duration-300 cursor-default"
               >
-                <div className="mb-3 flex justify-center transition-transform duration-300 group-hover:scale-110">
-                  <item.Icon size={40} strokeWidth={1.5} color={item.color} />
+                <div className="mb-3 flex justify-center transition-transform duration-300 group-hover:scale-110" style={{ color: item.color }}>
+                  <StatIcon name={item.icon_key} className="w-10 h-10 stroke-[1.5]" />
                 </div>
                 <p className="text-4xl font-bold text-white mb-1">
                   {formatNumber(item.value)}
                 </p>
-                <p className="text-[#c4cfcf] text-sm group-hover:text-white/90 transition-colors duration-300">{item.label}</p>
+                <p className="text-[#c4cfcf] text-sm group-hover:text-white/90 transition-colors duration-300">
+                  {lang === 'en' && item.label_en ? item.label_en : item.label_ar}
+                </p>
               </div>
             ))}
           </div>
@@ -730,6 +810,7 @@ function LandingContent() {
       </section>
 
       {/* ── FAQ ────────────────────────────────────────────────────────── */}
+      {faqItems.length > 0 && (
       <section className="py-20 px-4">
         <div className="mmax-w-3xl mx-auto">
           <div className="text-center mb-14">
@@ -754,46 +835,55 @@ function LandingContent() {
           </Accordion>
         </div>
       </section>
+      )}
 
       {/* ── PARTNERS ───────────────────────────────────────────────────── */}
-      <section className="py-16 px-4 bg-muted/40">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center mb-10">
-            <h2 className="text-2xl sm:text-3xl font-bold text-foreground">شركاء النجاح</h2>
-            <p className="text-muted-foreground mt-2">نفخر بشراكاتنا الاستراتيجية في دعم مسيرة التعليم</p>
+      {partners.length > 0 && (
+        <section className="py-16 px-4 bg-muted/40">
+          <div className="max-w-7xl mx-auto">
+            <div className="text-center mb-10">
+              <h2 className="text-2xl sm:text-3xl font-bold text-foreground">شركاء النجاح</h2>
+              <p className="text-muted-foreground mt-2">نفخر بشراكاتنا الاستراتيجية في دعم مسيرة التعليم</p>
+            </div>
+            <Carousel
+              setApi={setPartnerApi}
+              opts={{ align: 'center', loop: true, direction: isRtl ? 'rtl' : 'ltr' }}
+              className="w-full"
+            >
+              <CarouselContent className="-ml-4">
+                {partners.map((partner, i) => {
+                  const isActive = i === activePartnerIdx
+                  const name = lang === 'en' && partner.name_en ? partner.name_en : partner.name_ar
+                  const logo = (
+                    <img
+                      src={partner.logo_url ?? ''}
+                      alt={name}
+                      className={`max-h-14 w-auto object-contain transition-all duration-500 ${
+                        isActive
+                          ? 'grayscale-0 opacity-100 scale-110'
+                          : 'grayscale opacity-50 hover:grayscale-0 hover:opacity-90 hover:scale-105'
+                      }`}
+                      onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
+                    />
+                  )
+                  return (
+                    <CarouselItem key={partner.id} className="pl-4 basis-1/2 sm:basis-1/3 md:basis-1/4 lg:basis-1/5">
+                      <div className={`flex items-center justify-center h-24 px-4 rounded-xl transition-all duration-500 ${isActive ? 'bg-white/60 dark:bg-white/10 shadow-[0_4px_20px_rgba(56,160,147,0.2)] scale-105' : ''}`}>
+                        {partner.url
+                          ? <a href={partner.url} target="_blank" rel="noreferrer" aria-label={name}>{logo}</a>
+                          : logo}
+                      </div>
+                    </CarouselItem>
+                  )
+                })}
+              </CarouselContent>
+              {/* See the skills carousel above: inset until `2xl` leaves room outside. */}
+              <CarouselPrevious className="hidden sm:flex left-1 2xl:-left-12" />
+              <CarouselNext className="hidden sm:flex right-1 2xl:-right-12" />
+            </Carousel>
           </div>
-          <Carousel
-            setApi={setPartnerApi}
-            opts={{ align: 'center', loop: true, direction: isRtl ? 'rtl' : 'ltr' }}
-            className="w-full"
-          >
-            <CarouselContent className="-ml-4">
-              {PARTNER_LOGOS.map((src, i) => {
-                const isActive = i === activePartnerIdx
-                return (
-                  <CarouselItem key={i} className="pl-4 basis-1/2 sm:basis-1/3 md:basis-1/4 lg:basis-1/5">
-                    <div className={`flex items-center justify-center h-24 px-4 rounded-xl transition-all duration-500 ${isActive ? 'bg-white/60 dark:bg-white/10 shadow-[0_4px_20px_rgba(56,160,147,0.2)] scale-105' : ''}`}>
-                      <img
-                        src={src}
-                        alt={`شريك ${i + 1}`}
-                        className={`max-h-14 w-auto object-contain transition-all duration-500 ${
-                          isActive
-                            ? 'grayscale-0 opacity-100 scale-110'
-                            : 'grayscale opacity-50 hover:grayscale-0 hover:opacity-90 hover:scale-105'
-                        }`}
-                        onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
-                      />
-                    </div>
-                  </CarouselItem>
-                )
-              })}
-            </CarouselContent>
-            {/* See the skills carousel above: inset until `2xl` leaves room outside. */}
-            <CarouselPrevious className="hidden sm:flex left-1 2xl:-left-12" />
-            <CarouselNext className="hidden sm:flex right-1 2xl:-right-12" />
-          </Carousel>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ── FOOTER ─────────────────────────────────────────────────────── */}
       <footer className="bg-[#1a3340] text-[#c4cfcf]">
@@ -812,49 +902,14 @@ function LandingContent() {
               <p className="text-sm text-[#8fa8b0] leading-relaxed max-w-sm">
                 برنامج رحلة المعرفة بمهارات المستقبل — مبادرة وطنية لاكتشاف وتطوير مهارات طلبة المرحلة الثانوية الموهوبين، بالشراكة مع وزارة التعليم .
               </p>
-              {/* Social links */}
+              {/* Social links — only platforms the admin enabled and filled in */}
               <div className="flex items-center gap-3 mt-1">
-                {[
-                  {
-                    label: 'X (Twitter)',
-                    href: '#',
-                    icon: (
-                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-                        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.744l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.911-5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                      </svg>
-                    ),
-                  },
-                  {
-                    label: 'Instagram',
-                    href: '#',
-                    icon: (
-                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-                        <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
-                      </svg>
-                    ),
-                  },
-                  {
-                    label: 'LinkedIn',
-                    href: '#',
-                    icon: (
-                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-                        <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
-                      </svg>
-                    ),
-                  },
-                  {
-                    label: 'YouTube',
-                    href: '#',
-                    icon: (
-                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-                        <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
-                      </svg>
-                    ),
-                  },
-                ].map(s => (
+                {SOCIAL_PLATFORMS.filter(p => social[p.key]).map(s => (
                   <a
-                    key={s.label}
-                    href={s.href}
+                    key={s.key}
+                    href={social[s.key]}
+                    target="_blank"
+                    rel="noreferrer"
                     aria-label={s.label}
                     className="w-9 h-9 rounded-full bg-white/10 hover:bg-[#38a093] flex items-center justify-center text-[#c4cfcf] hover:text-white transition-all duration-300 hover:scale-110 hover:shadow-[0_4px_12px_rgba(56,160,147,0.4)]"
                   >
@@ -874,6 +929,7 @@ function LandingContent() {
                   { label: 'منهجية القياس', href: '#about' },
                   { label: 'كيف تعمل الرحلة', href: '#' },
                   { label: 'الأسئلة الشائعة', href: '#' },
+                  { label: 'دليل الاستخدام', href: '/docs' },
                 ].map(link => (
                   <a
                     key={link.label}
@@ -890,24 +946,60 @@ function LandingContent() {
             {/* Contact / Login */}
             <div className="flex flex-col gap-4">
               <h4 className="text-white font-bold text-base border-b border-[#e86a4a]/40 pb-2">تواصل معنا</h4>
+              {/* Hidden rows are stripped server-side, so presence means visible */}
               <div className="flex flex-col gap-3 text-sm text-white">
-                <div className="flex items-center gap-2">
-                  <Mail size={15} className="text-[#38a093] shrink-0" />
-                  <span>info@futureskills.sa</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <MapPin size={15} className="text-[#38a093] shrink-0" />
-                  <span>المملكة العربية السعودية</span>
-                </div>
+                {contact.email && (
+                  <a href={`mailto:${contact.email}`} className="flex items-center gap-2 hover:text-[#38a093] transition-colors duration-200">
+                    <Mail size={15} className="text-[#38a093] shrink-0" />
+                    <span dir="ltr">{contact.email}</span>
+                  </a>
+                )}
+                {contact.phone && (
+                  <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-2 hover:text-[#38a093] transition-colors duration-200">
+                    <Phone size={15} className="text-[#38a093] shrink-0" />
+                    <span dir="ltr">{contact.phone}</span>
+                  </a>
+                )}
+                {contact.whatsapp && (
+                  <a
+                    href={`https://wa.me/${contact.whatsapp}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 hover:text-[#38a093] transition-colors duration-200"
+                  >
+                    <MessageCircle size={15} className="text-[#38a093] shrink-0" />
+                    <span dir="ltr">{contact.whatsapp}</span>
+                  </a>
+                )}
+                {contact.location && (() => {
+                  const label = lang === 'en' && contact.location.en ? contact.location.en : contact.location.ar
+                  // Without a map link there is nothing to open, so it stays plain text.
+                  return contact.location.url ? (
+                    <a
+                      href={contact.location.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2 hover:text-[#38a093] transition-colors duration-200"
+                    >
+                      <MapPin size={15} className="text-[#38a093] shrink-0" />
+                      <span>{label}</span>
+                    </a>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <MapPin size={15} className="text-[#38a093] shrink-0" />
+                      <span>{label}</span>
+                    </div>
+                  )
+                })()}
               </div>
               <button
-                onClick={() => navigate('/login')}
+                onClick={scrollToAccessSection}
                 className="mt-2 w-full text-sm text-center py-2.5 rounded-xl border border-[#38a093]/50 text-[#38a093] hover:bg-[#38a093] hover:text-white hover:border-[#38a093] transition-all duration-300"
               >
                 تسجيل الدخول
               </button>
               <button
-                onClick={() => navigate('/login')}
+                onClick={scrollToAccessSection}
                 className="w-full text-sm text-center py-2.5 rounded-xl bg-[#e86a4a] text-white hover:bg-[#e86a4a]/90 hover:shadow-[0_4px_16px_rgba(232,106,74,0.35)] transition-all duration-300"
               >
                 ابدأ رحلتك الآن

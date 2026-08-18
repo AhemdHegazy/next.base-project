@@ -34,9 +34,17 @@ class ActivityConfig
         return match ($type) {
             'knowledge_map' => self::knowledgeMap($json),
 
+            // Classic meeting / ambassador-council attendance — status only.
             'attendance' => [
-                // Facilitator marks attendance; the student submits nothing.
                 'facilitator_options_ar' => self::stringList($json['facilitator_options_ar'] ?? ['حضر', 'لم يحضر']),
+                'shows_materials'        => false,
+            ],
+
+            // Workshop attendance — same teacher mark, plus every published
+            // "حضور ورشة الرحلة" supporting resource is listed for the student.
+            'attendance_workshop' => [
+                'facilitator_options_ar' => self::stringList($json['facilitator_options_ar'] ?? ['حضر', 'لم يحضر']),
+                'shows_materials'        => true,
             ],
 
             // The two award documents share one component, so the config carries the

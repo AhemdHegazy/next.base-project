@@ -155,7 +155,7 @@ export function CategoryBars({ categories }: { categories: CategoryStat[] }) {
   const data = categories.map((c) => ({
     name: c.name_ar,
     الجواز: c.passports_count,
-    البادج: c.badges_count,
+    الشارة: c.badges_count,
   }));
 
   return (
@@ -168,7 +168,7 @@ export function CategoryBars({ categories }: { categories: CategoryStat[] }) {
           <Tooltip />
           <Legend />
           <Bar dataKey="الجواز" fill={REPORT_COLORS.passport} radius={[0, 4, 4, 0]} barSize={12} />
-          <Bar dataKey="البادج" fill={REPORT_COLORS.badge} radius={[0, 4, 4, 0]} barSize={12} />
+          <Bar dataKey="الشارة" fill={REPORT_COLORS.badge} radius={[0, 4, 4, 0]} barSize={12} />
         </BarChart>
       </ResponsiveContainer>
     </ChartLtr>

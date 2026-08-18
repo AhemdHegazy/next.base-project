@@ -14,6 +14,8 @@ class UserResource extends JsonResource
             'name'          => $this->name,
             'email'         => $this->email,
             'role'          => $this->role,
+            // Public student join URL uses this; only teachers ever have one.
+            'invite_code'   => $this->role === 'teacher' ? $this->invite_code : null,
             'phone'         => $this->phone,
             'address'       => $this->address,
             'is_active'     => $this->is_active,

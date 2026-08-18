@@ -10,12 +10,15 @@ class SiteSettingResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
-            'id'                       => $this->id,
-            'english_fields_enabled'   => $this->english_fields_enabled,
+            'id'                                  => $this->id,
+            'english_fields_enabled'              => $this->english_fields_enabled,
+            'teacher_registration_auto_approve'   => $this->teacher_registration_auto_approve,
+            'manager_registration_auto_approve'   => $this->manager_registration_auto_approve,
             'contact_email'            => $this->contact_email,
             'contact_email_visible'    => $this->contact_email_visible,
             'contact_location_ar'      => $this->contact_location_ar,
             'contact_location_en'      => $this->contact_location_en,
+            'contact_location_url'     => $this->contact_location_url,
             'contact_location_visible' => $this->contact_location_visible,
             'contact_phone'            => $this->contact_phone,
             'contact_phone_visible'    => $this->contact_phone_visible,

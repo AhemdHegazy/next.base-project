@@ -119,7 +119,7 @@ function ProgressBar({ pct }: { pct: number }) {
           style={{ width: `${Math.min(pct, 100)}%` }}
         />
       </div>
-      <span className="text-xs text-muted-foreground w-10 text-left">{pct}%</span>
+      <span className="text-xs text-muted-foreground pt-2w-10 text-left">{pct}%</span>
     </div>
   );
 }
@@ -159,8 +159,8 @@ export default function AdminJourneyOverviewPage() {
       color: 'text-primary', filter: 'passport' as Filter, title: 'الحاصلون على جواز المعرفة المهاري',
     },
     {
-      label: 'حاصلون على بادج المعرفة بمهارات المستقبل', value: data.summary.badges_issued, icon: Medal,
-      color: 'text-amber-600', filter: 'badge' as Filter, title: 'الحاصلون على بادج المعرفة بمهارات المستقبل',
+      label: 'حاصلون على شارة المعرفة بمهارات المستقبل', value: data.summary.badges_issued, icon: Medal,
+      color: 'text-amber-600', filter: 'badge' as Filter, title: 'الحاصلون على شارة المعرفة بمهارات المستقبل',
     },
   ] : [];
 
@@ -228,7 +228,7 @@ export default function AdminJourneyOverviewPage() {
                 >
                   <card.icon className={cn('h-6 w-6 mx-auto mb-1', card.color)} />
                   <p className={cn('text-2xl font-bold', card.color)}>{card.value}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{card.label}</p>
+                  <p className="text-xs text-muted-foreground pt-2mt-1">{card.label}</p>
                 </button>
               ))}
             </div>
@@ -262,7 +262,7 @@ export default function AdminJourneyOverviewPage() {
                     <TableHead className="text-right">الطلاب</TableHead>
                     <TableHead className="text-right">مكتمل</TableHead>
                     <TableHead className="text-right">جواز</TableHead>
-                    <TableHead className="text-right">بادج</TableHead>
+                    <TableHead className="text-right">شارة</TableHead>
                     <TableHead className="text-right">معتمدة</TableHead>
                     <TableHead className="text-right">انتظار</TableHead>
                     <TableHead className="text-right">التقدم</TableHead>
@@ -421,7 +421,7 @@ function StudentsList({ view, onOpenStudent }: {
                           <Badge className="bg-primary/10 text-primary hover:bg-primary/10">جواز</Badge>
                         )}
                         {s.has_badge && (
-                          <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">بادج</Badge>
+                          <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">شارة</Badge>
                         )}
                         {!s.completed && !s.has_passport && !s.has_badge && (
                           <span className="text-muted-foreground text-sm">—</span>

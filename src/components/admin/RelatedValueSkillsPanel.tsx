@@ -45,15 +45,11 @@ interface RelatedValueSkill {
   category?: { id: number; name_ar: string } | null;
   skill?: { id: number; name_ar: string } | null;
 }
-interface Category {
-  id: number;
-  name_ar: string;
-}
 interface SkillOption {
   id: number;
   name_ar: string;
   name_en?: string;
-  /** The domain this skill belongs to — drives the المجال → المهارة cascade. */
+  /** The domain this skill belongs to — filters the optional skill picker. */
   category_id: number | null;
 }
 interface FormState {
@@ -69,7 +65,6 @@ const NO_SKILL = 'none';
 
 interface RelatedValueSkillsPanelProps {
   categoryId: string;
-  categories: Category[];
   activeCategoryName: string;
 }
 
@@ -78,7 +73,7 @@ interface RelatedValueSkillsPanelProps {
  * /admin/career-paths/:categoryId. Kept as its own component so the career-paths
  * path/role logic next to it stays untouched.
  */
-export function RelatedValueSkillsPanel({ categoryId, categories, activeCategoryName }: RelatedValueSkillsPanelProps) {
+export function RelatedValueSkillsPanel({ categoryId, activeCategoryName }: RelatedValueSkillsPanelProps) {
   const [items, setItems] = useState<RelatedValueSkill[]>([]);
   const [meta, setMeta] = useState<PaginatedMeta | undefined>();
   const [page, setPage] = useState(1);
@@ -91,7 +86,7 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<RelatedValueSkill | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [form, setForm] = useState<FormState>({ title: '', icon: '', type: '', category_id: '', skill_id: '' });
+  const [form, setForm] = useState<FormState>({ title: '', icon: '', type: 'قيمة مرتبطة', category_id: '', skill_id: '' });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -155,13 +150,13 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
 
   const clearFieldError = (f: string) => setFieldErrors(p => { const n = { ...p }; delete n[f]; return n; });
 
-  /** The skill picker only offers skills of the domain chosen above it. */
-  const visibleSkills = form.category_id
-    ? skills.filter((s) => String(s.category_id) === form.category_id)
+  /** Skills belonging to this page's domain (fixed by the route). */
+  const visibleSkills = categoryId
+    ? skills.filter((s) => String(s.category_id) === categoryId)
     : [];
 
   const openCreate = () => {
-    setForm({ title: '', icon: '', type: '', category_id: categoryId, skill_id: '' });
+    setForm({ title: '', icon: '', type: 'قيمة مرتبطة', category_id: categoryId, skill_id: '' });
     setFieldErrors({});
     setCreating(true);
   };
@@ -171,7 +166,7 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
       title: item.title,
       icon: item.icon ?? '',
       type: item.type,
-      category_id: String(item.category_id),
+      category_id: categoryId,
       skill_id: item.skill_id ? String(item.skill_id) : '',
     });
     setFieldErrors({});
@@ -182,7 +177,8 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
     title: form.title,
     icon: form.icon || null,
     type: form.type,
-    category_id: form.category_id ? Number(form.category_id) : null,
+    // Domain is fixed by the route (/admin/career-paths/:categoryId).
+    category_id: categoryId ? Number(categoryId) : null,
     // null, not '' or 0 — the FK is nullable and the API validates `nullable|exists`.
     skill_id: form.skill_id ? Number(form.skill_id) : null,
   });
@@ -260,45 +256,15 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
         <IconPicker value={form.icon} onChange={(v) => { clearFieldError('icon'); setForm({ ...form, icon: v }); }} />
         <FieldError msg={fieldErrors.icon} />
       </div>
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>النوع</Label>
-          <Input
-            className={cn(fieldErrors.type && 'border-destructive')}
-            value={form.type}
-            onChange={(e) => { clearFieldError('type'); setForm({ ...form, type: e.target.value }); }}
-          />
-          <FieldError msg={fieldErrors.type} />
-        </div>
-        <div className="space-y-2">
-          <Label>المجال</Label>
-          <Select
-            value={form.category_id}
-            onValueChange={(v) => {
-              clearFieldError('category_id');
-              // Changing the domain invalidates a skill from the previous one.
-              const stillValid = skills.some((s) => String(s.id) === form.skill_id && String(s.category_id) === v);
-              setForm({ ...form, category_id: v, skill_id: stillValid ? form.skill_id : '' });
-            }}
-          >
-            <SelectTrigger><SelectValue placeholder="اختر المجال" /></SelectTrigger>
-            <SelectContent>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <FieldError msg={fieldErrors.category_id} />
-        </div>
-      </div>
+      {fieldErrors.category_id && <FieldError msg={fieldErrors.category_id} />}
       <div className="space-y-2">
         <Label>المهارة (اختياري)</Label>
         <Select
           value={form.skill_id || NO_SKILL}
           onValueChange={(v) => { clearFieldError('skill_id'); setForm({ ...form, skill_id: v === NO_SKILL ? '' : v }); }}
         >
-          <SelectTrigger disabled={!form.category_id}>
-            <SelectValue placeholder={form.category_id ? 'بدون' : 'اختر المجال أولاً'} />
+          <SelectTrigger disabled={!categoryId}>
+            <SelectValue placeholder="بدون" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_SKILL}>بدون</SelectItem>
@@ -419,7 +385,7 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
                     <TableRow key={item.id} className="admin-table-row admin-row-in" style={{ animationDelay: `${idx * 25}ms` }}>
                       <TableCell className="text-right">
                         {Icon
-                          ? <span className="flex items-center gap-1 justify-start"><Icon className="h-4 w-4 flex-shrink-0" /><span className="text-xs text-muted-foreground font-mono" dir="ltr">{item.icon}</span></span>
+                          ? <span className="flex items-center gap-1 justify-start"><Icon className="h-4 w-4 flex-shrink-0" /><span className="text-xs text-muted-foreground pt-2font-mono" dir="ltr">{item.icon}</span></span>
                           : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell className="text-right font-medium">{item.title}</TableCell>
@@ -458,14 +424,14 @@ export function RelatedValueSkillsPanel({ categoryId, categories, activeCategory
                       <div className={cn('p-2 rounded-lg flex-shrink-0', Icon ? 'bg-primary/10' : 'bg-muted')}>
                         {Icon
                           ? <Icon className="h-4 w-4 text-primary" />
-                          : <span className="block h-4 w-4 text-xs text-muted-foreground text-center leading-4">—</span>}
+                          : <span className="block h-4 w-4 text-xs text-muted-foreground pt-2text-center leading-4">—</span>}
                       </div>
                       <span className="font-semibold text-sm truncate text-right">{item.title}</span>
                     </div>
                     <ActionMenu item={item} />
                   </div>
                   <div className="flex items-center justify-between mt-auto pt-2 border-t gap-2">
-                    <span className="text-xs text-muted-foreground truncate max-w-[8rem]">
+                    <span className="text-xs text-muted-foreground pt-2truncate max-w-[8rem]">
                       {item.skill?.name_ar ?? '—'}
                     </span>
                     <Badge variant="outline" className="text-xs">{item.type}</Badge>

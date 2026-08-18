@@ -51,7 +51,7 @@ export default function AssessmentsPage() {
         const payload = r.data as { data?: AssessmentCard[] } | AssessmentCard[];
         setAssessments(Array.isArray(payload) ? payload : (payload as any).data ?? []);
       })
-      .catch(() => toast.error('فشل تحميل الاختبارات'))
+      .catch(() => toast.error('فشل تحميل قياس المهارات'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -66,7 +66,7 @@ export default function AssessmentsPage() {
         navigate(`/assessment/${attemptId}/take`, { state: { assessmentData: data } });
       }
     } catch {
-      toast.error('فشل بدء الاختبار');
+      toast.error('فشل بدء القياس');
     } finally {
       setStarting(null);
       setConfirmItem(null);
@@ -82,7 +82,7 @@ export default function AssessmentsPage() {
   };
 
   return (
-    <StudentLayout title="الاختبارات">
+    <StudentLayout title="قياس المهارات">
       {loading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -90,7 +90,7 @@ export default function AssessmentsPage() {
       ) : assessments.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
           <ClipboardList className="h-16 w-16 text-muted-foreground/40" />
-          <p className="text-lg text-muted-foreground">لا توجد اختبارات متاحة لك حالياً</p>
+          <p className="text-lg text-muted-foreground">لا توجد قياسات متاحة لك حالياً</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -111,7 +111,7 @@ export default function AssessmentsPage() {
       <AlertDialog open={!!confirmItem} onOpenChange={(o) => !o && setConfirmItem(null)}>
         <AlertDialogContent dir="rtl">
           <AlertDialogHeader>
-            <AlertDialogTitle>بدء الاختبار</AlertDialogTitle>
+            <AlertDialogTitle>بدء القياس</AlertDialogTitle>
             <AlertDialogDescription className="text-right space-y-1">
               <span className="block font-medium text-foreground">{confirmItem?.title_ar}</span>
               {confirmItem?.duration_minutes ? (
@@ -121,7 +121,7 @@ export default function AssessmentsPage() {
               )}
               <span className="block">درجة النجاح: {confirmItem?.pass_score}%</span>
               <span className="block text-amber-600 dark:text-amber-400 text-sm mt-2">
-                بمجرد البدء لا يمكن إلغاء الاختبار.
+                بمجرد البدء لا يمكن إلغاء القياس.
               </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -190,7 +190,7 @@ function AssessmentCard({
           {status === 'in_progress' && (
             <Button className="w-full" variant="default" onClick={onResume}>
               <PlayCircle className="h-4 w-4 ml-2" />
-              استمر في الاختبار
+              استمر في القياس
             </Button>
           )}
           {status === 'completed' && (
@@ -202,7 +202,7 @@ function AssessmentCard({
           {(status === null || status === 'abandoned') && (
             <Button className="w-full" onClick={onStart} disabled={starting}>
               {starting ? <Loader2 className="h-4 w-4 animate-spin ml-2" /> : null}
-              ابدأ الاختبار
+              ابدأ القياس
             </Button>
           )}
         </div>
@@ -230,7 +230,7 @@ function StatusBadge({
           {level?.name_ar ?? 'مكتمل'}
         </Badge>
         {score !== null && score !== undefined && (
-          <span className="text-xs text-muted-foreground">{score}%</span>
+          <span className="text-xs text-muted-foreground pt-2">{score}%</span>
         )}
       </div>
     );

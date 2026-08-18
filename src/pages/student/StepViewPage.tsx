@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CheckCircle, Clock, Lock } from 'lucide-react';
 import { StudentLayout } from '@/components/student/StudentLayout';
@@ -19,6 +19,21 @@ import CommunityForumStep from '@/components/journey/steps/CommunityForumStep';
 import { ActivityRenderer } from '@/components/journey/ActivityRenderer';
 import { isMigratedActivityType, type ActivityResource } from '@/components/journey/activityRegistry';
 import type { AssessmentVisualAction } from '@/components/journey/ActivityVisualCanvas';
+
+/** Refresh step status / server state while the student stays on the activity. */
+const POLL_MS = 15_000;
+
+/** Compare only fields that matter for UI so identical polls do not remount forms. */
+function stepPayloadFingerprint(payload: StepViewPayload): string {
+  return JSON.stringify({
+    stepId: payload.step?.id,
+    status: payload.submission?.status,
+    locked: payload.activity?.locked,
+    content: payload.submission?.content_json ?? null,
+    attempt: payload.current_attempt ?? null,
+    teacherNote: payload.submission?.teacher_note_ar ?? null,
+  });
+}
 
 /**
  * Types migrated to the unified ActivityRenderer contract render through
@@ -155,18 +170,42 @@ export default function StepViewPage() {
   const [loading, setLoading] = useState(true);
   const [startingAssessment, setStartingAssessment] = useState(false);
 
-  const load = () => {
-    setLoading(true);
-    studentApi.steps.get(Number(stepId))
-      .then(r => {
-        const d = r.data as StepViewPayload | { data: StepViewPayload };
-        setPayload('step' in (d as StepViewPayload) ? (d as StepViewPayload) : (d as { data: StepViewPayload }).data);
-      })
-      .catch(() => toast.error('فشل تحميل النشاط'))
-      .finally(() => setLoading(false));
-  };
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!stepId) return;
+    if (!opts?.silent) setLoading(true);
+    try {
+      const r = await studentApi.steps.get(Number(stepId));
+      const d = r.data as StepViewPayload | { data: StepViewPayload };
+      const next = 'step' in (d as StepViewPayload) ? (d as StepViewPayload) : (d as { data: StepViewPayload }).data;
+      setPayload((prev) => {
+        if (opts?.silent && prev && stepPayloadFingerprint(prev) === stepPayloadFingerprint(next)) {
+          return prev;
+        }
+        return next;
+      });
+    } catch {
+      if (!opts?.silent) toast.error('فشل تحميل النشاط');
+    } finally {
+      if (!opts?.silent) setLoading(false);
+    }
+  }, [stepId]);
 
-  useEffect(load, [stepId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!stepId) return;
+    const tick = () => {
+      if (document.visibilityState === 'visible') void load({ silent: true });
+    };
+    const id = window.setInterval(tick, POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [load, stepId]);
 
   // Loaded for every activity, not just approved ones: the prev/next bar is
   // permanent chrome now, so an untouched activity needs its neighbours too.

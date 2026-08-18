@@ -272,7 +272,7 @@ function PhaseNodeView({ data }: NodeProps) {
         </TooltipTrigger>
         <TooltipContent side="top" dir="rtl" className="max-w-xs text-right">
           <p className="text-sm font-semibold">{d.title}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground pt-2">
             المرحلة {d.order}{d.isExternal ? ' · خارجي' : ''}{d.hours ? ` · ${d.hours}` : ''}
           </p>
           {!d.isStructure && <p className="mt-1 text-xs">{d.approved}/{d.total} نشاط معتمد</p>}
@@ -317,14 +317,14 @@ function StationNodeView({ data }: NodeProps) {
               {d.done && <Check className={cn('h-3.5 w-3.5 shrink-0', d.accent.text)} strokeWidth={3} aria-label="محطة مكتملة" />}
             </div>
             <p className="line-clamp-2 text-sm font-bold text-foreground/90">{d.title}</p>
-            {d.hours && <p className="text-xs text-muted-foreground">{d.hours}</p>}
+            {d.hours && <p className="text-xs text-muted-foreground pt-2">{d.hours}</p>}
           </div>
         </TooltipTrigger>
         <TooltipContent side="top" dir="rtl" className="max-w-xs text-right">
           <p className="text-sm font-semibold">{d.ordinal} — {d.title}</p>
-          {d.hours && <p className="mt-0.5 text-xs text-muted-foreground">{d.hours}</p>}
+          {d.hours && <p className="mt-0.5 text-xs text-muted-foreground pt-2">{d.hours}</p>}
           {d.isStructure
-            ? <p className="mt-1 text-xs text-muted-foreground">{d.total} نشاط</p>
+            ? <p className="mt-1 text-xs text-muted-foreground pt-2">{d.total} نشاط</p>
             : <p className="mt-1 text-xs">{d.approved}/{d.total} نشاط معتمد</p>}
         </TooltipContent>
       </Tooltip>
@@ -379,7 +379,7 @@ function StepNodeView({ data }: NodeProps) {
         </TooltipTrigger>
         <TooltipContent side="top" dir="rtl" className="max-w-xs text-right">
           <p className="text-sm font-semibold">{step.title_ar}</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs text-muted-foreground pt-2">
             {typeLabel}{duration ? ` · ${duration}` : ''}
           </p>
           {step.criterion_upper_ar && (

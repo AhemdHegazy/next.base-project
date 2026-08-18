@@ -101,7 +101,7 @@ export function StudentPassportViewer({
   const innerSrc = assets.inner ?? design?.inner_image_url ?? null;
   const badgeSrc = assets.badge ?? design?.badge_image_url ?? null;
 
-  // «جواز-المعرفة-المهاري / بادج-المؤثر-المهاري — المجال — الطالب — التاريخ والوقت».
+  // «جواز-المعرفة-المهاري / شارة-المؤثر-المهاري — المجال — الطالب — التاريخ والوقت».
   const fileName = (prefix: string) =>
     [prefix, values.domain, values.student_name, stamp()].map(slugify).filter(Boolean).join('-') + '.png';
 
@@ -131,7 +131,7 @@ export function StudentPassportViewer({
   const downloadBadge = () =>
     run('badge', async () => {
       if (badgeSrc) {
-        await downloadBadgeWithName(badgeSrc, values.student_name, fileName('بادج-المؤثر-المهاري'));
+        await downloadBadgeWithName(badgeSrc, values.student_name, fileName('شارة-المؤثر-المهاري'));
       }
     });
 
@@ -184,14 +184,14 @@ export function StudentPassportViewer({
         )}
       </section>
 
-      {/* ── البادج ─────────────────────────────────────────────── */}
+      {/* ── الشارة ─────────────────────────────────────────────── */}
       {showBadge && (
         <section className="space-y-4">
-          <h2 className="text-lg font-bold">بادج المعرفة بمهارات المستقبل</h2>
+          <h2 className="text-lg font-bold">شارة المعرفة بمهارات المستقبل</h2>
           <div className="mx-auto flex max-w-xs flex-col items-center gap-3 rounded-xl border bg-card p-6 text-center">
             <img
               src={badgeSrc ?? undefined}
-              alt="بادج المعرفة بمهارات المستقبل"
+              alt="شارة المعرفة بمهارات المستقبل"
               className="h-40 w-40 object-contain"
             />
             <p className="text-lg font-bold" style={{ fontFamily: PASSPORT_FONT_STACK.amiri }}>
@@ -199,7 +199,7 @@ export function StudentPassportViewer({
             </p>
             <Button variant="outline" size="sm" onClick={downloadBadge} disabled={busy !== null}>
               {busy === 'badge' ? <Loader2 className="h-4 w-4 ml-2 animate-spin" /> : <Download className="h-4 w-4 ml-2" />}
-              تحميل البادج
+              تحميل الشارة
             </Button>
           </div>
         </section>
@@ -231,7 +231,7 @@ function PassportTextCard({ values }: { values: PassportValues }) {
       <dl className="grid grid-cols-2 gap-4 p-6 text-sm">
         {rows.filter(([, v]) => v).map(([label, v]) => (
           <div key={label}>
-            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dt className="text-xs text-muted-foreground pt-2">{label}</dt>
             <dd className="font-medium">{v}</dd>
           </div>
         ))}

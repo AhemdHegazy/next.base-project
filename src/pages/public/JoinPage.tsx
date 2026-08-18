@@ -1,12 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode, type FocusEvent, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   User, Mail, Lock, Eye, EyeOff, Loader2, GraduationCap,
-  School, AlertCircle, ArrowRight, CheckCircle2, MapPin, Users,
+  School, AlertCircle, ArrowRight, CheckCircle2, MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
-import { EgyptianPhoneInput } from '@/components/forms/EgyptianPhoneInput';
 import { FieldError } from '@/components/ui/field-error';
 import { handleFormError } from '@/lib/handle-form-error';
 import { useAuth } from '@/contexts/AuthContext';
@@ -29,7 +28,6 @@ const FALLBACK_ERROR = 'تعذّر فتح الرابط. حاول مرة أخرى
 interface FormState {
   name: string;
   email: string;
-  phone: string;
   password: string;
   password_confirmation: string;
 }
@@ -37,10 +35,112 @@ interface FormState {
 const emptyForm: FormState = {
   name: '',
   email: '',
-  phone: '',
   password: '',
   password_confirmation: '',
 };
+
+const inputClass = (hasToggle = false) =>
+  `w-full h-12 pl-11 ${hasToggle ? 'pr-11' : 'pr-4'} rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 text-sm outline-none transition-all`;
+
+const focusOn = (e: FocusEvent<HTMLElement>) => {
+  e.currentTarget.style.borderColor = ACCENT;
+  e.currentTarget.style.boxShadow = `0 0 0 3px ${ACCENT}20`;
+};
+
+const focusOff = (e: FocusEvent<HTMLElement>) => {
+  e.currentTarget.style.borderColor = '';
+  e.currentTarget.style.boxShadow = '';
+};
+
+function Label({ children, required = true }: { children: ReactNode; required?: boolean }) {
+  return (
+    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+      {children}
+      {!required && <span className="text-gray-400 font-normal text-xs mr-1">(اختياري)</span>}
+    </label>
+  );
+}
+
+function DecorativePanel() {
+  return (
+    <div
+      className="hidden lg:flex lg:w-1/2 relative flex-col items-center justify-center p-12 text-white overflow-hidden"
+      style={{ background: 'linear-gradient(145deg, #042f2e 0%, #115e59 50%, #0d9488 100%)' }}
+    >
+      <svg className="absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg" style={{ opacity: 0.07 }}>
+        <defs>
+          <pattern id="join-dots" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="1.5" fill="white" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#join-dots)" />
+      </svg>
+      <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full border border-white/10 pointer-events-none" />
+      <div className="absolute -bottom-28 -left-12 w-96 h-96 rounded-full bg-white/5 blur-2xl pointer-events-none" />
+
+      <div className="relative z-10 text-center space-y-8 max-w-sm">
+        <img src="/branding/logo-w.png" alt="Future Skills" className="h-14 object-contain mx-auto" />
+        <div
+          className="inline-flex items-center justify-center w-20 h-20 rounded-2xl mx-auto"
+          style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)' }}
+        >
+          <GraduationCap className="h-10 w-10 text-white" />
+        </div>
+        <div className="space-y-3">
+          <p className="text-white/50 text-xs uppercase tracking-widest font-semibold">بوابة الطالب</p>
+          <h2 className="text-3xl font-bold leading-tight">انضم إلى رحلتك التعليمية</h2>
+          <p className="text-white/70 text-base leading-relaxed">
+            سجّل عبر رابط الميسر لتنضم إلى مجموعته مباشرة وتبدأ رحلة المعرفة بمهارات المستقبل
+          </p>
+        </div>
+        <div className="flex flex-col gap-3 text-sm">
+          {['انضمام فوري إلى مجموعة الميسر', 'متابعة تقدّمك خطوة بخطوة', 'جواز مهارات المستقبل'].map((perk, i) => (
+            <div
+              key={i}
+              className="flex items-center gap-3 rounded-xl px-4 py-3 text-right"
+              style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)' }}
+            >
+              <CheckCircle2 className="h-4 w-4 text-white/60 shrink-0" />
+              <span className="text-white/90 flex-1">{perk}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CardShell({ children }: { children: ReactNode }) {
+  return (
+    <div dir="rtl" className="min-h-screen flex">
+      <DecorativePanel />
+
+      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950 p-6 lg:p-12 relative">
+        <div className="absolute top-4 left-4">
+          <ThemeToggle />
+        </div>
+
+        <div className="lg:hidden text-center mb-8 mt-8">
+          <a href="/" className="inline-block">
+            <img src="/branding/logo.png" alt="Future Skills" className="h-14 object-contain dark:hidden" />
+            <img src="/branding/logo-w.png" alt="Future Skills" className="h-14 object-contain hidden dark:block" />
+          </a>
+        </div>
+
+        <div className="w-full max-w-md py-8">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl overflow-hidden border border-gray-100 dark:border-gray-800">
+            <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${ACCENT}, ${ACCENT_LIGHT})` }} />
+            <div className="p-8">{children}</div>
+          </div>
+
+          <p className="text-center text-xs text-gray-400 mt-6">
+            © {new Date().getFullYear()} Future Skills. جميع الحقوق محفوظة.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function JoinPage() {
   const navigate = useNavigate();
@@ -89,7 +189,7 @@ export default function JoinPage() {
     return Object.keys(errs).length === 0;
   }, [form]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!validate()) {
       toast.error('يوجد أخطاء في البيانات');
@@ -101,7 +201,6 @@ export default function JoinPage() {
       const res = await registerViaInvite(code, {
         name: form.name.trim(),
         email: form.email.trim(),
-        ...(form.phone ? { phone: form.phone } : {}),
         password: form.password,
         password_confirmation: form.password_confirmation,
       });
@@ -128,104 +227,6 @@ export default function JoinPage() {
       setSaving(false);
     }
   };
-
-  // ── Field primitives (bare inputs, matching the other auth screens) ─────────
-  const inputClass = (hasToggle = false) =>
-    `w-full h-12 pl-11 ${hasToggle ? 'pr-11' : 'pr-4'} rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white placeholder:text-gray-400 text-sm outline-none transition-all`;
-
-  const focusOn = (e: React.FocusEvent<HTMLElement>) => {
-    e.currentTarget.style.borderColor = ACCENT;
-    e.currentTarget.style.boxShadow = `0 0 0 3px ${ACCENT}20`;
-  };
-  const focusOff = (e: React.FocusEvent<HTMLElement>) => {
-    e.currentTarget.style.borderColor = '';
-    e.currentTarget.style.boxShadow = '';
-  };
-
-  const Label = ({ children, required = true }: { children: React.ReactNode; required?: boolean }) => (
-    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-      {children}
-      {!required && <span className="text-gray-400 font-normal text-xs mr-1">(اختياري)</span>}
-    </label>
-  );
-
-  // ── Decorative panel ───────────────────────────────────────────────────────
-  const DecorativePanel = () => (
-    <div
-      className="hidden lg:flex lg:w-1/2 relative flex-col items-center justify-center p-12 text-white overflow-hidden"
-      style={{ background: 'linear-gradient(145deg, #042f2e 0%, #115e59 50%, #0d9488 100%)' }}
-    >
-      <svg className="absolute inset-0 w-full h-full" xmlns="http://www.w3.org/2000/svg" style={{ opacity: 0.07 }}>
-        <defs>
-          <pattern id="join-dots" x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="1.5" fill="white" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill="url(#join-dots)" />
-      </svg>
-      <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full border border-white/10 pointer-events-none" />
-      <div className="absolute -bottom-28 -left-12 w-96 h-96 rounded-full bg-white/5 blur-2xl pointer-events-none" />
-
-      <div className="relative z-10 text-center space-y-8 max-w-sm">
-        <img src="/branding/logo-w.png" alt="Future Skills" className="h-14 object-contain mx-auto" />
-        <div
-          className="inline-flex items-center justify-center w-20 h-20 rounded-2xl mx-auto"
-          style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)' }}
-        >
-          <GraduationCap className="h-10 w-10 text-white" />
-        </div>
-        <div className="space-y-3">
-          <p className="text-white/50 text-xs uppercase tracking-widest font-semibold">بوابة الطالب</p>
-          <h2 className="text-3xl font-bold leading-tight">انضم إلى رحلتك التعليمية</h2>
-          <p className="text-white/70 text-base leading-relaxed">
-            سجّل عبر رابط الميسر لتنضم إلى مجموعته مباشرة وتبدأ رحلة المعرفة بمهارات المستقبل
-          </p>
-        </div>
-        <div className="flex flex-col gap-3 text-sm">
-          {['انضمام فوري إلى مجموعة الميسر', 'متابعة تقدّمك خطوة بخطوة', 'جواز مهارات المستقبل'].map((perk, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-3 rounded-xl px-4 py-3 text-right"
-              style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.15)' }}
-            >
-              <CheckCircle2 className="h-4 w-4 text-white/60 shrink-0" />
-              <span className="text-white/90 flex-1">{perk}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-
-  const CardShell = ({ children }: { children: React.ReactNode }) => (
-    <div dir="rtl" className="min-h-screen flex">
-      <DecorativePanel />
-
-      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950 p-6 lg:p-12 relative">
-        <div className="absolute top-4 left-4">
-          <ThemeToggle />
-        </div>
-
-        <div className="lg:hidden text-center mb-8 mt-8">
-          <a href="/" className="inline-block">
-            <img src="/branding/logo.png" alt="Future Skills" className="h-14 object-contain dark:hidden" />
-            <img src="/branding/logo-w.png" alt="Future Skills" className="h-14 object-contain hidden dark:block" />
-          </a>
-        </div>
-
-        <div className="w-full max-w-md py-8">
-          <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl overflow-hidden border border-gray-100 dark:border-gray-800">
-            <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${ACCENT}, ${ACCENT_LIGHT})` }} />
-            <div className="p-8">{children}</div>
-          </div>
-
-          <p className="text-center text-xs text-gray-400 mt-6">
-            © {new Date().getFullYear()} Future Skills. جميع الحقوق محفوظة.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
 
   // ── Resolving ──────────────────────────────────────────────────────────────
   if (resolving) {
@@ -298,10 +299,6 @@ export default function JoinPage() {
               {invite.area}
             </p>
           )}
-          <p className="text-xs text-gray-500 flex items-center gap-1.5">
-            <Users className="h-3.5 w-3.5 shrink-0" />
-            مقاعد متبقية: <span dir="ltr">{invite.seats_left}</span>
-          </p>
         </div>
       )}
 
@@ -343,17 +340,6 @@ export default function JoinPage() {
             />
           </div>
           <FieldError msg={fieldErrors.email} />
-        </div>
-
-        {/* Phone — optional, normalised to E.164 by the component itself */}
-        <div>
-          <EgyptianPhoneInput
-            label="رقم الهاتف"
-            value={form.phone}
-            onChange={(v) => { clearFieldError('phone'); setForm({ ...form, phone: v }); }}
-            error={fieldErrors.phone}
-            placeholder="01XXXXXXXXX"
-          />
         </div>
 
         {/* Password */}

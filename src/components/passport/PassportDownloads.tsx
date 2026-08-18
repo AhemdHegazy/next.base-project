@@ -38,9 +38,9 @@ export function PassportDownloads({
       )}
       {badge_url && (
         <Button asChild variant="outline" size={size} onClick={(e) => e.stopPropagation()}>
-          <a href={badge_url} target="_blank" rel="noopener noreferrer" download={`بادج-${slug}.png`}>
+          <a href={badge_url} target="_blank" rel="noopener noreferrer" download={`شارة-${slug}.png`}>
             <Download className="h-4 w-4 ml-2" />
-            تحميل البادج
+            تحميل الشارة
           </a>
         </Button>
       )}

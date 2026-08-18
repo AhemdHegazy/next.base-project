@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\Teacher;
 
+use App\Domain\Notifications\NotificationMessages;
 use App\Http\Controllers\Controller;
 use App\Http\Traits\ApiResponse;
+use App\Jobs\CheckPassportEligibility;
 use App\Models\Activity;
 use App\Models\StepSubmission;
 use App\Models\User;
@@ -24,7 +26,7 @@ class AttendanceController extends Controller
     {
         $teacher = auth()->user();
         $step = Activity::findOrFail($stepId);
-        abort_unless($step->type === 'attendance', 422);
+        abort_unless(in_array($step->type, ['attendance', 'attendance_workshop'], true), 422);
 
         $students = $teacher->students()->get(['users.id', 'name', 'email']);
         $studentIds = $students->pluck('id');
@@ -55,7 +57,7 @@ class AttendanceController extends Controller
     {
         $teacher = auth()->user();
         $step = Activity::findOrFail($stepId);
-        abort_unless($step->type === 'attendance', 422);
+        abort_unless(in_array($step->type, ['attendance', 'attendance_workshop'], true), 422);
 
         $request->validate([
             'attendances'              => 'required|array',
@@ -64,17 +66,29 @@ class AttendanceController extends Controller
             'attendances.*.note_ar'    => 'nullable|string|max:2000',
         ]);
 
-        $studentIds = $teacher->students()->pluck('users.id')->toArray();
+        // Cast to int — MySQL PDO often returns string ids, and a strict miss
+        // used to silently skip every row while the UI still said "saved".
+        $studentIds = $teacher->students()
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $approvedStudentIds = [];
 
         foreach ($request->attendances as $row) {
-            if (!in_array($row['student_id'], $studentIds)) continue;
+            $studentId = (int) $row['student_id'];
+            if (! in_array($studentId, $studentIds, true)) {
+                continue;
+            }
 
             $sub = StepSubmission::firstOrCreate(
-                ['step_id' => $step->id, 'student_id' => $row['student_id']],
+                ['step_id' => $step->id, 'student_id' => $studentId],
                 ['status' => 'not_started']
             );
 
             if ($row['present']) {
+                $wasApproved = $sub->status === 'approved';
+
                 $sub->update([
                     'status'          => 'approved',
                     'grade_awarded'   => $step->grade_upper,
@@ -83,20 +97,32 @@ class AttendanceController extends Controller
                     'teacher_note_ar' => $row['note_ar'] ?? null,
                 ]);
 
+                $approvedStudentIds[] = $studentId;
+
                 // Only on a real transition, so re-saving a roster does not
                 // re-notify students who were already marked present.
-                if ($sub->wasChanged('status')) {
-                    $this->notifyStudentOfAttendance($sub, $step);
+                if (! $wasApproved) {
+                    $this->notifyStudentOfAttendance($sub->fresh(), $step);
+                    // Inline (no queue worker on this server).
+                    CheckPassportEligibility::dispatch($studentId);
                 }
             } else {
                 // Mark absent — reset to not_started if previously approved by attendance
-                if ($sub->status === 'approved' && $sub->approved_by === $teacher->id) {
-                    $sub->update(['status' => 'not_started', 'grade_awarded' => null, 'approved_at' => null]);
+                if ($sub->status === 'approved' && (int) $sub->approved_by === (int) $teacher->id) {
+                    $sub->update([
+                        'status'        => 'not_started',
+                        'grade_awarded' => null,
+                        'approved_at'   => null,
+                        'approved_by'   => null,
+                    ]);
                 }
             }
         }
 
-        return $this->successResponse(null);
+        return $this->successResponse([
+            'approved_count' => count(array_unique($approvedStudentIds)),
+            'approved_student_ids' => array_values(array_unique($approvedStudentIds)),
+        ]);
     }
 
     /**
@@ -114,9 +140,8 @@ class AttendanceController extends Controller
     {
         try {
             User::find($sub->student_id)?->notify(new GenericNotification(
+                ...NotificationMessages::attendanceApproved($step->title_ar, $sub->approved_at),
                 type: 'activity',
-                title: 'تم اعتماد حضورك',
-                description: 'تم تسجيل حضورك في: '.$step->title_ar.' — يمكنك متابعة رحلتك.',
                 link: '/journey/steps/'.$step->id,
             ));
         } catch (\Throwable $e) {

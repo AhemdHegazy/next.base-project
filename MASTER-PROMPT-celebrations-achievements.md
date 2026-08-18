@@ -7,7 +7,7 @@
 
 ## What we're building (from the client's request)
 
-- **Home + a new «الاحتفاءات» page** that surface the جواز المعرفة and بادج المؤثر with celebration,
+- **Home + a new «الاحتفاءات» page** that surface the جواز المعرفة and شارة المؤثر with celebration,
   every completed activity with encouraging messages, points, progress, the teacher's name, activity
   counts, grade out of 100, and a progress‑over‑days chart — with download for both artifacts.
 - **Identity in the top bar:** the role line under the name becomes **«جواز المعرفة»** (passport) or

@@ -114,7 +114,7 @@ export function DateTimePicker({
         {/* Time row */}
         <div className="border-t bg-muted/30 px-3 py-2.5 flex items-center gap-2" dir="rtl">
           <Clock className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-          <span className="text-xs text-muted-foreground">الوقت</span>
+          <span className="text-xs text-muted-foreground pt-2">الوقت</span>
           <input
             type="time"
             value={time}
@@ -137,7 +137,7 @@ export function DateTimePicker({
             <button
               type="button"
               onClick={() => { onChange(''); setTime('00:00'); }}
-              className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+              className="text-xs text-muted-foreground pt-2hover:text-destructive transition-colors"
             >
               مسح
             </button>

@@ -59,7 +59,8 @@
       "Bash(php -r \"require 'd:/Projects/Devolopment/bis.futureskill/backend/vendor/autoload.php'; echo class_exists\\('App\\\\\\\\Http\\\\\\\\Controllers\\\\\\\\Api\\\\\\\\Teacher\\\\\\\\DashboardController'\\) ? 'EXISTS' : 'NOT FOUND';\")",
       "Bash(grep -rn \"Spatie\\\\\\\\\\\\\\\\Activitylog\\\\\\\\\\\\\\\\Traits\\\\\\\\\\\\\\\\LogsActivity\" /d/Projects/Devolopment/bis.futureskill/backend/app/)",
       "Bash(python3 -)",
-      "Bash(find /d/Projects/Devolopment/bis.futureskill/src/components -name \"TableControls.tsx\" -exec cat {} \\\\;)"
+      "Bash(find /d/Projects/Devolopment/bis.futureskill/src/components -name \"TableControls.tsx\" -exec cat {} \\\\;)",
+      "PowerShell(npm run build 2>&1)"
     ],
     "additionalDirectories": [
       "d:\\Projects\\Devolopment\\bis.futureskill\\docs\\journey"

@@ -162,7 +162,7 @@ export default function ReflectionSpaceStep({
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">{s.category?.name_ar ?? 'مجال'}</p>
+                    <p className="text-xs text-muted-foreground pt-2">{s.category?.name_ar ?? 'مجال'}</p>
                     {isBest && (
                       <span className="flex items-center gap-0.5 text-[10px] font-semibold text-primary">
                         <Trophy className="h-3 w-3" />
@@ -194,7 +194,7 @@ export default function ReflectionSpaceStep({
         <DialogContent
           dir="rtl"
           scrollable={false}
-          className="mmax-w-3xl w-[calc(100vw-2rem)] sm:w-full p-0 gap-0 flex flex-col max-h-[min(85vh,720px)] overflow-hidden [&>button]:left-4 [&>button]:right-auto [&>button]:end-auto"
+          className="max-w-3xl w-[calc(100vw-2rem)] sm:w-full p-0 gap-0 flex flex-col max-h-[min(85vh,720px)] overflow-hidden [&>button]:left-4 [&>button]:right-auto [&>button]:end-auto"
         >
           <DialogHeader className="shrink-0 px-6 pt-6 pb-4 border-b border-border/60 bg-muted/20 text-right">
             <DialogTitle className="text-lg font-semibold text-right w-full pe-8">
@@ -294,7 +294,7 @@ export default function ReflectionSpaceStep({
       )}
 
       {!locked && (
-        <p className="text-xs text-muted-foreground text-center">يمكنك حفظ مسودتك والعودة لاحقاً دون إرسالها للميسر</p>
+        <p className="text-xs text-muted-foreground pt-2text-center">يمكنك حفظ مسودتك والعودة لاحقاً دون إرسالها للميسر</p>
       )}
     </div>
   );

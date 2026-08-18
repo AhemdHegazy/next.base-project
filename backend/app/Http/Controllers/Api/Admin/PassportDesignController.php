@@ -84,7 +84,7 @@ class PassportDesignController extends Controller
             'inner_image.image' => 'يجب أن يكون ملف صورة صالحًا',
             'inner_image.max'   => 'حجم الصورة الداخلية يجب ألا يتجاوز 6 ميجابايت',
             'badge_image.image' => 'يجب أن يكون ملف صورة صالحًا',
-            'badge_image.max'   => 'حجم صورة البادج يجب ألا يتجاوز 4 ميجابايت',
+            'badge_image.max'   => 'حجم صورة الشارة يجب ألا يتجاوز 4 ميجابايت',
         ]);
 
         $design = PassportDesign::firstOrNew([

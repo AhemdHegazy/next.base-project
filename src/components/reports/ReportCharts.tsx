@@ -28,7 +28,7 @@ function StatTile({ icon, value, label, tint }: { icon: ReactNode; value: ReactN
           <div className={`p-2.5 rounded-lg shrink-0 ${tint}`}>{icon}</div>
           <div className="min-w-0">
             <p className="text-2xl font-bold leading-none">{value}</p>
-            <p className="text-xs text-muted-foreground mt-1 truncate">{label}</p>
+            <p className="text-xs text-muted-foreground pt-2mt-1 truncate">{label}</p>
           </div>
         </div>
       </CardContent>
@@ -41,7 +41,7 @@ export function SummaryTiles({ summary }: { summary: ReportSummary }) {
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <StatTile icon={<Users className="h-5 w-5 text-primary" />} value={summary.total_students} label="إجمالي الطلاب" tint="bg-primary/10" />
       <StatTile icon={<BadgeCheck className="h-5 w-5 text-teal-600" />} value={summary.passports} label="حاصلون على الجواز" tint="bg-teal-500/10" />
-      <StatTile icon={<Award className="h-5 w-5 text-amber-600" />} value={summary.badges} label="حاصلون على البادج" tint="bg-amber-500/10" />
+      <StatTile icon={<Award className="h-5 w-5 text-amber-600" />} value={summary.badges} label="حاصلون على الشارة" tint="bg-amber-500/10" />
       <StatTile icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />} value={summary.completed} label="أكملوا الرحلة" tint="bg-emerald-500/10" />
     </div>
   );
@@ -82,10 +82,10 @@ export function ReportCharts({ data, dense = false }: { data: ReportAnalytics; d
           />
         </ChartCard>
 
-        <ChartCard title="البادج مقابل جميع الطلاب">
+        <ChartCard title="الشارة مقابل جميع الطلاب">
           <DonutChart
             slices={[
-              { name: 'بادج', value: summary.badges, color: REPORT_COLORS.badge },
+              { name: 'شارة', value: summary.badges, color: REPORT_COLORS.badge },
               { name: 'بدون', value: Math.max(0, t - summary.badges), color: REPORT_COLORS.neutral },
             ]}
             centerValue={`${summary.badge_pct}%`}
@@ -93,10 +93,10 @@ export function ReportCharts({ data, dense = false }: { data: ReportAnalytics; d
           />
         </ChartCard>
 
-        <ChartCard title="البادج مقابل حاملي الجواز">
+        <ChartCard title="الشارة مقابل حاملي الجواز">
           <DonutChart
             slices={[
-              { name: 'بادج', value: summary.badges, color: REPORT_COLORS.badge },
+              { name: 'شارة', value: summary.badges, color: REPORT_COLORS.badge },
               { name: 'جواز فقط', value: Math.max(0, summary.passports - summary.badges), color: REPORT_COLORS.neutral },
             ]}
             centerValue={`${summary.badge_of_passport_pct}%`}
@@ -106,7 +106,7 @@ export function ReportCharts({ data, dense = false }: { data: ReportAnalytics; d
       </div>
 
       <div className={`grid gap-4 ${dense ? 'lg:grid-cols-2' : 'lg:grid-cols-2'}`}>
-        <ChartCard title="الجواز والبادج حسب المجال">
+        <ChartCard title="الجواز والشارة حسب المجال">
           <CategoryBars categories={by_category.categories} />
         </ChartCard>
 

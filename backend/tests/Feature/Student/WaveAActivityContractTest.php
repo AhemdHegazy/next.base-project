@@ -26,7 +26,7 @@ uses(RefreshDatabase::class);
 
 /** The six, with the config each one must normalise to. */
 const WAVE_A_CONFIG = [
-    'attendance'       => ['facilitator_options_ar' => ['حضر', 'لم يحضر']],
+    'attendance'       => ['facilitator_options_ar' => ['حضر', 'لم يحضر'], 'shows_materials' => false],
     'passport'         => ['document_kind' => 'passport'],
     'badge'            => ['document_kind' => 'badge'],
     'progress_report'  => [],
@@ -110,7 +110,15 @@ test('the reports normalise to an empty config whatever the raw json holds', fun
 
 test('attendance keeps its facilitator options and its admin overrides', function () {
     expect(ActivityConfig::normalize('attendance', ['facilitator_options_ar' => ['حاضر']]))
-        ->toBe(['facilitator_options_ar' => ['حاضر']]);
+        ->toBe(['facilitator_options_ar' => ['حاضر'], 'shows_materials' => false]);
+});
+
+test('attendance_workshop normalises with materials flag', function () {
+    expect(ActivityConfig::normalize('attendance_workshop', null))
+        ->toMatchArray([
+            'facilitator_options_ar' => ['حضر', 'لم يحضر'],
+            'shows_materials'        => true,
+        ]);
 });
 
 test('normalising leaves types outside the wave untouched', function () {

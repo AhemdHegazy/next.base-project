@@ -3,6 +3,8 @@ import { Bell, CheckCheck, Package } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSound } from '@/contexts/SoundContext';
+import { SoundMuteToggle } from '@/components/shared/SoundMuteToggle';
 import { studentApi } from '@/services/studentApiService';
 import { teacherApi } from '@/services/teacherApiService';
 import { managerApi } from '@/services/managerApiService';
@@ -41,6 +43,9 @@ function timeAgo(date: Date): string {
   return `منذ ${Math.floor(diff / 86400)} يوم`;
 }
 
+/** How often the badge asks the server for a fresh count. Matches the chat poll. */
+const POLL_MS = 10_000;
+
 /** Every role has a wired notification backend; pick the matching API client. */
 const NOTI_API = {
   student: studentApi.notifications,
@@ -54,6 +59,7 @@ export function NotificationBell() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { playNotification } = useSound();
 
   const api = user?.role ? NOTI_API[user.role as keyof typeof NOTI_API] : undefined;
 
@@ -85,19 +91,40 @@ export function NotificationBell() {
   const unreadRef = useRef(unreadCount);
   useEffect(() => { unreadRef.current = unreadCount; }, [unreadCount]);
 
+  // The server's own previous count, seeded lazily on the first response so a fresh
+  // login never dings and marking things read — which lowers it — stays silent.
+  const lastServerCount = useRef<number | null>(null);
+
   useEffect(() => {
     if (!api) return;
-    const id = window.setInterval(async () => {
+
+    const tick = async () => {
+      if (document.visibilityState !== 'visible') return; // nothing to hear on a hidden tab
       try {
         const res = await api.unreadCount();
-        const payload = res.data as unknown as { count: number };
-        if ((payload?.count ?? 0) !== unreadRef.current) load();
+        const next = (res.data as unknown as { count: number })?.count ?? 0;
+        const previous = lastServerCount.current;
+        lastServerCount.current = next;
+
+        // Only a rise is news. `playNotification` gates itself on the mute flag.
+        if (previous !== null && next > previous) playNotification();
+        if (next !== unreadRef.current) load();
       } catch (err) {
         console.error(err);
       }
-    }, 60_000);
-    return () => window.clearInterval(id);
-  }, [api, load]);
+    };
+
+    const poll = () => { void tick(); };
+    const id = window.setInterval(poll, POLL_MS);
+
+    // Coming back to the tab should update the badge now, not up to 10s later.
+    document.addEventListener('visibilitychange', poll);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [api, load, playNotification]);
 
   const handleOpenChange = (o: boolean) => {
     setOpen(o);
@@ -161,17 +188,22 @@ export function NotificationBell() {
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
           <h3 className="font-semibold text-sm">الإشعارات</h3>
-          {unreadCount > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={markAllRead}
-              className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
-            >
-              <CheckCheck className="h-3.5 w-3.5" />
-              تحديد الكل كمقروء
-            </Button>
-          )}
+          {/* The mute sits at the outer edge so it holds still as the conditional
+              mark-all-read button appears and disappears beside it. */}
+          <div className="flex items-center gap-1">
+            {unreadCount > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={markAllRead}
+                className="h-7 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                تحديد الكل كمقروء
+              </Button>
+            )}
+            <SoundMuteToggle />
+          </div>
         </div>
 
         {/* Notifications list (scrollable) */}
@@ -183,7 +215,7 @@ export function NotificationBell() {
               </div>
               <div>
                 <p className="text-sm font-medium text-foreground">لا توجد إشعارات</p>
-                <p className="text-xs text-muted-foreground mt-0.5">ستظهر إشعاراتك الجديدة هنا</p>
+                <p className="text-xs text-muted-foreground mt-1">ستظهر إشعاراتك الجديدة هنا</p>
               </div>
             </div>
           ) : (
@@ -202,7 +234,7 @@ export function NotificationBell() {
                   )}
                   <div className={cn('flex-1', n.read && 'pr-5')}>
                     <p className="text-sm font-medium leading-tight">{n.title}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.body}</p>
+                    <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{n.body}</p>
                     <p className="text-[10px] text-muted-foreground/60 mt-1">{timeAgo(n.createdAt)}</p>
                   </div>
                 </li>

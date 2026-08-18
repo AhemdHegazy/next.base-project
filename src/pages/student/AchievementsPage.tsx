@@ -51,13 +51,13 @@ export default function StudentAchievementsPage() {
     <StudentLayout title="الاحتفاءات">
       <div className="space-y-6 max-w-3xxl mx-auto" dir="rtl">
 
-        {/* ── 1. الجواز والبادج ─────────────────────────────────────────── */}
+        {/* ── 1. الجواز والشارة ─────────────────────────────────────────── */}
         {hasPassport ? (
           <Card className="overflow-hidden border-primary/20 bg-primary/5">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-xl">
                 <Sparkles className="h-5 w-5 text-primary" />
-                {hasBadge ? 'جواز المعرفة وبادج المعرفة بمهارات المستقبل' : 'جواز المعرفة'}
+                {hasBadge ? 'جواز المعرفة وشارة المعرفة بمهارات المستقبل' : 'جواز المعرفة'}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -93,20 +93,30 @@ export default function StudentAchievementsPage() {
                   </div>
                 </div>
 
-                {/* Badge */}
-                {hasBadge && badgeUrl && (
+                {/* Badge — show whenever earned; image/download need a resolved URL */}
+                {hasBadge && (
                   <div className="space-y-3">
-                    <img
-                      src={badgeUrl}
-                      alt="بادج المعرفة بمهارات المستقبل"
-                      className="h-40 w-40 rounded-lg object-contain drop-shadow"
-                    />
-                    <Button asChild variant="outline" size="sm">
-                      <a href={badgeUrl} target="_blank" rel="noopener noreferrer" download>
-                        <Download className="ml-2 h-4 w-4" />
-                        تحميل البادج
-                      </a>
-                    </Button>
+                    {badgeUrl ? (
+                      <img
+                        src={badgeUrl}
+                        alt="شارة المعرفة بمهارات المستقبل"
+                        className="h-40 w-40 rounded-lg object-contain drop-shadow"
+                      />
+                    ) : (
+                      <div className="flex h-40 w-40 items-center justify-center rounded-lg border bg-amber-50">
+                        <Award className="h-12 w-12 text-amber-600" />
+                      </div>
+                    )}
+                    {badgeUrl ? (
+                      <Button asChild variant="outline" size="sm">
+                        <a href={badgeUrl} target="_blank" rel="noopener noreferrer" download>
+                          <Download className="ml-2 h-4 w-4" />
+                          تحميل الشارة
+                        </a>
+                      </Button>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">جارٍ تجهيز صورة الشارة…</p>
+                    )}
                   </div>
                 )}
               </div>
@@ -190,7 +200,7 @@ export default function StudentAchievementsPage() {
                       >
                         <div className="flex items-center justify-between gap-3">
                           <span className="font-medium">{item.title_ar ?? 'نشاط'}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">
+                          <span className="shrink-0 text-xs text-muted-foreground pt-2">
                             {item.grade_awarded}{upper > 0 && <> / {upper}</>} نقطة
                           </span>
                         </div>

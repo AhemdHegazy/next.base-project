@@ -34,7 +34,7 @@ class OptionController extends Controller
         }
 
         if ($question->assessment?->options->isNotEmpty()) {
-            abort(422, 'الاختبار يحتوي على خيارات عامة. لا يمكن إضافة خيارات مخصصة للسؤال.');
+            abort(422, 'القياس يحتوي على خيارات عامة. لا يمكن إضافة خيارات مخصصة للسؤال.');
         }
 
         // question_id alone identifies the owner (and through it the assessment),

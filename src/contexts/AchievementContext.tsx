@@ -21,6 +21,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useLocation } from 'react-router-dom';
 import { studentApi } from '@/services/studentApiService';
 import type { StudentPassport } from '@/types/passport';
 
@@ -97,6 +98,7 @@ function deriveStatus(payload: StudentPassport | null): DerivedStatus {
 const AchievementContext = createContext<AchievementStatus | undefined>(undefined);
 
 export function AchievementProvider({ children }: { children: ReactNode }) {
+  const location = useLocation();
   const [status, setStatus] = useState<DerivedStatus>(EMPTY_STATUS);
   const [loading, setLoading] = useState(true);
 
@@ -113,9 +115,12 @@ export function AchievementProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Fetch on mount and again whenever the student navigates. Passport/badge
+  // issuance runs after the last step approval — without this re-fetch, the
+  // dashboard/header keep the empty status from the first page load until F5.
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, location.pathname]);
 
   const acknowledge = useCallback(
     async (level: 1 | 2) => {

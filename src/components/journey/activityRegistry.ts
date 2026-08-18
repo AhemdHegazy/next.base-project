@@ -99,6 +99,10 @@ export const activityRegistry: Record<string, ActivityDefinition<any>> = {
     component: AttendanceStep,
     emptyValue: emptyDisplayOnly,
   },
+  attendance_workshop: {
+    component: AttendanceStep,
+    emptyValue: emptyDisplayOnly,
+  },
   // One component, two documents. Which one it is arrives in
   // `config.document_kind` from ActivityConfig — the component is never told its
   // own activity type, and never infers it from the route.

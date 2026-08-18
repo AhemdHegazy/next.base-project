@@ -53,7 +53,7 @@ from the student's **compass submission** (`chosen_path` / `chosen_role`), falli
 - **Passport role/path come from the compass, always** — never from the design. If the student has no
   compass submission (or the compass step doesn't exist / didn't capture a path/role), fall back to
   `future_path = ''` and `role = 'مؤثر مهاري'` (unchanged behaviour, so nothing breaks).
-- **`has_badge` is unchanged** — the «بادج المؤثر المهاري» is still earned by crossing
+- **`has_badge` is unchanged** — the «شارة المؤثر المهاري» is still earned by crossing
   `badge_threshold`. The role text on the passport is now the student's *chosen* role; the badge is a
   separate thing. Keep them independent.
 - No new routes, resources, or endpoints. Arabic + RTL throughout; sonner + `CLAUDE.md` form rules.
@@ -152,7 +152,7 @@ Remove every trace of the three fields:
 - `load()`: drop them from the per‑category `next[...]` mapping.
 - `save()`: drop the three `fd.append(...)` lines.
 - JSX: delete the three `<Input>` blocks («المسار المستقبلي الافتراضي», «الدور الافتراضي»,
-  «العنوان الفرعي (اختياري)») and their `<FieldError>`s inside the «بادج المؤثر المهاري» card.
+  «العنوان الفرعي (اختياري)») and their `<FieldError>`s inside the «شارة المؤثر المهاري» card.
 - The «معاينة الجواز» live preview and `generateSamplePdf()` currently reference `form.subtitle_ar`,
   `form.default_role`, `form.default_future_path`. Remove those references (the sample text lines and
   the preview subtitle line). Keep the rest of the preview working with `cover_color` / images /

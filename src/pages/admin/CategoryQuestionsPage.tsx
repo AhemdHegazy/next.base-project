@@ -326,7 +326,7 @@ export default function CategoryQuestionsPage() {
   );
 
   /** Where the inherited scale comes from, for the toggle and panel copy. */
-  const inheritedLabel = inheritedOptions.source === 'assessment' ? 'الاختبار' : 'المجال';
+  const inheritedLabel = inheritedOptions.source === 'assessment' ? 'القياس' : 'المجال';
 
   const InheritedOptionsPanel = () => {
     const label = inheritedLabel;
@@ -480,7 +480,7 @@ export default function CategoryQuestionsPage() {
         {/* Sourced from the route, so it always names the assessment being edited —
             a shared domain has no single parent to derive it from. */}
         <nav className="flex items-center gap-1 text-sm text-muted-foreground flex-row-reverse">
-          <Link to="/admin/assessments" className="hover:text-foreground">الاختبارات</Link>
+          <Link to="/admin/assessments" className="hover:text-foreground">قياس المهارات</Link>
           <ChevronRight className="h-4 w-4" />
           <Link to={`/admin/assessments/${asmId}/categories`} className="hover:text-foreground">
             {assessment?.title_ar ?? '...'}
@@ -496,8 +496,8 @@ export default function CategoryQuestionsPage() {
             <Info className="h-4 w-4 flex-shrink-0" />
             <span>
               خيارات الإجابة مورّثة من{' '}
-              <strong>{inheritedOptions.source === 'assessment' ? 'الاختبار' : 'المجال'}</strong>
-              {' '}— يشترك بها جميع أسئلة هذا الاختبار في هذا المجال
+              <strong>{inheritedOptions.source === 'assessment' ? 'القياس' : 'المجال'}</strong>
+              {' '}— يشترك بها جميع أسئلة هذا القياس في هذا المجال
             </span>
           </div>
         )}

@@ -42,7 +42,7 @@ function RubricPopover({ rubric }: { rubric: Record<string, RubricEntry> }) {
           {Object.entries(rubric).map(([score, entry]) => (
             <div key={score} className="mb-2 last:mb-0">
               <span className="font-semibold">{score} — {entry.label}</span>
-              <p className="text-xs text-muted-foreground mt-0.5">{entry.description}</p>
+              <p className="text-xs text-muted-foreground pt-2mt-0.5">{entry.description}</p>
             </div>
           ))}
         </div>
@@ -104,7 +104,7 @@ function GradeRow({ activity, grade, studentId, onSaved }: GradeRowProps) {
           {activity.title_en ?? activity.title_ar}
           <RubricPopover rubric={activity.rubric_json} />
         </div>
-        <div className="text-xs text-muted-foreground">{activity.duration_minutes} min</div>
+        <div className="text-xs text-muted-foreground pt-2">{activity.duration_minutes} min</div>
       </td>
       <td className="px-4 py-3">
         {editing ? (
@@ -128,10 +128,10 @@ function GradeRow({ activity, grade, studentId, onSaved }: GradeRowProps) {
             {grade ? (
               <>
                 <Badge variant="outline" className={scoreColor}>{grade.score}</Badge>
-                {grade.notes && <span className="text-xs text-muted-foreground">{grade.notes}</span>}
+                {grade.notes && <span className="text-xs text-muted-foreground pt-2">{grade.notes}</span>}
               </>
             ) : (
-              <span className="text-xs text-muted-foreground">Not graded</span>
+              <span className="text-xs text-muted-foreground pt-2">Not graded</span>
             )}
             <Button size="icon" variant="ghost" onClick={startEdit}>
               <Pencil className="h-3 w-3" />

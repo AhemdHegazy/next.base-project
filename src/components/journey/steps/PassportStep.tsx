@@ -68,7 +68,7 @@ function PassportCard({ passport }: { passport: PassportData }) {
           </div>
 
           <div className="space-y-1">
-            <div className="flex justify-between text-xs text-muted-foreground">
+            <div className="flex justify-between text-xs text-muted-foreground pt-2">
               <span>مستوى التحقق</span>
               <span className="font-semibold text-foreground">{pct}%</span>
             </div>
@@ -83,38 +83,38 @@ function PassportCard({ passport }: { passport: PassportData }) {
           <div className="grid grid-cols-2 gap-3 text-sm">
             {fields.school && (
               <div>
-                <p className="text-xs text-muted-foreground">المدرسة</p>
+                <p className="text-xs text-muted-foreground pt-2">المدرسة</p>
                 <p className="font-medium truncate">{fields.school}</p>
               </div>
             )}
             {fields.city && (
               <div>
-                <p className="text-xs text-muted-foreground">المدينة</p>
+                <p className="text-xs text-muted-foreground pt-2">المدينة</p>
                 <p className="font-medium">{fields.city}</p>
               </div>
             )}
             {fields.domain && (
               <div>
-                <p className="text-xs text-muted-foreground">المجال</p>
+                <p className="text-xs text-muted-foreground pt-2">المجال</p>
                 <p className="font-medium">{fields.domain}</p>
               </div>
             )}
             {fields.role && (
               <div>
-                <p className="text-xs text-muted-foreground">الدور</p>
+                <p className="text-xs text-muted-foreground pt-2">الدور</p>
                 <p className="font-medium">{fields.role}</p>
               </div>
             )}
             {passport.total_score != null && (
               <div className="col-span-2">
-                <p className="text-xs text-muted-foreground">مجموع النقاط</p>
+                <p className="text-xs text-muted-foreground pt-2">مجموع النقاط</p>
                 <p className="font-medium">{passport.total_score}</p>
               </div>
             )}
           </div>
 
           {passport.issued_at && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground pt-2">
               صدر في: {formatDate(passport.issued_at)}
             </p>
           )}
@@ -124,15 +124,15 @@ function PassportCard({ passport }: { passport: PassportData }) {
       {passport.has_badge && (
         <div className="rounded-xl border bg-gradient-to-br from-amber-50 to-yellow-100 dark:from-amber-950/30 dark:to-yellow-950/30 p-5 flex items-center gap-4">
           {passport.badge_url ? (
-            <img src={passport.badge_url} alt="بادج المعرفة بمهارات المستقبل" className="h-20 w-20 object-contain" />
+            <img src={passport.badge_url} alt="شارة المعرفة بمهارات المستقبل" className="h-20 w-20 object-contain" />
           ) : (
             <div className="h-20 w-20 rounded-full bg-amber-200/60 flex items-center justify-center">
               <BadgeCheck className="h-10 w-10 text-amber-700" />
             </div>
           )}
           <div className="flex-1">
-            <p className="font-bold">بادج المعرفة بمهارات المستقبل</p>
-            <p className="text-xs text-muted-foreground mt-1">حصلت على البادج لتخطي عتبة المعرفة بمهارات المستقبل</p>
+            <p className="font-bold">شارة المعرفة بمهارات المستقبل</p>
+            <p className="text-xs text-muted-foreground pt-2mt-1">حصلت على الشارة لتخطي عتبة المعرفة بمهارات المستقبل</p>
           </div>
         </div>
       )}
@@ -207,7 +207,7 @@ export default function PassportStep({ config, status }: ActivityComponentProps<
         <Award className={cn('h-14 w-14 mx-auto', isApproved ? 'text-amber-500' : 'text-muted-foreground/40')} />
         <div>
           <h3 className="font-bold text-lg">{typeInfo.title}</h3>
-          <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">{typeInfo.subtitle}</p>
+          <p className="text-sm text-muted-foreground mt-1">{typeInfo.subtitle}</p>
         </div>
         {isApproved ? (
           <div className="inline-flex items-center gap-1.5 text-green-600 text-sm font-medium bg-green-50 dark:bg-green-950/30 px-3 py-1.5 rounded-full">
@@ -230,7 +230,7 @@ export default function PassportStep({ config, status }: ActivityComponentProps<
         <Award className="h-14 w-14 mx-auto text-muted-foreground/40" />
         <div>
           <h3 className="font-bold text-lg">{typeInfo.title}</h3>
-          <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">{typeInfo.subtitle}</p>
+          <p className="text-sm text-muted-foreground mt-1">{typeInfo.subtitle}</p>
         </div>
         <div className="inline-flex items-center gap-1.5 text-muted-foreground text-sm bg-muted px-3 py-1.5 rounded-full">
           <Clock className="h-4 w-4" />

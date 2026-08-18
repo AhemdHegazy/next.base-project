@@ -142,7 +142,7 @@ function SchoolCombobox({
 
         <div className="max-h-56 overflow-y-auto">
           {loading ? (
-            <p className="py-4 text-center text-xs text-muted-foreground">جارٍ البحث...</p>
+            <p className="py-4 text-center text-xs text-muted-foreground pt-2">جارٍ البحث...</p>
           ) : schools.length > 0 ? (
             <ul>
               {schools.map((s) => (
@@ -157,7 +157,7 @@ function SchoolCombobox({
               ))}
             </ul>
           ) : (
-            <p className="py-4 text-center text-xs text-muted-foreground">
+            <p className="py-4 text-center text-xs text-muted-foreground pt-2">
               {search ? 'لا توجد نتائج' : 'ابدأ بالكتابة للبحث'}
             </p>
           )}
@@ -262,7 +262,7 @@ export default function StudentProfilePage() {
     try {
       const payload: StudentProfilePayload = {
         name,
-        phone:         phoneLocal ? toE164(phoneLocal) : undefined,
+        phone:         phoneLocal ? toE164(phoneLocal) : null,
         area_id:       areaId,
         district_id:   districtId,
         department_id: departmentId,
@@ -357,12 +357,14 @@ export default function StudentProfilePage() {
                     <div className="space-y-2">
                       <Label htmlFor="email">البريد الإلكتروني</Label>
                       <Input id="email" value={profile?.email ?? ''} disabled className="bg-muted/50 cursor-not-allowed" />
-                      <p className="text-xs text-muted-foreground">لا يمكن تغيير البريد الإلكتروني</p>
+                      <p className="text-xs text-muted-foreground pt-2">لا يمكن تغيير البريد الإلكتروني</p>
                     </div>
 
-                    {/* Saudi phone */}
+                    {/* Saudi phone — optional */}
                     <div className="space-y-2">
-                      <Label htmlFor="phone">رقم الجوال</Label>
+                      <Label htmlFor="phone">
+                        رقم الجوال <span className="text-muted-foreground font-normal">(اختياري)</span>
+                      </Label>
                       <div className="flex">
                         <span className="inline-flex items-center gap-1.5 px-3 rounded-r-md border border-l-0 border-input bg-muted text-sm text-muted-foreground select-none shrink-0">
                           🇸🇦 +966
@@ -453,7 +455,7 @@ export default function StudentProfilePage() {
                         onChange={(id) => { setSchoolId(id); clearInfoFieldError('school_id'); }}
                       />
                       {!departmentId && (
-                        <p className="text-xs text-muted-foreground">اختر إدارة التعليم أولاً</p>
+                        <p className="text-xs text-muted-foreground pt-2">اختر إدارة التعليم أولاً</p>
                       )}
                       <FieldError msg={infoFieldErrors.school_id} />
                     </div>

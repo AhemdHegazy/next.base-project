@@ -38,7 +38,17 @@ type ScopeType = 'assessment' | 'category' | 'skill';
 interface Assessment { id: number; title_ar: string }
 interface Category { id: number; name_ar: string; assessment_id: number }
 interface Skill { id: number; name_ar: string; category_id: number | null; category?: { id: number; name_ar: string } | null }
-interface Level { id: number; name_ar: string }
+interface Level {
+  id: number;
+  name_ar: string;
+  min_score?: number;
+  max_score?: number;
+  color?: string | null;
+  type?: ScopeType | null;
+  assessment_id?: number | null;
+  category_id?: number | null;
+  skill_id?: number | null;
+}
 interface Recommendation {
   id: number;
   title_ar: string; title_en: string;
@@ -107,8 +117,8 @@ export default function RecommendationsPage() {
       setAssessments(Array.isArray(aRes.data) ? aRes.data as unknown as Assessment[] : ap.data ?? []);
       const sp = sRes.data as unknown as Skill[];
       setSkills(Array.isArray(sp) ? sp : []);
-      const lp = lRes.data as unknown as Level[];
-      setLevels(Array.isArray(lp) ? lp : []);
+      const lp = lRes.data as unknown as Level[] | { data: Level[] };
+      setLevels(Array.isArray(lp) ? lp : lp?.data ?? []);
     } catch (err) { console.error(err); }
   }, []);
 
@@ -213,9 +223,28 @@ export default function RecommendationsPage() {
   const scopeLabel = (r: Recommendation) => {
     if (r.skill_id && r.skill) return `مهارة: ${r.skill.name_ar}`;
     if (r.category_id && r.category) return `فئة: ${r.category.name_ar}`;
-    if (r.assessment_id && r.assessment) return `اختبار: ${r.assessment.title_ar}`;
+    if (r.assessment_id && r.assessment) return `قياس: ${r.assessment.title_ar}`;
     return '—';
   };
+
+  // Levels belong to one owner — only offer bands for the selected assessment /
+  // category / skill. No owner selected ⇒ empty list (not every level).
+  const levelOwnerReady =
+    (form.scope === 'assessment' && !!form.assessment_id)
+    || (form.scope === 'category' && !!form.category_id)
+    || (form.scope === 'skill' && !!form.skill_id);
+
+  const scopedLevels = !levelOwnerReady
+    ? []
+    : levels.filter((l) => {
+      if (form.scope === 'assessment') {
+        return (l.type ?? 'assessment') === 'assessment' && String(l.assessment_id) === form.assessment_id;
+      }
+      if (form.scope === 'category') {
+        return l.type === 'category' && String(l.category_id) === form.category_id;
+      }
+      return l.type === 'skill' && String(l.skill_id) === form.skill_id;
+    });
 
   const ActionMenu = ({ item }: { item: Recommendation }) => (
     <DropdownMenu>
@@ -265,21 +294,41 @@ export default function RecommendationsPage() {
         <div className="flex gap-4">
           {(['assessment', 'category', 'skill'] as ScopeType[]).map((s) => (
             <label key={s} className="flex items-center gap-2 cursor-pointer">
-              <input type="radio" checked={form.scope === s} onChange={() => { setForm({ ...form, scope: s }); clearFieldError('scope'); }} className="accent-primary" />
-              <span className="text-sm">{s === 'assessment' ? 'اختبار' : s === 'category' ? 'فئة' : 'مهارة'}</span>
+              <input
+                type="radio"
+                checked={form.scope === s}
+                onChange={() => {
+                  // Switching scope invalidates owner + level — bands are type-specific.
+                  setForm({ ...form, scope: s, assessment_id: '', category_id: '', skill_id: '', level_id: '' });
+                  clearFieldError('scope');
+                }}
+                className="accent-primary"
+              />
+              <span className="text-sm">{s === 'assessment' ? 'قياس' : s === 'category' ? 'فئة' : 'مهارة'}</span>
             </label>
           ))}
         </div>
         <FieldError msg={fieldErrors.scope} />
       </div>
       {/* A domain-scoped recommendation still needs its assessment: the domain is
-          shared, so the pair (اختبار + مجال) is what identifies it. The two selects
+          shared, so the pair (قياس + مجال) is what identifies it. The two selects
           are independent now — picking an assessment no longer filters the domains. */}
       {(form.scope === 'assessment' || form.scope === 'category') && (
         <div className="space-y-2">
-          <Label>الاختبار</Label>
-          <Select value={form.assessment_id} onValueChange={(v) => { setForm({ ...form, assessment_id: v }); clearFieldError('assessment_id'); }}>
-            <SelectTrigger><SelectValue placeholder="اختر الاختبار" /></SelectTrigger>
+          <Label>القياس</Label>
+          <Select
+            value={form.assessment_id}
+            onValueChange={(v) => {
+              setForm({
+                ...form,
+                assessment_id: v,
+                // Assessment-scoped levels change with the owner; category/skill keep theirs.
+                level_id: form.scope === 'assessment' ? '' : form.level_id,
+              });
+              clearFieldError('assessment_id');
+            }}
+          >
+            <SelectTrigger><SelectValue placeholder="اختر القياس" /></SelectTrigger>
             <SelectContent>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
           </Select>
           <FieldError msg={fieldErrors.assessment_id} />
@@ -288,7 +337,13 @@ export default function RecommendationsPage() {
       {form.scope === 'category' && (
         <div className="space-y-2">
           <Label>المجال</Label>
-          <Select value={form.category_id} onValueChange={(v) => { setForm({ ...form, category_id: v }); clearFieldError('category_id'); }}>
+          <Select
+            value={form.category_id}
+            onValueChange={(v) => {
+              setForm({ ...form, category_id: v, level_id: '' });
+              clearFieldError('category_id');
+            }}
+          >
             <SelectTrigger><SelectValue placeholder="اختر المجال" /></SelectTrigger>
             <SelectContent>{allCategories.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name_ar}</SelectItem>)}</SelectContent>
           </Select>
@@ -298,7 +353,13 @@ export default function RecommendationsPage() {
       {form.scope === 'skill' && (
         <div className="space-y-2">
           <Label>المهارة</Label>
-          <Select value={form.skill_id} onValueChange={(v) => { setForm({ ...form, skill_id: v }); clearFieldError('skill_id'); }}>
+          <Select
+            value={form.skill_id}
+            onValueChange={(v) => {
+              setForm({ ...form, skill_id: v, level_id: '' });
+              clearFieldError('skill_id');
+            }}
+          >
             <SelectTrigger><SelectValue placeholder="اختر المهارة" /></SelectTrigger>
             <SelectContent>
               {skills.map((s) => (
@@ -314,11 +375,34 @@ export default function RecommendationsPage() {
       )}
       <div className="space-y-2">
         <Label>المستوى (اختياري)</Label>
-        <Select value={form.level_id || 'none'} onValueChange={(v) => { setForm({ ...form, level_id: v === 'none' ? '' : v }); clearFieldError('level_id'); }}>
-          <SelectTrigger><SelectValue placeholder="بلا مستوى" /></SelectTrigger>
+        <Select
+          value={form.level_id || 'none'}
+          onValueChange={(v) => { setForm({ ...form, level_id: v === 'none' ? '' : v }); clearFieldError('level_id'); }}
+          disabled={!levelOwnerReady}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder={levelOwnerReady ? 'بلا مستوى' : 'اختر النطاق أولاً'} />
+          </SelectTrigger>
           <SelectContent>
             <SelectItem value="none">بلا مستوى</SelectItem>
-            {levels.map((l) => <SelectItem key={l.id} value={String(l.id)}>{l.name_ar}</SelectItem>)}
+            {scopedLevels.map((l) => (
+              <SelectItem key={l.id} value={String(l.id)}>
+                <span className="inline-flex items-center gap-2">
+                  {l.color && (
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ background: l.color }}
+                    />
+                  )}
+                  <span style={l.color ? { color: l.color } : undefined}>
+                    {l.name_ar}
+                    {l.min_score != null && l.max_score != null && (
+                      <span className="text-muted-foreground" dir="ltr"> ({l.min_score}–{l.max_score})</span>
+                    )}
+                  </span>
+                </span>
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <FieldError msg={fieldErrors.level_id} />
@@ -365,8 +449,8 @@ export default function RecommendationsPage() {
         <div className="flex items-center gap-2 flex-wrap justify-between">
           <div className="flex gap-2 flex-wrap">
             <Select value={filterAssessmentId || 'all'} onValueChange={(v) => { setPage(1); setFilterAssessmentId(v === 'all' ? '' : v); }}>
-              <SelectTrigger className="w-44"><SelectValue placeholder="كل الاختبارات" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">كل الاختبارات</SelectItem>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
+              <SelectTrigger className="w-44"><SelectValue placeholder="كل قياس المهارات" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">كل قياس المهارات</SelectItem>{assessments.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.title_ar}</SelectItem>)}</SelectContent>
             </Select>
             {/* Domain filter — also narrows the skill filter beside it. */}
             <Select

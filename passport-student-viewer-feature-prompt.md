@@ -20,8 +20,8 @@
   («تحت بعض»), with the student's `student_name / domain / school / city / role / future_path` rendered on
   the inner image at the admin‑defined positions. Buttons: **تحميل الصور** (each page → PNG, or one
   combined image) and **تحميل PDF** (the already‑generated `pdf_url`).
-- **بادج المؤثر المهاري (badge) viewer:** show the badge image with the **student's name written beneath
-  it**, and a **تحميل البادج** button that downloads the badge **and** the name composited into one image.
+- **شارة المؤثر المهاري (badge) viewer:** show the badge image with the **student's name written beneath
+  it**, and a **تحميل الشارة** button that downloads the badge **and** the name composited into one image.
 
 Both live where the student already sees achievements. The passport is only shown to students who earned
 it (`has_passport`); the badge only when `has_badge`.
@@ -144,8 +144,8 @@ Props: the passport payload (`{ has_badge, pdf_url, public_url, values, design }
     «تحميل الصفحة الداخلية».)
   - **تحميل PDF**: link/`download` to `pdf_url`.
   - If `design?.inner_image_url` is null, render the existing text card instead of the overlay.
-- **البادج** (only when `has_badge` && `design?.badge_image_url`): the badge image centered, the student's
-  name (`values.student_name`) in bold beneath it, and a **تحميل البادج** button →
+- **الشارة** (only when `has_badge` && `design?.badge_image_url`): the badge image centered, the student's
+  name (`values.student_name`) in bold beneath it, and a **تحميل الشارة** button →
   `downloadBadgeWithName(design.badge_image_url, values.student_name, 'badge-<name>.png')`.
 
 ### 5) Wire it into the student surfaces
@@ -153,7 +153,7 @@ Props: the passport payload (`{ has_badge, pdf_url, public_url, values, design }
 - **Dashboard** (`src/pages/student/Dashboard.tsx`): keep the compact `PassportBadge` card, and when a
   passport exists add a **«عرض جوازي»** action that routes to the achievements/passport view (don't bloat
   the dashboard with the full renderer).
-- **Achievements page** (`src/pages/student/AchievementsPage.tsx`, if present): in the «الجواز والبادج»
+- **Achievements page** (`src/pages/student/AchievementsPage.tsx`, if present): in the «الجواز والشارة»
   section, when `has_passport`, render `<StudentPassportViewer … />` (fetch the full passport via
   `studentApi.passport.get()` for the `design`+`values`, or extend the achievements payload to include
   them). If the achievements page isn't built yet, instead add a student route `/passport` (student guard)

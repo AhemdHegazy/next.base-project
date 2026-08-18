@@ -53,7 +53,7 @@ function ProgressBar({ pct }: { pct: number }) {
       <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
         <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(pct, 100)}%` }} />
       </div>
-      <span className="text-xs text-muted-foreground w-8 text-left">{pct}%</span>
+      <span className="text-xs text-muted-foreground pt-2w-8 text-left">{pct}%</span>
     </div>
   );
 }
@@ -116,7 +116,7 @@ export default function ManagerJourneyPage() {
               ].map(card => (
                 <div key={card.label} className="rounded-xl border bg-card p-4 text-center">
                   <p className={cn('text-2xl font-bold', card.color)}>{card.value}</p>
-                  <p className="text-xs text-muted-foreground mt-1">{card.label}</p>
+                  <p className="text-xs text-muted-foreground pt-2mt-1">{card.label}</p>
                 </div>
               ))}
             </div>

@@ -16,6 +16,7 @@ class PlanSection extends Model
     protected $fillable = [
         'plan_id',
         'item_type',
+        'category_id',
         'description',
         'order',
     ];
@@ -28,5 +29,10 @@ class PlanSection extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 }

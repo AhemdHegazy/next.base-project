@@ -162,7 +162,7 @@ class AttendanceQueueResolver
                 }
 
                 // First non-approved step in this phase = the frontier.
-                if ($step->type === 'attendance') {
+                if (in_array($step->type, ['attendance', 'attendance_workshop'], true)) {
                     $out[] = $step;
                 }
 

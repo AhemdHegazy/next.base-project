@@ -57,7 +57,7 @@ export default function FinalReportStep(_: ActivityComponentProps<DisplayOnlyVal
         <div className="relative space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs text-muted-foreground">التقرير النهائي</p>
+              <p className="text-xs text-muted-foreground pt-2">التقرير النهائي</p>
               <h2 className="text-xl font-bold">{report.student.name}</h2>
               <p className="text-sm text-muted-foreground">{report.journey.title_ar}</p>
             </div>
@@ -76,7 +76,7 @@ export default function FinalReportStep(_: ActivityComponentProps<DisplayOnlyVal
                 style={{ width: `${Math.min(pct, 100)}%` }}
               />
             </div>
-            <p className="text-xs text-muted-foreground text-left">{pct}%</p>
+            <p className="text-xs text-muted-foreground pt-2text-left">{pct}%</p>
           </div>
         </div>
       </div>
@@ -85,11 +85,11 @@ export default function FinalReportStep(_: ActivityComponentProps<DisplayOnlyVal
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl border bg-card p-4 text-center">
           <p className="text-2xl font-bold text-primary">{report.approved_steps}</p>
-          <p className="text-xs text-muted-foreground mt-1">نشاط معتمد</p>
+          <p className="text-xs text-muted-foreground pt-2mt-1">نشاط معتمد</p>
         </div>
         <div className="rounded-xl border bg-card p-4 text-center">
           <p className="text-2xl font-bold text-amber-600">{report.total_steps}</p>
-          <p className="text-xs text-muted-foreground mt-1">إجمالي الأنشطة</p>
+          <p className="text-xs text-muted-foreground pt-2mt-1">إجمالي الأنشطة</p>
         </div>
       </div>
 
@@ -103,17 +103,17 @@ export default function FinalReportStep(_: ActivityComponentProps<DisplayOnlyVal
           <div className="grid grid-cols-2 gap-3 text-sm">
             {report.passport.domain && (
               <div>
-                <p className="text-xs text-muted-foreground">المجال</p>
+                <p className="text-xs text-muted-foreground pt-2">المجال</p>
                 <p className="font-medium">{report.passport.domain}</p>
               </div>
             )}
             <div>
-              <p className="text-xs text-muted-foreground">مستوى التحقق</p>
+              <p className="text-xs text-muted-foreground pt-2">مستوى التحقق</p>
               <p className="font-medium">{Math.round(report.passport.score_percentage)}%</p>
             </div>
             {report.passport.issued_at && (
               <div className="col-span-2">
-                <p className="text-xs text-muted-foreground">تاريخ الإصدار</p>
+                <p className="text-xs text-muted-foreground pt-2">تاريخ الإصدار</p>
                 <p className="font-medium">
                   {formatDate(report.passport.issued_at)}
                 </p>

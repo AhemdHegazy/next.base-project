@@ -9,6 +9,18 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
+    // Same-origin /api → Laravel. Cross-origin PDF fetch from :8080→:8000 fails in
+    // Chromium against PHP's single-threaded artisan serve (misleading CORS errors).
+    proxy: {
+      "/api": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+      "/storage": {
+        target: "http://localhost:8000",
+        changeOrigin: true,
+      },
+    },
   },
   plugins: [
     react(),

@@ -64,7 +64,7 @@ export const FormPassword = React.forwardRef<HTMLInputElement, FormPasswordProps
           </p>
         )}
         {helperText && !shouldShowError && (
-          <p id={`${props.id}-helper`} className="text-xs text-muted-foreground">
+          <p id={`${props.id}-helper`} className="text-xs text-muted-foreground pt-2">
             {helperText}
           </p>
         )}

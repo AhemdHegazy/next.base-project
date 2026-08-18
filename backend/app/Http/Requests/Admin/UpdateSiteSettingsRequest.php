@@ -11,13 +11,17 @@ class UpdateSiteSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'english_fields_enabled'   => 'sometimes|boolean',
+            'english_fields_enabled'              => 'sometimes|boolean',
+            'teacher_registration_auto_approve'   => 'sometimes|boolean',
+            'manager_registration_auto_approve'   => 'sometimes|boolean',
 
             'contact_email'            => 'nullable|email|max:255',
             'contact_email_visible'    => 'sometimes|boolean',
 
             'contact_location_ar'      => 'nullable|string|max:255',
             'contact_location_en'      => 'nullable|string|max:255',
+            // Any map provider works — the footer just opens it in a new tab.
+            'contact_location_url'     => 'nullable|url|max:2048',
             'contact_location_visible' => 'sometimes|boolean',
 
             // Kept loose on purpose: admins paste numbers with spaces, dashes
@@ -45,6 +49,7 @@ class UpdateSiteSettingsRequest extends FormRequest
         return [
             'contact_email'        => 'البريد الإلكتروني',
             'contact_location_ar'  => 'الموقع',
+            'contact_location_url' => 'رابط الموقع على الخريطة',
             'contact_phone'        => 'رقم الهاتف',
             'contact_whatsapp'     => 'رقم الواتساب',
             'social_x_url'         => 'رابط X',

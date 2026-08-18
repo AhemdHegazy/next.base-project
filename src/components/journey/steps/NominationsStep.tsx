@@ -49,14 +49,14 @@ export default function NominationsStep(_: ActivityComponentProps<DisplayOnlyVal
       <div className="flex items-center gap-2">
         <Star className="h-5 w-5 text-amber-500" />
         <h3 className="font-semibold">الاحتفاءات الداخلية</h3>
-        <span className="text-xs text-muted-foreground">({posts.length} خريطة مرشحة)</span>
+        <span className="text-xs text-muted-foreground pt-2">({posts.length} خريطة مرشحة)</span>
       </div>
 
       {posts.length === 0 ? (
         <div className="rounded-xl border bg-card p-10 text-center space-y-3">
           <Star className="h-12 w-12 mx-auto text-muted-foreground/30" />
           <p className="text-muted-foreground text-sm">لا توجد خرائط مرشحة للتميز بعد</p>
-          <p className="text-xs text-muted-foreground">سيقوم الميسر بترشيح خرائط المعرفة المميزة</p>
+          <p className="text-xs text-muted-foreground pt-2">سيقوم الميسر بترشيح خرائط المعرفة المميزة</p>
         </div>
       ) : (
         <div className="space-y-3">

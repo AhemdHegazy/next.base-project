@@ -89,7 +89,7 @@ function StatTile({ icon, value, label }: { icon: ReactNode; value: number; labe
       <div className="rounded-lg bg-muted p-2.5 shrink-0">{icon}</div>
       <div className="min-w-0">
         <p className="text-2xl font-bold leading-none">{value}</p>
-        <p className="text-xs text-muted-foreground mt-1 truncate">{label}</p>
+        <p className="text-xs text-muted-foreground pt-2mt-1 truncate">{label}</p>
       </div>
     </div>
   );

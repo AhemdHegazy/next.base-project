@@ -204,7 +204,7 @@ export const EgyptianPhoneInput: React.FC<EgyptianPhoneInputProps> = ({
         </p>
       )}
       {!displayError && !isFocused && localValue && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground pt-2">
           Format: 010, 011, 012, or 015 followed by 8 digits
         </p>
       )}

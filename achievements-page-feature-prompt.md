@@ -15,7 +15,7 @@ A new **student** page **«الاحتفاءات والإنجازات»** at `/ac
 student has done in one place:
 
 - **Overall progress** (points earned / total, phase completion).
-- **Passports & badges** — the earned جواز المعرفة + بادج المؤثر (with download / share), or an
+- **Passports & badges** — the earned جواز المعرفة + شارة المؤثر (with download / share), or an
   encouraging "keep going" state when not yet earned.
 - **Per‑activity grades with encouragement messages** — each graded step, its score, and the teacher's
   note (or a generated encouraging line).
@@ -185,7 +185,7 @@ with a skeleton state. Sections (each a `Card`):
 
 1. **بطاقة التقدم** — an animated progress ring/bar from `progress.percentage` + «{earned} / {total_points} نقطة».
    Reuse `journey-thresholds.ts` `motivationalMessage(earned,total,passport?,badge?)` for the sub‑line.
-2. **الجواز والبادج** — if `passport?.has_passport`, a celebratory panel: `PassportBadge size="lg"` (from P6),
+2. **الجواز والشارة** — if `passport?.has_passport`, a celebratory panel: `PassportBadge size="lg"` (from P6),
    a «تحميل الجواز» button → `passport.passport_url`, the badge image when `has_badge`, and a «مشاركة»
    button copying the public `passport_url`. Else an encouraging locked state («أكمل رحلتك لتحصل على جواز المعرفة»).
 3. **درجات الأنشطة** — map `activity_grades`: each row shows `title_ar`, `grade_awarded / grade_upper`

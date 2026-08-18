@@ -4,14 +4,14 @@
  * Wraps Laravel endpoints under `/student/*` used by the student dashboard.
  * Mirrors the shape previously exposed by `frontend/src/api/student.ts`.
  */
-import { laravelGet, laravelPut, laravelPost, laravelDelete, laravelDownload } from '@/integrations/laravel/client';
+import { laravelGet, laravelPut, laravelPost, laravelDelete } from '@/integrations/laravel/client';
 import type { AxiosLikeResponse } from './adminApiService';
 
 const wrap = <T,>(data: T): AxiosLikeResponse<T> => ({ data });
 
 export interface StudentProfilePayload {
   name?: string;
-  phone?: string;
+  phone?: string | null;
   area_id?: number | null;
   district_id?: number | null;
   department_id?: number | null;
@@ -113,12 +113,11 @@ export const studentApi = {
   addSchool: async (payload: { name_ar: string; name_en?: string; area_id: number; department_id: number }) =>
     wrap(await laravelPost('/public/schools', payload)),
   supportingResources: {
-    list: async () => wrap(await laravelGet('/student/supporting-resources')),
-    // Fetches the file as a same-origin blob (with auth) so a PDF can be embedded
-    // inline instead of triggering a cross-origin download. Generous timeout for
-    // larger files.
-    file: (id: number) =>
-      laravelDownload(`/student/supporting-resources/${id}/file`, undefined, { timeout: 60000 }),
+    list: async (p?: { type?: string }) =>
+      wrap(await laravelGet('/student/supporting-resources', p as Record<string, string | number | boolean> | undefined)),
+    /** Short-lived signed URL — fetch without Authorization to avoid CORS preflight races. */
+    fileUrl: async (id: number) =>
+      wrap(await laravelGet<{ url: string }>(`/student/supporting-resources/${id}/file-url`)),
   },
   notifications: {
     list: async (p?: Record<string, unknown>) =>
@@ -126,5 +125,14 @@ export const studentApi = {
     unreadCount: async () => wrap(await laravelGet('/student/notifications/unread-count')),
     markRead: async (id: string) => wrap(await laravelPost(`/student/notifications/${id}/read`)),
     markAllRead: async () => wrap(await laravelPost('/student/notifications/read-all')),
+  },
+  /** The single thread with the assigned teacher. `after_id` keeps polling cheap. */
+  chat: {
+    conversation: async () => wrap(await laravelGet('/student/chat/conversation')),
+    messages: async (p?: { after_id?: number; per_page?: number }) =>
+      wrap(await laravelGet('/student/chat/messages', p as Record<string, string | number | boolean> | undefined)),
+    send: async (formData: FormData) => wrap(await laravelPost('/student/chat/messages', formData)),
+    markRead: async () => wrap(await laravelPost('/student/chat/read')),
+    unreadCount: async () => wrap(await laravelGet('/student/chat/unread-count')),
   },
 };

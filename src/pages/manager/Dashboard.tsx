@@ -52,7 +52,7 @@ export default function ManagerDashboard() {
               <span>الإدارة التعليمية: <strong className="text-foreground">{department.name_ar}</strong></span>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">لم يتم تعيين إدارة تعليمية لهذا الحساب.</p>
+            <p className="text-sm text-muted-foreground mt-1">لم يتم تعيين إدارة تعليمية لهذا الحساب.</p>
           )}
         </CardHeader>
       </Card>

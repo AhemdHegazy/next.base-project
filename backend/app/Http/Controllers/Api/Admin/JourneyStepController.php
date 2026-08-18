@@ -15,7 +15,7 @@ class JourneyStepController extends Controller
 
     private const STEP_TYPES = [
         'step',
-        'attendance', 'reflection', 'reflection_ambassador', 'reflection_space',
+        'attendance', 'attendance_workshop', 'reflection', 'reflection_ambassador', 'reflection_space',
         'guided_reading', 'skill_plan', 'community_forum', 'knowledge_map',
         'compass', 'assessment', 'assessment_pre', 'assessment_post',
         'passport', 'badge', 'progress_report', 'nominations_view', 'final_report',

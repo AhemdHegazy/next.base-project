@@ -227,7 +227,7 @@ export default function ManagerStudentsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      <PassportBadge passport={s.passport} size="sm" />
+                      <PassportBadge passport={s.passport} size="sm" studentName={s.name} />
                     </TableCell>
                     <TableCell>
                       <Button size="icon" variant="ghost" onClick={() => setViewItem(s)}>
@@ -267,7 +267,7 @@ export default function ManagerStudentsPage() {
                 {viewItem?.passport?.has_passport && (
                   <div className="mt-3 pt-3 border-t space-y-2">
                     <p className="text-muted-foreground text-sm mb-2">الإنجازات</p>
-                    <PassportBadge passport={viewItem.passport} size="lg" />
+                    <PassportBadge passport={viewItem.passport} size="lg" studentName={viewItem.name} />
                     <PassportDownloads
                       pdf_url={viewItem.passport.pdf_url}
                       badge_url={viewItem.passport.badge_url}

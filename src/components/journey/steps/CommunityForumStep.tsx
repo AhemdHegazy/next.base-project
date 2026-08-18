@@ -321,7 +321,16 @@ export default function CommunityForumStep({
         </Button>
 
         {isLast ? (
-          <Button type="button" onClick={submit} disabled={savingDraft || submitting}>
+          <Button
+            type="button"
+            onClick={submit}
+            disabled={
+              savingDraft
+              || submitting
+              || !expectations.trim()
+              || filledCount < totalFields
+            }
+          >
             {submitting ? 'جارٍ الإرسال…' : 'إرسال للمراجعة'}
           </Button>
         ) : (
@@ -333,7 +342,7 @@ export default function CommunityForumStep({
       </div>
 
       {status === 'in_progress' && (
-        <p className="text-center text-xs text-muted-foreground">المسودة محفوظة — لم تُرسل بعد للميسر</p>
+        <p className="text-center text-xs text-muted-foreground pt-2">المسودة محفوظة — لم تُرسل بعد للميسر</p>
       )}
     </div>
   );

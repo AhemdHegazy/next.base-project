@@ -236,10 +236,10 @@ export default function AssessmentCategoriesPage() {
   );
 
   return (
-    <AdminLayout title="مجالات الاختبار">
+    <AdminLayout title="مجالات القياس">
       <div className="space-y-4">
         <nav className="flex items-center gap-1 text-sm text-muted-foreground flex-row-reverse">
-          <Link to="/admin/assessments" className="hover:text-foreground">الاختبارات</Link>
+          <Link to="/admin/assessments" className="hover:text-foreground">قياس المهارات</Link>
           <ChevronRight className="h-4 w-4" />
           <span className="text-foreground font-medium">{assessment?.title_ar ?? '...'}</span>
           <ChevronRight className="h-4 w-4" />
@@ -248,7 +248,7 @@ export default function AssessmentCategoriesPage() {
 
         <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
           <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
-          <p>المجالات مشتركة بين جميع الاختبارات. هنا تختار المجالات التي يقيسها هذا الاختبار فقط — لتعديل أسماء المجالات أو إضافة مجال جديد، افتح <Link to="/admin/categories" className="underline font-medium">مجالات المهارات</Link>.</p>
+          <p>المجالات مشتركة بين جميع قياس المهارات. هنا تختار المجالات التي يقيسها هذا القياس فقط — لتعديل أسماء المجالات أو إضافة مجال جديد، افتح <Link to="/admin/categories" className="underline font-medium">مجالات المهارات</Link>.</p>
         </div>
 
         <div className="flex items-center justify-end">
@@ -262,7 +262,7 @@ export default function AssessmentCategoriesPage() {
                 <TableHead className="text-right">الترتيب</TableHead>
                 <TableHead className="text-right">المجال</TableHead>
                 <TableHead className="text-right">الوزن</TableHead>
-                <TableHead className="text-right">أسئلة هذا الاختبار</TableHead>
+                <TableHead className="text-right">أسئلة هذا القياس</TableHead>
                 <TableHead className="text-right">الإجراءات</TableHead>
               </TableRow>
             </TableHeader>
@@ -272,7 +272,7 @@ export default function AssessmentCategoriesPage() {
               ) : items.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
-                    لا توجد مجالات مرتبطة بهذا الاختبار — اضغط «ربط المجالات».
+                    لا توجد مجالات مرتبطة بهذا القياس — اضغط «ربط المجالات».
                   </TableCell>
                 </TableRow>
               ) : (
@@ -298,7 +298,7 @@ export default function AssessmentCategoriesPage() {
         {/* Link domains */}
         <Dialog open={linking} onOpenChange={(o) => !o && setLinking(false)}>
           <DialogContent className="max-w-md" style={{ direction: 'rtl' }}>
-            <DialogHeader><DialogTitle>ربط المجالات بهذا الاختبار</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>ربط المجالات بهذا القياس</DialogTitle></DialogHeader>
             <div className="space-y-2 mt-3 max-h-80 overflow-y-auto">
               {allDomains.length === 0 && (
                 <p className="text-sm text-muted-foreground text-center py-4">لا توجد مجالات. أضِف مجالاً أولاً.</p>
@@ -337,8 +337,8 @@ export default function AssessmentCategoriesPage() {
             <AlertDialogHeader>
               <AlertDialogTitle>إلغاء ربط المجال؟</AlertDialogTitle>
               <AlertDialogDescription>
-                لن يُحذف المجال — سيبقى متاحاً للاختبارات الأخرى. سيُرفض الإلغاء إذا كان هذا
-                الاختبار يحتوي على أسئلة في هذا المجال.
+                لن يُحذف المجال — سيبقى متاحاً للقياسات الأخرى. سيُرفض الإلغاء إذا كان هذا
+                القياس يحتوي على أسئلة في هذا المجال.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -357,13 +357,13 @@ export default function AssessmentCategoriesPage() {
 
             <div className="mt-4 flex items-start gap-2 rounded-lg border border-muted bg-muted/40 p-3 text-xs text-muted-foreground pt-2">
               <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-              <p>هذه الخيارات تخص هذا الاختبار في هذا المجال فقط، ولا تؤثر على الاختبارات الأخرى التي تستخدم المجال نفسه.</p>
+              <p>هذه الخيارات تخص هذا القياس في هذا المجال فقط، ولا تؤثر على قياس المهارات الأخرى التي تستخدم المجال نفسه.</p>
             </div>
 
             {asmHasOptions && (
               <div className="mt-3 flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
                 <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                <p>هذا الاختبار يحتوي على خيارات عامة — خيارات المجال ستأخذ الأولوية عليها عند وجودها.</p>
+                <p>هذا القياس يحتوي على خيارات عامة — خيارات المجال ستأخذ الأولوية عليها عند وجودها.</p>
               </div>
             )}
 

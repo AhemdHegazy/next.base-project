@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, CheckCircle2, Lock, Trophy } from 'lucide-react';
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
 import { studentApi } from '@/services/studentApiService';
 import { CelebrationBurst } from '@/components/journey/CelebrationBurst';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ReflectionResultsBarChart } from '@/components/journey/ReflectionResultsChart';
 import type { StepSubmissionSummary } from '@/types/journey';
 import { resolveActivity, type ActivityResource } from './activityRegistry';
 import { shouldRenderVisualActivity } from '@/lib/activity-visual-layout';
+import { relatedValueStillValid, relatedValuesForSkill } from '@/lib/knowledge-map-related-values';
 import { ActivityVisualCanvas, type AssessmentVisualAction } from './ActivityVisualCanvas';
+import { JourneyWorkshopMaterials } from './steps/JourneyWorkshopMaterials';
 import Unsupported from './steps/Unsupported';
 import { REFLECTION_MIN_LENGTH } from './steps/reflectionTypes';
 import { COMMUNITY_FORUM_FIELDS } from './steps/CommunityForumContentView';
@@ -73,12 +75,16 @@ interface CommunityForumResponse extends CommunityForumAnswers {
 interface KnowledgeMapSkill {
   id: number;
   name_ar: string;
+  /** The skill's domain — scopes which related values it may offer. */
+  category_id: number;
 }
 
 interface KnowledgeMapRelatedValue {
   id: number;
   name: string;
+  /** null ⇒ a domain-wide value, offered for every skill in `category_id`. */
   skill_id: number | null;
+  category_id: number;
 }
 
 interface KnowledgeMapVisualValue {
@@ -96,6 +102,20 @@ interface CompassCategory {
   category_id: number;
   name_ar: string;
   score_percentage?: number | null;
+  earned_points?: number | null;
+  total_points?: number | null;
+  level?: { name_ar: string; color?: string | null } | null;
+}
+
+function compassCategoryLabel(category: CompassCategory): string {
+  const parts = [category.name_ar];
+  if (category.earned_points != null) {
+    parts.push(String(category.earned_points));
+  }
+  if (category.level?.name_ar) {
+    parts.push(category.level.name_ar);
+  }
+  return parts.join(' · ');
 }
 
 interface CompassSkill {
@@ -190,15 +210,27 @@ function initialCommunityForumResponses(value: Record<string, unknown>, categori
   return responses;
 }
 
+// `category_id` is coerced rather than trusted: the related-value filter is a
+// strict equality on it, so a string id from the wire would silently match
+// nothing and empty the dropdown.
 function safeKnowledgeMapSkills(value: unknown): KnowledgeMapSkill[] {
   return Array.isArray(value)
-    ? (value as KnowledgeMapSkill[]).filter(skill => Number(skill.id) > 0)
+    ? (value as KnowledgeMapSkill[])
+      .filter(skill => Number(skill.id) > 0)
+      .map(skill => ({ ...skill, id: Number(skill.id), category_id: Number(skill.category_id) }))
     : [];
 }
 
 function safeKnowledgeMapRelatedValues(value: unknown): KnowledgeMapRelatedValue[] {
   return Array.isArray(value)
-    ? (value as KnowledgeMapRelatedValue[]).filter(item => Number(item.id) > 0)
+    ? (value as KnowledgeMapRelatedValue[])
+      .filter(item => Number(item.id) > 0)
+      .map(item => ({
+        ...item,
+        id: Number(item.id),
+        category_id: Number(item.category_id),
+        skill_id: item.skill_id == null ? null : Number(item.skill_id),
+      }))
     : [];
 }
 
@@ -302,7 +334,7 @@ function ReflectionAssessmentResultsDialog({
       <DialogContent
         dir="rtl"
         scrollable={false}
-        className="mmax-w-4xl w-[calc(100vw-2rem)] sm:w-full p-0 gap-0 flex flex-col max-h-[min(90vh,820px)] overflow-hidden [&>button]:left-4 [&>button]:right-auto [&>button]:end-auto"
+        className="max-w-5xl w-[calc(100vw-2rem)] sm:w-full p-0 gap-0 flex flex-col max-h-[min(90vh,820px)] overflow-hidden [&>button]:left-4 [&>button]:right-auto [&>button]:end-auto"
       >
         <DialogHeader className="shrink-0 px-6 pt-6 pb-4 border-b border-border/60 bg-muted/20 text-right">
           <DialogTitle className="text-lg font-semibold text-right w-full pe-8">
@@ -318,16 +350,7 @@ function ReflectionAssessmentResultsDialog({
             <section className="space-y-4">
               <h3 className="text-sm font-semibold text-muted-foreground text-right">المجالات</h3>
               <div className="rounded-xl border bg-card p-4">
-                <ResponsiveContainer width="100%" height={Math.max(180, categoryChart.length * 44)}>
-                  <BarChart data={categoryChart} layout="vertical" margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
-                    <XAxis type="number" domain={[0, 100]} hide />
-                    <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 12 }} orientation="right" />
-                    <Tooltip formatter={(value) => [`${value}%`, 'النتيجة']} />
-                    <Bar dataKey="value" radius={[6, 6, 6, 6]}>
-                      {categoryChart.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                <ReflectionResultsBarChart data={categoryChart} labelWidth={176} />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {rankedCategories.map((item, index) => (
@@ -337,7 +360,7 @@ function ReflectionAssessmentResultsDialog({
                       <span className="text-sm font-bold text-primary tabular-nums">{Math.round(clampPct(item.score_percentage))}%</span>
                     </div>
                     <ScoreProgressBar pct={item.score_percentage} color={item.level?.color ?? undefined} />
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
                       <span>{item.level?.name_ar ?? ''}</span>
                       {item.earned_points != null && item.total_points != null && (
                         <span dir="ltr">{item.earned_points} / {item.total_points}</span>
@@ -353,16 +376,7 @@ function ReflectionAssessmentResultsDialog({
             <section className="space-y-4">
               <h3 className="text-sm font-semibold text-muted-foreground text-right">المهارات</h3>
               <div className="rounded-xl border bg-card p-4">
-                <ResponsiveContainer width="100%" height={Math.max(220, skillChart.length * 42)}>
-                  <BarChart data={skillChart} layout="vertical" margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
-                    <XAxis type="number" domain={[0, 100]} hide />
-                    <YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11 }} orientation="right" />
-                    <Tooltip formatter={(value) => [`${value}%`, 'النتيجة']} />
-                    <Bar dataKey="value" radius={[6, 6, 6, 6]}>
-                      {skillChart.map((entry) => <Cell key={entry.name} fill={entry.color} />)}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                <ReflectionResultsBarChart data={skillChart} labelWidth={200} minHeight={220} />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {rankedSkills.map((item, index) => (
@@ -375,7 +389,7 @@ function ReflectionAssessmentResultsDialog({
                       </span>
                     </div>
                     <ScoreProgressBar pct={item.score_percentage} color={chartColor(index)} />
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground pt-2">
                       <span>{item.category?.name_ar ?? ''}</span>
                       {item.earned_points != null && item.total_points != null && (
                         <span dir="ltr">{item.earned_points} / {item.total_points}</span>
@@ -419,6 +433,12 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
   const [compassValue, setCompassValue] = useState<CompassVisualValue>(() => initialCompassValue({}, []));
   const [compassSaving, setCompassSaving] = useState(false);
   const [compassSubmitting, setCompassSubmitting] = useState(false);
+  /** False until the canvas reports the student is on the last worksheet slide. */
+  const [visualOnLastPage, setVisualOnLastPage] = useState(false);
+
+  const handleVisualStationChange = useCallback((info: { isLast: boolean }) => {
+    setVisualOnLastPage(info.isLast);
+  }, []);
 
   const onSave = useCallback(
     async (value: Record<string, unknown>, { mode }: { mode: 'draft' | 'submit' }) => {
@@ -468,9 +488,12 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
     [activity.config.related_values],
   );
   const selectedKnowledgeSkillId = knowledgeMapValue.skill_id ? Number(knowledgeMapValue.skill_id) : null;
+  // The chosen skill's own values plus the domain-wide ones from that skill's
+  // domain — nothing from another skill or another domain, and nothing at all
+  // until a skill is chosen.
   const availableKnowledgeRelatedValues = useMemo(
-    () => knowledgeMapRelatedValues.filter(item => item.skill_id == null || item.skill_id === selectedKnowledgeSkillId),
-    [knowledgeMapRelatedValues, selectedKnowledgeSkillId],
+    () => relatedValuesForSkill(knowledgeMapRelatedValues, knowledgeMapSkills, selectedKnowledgeSkillId),
+    [knowledgeMapRelatedValues, knowledgeMapSkills, selectedKnowledgeSkillId],
   );
   const compassCategories = useMemo(
     () => safeCompassCategories(activity.config.compass ?? activity.config.categories),
@@ -503,31 +526,69 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
   );
   const hasReflectionResults = isVisualReflection && (reflectionCategories.length > 0 || reflectionSkills.length > 0);
 
+  const communityForumComplete = useMemo(() => {
+    if (!communityExpectations.trim()) return false;
+    if (communityForumCategories.length === 0) return false;
+    return communityForumCategories.every((category) => {
+      const row = communityForumResponses[category.id] ?? emptyCommunityForumAnswers();
+      return COMMUNITY_FORUM_FIELDS.every((field) => row[field.key]?.trim());
+    });
+  }, [communityExpectations, communityForumCategories, communityForumResponses]);
+
+  const knowledgeMapComplete = useMemo(() => {
+    const textOk = [
+      knowledgeMapValue.expectations,
+      knowledgeMapValue.definition_and_goal,
+      knowledgeMapValue.governing_principles,
+      knowledgeMapValue.mature_behaviors,
+      knowledgeMapValue.improvement_after_applying,
+    ].every((text) => text.trim().length >= 3);
+    return textOk
+      && Boolean(knowledgeMapValue.skill_id)
+      && Boolean(knowledgeMapValue.applied_context);
+  }, [knowledgeMapValue]);
+
+  // Reset last-page gate when switching activities / leaving visual mode.
+  useEffect(() => {
+    if (!isVisualCommunityForum && !isVisualKnowledgeMap) {
+      setVisualOnLastPage(true);
+      return;
+    }
+    setVisualOnLastPage(false);
+  }, [activity.id, isVisualCommunityForum, isVisualKnowledgeMap]);
+
   useEffect(() => {
     if (!isVisualReflection) return;
     setVisualReflectionText(typeof value.text === 'string' ? value.text : '');
   }, [isVisualReflection, value.text]);
 
+  const valueKey = JSON.stringify(value);
+
   useEffect(() => {
     if (!isVisualGuidedReading) return;
     setGuidedReadingResponses(initialGuidedReadingResponses(value, guidedReadingPrompts));
-  }, [isVisualGuidedReading, value, guidedReadingPrompts]);
+    // valueKey: only re-seed when server content actually changes (polling / refresh).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVisualGuidedReading, valueKey, guidedReadingPrompts]);
 
   useEffect(() => {
     if (!isVisualCommunityForum) return;
     setCommunityExpectations(typeof value.community_expectations === 'string' ? value.community_expectations : '');
     setCommunityForumResponses(initialCommunityForumResponses(value, communityForumCategories));
-  }, [isVisualCommunityForum, value, communityForumCategories]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVisualCommunityForum, valueKey, communityForumCategories]);
 
   useEffect(() => {
     if (!isVisualKnowledgeMap) return;
     setKnowledgeMapValue(initialKnowledgeMapValue(value));
-  }, [isVisualKnowledgeMap, value]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVisualKnowledgeMap, valueKey]);
 
   useEffect(() => {
     if (!isVisualCompass) return;
     setCompassValue(initialCompassValue(value, compassCategories));
-  }, [isVisualCompass, value, compassCategories]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isVisualCompass, valueKey, compassCategories]);
 
   const saveVisualReflection = async () => {
     setVisualReflectionSaving(true);
@@ -678,9 +739,14 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
   const updateKnowledgeMapField = (field: keyof KnowledgeMapVisualValue, text: string) => {
     setKnowledgeMapValue(prev => {
       if (field !== 'skill_id') return { ...prev, [field]: text };
-      const nextSkillId = text ? Number(text) : null;
-      const selectedRelatedValue = knowledgeMapRelatedValues.find(item => String(item.id) === prev.related_value_id);
-      const keepRelatedValue = !selectedRelatedValue || selectedRelatedValue.skill_id == null || selectedRelatedValue.skill_id === nextSkillId;
+      // Drop a chosen value the new skill no longer offers — a domain-wide value
+      // from the old domain included, or it stays selected but unlisted.
+      const keepRelatedValue = relatedValueStillValid(
+        knowledgeMapRelatedValues,
+        knowledgeMapSkills,
+        prev.related_value_id,
+        text ? Number(text) : null,
+      );
       return { ...prev, skill_id: text, related_value_id: keepRelatedValue ? prev.related_value_id : '' };
     });
   };
@@ -831,11 +897,17 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
       )}
 
       {renderVisual ? (
+        <>
         <ActivityVisualCanvas
           layout={activity.visual_layout}
           activityType={activity.type}
           status={status}
           assessmentAction={assessmentAction}
+          onStationChange={
+            isVisualCommunityForum || isVisualKnowledgeMap
+              ? handleVisualStationChange
+              : undefined
+          }
           reflectionField={isVisualReflection ? {
             value: visualReflectionText,
             onChange: setVisualReflectionText,
@@ -942,7 +1014,7 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
                   readOnly,
                   options: compassCategories.map(category => ({
                     value: String(category.category_id),
-                    label: `${category.name_ar}${category.score_percentage != null ? ` ${Math.round(category.score_percentage)}%` : ''}`,
+                    label: compassCategoryLabel(category),
                   })),
                 },
                 {
@@ -990,6 +1062,13 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
               ]
             : undefined}
         />
+        {/* Visual canvas replaces AttendanceStep — keep workshop materials below it. */}
+        {activity.type === 'attendance_workshop' && (
+          <div className="mt-4">
+            <JourneyWorkshopMaterials />
+          </div>
+        )}
+        </>
       ) : Component ? (
         <Component
           config={activity.config}
@@ -1073,7 +1152,12 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
           <Button
             type="button"
             onClick={submitVisualCommunityForum}
-            disabled={communityForumSaving || communityForumSubmitting}
+            disabled={
+              communityForumSaving
+              || communityForumSubmitting
+              || !visualOnLastPage
+              || !communityForumComplete
+            }
             className="flex-1"
           >
             {communityForumSubmitting ? 'جارٍ الإرسال...' : 'إرسال للمراجعة'}
@@ -1095,7 +1179,12 @@ export function ActivityRenderer({ activity, submission, onRefresh, assessmentAc
           <Button
             type="button"
             onClick={submitVisualKnowledgeMap}
-            disabled={knowledgeMapSaving || knowledgeMapSubmitting}
+            disabled={
+              knowledgeMapSaving
+              || knowledgeMapSubmitting
+              || !visualOnLastPage
+              || !knowledgeMapComplete
+            }
             className="flex-1"
           >
             {knowledgeMapSubmitting ? 'جارٍ الإرسال...' : 'إرسال للمراجعة'}

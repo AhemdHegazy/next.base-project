@@ -45,7 +45,7 @@ export function MarkdownField({
           onChange={(e) => onChange(e.target.value)}
           className="resize-y min-h-[200px] font-mono text-sm leading-relaxed"
         />
-        <p className="text-xs text-muted-foreground mt-2">
+        <p className="text-xs text-muted-foreground pt-2mt-2">
           يمكنك استخدام **نص عريض**، *مائل*، قوائم، وعناوين بصيغة Markdown.
         </p>
       </TabsContent>

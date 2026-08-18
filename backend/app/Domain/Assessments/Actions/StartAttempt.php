@@ -20,7 +20,7 @@ class StartAttempt
             'status'        => 'in_progress',
         ])->exists()) {
             throw new HttpResponseException(
-                Response::json(['success' => false, 'error' => ['message' => 'لديك اختبار قيد التقدم بالفعل']], 409)
+                Response::json(['success' => false, 'error' => ['message' => 'لديك قياس قيد التقدم بالفعل']], 409)
             );
         }
 
@@ -32,7 +32,7 @@ class StartAttempt
             ($assign->ends_at   !== null && $assign->ends_at->lt($now))
         ) {
             throw new HttpResponseException(
-                Response::json(['success' => false, 'error' => ['message' => 'الاختبار غير متاح حالياً']], 422)
+                Response::json(['success' => false, 'error' => ['message' => 'القياس غير متاح حالياً']], 422)
             );
         }
 
@@ -59,7 +59,7 @@ class StartAttempt
             'status'        => 'in_progress',
         ])->exists()) {
             throw new HttpResponseException(
-                Response::json(['success' => false, 'error' => ['message' => 'لديك اختبار قيد التقدم بالفعل']], 409)
+                Response::json(['success' => false, 'error' => ['message' => 'لديك قياس قيد التقدم بالفعل']], 409)
             );
         }
 
@@ -82,7 +82,7 @@ class StartAttempt
 
         if (! $matches) {
             throw new HttpResponseException(
-                Response::json(['success' => false, 'error' => ['message' => 'غير مصرح لك بهذا الاختبار']], 403)
+                Response::json(['success' => false, 'error' => ['message' => 'غير مصرح لك بهذا القياس']], 403)
             );
         }
     }

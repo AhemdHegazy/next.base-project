@@ -69,7 +69,7 @@ const STATUS_BG: Record<string, string> = {
 };
 
 const TYPE_LABEL: Record<string, string> = {
-  attendance: 'حضور', reflection: 'تأمل', reflection_ambassador: 'تأمل — مجالس السفراء',
+  attendance: 'حضور', attendance_workshop: 'حضور ورشة', reflection: 'تأمل', reflection_ambassador: 'تأمل — مجالس السفراء',
   reflection_space: 'تأمل — مساحات التأمل', guided_reading: 'قراءة موجهة',
   skill_plan: 'خطة مهارية', community_forum: 'مجتمع التطبيق', knowledge_map: 'خريطة المعرفة',
   compass: 'البوصلة', assessment: 'قياس', assessment_pre: 'قياس قبلي', assessment_post: 'قياس بعدي',
@@ -85,7 +85,7 @@ function StepCard({ step }: { step: JourneyStepRow }) {
       {STATUS_ICON[status as keyof typeof STATUS_ICON] ?? STATUS_ICON.not_started}
       <div className="flex-1 min-w-0">
         <p className="font-medium text-sm">{step.title_ar}</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground pt-2">
           {TYPE_LABEL[step.type] ?? step.type}
           {step.grade_upper != null && ` · حتى ${step.grade_upper} نقطة`}
         </p>
@@ -137,9 +137,9 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
         <div>
           <h2 className="text-xl font-bold">{data.student.name}</h2>
           {data.journey && (
-            <p className="text-xs text-muted-foreground mt-0.5">{data.journey.title_ar}</p>
+            <p className="text-xs text-muted-foreground pt-2mt-0.5">{data.journey.title_ar}</p>
           )}
-          <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">
+          <p className="text-sm text-muted-foreground mt-1">
             {data.earned} / {data.total_points} نقطة
           </p>
         </div>
@@ -148,7 +148,7 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
           <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
             <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(pct, 100)}%` }} />
           </div>
-          <p className="text-xs text-muted-foreground text-left">{pct}%</p>
+          <p className="text-xs text-muted-foreground pt-2text-left">{pct}%</p>
         </div>
 
         {passport && (passport.has_passport || passport.has_badge) && (
@@ -164,7 +164,7 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
             {passport.has_badge && (
               <Chip
                 icon={<Medal className="h-3.5 w-3.5" />}
-                label="بادج المعرفة بمهارات المستقبل"
+                label="شارة المعرفة بمهارات المستقبل"
                 href={passport.badge_url}
                 className="bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-500"
               />
@@ -198,7 +198,7 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
                 <div className="flex-1">
                   <p className="font-bold">{phase.title_ar}</p>
                   {phase.duration_hours != null && (
-                    <p className="text-xs text-muted-foreground">{phase.duration_hours} ساعة</p>
+                    <p className="text-xs text-muted-foreground pt-2">{phase.duration_hours} ساعة</p>
                   )}
                 </div>
                 <span className="text-sm text-muted-foreground shrink-0">
@@ -225,10 +225,10 @@ export function StudentJourneyProgress({ data }: { data: StudentJourneyData }) {
                           <div className="flex-1">
                             <p className="font-semibold text-sm">{station.title_ar}</p>
                             {station.duration_hours != null && (
-                              <p className="text-xs text-muted-foreground">{station.duration_hours} ساعة</p>
+                              <p className="text-xs text-muted-foreground pt-2">{station.duration_hours} ساعة</p>
                             )}
                           </div>
-                          <span className="text-xs text-muted-foreground shrink-0">
+                          <span className="text-xs text-muted-foreground pt-2shrink-0">
                             {stApproved} / {station.steps.length}
                           </span>
                         </button>

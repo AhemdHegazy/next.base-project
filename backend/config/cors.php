@@ -22,6 +22,7 @@ return [
     'allowed_origins' => array_filter([
         'http://localhost:5173',
         'http://localhost:8080',
+        'http://localhost:8081',
         'https://socitiesfutureskills.com',
         'https://portal.socitiesfutureskills.com',
         'http://localhost:3000',
@@ -32,9 +33,11 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    'exposed_headers' => ['Content-Disposition', 'Content-Type', 'Content-Length'],
 
-    'max_age' => 0,
+    // Cache preflights so OPTIONS + GET don't race on PHP's single-threaded
+    // `artisan serve` (Max-Age 0 forced a preflight on every binary fetch).
+    'max_age' => 3600,
 
     'supports_credentials' => false,
 ];

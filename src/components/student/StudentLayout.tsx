@@ -1,14 +1,17 @@
 import { ElementType, ReactNode, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  Award,
   LayoutDashboard,
   Map,
   LogOut,
   ChevronLeft,
   ChevronRight,
   Library,
+  BookOpen,
   BadgeCheck,
   Trophy,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -20,6 +23,7 @@ import { identityThemeClass, studentRoleLabel } from '@/lib/identity-theme';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { UserMenu } from '@/components/shared/UserMenu';
 import { NotificationBell } from '@/components/shared/NotificationBell';
+import { ChatButton } from '@/components/chat/ChatButton';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
 import { TourReplayButton } from '@/components/onboarding/TourReplayButton';
 import { CelebrationHost } from '@/components/student/CelebrationHost';
@@ -44,9 +48,11 @@ const navSections: { label: string; items: NavItem[] }[] = [
   { label: 'رحلتي', items: [
     { icon: Map, label: 'الرحلة', path: '/journey', tour: 'nav-journey' },
     { icon: Trophy, label: 'الاحتفاءات', path: '/achievements', tour: 'nav-achievements' },
+    { icon: MessageCircle, label: 'المحادثات', path: '/messages', tour: 'nav-messages' },
   ]},
   { label: 'المرفقات المساندة', items: [
     { icon: Library, label: 'المادة الإثرائية', path: '/workshops', tour: 'nav-workshops' },
+    { icon: BookOpen, label: 'دليل الاستخدام', path: '/docs', tour: 'nav-docs' },
   ]},
 ];
 
@@ -234,6 +240,9 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
               <span data-tour="tour-theme" className="inline-flex shrink-0">
                 <ThemeToggle />
               </span>
+              <span data-tour="tour-chat" className="inline-flex shrink-0">
+                <ChatButton />
+              </span>
               <span data-tour="tour-notifications" className="inline-flex shrink-0">
                 <NotificationBell />
               </span>
@@ -258,18 +267,20 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
                       <TooltipContent>جواز المعرفة</TooltipContent>
                     </Tooltip>
                   )}
-                  {hasBadge && badgeUrl && (
+                  {hasBadge && (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <button
                           onClick={() => navigate(achievementsHref)}
-                          aria-label="بادج المعرفة بمهارات المستقبل"
-                          className="hidden sm:block h-8 w-8 shrink-0 rounded-md overflow-hidden border shadow-sm"
+                          aria-label="شارة المعرفة بمهارات المستقبل"
+                          className="hidden sm:flex h-8 w-8 shrink-0 items-center justify-center rounded-md overflow-hidden border shadow-sm bg-amber-50"
                         >
-                          <img src={badgeUrl} alt="بادج المعرفة بمهارات المستقبل" className="h-full w-full object-cover" />
+                          {badgeUrl
+                            ? <img src={badgeUrl} alt="شارة المعرفة بمهارات المستقبل" className="h-full w-full object-cover" />
+                            : <Award className="h-4 w-4 text-amber-600" />}
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent>بادج المعرفة بمهارات المستقبل</TooltipContent>
+                      <TooltipContent>شارة المعرفة بمهارات المستقبل</TooltipContent>
                     </Tooltip>
                   )}
                 </TooltipProvider>
@@ -299,7 +310,7 @@ export function StudentLayout({ children, title, hideTitle, flush }: StudentLayo
         </main>
 
         <footer className="border-t border-border py-5  px-6">
-          <p className="text-xs text-muted-foreground text-center">
+          <p className="text-xs text-muted-foreground pt-2text-center">
             © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المعرفة بمهارات المستقبل
           </p>
         </footer>

@@ -224,7 +224,7 @@ Criteria: عادي = إجابة محدودة; مؤثر = تدخلات واقعي
 
 ### Student view
 - Card shows assessment title + estimated duration.
-- "ابدأ الاختبار" button → launches existing `AssessmentAttempt` flow (existing student assessment UI).
+- "ابدأ القياس" button → launches existing `AssessmentAttempt` flow (existing student assessment UI).
 - On attempt completion: step auto-approves, grade_awarded = 10, card shows checkmark.
 - For البعدي: after approval, passport eligibility check fires automatically.
 

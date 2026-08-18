@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Youtube, Mic, FileText, Image as ImageIcon, BookOpen,
@@ -9,78 +9,140 @@ import { StudentLayout } from '@/components/student/StudentLayout';
 import { studentApi } from '@/services/studentApiService';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { AudioPlayer } from '@/components/ui/audio-player';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  CategoryChip, CategoryFolderTabs, buildFolderTabs, filterByFolder,
+  type CategoryFilter,
+} from '@/components/workshops/CategoryFolderTabs';
 import { cn } from '@/lib/utils';
-import { RESOURCE_TYPE_LABELS, type ResourceType, type SupportingResource } from '@/types/resource';
+import {
+  RESOURCE_TYPE_LABELS,
+  type ResourceCategory, type ResourceType, type SupportingResource,
+} from '@/types/resource';
 
-const TYPE_ICON: Record<ResourceType, React.ElementType> = {
-  video_youtube: Youtube,
-  podcast:       Mic,
-  image:         ImageIcon,
-  pdf:           FileText,
-  article:       BookOpen,
-  study:         FileText,
-  link:          LinkIcon,
+type FileUrlPayload = {
+  url?: string | null;
+  base64?: string | null;
+  mime?: string | null;
 };
 
+type FileUrlResponse = { data?: FileUrlPayload } | FileUrlPayload;
+
+export type WorkshopsBrowseApi = {
+  list: () => Promise<{ data: unknown }>;
+  fileUrl: (id: number) => Promise<FileUrlResponse>;
+};
+
+const WorkshopsBrowseApiContext = createContext<WorkshopsBrowseApi | null>(null);
+
+function useWorkshopsBrowseApi(): WorkshopsBrowseApi {
+  const api = useContext(WorkshopsBrowseApiContext);
+  if (!api) throw new Error('WorkshopsBrowseApiContext missing');
+  return api;
+}
+
+const TYPE_ICON: Record<ResourceType, React.ElementType> = {
+  video_youtube:    Youtube,
+  podcast:          Mic,
+  image:            ImageIcon,
+  pdf:              FileText,
+  article:          BookOpen,
+  study:            FileText,
+  link:             LinkIcon,
+  journey_workshop: FileText,
+};
+
+/** When Vite proxies /api, prefer a same-origin path so PDF fetch skips CORS. */
+function toSameOriginApiUrl(absoluteOrPath: string): string {
+  const apiBase = import.meta.env.VITE_LARAVEL_API_BASE_URL as string | undefined;
+  if (!apiBase?.startsWith('/')) return absoluteOrPath;
+  try {
+    const u = new URL(absoluteOrPath, window.location.origin);
+    return `${u.pathname}${u.search}`;
+  } catch {
+    return absoluteOrPath;
+  }
+}
+
+/** Decode API-inlined base64 into an application/pdf blob URL. */
+function base64ToPdfBlobUrl(base64: string, mime = 'application/pdf'): string {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: mime || 'application/pdf' }));
+}
+
 /**
- * Renders a PDF inline. The public /storage URL is cross-origin (backend :8000 vs
- * SPA :8080), and browsers download — rather than display — a cross-origin PDF in
- * an iframe. So we fetch the file through the API (which carries CORS + auth) as a
- * blob and point the iframe at a same-origin blob: URL, which the browser renders
- * in place. The download button saves that same blob; a direct-link fallback
- * covers a failed fetch.
+ * Renders a PDF inline.
+ *
+ * Prefer base64 from the JSON API (IDM intercepts application/pdf streams and
+ * returns 204). Fall back to a same-origin signed URL in an object/iframe for
+ * larger files. Never fetch the PDF binary with Authorization — that races a
+ * CORS preflight on `artisan serve`.
  */
 function PdfViewer({ resourceId, fileUrl, title }: { resourceId: number; fileUrl: string; title: string }) {
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const api = useWorkshopsBrowseApi();
+  const [embedUrl, setEmbedUrl] = useState<string | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const filenameRef = useRef('file.pdf');
 
   useEffect(() => {
     let cancelled = false;
     let created: string | null = null;
     setState('loading');
-    setBlobUrl(null);
+    setEmbedUrl(null);
 
-    studentApi.supportingResources.file(resourceId)
-      .then(({ blob, filename }) => {
+    api.fileUrl(resourceId)
+      .then((res) => {
         if (cancelled) return;
-        filenameRef.current = filename || `${title}.pdf`;
-        created = URL.createObjectURL(blob);
-        setBlobUrl(created);
-        setState('ready');
+        const payload = (('data' in res && res.data) ? res.data : res) as FileUrlPayload;
+        if (payload.base64) {
+          created = base64ToPdfBlobUrl(payload.base64, payload.mime ?? 'application/pdf');
+          setEmbedUrl(created);
+          setState('ready');
+          return;
+        }
+        if (payload.url) {
+          setEmbedUrl(toSameOriginApiUrl(payload.url));
+          setState('ready');
+          return;
+        }
+        throw new Error('missing file payload');
       })
       .catch(() => { if (!cancelled) setState('error'); });
 
-    return () => { cancelled = true; if (created) URL.revokeObjectURL(created); };
-  }, [resourceId, title]);
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [api, resourceId]);
 
-  const download = () => {
-    if (!blobUrl) return;
-    const a = document.createElement('a');
-    a.href = blobUrl;
-    a.download = filenameRef.current;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  };
+  const openHref = embedUrl ?? fileUrl;
+  const canDownload = !!embedUrl?.startsWith('blob:');
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={download} disabled={!blobUrl}>
-          <Download className="h-4 w-4 ml-1" />
-          تحميل
-        </Button>
-        {blobUrl && (
-          <Button variant="outline" size="sm" asChild>
-            <a href={blobUrl} target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="h-4 w-4 ml-1" />
-              فتح في تبويب جديد
-            </a>
-          </Button>
+        {openHref && (
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <a
+                href={openHref}
+                {...(canDownload ? { download: `${title || 'file'}.pdf` } : { target: '_blank', rel: 'noopener noreferrer' })}
+              >
+                <Download className="h-4 w-4 ml-1" />
+                تحميل
+              </a>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <a href={openHref} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="h-4 w-4 ml-1" />
+                فتح في تبويب جديد
+              </a>
+            </Button>
+          </>
         )}
       </div>
 
@@ -92,10 +154,13 @@ function PdfViewer({ resourceId, fileUrl, title }: { resourceId: number; fileUrl
       )}
 
       {state === 'error' && (
-        <div className="rounded-lg border bg-muted/30 p-6 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+        <div className="rounded-lg border bg-muted/30 p-6 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground text-center">
           <p>تعذّر تحميل الملف داخل الصفحة.</p>
+          <p className="text-xs max-w-sm">
+            إن كان مثبتاً لديك Internet Download Manager (IDM)، عطّل تكامل المتصفح لهذا الموقع ثم أعد المحاولة.
+          </p>
           <Button variant="outline" size="sm" asChild>
-            <a href={fileUrl} target="_blank" rel="noopener noreferrer">
+            <a href={openHref} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="h-4 w-4 ml-1" />
               فتح الملف مباشرة
             </a>
@@ -103,8 +168,13 @@ function PdfViewer({ resourceId, fileUrl, title }: { resourceId: number; fileUrl
         </div>
       )}
 
-      {state === 'ready' && blobUrl && (
-        <iframe src={blobUrl} title={title} className="w-full rounded-lg border bg-white" style={{ height: '75vh', border: 0 }} />
+      {state === 'ready' && embedUrl && (
+        <iframe
+          src={`${embedUrl}#view=FitH`}
+          title={title}
+          className="w-full rounded-lg border bg-white"
+          style={{ height: '75vh', border: 0 }}
+        />
       )}
     </div>
   );
@@ -222,7 +292,7 @@ function ImageGallery({ images }: { images: LightboxImage[] }) {
                 images.length === 1 ? 'max-h-[60vh] object-contain bg-muted' : 'h-40',
               )}
             />
-            {img.caption && <p className="text-xs text-muted-foreground mt-1">{img.caption}</p>}
+            {img.caption && <p className="text-xs text-muted-foreground pt-2mt-1">{img.caption}</p>}
           </button>
         ))}
       </div>
@@ -235,6 +305,52 @@ function ImageGallery({ images }: { images: LightboxImage[] }) {
       />
     </>
   );
+}
+
+/**
+ * A podcast is one of four things, decided server-side in `podcast_kind`: an uploaded file,
+ * a direct audio link, a framable platform page, or a link we can only offer to open.
+ * `podcast_kind` is absent on responses cached from before that field existed, so the source
+ * is re-derived here from the fields that have always been present.
+ */
+function PodcastContent({ r }: { r: SupportingResource }) {
+  const kind = r.podcast_kind ?? (r.file_url ? 'file' : r.url ? 'link' : null);
+
+  if (kind === 'file' && r.file_url) {
+    return <AudioPlayer src={r.file_url} />;
+  }
+
+  if (kind === 'audio_url' && r.url) {
+    return <AudioPlayer src={r.url} />;
+  }
+
+  if (kind === 'embed' && r.podcast_embed_url) {
+    return (
+      <div className="rounded-lg overflow-hidden border bg-muted/40">
+        <iframe
+          src={r.podcast_embed_url}
+          title={r.title_ar}
+          loading="lazy"
+          allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"
+          className="w-full"
+          style={{ height: '232px', border: 0 }}
+        />
+      </div>
+    );
+  }
+
+  if (r.url) {
+    return (
+      <Button variant="outline" className="w-full gap-2" asChild>
+        <a href={r.url} target="_blank" rel="noopener noreferrer">
+          <ExternalLink className="h-4 w-4" />
+          فتح البودكاست
+        </a>
+      </Button>
+    );
+  }
+
+  return null;
 }
 
 /** The full body of one resource — the part hidden on the card and shown in the dialog. */
@@ -253,23 +369,11 @@ function ResourceContent({ r }: { r: SupportingResource }) {
         </div>
       )}
 
-      {(r.type === 'pdf' || r.type === 'study') && r.file_url && (
+      {(r.type === 'pdf' || r.type === 'study' || r.type === 'journey_workshop') && r.file_url && (
         <PdfViewer resourceId={r.id} fileUrl={r.file_url} title={r.title_ar} />
       )}
 
-      {r.type === 'podcast' && (
-        <>
-          {r.is_podcast_external && r.url ? (
-            <div className="rounded-lg overflow-hidden border bg-muted/40 p-4">
-              <iframe src={r.url} title={r.title_ar} className="w-full" style={{ height: '180px', border: 0 }} />
-            </div>
-          ) : r.file_url ? (
-            <audio controls className="w-full" src={r.file_url}>
-              متصفحك لا يدعم تشغيل الصوت.
-            </audio>
-          ) : null}
-        </>
-      )}
+      {r.type === 'podcast' && <PodcastContent r={r} />}
 
       {r.type === 'image' && (
         <ImageGallery
@@ -285,7 +389,7 @@ function ResourceContent({ r }: { r: SupportingResource }) {
         <MarkdownPreview source={r.body_markdown} />
       )}
 
-      {r.type === 'link' && r.url && (
+      {(r.type === 'link' || (r.type === 'journey_workshop' && r.url && !r.file_url)) && r.url && (
         <Button variant="outline" className="w-full gap-2" asChild>
           <a href={r.url} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="h-4 w-4" />
@@ -315,7 +419,8 @@ function ResourceCard({ r, onOpen }: { r: SupportingResource; onOpen: () => void
           <h3 className="font-semibold truncate">{r.title_ar}</h3>
           <Badge variant="outline" className="text-xs shrink-0">{RESOURCE_TYPE_LABELS[r.type] ?? r.type}</Badge>
         </div>
-        {r.title_en && <p className="text-xs text-muted-foreground truncate">{r.title_en}</p>}
+        {r.title_en && <p className="text-xs text-muted-foreground pt-2truncate">{r.title_en}</p>}
+        {r.category && <CategoryChip category={r.category} className="mt-1.5" />}
         {r.description_ar && (
           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{r.description_ar}</p>
         )}
@@ -350,7 +455,7 @@ function ResourceDetailDialog({ resource, onClose }: { resource: SupportingResou
             </DialogHeader>
 
             {resource.description_ar && (
-              <p className="text-sm text-muted-foreground -mt-1">{resource.description_ar}</p>
+              <p className="text-sm text-muted-foreground mt-3">{resource.description_ar}</p>
             )}
 
             <ResourceContent r={resource} />
@@ -384,38 +489,51 @@ function MarkdownPreview({ source }: { source: string }) {
   );
 }
 
-export default function StudentWorkshopsPage() {
+export function WorkshopsBrowse({ api }: { api: WorkshopsBrowseApi }) {
   const [items, setItems] = useState<SupportingResource[]>([]);
+  const [categories, setCategories] = useState<ResourceCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<ResourceType | 'all'>('all');
+  const [catFilter, setCatFilter] = useState<CategoryFilter>('all');
   const [selected, setSelected] = useState<SupportingResource | null>(null);
 
   const load = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await studentApi.supportingResources.list();
-      const data = (res.data as { data: SupportingResource[] }).data
-        ?? (res.data as unknown as SupportingResource[]);
+      const res = await api.list();
+      const payload = res.data as { data?: SupportingResource[]; categories?: ResourceCategory[] };
+      const data = payload.data ?? (res.data as unknown as SupportingResource[]);
       setItems(Array.isArray(data) ? data : []);
+      setCategories(Array.isArray(payload.categories) ? payload.categories : []);
     } catch {
       toast.error('فشل تحميل المادة الإثرائية');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [api]);
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = filter === 'all' ? items : items.filter(i => i.type === filter);
-  const types = Array.from(new Set(items.map(i => i.type)));
+  // Folder first, then type — so the type pills always describe the open folder.
+  const inFolder = filterByFolder(items, catFilter);
+  const filtered = filter === 'all' ? inFolder : inFolder.filter(i => i.type === filter);
+  const types = Array.from(new Set(inFolder.map(i => i.type)));
+
+  // Every domain gets a tab here, empty or not, so the folders keep fixed positions.
+  const folderTabs = buildFolderTabs(items, categories);
+
+  // A type selected in one folder would leave the next one looking empty.
+  const selectFolder = (folder: CategoryFilter) => { setCatFilter(folder); setFilter('all'); };
 
   return (
-    <StudentLayout>
+    <WorkshopsBrowseApiContext.Provider value={api}>
       <div className="space-y-6" dir="rtl">
         <div>
           <h1 className="text-2xl font-bold">المادة الإثرائية والمرفقات المساندة</h1>
           <p className="text-muted-foreground text-sm mt-1">محتوى إضافي يدعم رحلتك المهارية</p>
         </div>
+
+        <CategoryFolderTabs tabs={folderTabs} value={catFilter} onChange={selectFolder} />
 
         {types.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -424,7 +542,7 @@ export default function StudentWorkshopsPage() {
               variant={filter === 'all' ? 'default' : 'outline'}
               onClick={() => setFilter('all')}
             >
-              الكل ({items.length})
+              الكل ({inFolder.length})
             </Button>
             {types.map(t => (
               <Button
@@ -434,7 +552,7 @@ export default function StudentWorkshopsPage() {
                 onClick={() => setFilter(t)}
               >
                 {RESOURCE_TYPE_LABELS[t]}
-                <span className="mr-2 text-xs opacity-70">({items.filter(i => i.type === t).length})</span>
+                <span className="mr-2 text-xs opacity-70">({inFolder.filter(i => i.type === t).length})</span>
               </Button>
             ))}
           </div>
@@ -457,6 +575,19 @@ export default function StudentWorkshopsPage() {
       </div>
 
       <ResourceDetailDialog resource={selected} onClose={() => setSelected(null)} />
+    </WorkshopsBrowseApiContext.Provider>
+  );
+}
+
+const studentWorkshopsApi: WorkshopsBrowseApi = {
+  list: () => studentApi.supportingResources.list(),
+  fileUrl: (id) => studentApi.supportingResources.fileUrl(id),
+};
+
+export default function StudentWorkshopsPage() {
+  return (
+    <StudentLayout>
+      <WorkshopsBrowse api={studentWorkshopsApi} />
     </StudentLayout>
   );
 }

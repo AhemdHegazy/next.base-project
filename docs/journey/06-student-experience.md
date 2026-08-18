@@ -2,6 +2,17 @@
 
 > Previous: [05-admin-experience](05-admin-experience.md) | Next: [07-teacher-experience](07-teacher-experience.md)
 
+> **Screens:** the ASCII mockups below are the original design intent. For screenshots of
+> what actually shipped, see [`../screens/student.md`](../screens/student.md) — 40 annotated
+> student screens with routes, UI elements and the components that render them.
+> Quick links: [dashboard](../screens/student.md#s01) ·
+> [journey map](../screens/student.md#s02) ·
+> [journey list](../screens/student.md#s04) ·
+> [activity states](../screens/student.md#s05) ·
+> [assessment](../screens/student.md#s10) ·
+> [credential celebration](../screens/student.md#s31) ·
+> [passport](../screens/student.md#s33)
+
 ---
 
 ## 1. Journey Entry Point
@@ -174,7 +185,7 @@ Card linking to the existing assessment UI:
 ⏱ المدة المتوقعة: 60 دقيقة
 📋 عدد الأسئلة: 50 سؤال
 
-[ابدأ الاختبار الآن]
+[ابدأ القياس الآن]
 ```
 
 On click: student enters the existing `AssessmentAttempt` flow (unchanged).  

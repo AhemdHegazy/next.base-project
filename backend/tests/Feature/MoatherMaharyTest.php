@@ -24,7 +24,7 @@ test('passport eligibility uses absolute point thresholds (no percentage)', func
     $student = User::factory()->student()->create();
 
     $journey = Journey::create([
-        'title_ar'           => 'رحلة اختبار',
+        'title_ar'           => 'رحلة قياس',
         'title_en'           => 'Test Journey',
         'is_active'          => true,
         'passport_threshold' => 50,
@@ -47,7 +47,7 @@ test('passport eligibility uses absolute point thresholds (no percentage)', func
     $step = Activity::create([
         'journey_id'   => $journey->id,
         'station_id'   => $station->id,
-        'title_ar'     => 'خطوة اختبار',
+        'title_ar'     => 'خطوة قياس',
         'title_en'     => 'Test step',
         'type'         => 'reflection',
         'is_active'    => true,
@@ -287,7 +287,7 @@ test('admin can upsert a passport design', function () {
 
     $journey  = Journey::create(['title_ar' => 'ر', 'title_en' => 'J', 'is_active' => true]);
     $category = Category::firstOrCreate(
-        ['name_ar' => 'مجال اختبار'],
+        ['name_ar' => 'مجال قياس'],
         ['name_en' => 'Test Domain', 'order' => 99, 'weight' => 1],
     );
 

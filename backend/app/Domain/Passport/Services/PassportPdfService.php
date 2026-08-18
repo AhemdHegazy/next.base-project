@@ -110,29 +110,43 @@ class PassportPdfService
     /**
      * Resolve and assign the badge image path (from PassportDesign) to the record.
      * Badge is a static per-category image — no PDF rendering involved.
+     *
+     * Prefer the passport's own category design; if that row has no badge image
+     * yet (admin hasn't uploaded one), fall back to any other design on the
+     * same journey that does — otherwise has_badge students get a chip with
+     * nothing to show or download.
      */
     public function resolveBadge(PassportRecord $record): ?string
     {
-        if (!$record->category_id) {
-            return null;
-        }
-
         $journey = Journey::where('is_active', true)->first();
-        if (!$journey) {
+        if (! $journey) {
             return null;
         }
 
-        $design = PassportDesign::where('journey_id', $journey->id)
-            ->where('category_id', $record->category_id)
-            ->first();
+        $path = null;
 
-        if ($design?->badge_image_path) {
-            $record->update(['badge_path' => $design->badge_image_path]);
-
-            return $design->badge_image_path;
+        if ($record->category_id) {
+            $path = PassportDesign::where('journey_id', $journey->id)
+                ->where('category_id', $record->category_id)
+                ->value('badge_image_path');
         }
 
-        return null;
+        if (! $path) {
+            $path = PassportDesign::where('journey_id', $journey->id)
+                ->whereNotNull('badge_image_path')
+                ->orderBy('id')
+                ->value('badge_image_path');
+        }
+
+        if (! $path) {
+            return null;
+        }
+
+        if ($record->badge_path !== $path) {
+            $record->update(['badge_path' => $path]);
+        }
+
+        return $path;
     }
 
     private function makePdf(): Mpdf

@@ -158,7 +158,7 @@ export default function AssessmentsPage() {
       setMeta(payload.meta);
     } catch (err) {
       console.error(err);
-      toast.error('فشل تحميل الاختبارات');
+      toast.error('فشل تحميل قياس المهارات');
     } finally { setLoading(false); }
   }, [page, search, perPage, filterActive]);
 
@@ -198,11 +198,11 @@ export default function AssessmentsPage() {
     setSaving(true);
     try {
       await adminApi.assessments.create(payload);
-      toast.success('تمت إضافة الاختبار');
+      toast.success('تمت إضافة القياس');
       setCreating(false); await load();
     } catch (err) {
       console.error(err);
-      handleFormError(err, setFieldErrors, 'فشل إضافة الاختبار');
+      handleFormError(err, setFieldErrors, 'فشل إضافة القياس');
     } finally { setSaving(false); }
   };
 
@@ -212,11 +212,11 @@ export default function AssessmentsPage() {
     setSaving(true);
     try {
       await adminApi.assessments.update(editing.id, payload);
-      toast.success('تم تحديث الاختبار');
+      toast.success('تم تحديث القياس');
       setEditing(null); await load();
     } catch (err) {
       console.error(err);
-      handleFormError(err, setFieldErrors, 'فشل تحديث الاختبار');
+      handleFormError(err, setFieldErrors, 'فشل تحديث القياس');
     } finally { setSaving(false); }
   };
 
@@ -225,11 +225,11 @@ export default function AssessmentsPage() {
     setDeleting(true);
     try {
       await adminApi.assessments.remove(deleteId);
-      toast.success('تم حذف الاختبار');
+      toast.success('تم حذف القياس');
       setDeleteId(null); await load();
     } catch (err) {
       console.error(err);
-      toast.error('فشل حذف الاختبار');
+      toast.error('فشل حذف القياس');
     } finally { setDeleting(false); }
   };
 
@@ -240,7 +240,7 @@ export default function AssessmentsPage() {
       } else {
         await adminApi.assessments.activate(a.id);
       }
-      toast.success(a.is_active ? 'تم تعطيل الاختبار' : 'تم تفعيل الاختبار');
+      toast.success(a.is_active ? 'تم تعطيل القياس' : 'تم تفعيل القياس');
       await load();
     } catch (err) {
       console.error(err);
@@ -267,11 +267,11 @@ export default function AssessmentsPage() {
         ...dupForm,
         title_en: dupForm.title_en || null,
       });
-      toast.success('تم نسخ الاختبار');
+      toast.success('تم نسخ القياس');
       setDuplicating(null); await load();
     } catch (err) {
       console.error(err);
-      handleFormError(err, setDupFieldErrors, 'فشل نسخ الاختبار');
+      handleFormError(err, setDupFieldErrors, 'فشل نسخ القياس');
     } finally { setDupSaving(false); }
   };
 
@@ -450,12 +450,12 @@ export default function AssessmentsPage() {
   );
 
   return (
-    <AdminLayout title="الاختبارات">
+    <AdminLayout title="قياس المهارات">
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <Input
-              placeholder="بحث في الاختبارات..."
+              placeholder="بحث في قياس المهارات..."
               value={search}
               onChange={(e) => { setPage(1); setSearch(e.target.value); }}
               className="w-full sm:w-72"
@@ -477,7 +477,7 @@ export default function AssessmentsPage() {
             <Button variant="outline" size="sm" onClick={handleExport} disabled={items.length === 0}>
               <FileDown className="h-4 w-4 ml-2" /> تصدير Excel
             </Button>
-            <Button onClick={openCreate}><Plus className="h-4 w-4 ml-2" /> إضافة اختبار</Button>
+            <Button onClick={openCreate}><Plus className="h-4 w-4 ml-2" /> إضافة قياس</Button>
           </div>
         </div>
 
@@ -502,7 +502,7 @@ export default function AssessmentsPage() {
                   <AdminShimmer cols={9} rows={4} />
                 ) : items.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center text-muted-foreground py-8">لا توجد اختبارات</TableCell>
+                    <TableCell colSpan={9} className="text-center text-muted-foreground py-8">لا توجد قياسات</TableCell>
                   </TableRow>
                 ) : (
                   items.map((item, idx) => (
@@ -547,7 +547,7 @@ export default function AssessmentsPage() {
                 <div key={i} className="rounded-xl border bg-card animate-pulse h-44" />
               ))
             ) : items.length === 0 ? (
-              <p className="col-span-full text-center text-muted-foreground py-8">لا توجد اختبارات</p>
+              <p className="col-span-full text-center text-muted-foreground py-8">لا توجد قياسات</p>
             ) : (
               items.map((item, idx) => (
                 <div key={item.id} className="rounded-xl border bg-card overflow-hidden admin-row-in flex flex-col" style={{ animationDelay: `${idx * 25}ms` }}>
@@ -594,10 +594,10 @@ export default function AssessmentsPage() {
 
         <Dialog open={creating} onOpenChange={(o) => { if (!o) { setCreating(false); setFieldErrors({}); } }}>
           <DialogContent className="w-full sm:mmmax-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>إضافة اختبار</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>إضافة قياس</DialogTitle></DialogHeader>
             {/* The server seeds the standard scale on create (DefaultAssessmentOptions). */}
             <p className="text-xs text-muted-foreground pt-4">
-              سيتم إنشاء خيارات الإجابة الافتراضية تلقائيًا (إيجابية تصاعدي وسلبية تنازلي — ٥ خيارات لكل منهما)، ويمكنك تعديلها بعد الحفظ من «خيارات الاختبار».
+              سيتم إنشاء خيارات الإجابة الافتراضية تلقائيًا (إيجابية تصاعدي وسلبية تنازلي — ٥ خيارات لكل منهما)، ويمكنك تعديلها بعد الحفظ من «خيارات القياس».
             </p>
             {FormBody()}
             <DialogFooter>
@@ -610,7 +610,7 @@ export default function AssessmentsPage() {
 
         <Dialog open={!!editing} onOpenChange={(o) => { if (!o) { setEditing(null); setFieldErrors({}); } }}>
           <DialogContent className="w-full sm:mmmax-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>تعديل اختبار</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>تعديل قياس</DialogTitle></DialogHeader>
             {FormBody()}
             <DialogFooter>
               <Button onClick={submitUpdate} disabled={saving} className="w-full">
@@ -622,7 +622,7 @@ export default function AssessmentsPage() {
 
         <Dialog open={!!duplicating} onOpenChange={(o) => { if (!o) { setDuplicating(null); setDupFieldErrors({}); } }}>
           <DialogContent className="w-full sm:max-w-lg" style={{ direction: 'rtl' }}>
-            <DialogHeader><DialogTitle>تكرار الاختبار</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle>تكرار القياس</DialogTitle></DialogHeader>
             <div className="space-y-4 mt-4 mb-4">
               <div className="space-y-2">
                 <Label>{arLabel('العنوان')}</Label>
@@ -656,8 +656,8 @@ export default function AssessmentsPage() {
         <AlertDialog open={deleteId !== null} onOpenChange={(o) => !o && setDeleteId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>حذف الاختبار؟</AlertDialogTitle>
-              <AlertDialogDescription>سيُحذف الاختبار مع جميع فئاته وأسئلته. لا يمكن التراجع.</AlertDialogDescription>
+              <AlertDialogTitle>حذف القياس؟</AlertDialogTitle>
+              <AlertDialogDescription>سيُحذف القياس مع جميع فئاته وأسئلته. لا يمكن التراجع.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={deleting}>إلغاء</AlertDialogCancel>
@@ -672,7 +672,7 @@ export default function AssessmentsPage() {
         <Sheet open={!!optAssessment} onOpenChange={(o) => !o && setOptAssessment(null)}>
           <SheetContent side="left" className="w-full sm:max-w-lg overflow-y-auto" style={{ direction: 'rtl' }}>
             <SheetHeader className="text-right">
-              <SheetTitle>خيارات الاختبار — {optAssessment?.title_ar}</SheetTitle>
+              <SheetTitle>خيارات القياس — {optAssessment?.title_ar}</SheetTitle>
             </SheetHeader>
             {optLoading ? (
               <div className="mt-6 space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-12 rounded-lg border bg-muted animate-pulse" />)}</div>

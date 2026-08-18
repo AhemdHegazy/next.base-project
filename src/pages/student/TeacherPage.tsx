@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Mail, MapPin, School } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Mail, MapPin, MessageCircle, School } from 'lucide-react';
 import { StudentLayout } from '@/components/student/StudentLayout';
 import { studentApi } from '@/services/studentApiService';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Teacher {
@@ -15,6 +17,7 @@ interface Teacher {
 export default function StudentTeacherPage() {
   const [teacher, setTeacher] = useState<Teacher | null>(null);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
     studentApi.teacher()
@@ -69,6 +72,11 @@ export default function StudentTeacherPage() {
               <span>{teacher.school.name_ar ?? teacher.school.name_en}</span>
             </div>
           )}
+
+          <Button onClick={() => navigate('/messages')} className="w-full gap-2 mt-1">
+            <MessageCircle className="h-4 w-4" />
+            مراسلة الميسر
+          </Button>
         </CardContent>
       </Card>
     </StudentLayout>

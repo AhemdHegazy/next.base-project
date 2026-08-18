@@ -180,7 +180,7 @@ test('assessment relations exclude domain-scoped options and recommendations', f
     ]);
     Recommendation::create([
         'assessment_id' => $this->asmA->id,
-        'title_ar' => 'توصية اختبار', 'title_en' => 'AsmRec', 'body_ar' => 'ن', 'body_en' => 'b',
+        'title_ar' => 'توصية قياس', 'title_en' => 'AsmRec', 'body_ar' => 'ن', 'body_en' => 'b',
         'min_score' => 0, 'max_score' => 100, 'type' => 'improvement',
     ]);
 

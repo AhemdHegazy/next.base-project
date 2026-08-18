@@ -107,7 +107,9 @@ self.addEventListener('fetch', (event) => {
   // Other API: Network-first (but don't cache auth-protected unless safe)
   if (url.pathname.startsWith('/api/v1/')) {
     // HARD BLOCK: Never intercept or cache these endpoints
-    // These are bootstrap endpoints that must be fetched fresh every time
+    // These are bootstrap endpoints that must be fetched fresh every time.
+    // Journey/attendance status also must never be stale — a facilitator
+    // approval (اللقاء التعريفي) has to show for the student immediately.
     const blockedEndpoints = [
       '/auth/me',
       '/auth/login',
@@ -115,6 +117,10 @@ self.addEventListener('fetch', (event) => {
       '/auth/register',
       '/onboarding/status',
       '/status',
+      '/student/journey',
+      '/teacher/journey',
+      '/student/notifications',
+      '/teacher/notifications',
     ];
     
     const isBlocked = blockedEndpoints.some(endpoint => url.pathname.includes(endpoint));

@@ -474,7 +474,7 @@ export function JourneyRoadmap({ phases, mode, onStepClick }: JourneyRoadmapProp
               )}
 
               {phase.stations.length === 0 && activities.length === 0 && (
-                <p className="py-3 text-center text-xs text-muted-foreground">لا توجد محطات أو أنشطة في هذه المرحلة</p>
+                <p className="py-3 text-center text-xs text-muted-foreground pt-2">لا توجد محطات أو أنشطة في هذه المرحلة</p>
               )}
             </div>
           </section>

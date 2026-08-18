@@ -208,7 +208,7 @@ export default function ReportLinksPage() {
       <div className="flex items-center justify-between rounded-md border p-3">
         <div className="space-y-0.5">
           <Label>مُفعّل</Label>
-          <p className="text-xs text-muted-foreground">الروابط المفعّلة فقط تظهر للمنسقين</p>
+          <p className="text-xs text-muted-foreground pt-2">الروابط المفعّلة فقط تظهر للمنسقين</p>
         </div>
         <Switch
           checked={form.is_active}
@@ -256,7 +256,7 @@ export default function ReportLinksPage() {
                       <div className="flex flex-col gap-0.5">
                         <span>{item.title}</span>
                         {item.description && (
-                          <span className="text-xs text-muted-foreground font-normal truncate max-w-[18rem]">{item.description}</span>
+                          <span className="text-xs text-muted-foreground pt-2font-normal truncate max-w-[18rem]">{item.description}</span>
                         )}
                       </div>
                     </TableCell>

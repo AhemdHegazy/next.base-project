@@ -124,8 +124,8 @@ class JourneySeeder extends Seeder
         ]);
 
         $this->createStep($journey->id, $phase1->id, null, [
-            'title_ar'       => 'الورش القبلية المركزية مع المنسقين',
-            'title_en'       => 'الورش القبلية المركزية مع المنسقين',
+            'title_ar'       => 'المادة الإثرائية القبلية المركزية مع المنسقين',
+            'title_en'       => 'المادة الإثرائية القبلية المركزية مع المنسقين',
             'type'           => 'step',
             'order'          => 2,
             'duration_hours' => null,
@@ -233,7 +233,7 @@ class JourneySeeder extends Seeder
         $this->createStep($journey->id, $phase2->id, $station2->id, [
             'title_ar'           => 'ورش التأهيل',
             'title_en'           => 'ورش التأهيل',
-            'type'               => 'attendance',
+            'type'               => 'attendance_workshop',
             'order'              => 2,
             'duration_hours'     => 8,
             'is_primary'         => true,

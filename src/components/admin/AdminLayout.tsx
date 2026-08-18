@@ -21,13 +21,12 @@ import {
   TrendingUp,
   Lightbulb,
   Map,
-  ClipboardList,
   Library,
   Compass,
   Shapes,
   FileText,
-  FileImage,
-  HelpCircle,
+  Globe,
+  BookOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -75,19 +74,20 @@ const bottomNavItems = [
 const systemSettingsItems = [
   { icon: Shield,     label: 'المشرفون',        path: '/admin/admin-users' },
   { icon: KeyRound,   label: 'الصلاحيات',       path: '/admin/roles' },
-  { icon: HelpCircle, label: 'الأسئلة الشائعة', path: '/admin/faqs' },
-  { icon: FileImage,  label: 'صفحة الضيف',      path: '/admin/guest-page' },
+  // الأسئلة الشائعة is a tab inside إعدادات الموقع, not a top-level page.
+  { icon: Globe,      label: 'إعدادات الموقع',  path: '/admin/site-settings' },
+  { icon: BookOpen,   label: 'مركز التوثيق',    path: '/admin/docs' },
+  // صفحة الضيف hidden from nav — open /admin/guest-page directly when needed.
 ];
 
 const assessmentSystemItems = [
-  { icon: ClipboardCheck, label: 'الاختبارات',  path: '/admin/assessments' },
+  { icon: ClipboardCheck, label: 'قياس المهارات',  path: '/admin/assessments' },
   { icon: Shapes,         label: 'مجالات المهارات', path: '/admin/categories' },
   { icon: Tag,            label: 'المهارات',    path: '/admin/skills' },
   { icon: Compass,        label: 'المسارات والأدوار', path: '/admin/career-paths' },
   { icon: TrendingUp,     label: 'المستويات',   path: '/admin/levels' },
   { icon: Lightbulb,      label: 'التوصيات',    path: '/admin/recommendations' },
-  { icon: ClipboardList,  label: 'خطط المهارات', path: '/admin/skill-plans' },
-  { icon: Library,        label: 'الورش',       path: '/admin/workshops' },
+  { icon: Library,        label: 'المادة الإثرائية',       path: '/admin/workshops' },
 ];
 
 const journeyItems = [
@@ -276,7 +276,7 @@ export function AdminLayout({ children, title }: AdminLayoutProps) {
         </main>
 
         <footer className="border-t border-border py-5  px-6">
-          <p className="text-xs text-muted-foreground text-center">
+          <p className="text-xs text-muted-foreground pt-2text-center">
           © {new Date().getFullYear()} جميع الحقوق محفوظة. لرحلة المعرفة بمهارات المستقبل
           </p>
         </footer>

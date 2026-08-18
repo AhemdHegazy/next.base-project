@@ -40,7 +40,7 @@ class ActivityVisualLayoutController extends Controller
 
         return $this->successResponse(
             ActivityVisualLayoutResource::make($layout->fresh()),
-            'Visual layout saved.'
+            'تم حفظ التصميم المرئي.'
         );
     }
 
@@ -89,7 +89,7 @@ class ActivityVisualLayoutController extends Controller
 
         return $this->successResponse(
             ActivityVisualLayoutResource::make($layout->fresh()),
-            'Background image uploaded.'
+            'تم رفع صورة الخلفية.'
         );
     }
 
@@ -98,7 +98,7 @@ class ActivityVisualLayoutController extends Controller
         $pageKey = request()->query('page_key');
         $layout = $activity->visualLayout;
         if (! $layout) {
-            return $this->successResponse(null, 'No background image to delete.');
+            return $this->successResponse(null, 'لا توجد صورة خلفية لحذفها.');
         }
 
         if ($pageKey) {
@@ -106,7 +106,7 @@ class ActivityVisualLayoutController extends Controller
             $pages = is_array($settings['pages'] ?? null) ? $settings['pages'] : [];
             $oldPath = $pages[$pageKey]['background_image_path'] ?? null;
             if (! $oldPath) {
-                return $this->successResponse(ActivityVisualLayoutResource::make($layout), 'No background image to delete.');
+                return $this->successResponse(ActivityVisualLayoutResource::make($layout), 'لا توجد صورة خلفية لحذفها.');
             }
 
             unset($pages[$pageKey]['background_image_path'], $pages[$pageKey]['background_image_original_name'], $pages[$pageKey]['background_image_url'], $pages[$pageKey]['aspect_ratio']);
@@ -117,12 +117,12 @@ class ActivityVisualLayoutController extends Controller
 
             return $this->successResponse(
                 ActivityVisualLayoutResource::make($layout->fresh()),
-                'Background image deleted.'
+                'تم حذف صورة الخلفية.'
             );
         }
 
         if (! $layout->background_image_path) {
-            return $this->successResponse(null, 'No background image to delete.');
+            return $this->successResponse(null, 'لا توجد صورة خلفية لحذفها.');
         }
 
         $oldPath = $layout->background_image_path;
@@ -136,7 +136,7 @@ class ActivityVisualLayoutController extends Controller
 
         return $this->successResponse(
             ActivityVisualLayoutResource::make($layout->fresh()),
-            'Background image deleted.'
+            'تم حذف صورة الخلفية.'
         );
     }
 
@@ -144,7 +144,7 @@ class ActivityVisualLayoutController extends Controller
     {
         $activity->visualLayout?->delete();
 
-        return $this->successResponse(null, 'Visual layout reset.');
+        return $this->successResponse(null, 'تمت إعادة تعيين التصميم المرئي.');
     }
 
     private function deleteIfUnreferenced(?string $path, ?int $currentLayoutId = null): void

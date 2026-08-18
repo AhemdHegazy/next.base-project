@@ -273,7 +273,7 @@ export default function AdminUsersPage() {
                   </CardHeader>
                   <CardContent className="text-right">
                     <p className="font-semibold">{user.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5" dir="ltr">{user.email}</p>
+                    <p className="text-xs text-muted-foreground pt-2mt-0.5" dir="ltr">{user.email}</p>
                     <div className="flex gap-2 mt-3 justify-end">
                       {user.suspended_at ? (
                         <Badge variant="destructive">موقوف</Badge>
@@ -332,7 +332,7 @@ export default function AdminUsersPage() {
                               </Avatar>
                               <div>
                                 <p className="font-medium text-foreground">{user.name}</p>
-                                <p className="text-xs text-muted-foreground md:hidden" dir="ltr">{user.email}</p>
+                                <p className="text-xs text-muted-foreground pt-2md:hidden" dir="ltr">{user.email}</p>
                               </div>
                             </div>
                           </TableCell>
@@ -478,7 +478,7 @@ export default function AdminUsersPage() {
               <div className="bg-muted p-4 rounded-lg">
                 <p className="text-sm font-medium mb-2">كلمة المرور المؤقتة:</p>
                 <p className="text-lg font-mono font-bold break-all" dir="ltr">{tempPassword}</p>
-                <p className="text-xs text-muted-foreground mt-2">
+                <p className="text-xs text-muted-foreground pt-2mt-2">
                   شارك هذه الكلمة عبر قناة آمنة. يجب تغييرها عند أول تسجيل دخول.
                 </p>
               </div>

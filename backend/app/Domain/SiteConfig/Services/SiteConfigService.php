@@ -5,6 +5,7 @@ namespace App\Domain\SiteConfig\Services;
 use App\Http\Resources\PartnerResource;
 use App\Models\Activity;
 use App\Models\Area;
+use App\Models\Category;
 use App\Models\LandingStat;
 use App\Models\Partner;
 use App\Models\School;
@@ -32,8 +33,13 @@ class SiteConfigService
 
             return [
                 'english_fields_enabled' => $settings->english_fields_enabled,
+                'registration'           => [
+                    'teacher_auto_approve' => $settings->teacher_registration_auto_approve,
+                    'manager_auto_approve' => $settings->manager_registration_auto_approve,
+                ],
                 'stats'                  => $this->stats(),
                 'partners'               => $this->partners(),
+                'categories'             => $this->categories(),
                 'contact'                => $this->contact($settings),
                 'social'                 => $this->social($settings),
             ];
@@ -96,6 +102,33 @@ class SiteConfigService
             ->all();
     }
 
+    /**
+     * Global skill domains for the landing banner cards: category name + skill tags.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function categories(): array
+    {
+        return Category::query()
+            ->with(['skills' => fn ($q) => $q->orderBy('name_ar')->select(['id', 'category_id', 'name_ar', 'name_en'])])
+            ->orderBy('order')
+            ->orderBy('id')
+            ->get(['id', 'name_ar', 'name_en', 'color', 'order'])
+            ->map(fn (Category $category) => [
+                'id'      => $category->id,
+                'name_ar' => $category->name_ar,
+                'name_en' => $category->name_en,
+                'color'   => $category->color,
+                'order'   => $category->order,
+                'skills'  => $category->skills->map(fn ($skill) => [
+                    'id'      => $skill->id,
+                    'name_ar' => $skill->name_ar,
+                    'name_en' => $skill->name_en,
+                ])->values()->all(),
+            ])
+            ->all();
+    }
+
     /** @return array<string, mixed> */
     private function contact(SiteSetting $settings): array
     {
@@ -104,7 +137,12 @@ class SiteConfigService
                 ? $settings->contact_email
                 : null,
             'location' => $settings->contact_location_visible && filled($settings->contact_location_ar)
-                ? ['ar' => $settings->contact_location_ar, 'en' => $settings->contact_location_en]
+                ? [
+                    'ar'  => $settings->contact_location_ar,
+                    'en'  => $settings->contact_location_en,
+                    // null keeps the footer row as plain text instead of a link.
+                    'url' => $settings->contact_location_url,
+                ]
                 : null,
             'phone'    => $settings->contact_phone_visible && filled($settings->contact_phone)
                 ? $settings->contact_phone

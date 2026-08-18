@@ -434,7 +434,7 @@ function PlacementEditor({
           </div>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground pt-2">
           اختر حقلًا لضبط حجمه ولونه ومحاذاته وخطه، أو أضِف حقلًا جديدًا من الأعلى.
         </p>
       )}
@@ -834,7 +834,7 @@ export default function PassportDesignPage() {
 
                     <div>
                       <ImagePickerTile
-                        label="صورة البادج"
+                        label="صورة الشارة"
                         hint="ثابتة لكل مجال، تظهر على الجواز"
                         value={form.badge_image}
                         preview={form.badge_image_preview}
@@ -853,7 +853,7 @@ export default function PassportDesignPage() {
                 <div className="rounded-lg border bg-card p-5 space-y-4">
                   <div>
                     <h3 className="font-semibold">وضع البيانات على الصفحة الداخلية</h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground pt-2mt-0.5">
                       أضف الحقول من الأعلى، ثم اسحب كل حقل إلى المكان المخصص له بجانب عنوانه المطبوع على الصورة.
                     </p>
                   </div>

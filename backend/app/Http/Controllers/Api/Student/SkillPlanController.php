@@ -30,6 +30,14 @@ class SkillPlanController extends Controller
         'guidelines',
     ];
 
+    /** Section kinds that must be linked to an assessment domain (المجال). */
+    private const SECTION_TYPES_WITH_CATEGORY = [
+        'strengths_point',
+        'fields_of_development',
+        'goals_selection',
+        'followup_activities',
+    ];
+
     /**
      * Shortest accepted body for a section description / work goal.
      *
@@ -54,14 +62,19 @@ class SkillPlanController extends Controller
 
         $data = $request->validate([
             'item_type'   => ['required', Rule::in(self::SECTION_TYPES)],
+            'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'description' => ['required', 'string', 'min:' . self::TEXT_MIN, 'max:50000'],
             'order'       => ['nullable', 'integer', 'min:0'],
         ], self::textMessages('description'));
+
+        $this->assertSectionCategoryRules($data['item_type'], $data['category_id'] ?? null);
+        $this->ensureCategoryBelongsToSeeding($plan, $data['category_id'] ?? null);
 
         $maxOrder = $plan->sections()->max('order') ?? -1;
 
         $section = $plan->sections()->create([
             'item_type'   => $data['item_type'],
+            'category_id' => $data['category_id'] ?? null,
             'description' => $data['description'],
             'order'       => $data['order'] ?? ($maxOrder + 1),
         ]);
@@ -77,9 +90,20 @@ class SkillPlanController extends Controller
 
         $data = $request->validate([
             'item_type'   => ['sometimes', Rule::in(self::SECTION_TYPES)],
+            'category_id' => ['sometimes', 'nullable', 'integer', Rule::exists('categories', 'id')],
             'description' => ['sometimes', 'required', 'string', 'min:' . self::TEXT_MIN, 'max:50000'],
             'order'       => ['nullable', 'integer', 'min:0'],
         ], self::textMessages('description'));
+
+        $itemType = $data['item_type'] ?? $section->item_type;
+        $categoryId = array_key_exists('category_id', $data) ? $data['category_id'] : $section->category_id;
+        $this->assertSectionCategoryRules($itemType, $categoryId);
+        $this->ensureCategoryBelongsToSeeding($plan, $categoryId);
+
+        // Follow-up kinds never keep a domain link.
+        if (! in_array($itemType, self::SECTION_TYPES_WITH_CATEGORY, true)) {
+            $data['category_id'] = null;
+        }
 
         $section->update($data);
 
@@ -223,12 +247,30 @@ class SkillPlanController extends Controller
         }
     }
 
+    private function assertSectionCategoryRules(string $itemType, ?int $categoryId): void
+    {
+        $needsCategory = in_array($itemType, self::SECTION_TYPES_WITH_CATEGORY, true);
+
+        if ($needsCategory && ! $categoryId) {
+            $validator = validator([], []);
+            $validator->errors()->add('category_id', 'يجب اختيار المجال');
+            throw new \Illuminate\Validation\ValidationException($validator);
+        }
+
+        if (! $needsCategory && $categoryId) {
+            $validator = validator([], []);
+            $validator->errors()->add('category_id', 'هذا النوع لا يرتبط بمجال');
+            throw new \Illuminate\Validation\ValidationException($validator);
+        }
+    }
+
     private function sectionData(PlanSection $s): array
     {
         return [
             'id'          => $s->id,
             'plan_id'     => $s->plan_id,
             'item_type'   => $s->item_type,
+            'category_id' => $s->category_id,
             'description' => $s->description,
             'order'       => $s->order,
         ];

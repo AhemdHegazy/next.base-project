@@ -140,7 +140,7 @@ export function StationProgressCounts({ phases, total }: { phases: Phase[]; tota
             {phase.stations.map((st) => (
               <div key={st.id} className="pr-3 border-r-2 border-muted space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">{st.title_ar}</span>
+                  <span className="text-xs text-muted-foreground pt-2">{st.title_ar}</span>
                   <CountRow counts={st.counts} />
                 </div>
                 {/* per-activity status */}

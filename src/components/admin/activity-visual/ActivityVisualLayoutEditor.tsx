@@ -383,7 +383,7 @@ export function ActivityVisualLayoutEditor({ activity }: ActivityVisualLayoutEdi
               <Badge variant="outline">{STEP_TYPE_LABELS[activityType] ?? activityType}</Badge>
               <Badge variant={dirty ? 'default' : 'secondary'}>{dirty ? 'تغييرات غير محفوظة' : 'محفوظ'}</Badge>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground pt-2">
               هذا التصميم مرتبط بهذا النشاط فقط، ويتم حفظه باستخدام رقم النشاط {activity.id}.
             </p>
           </div>
@@ -414,7 +414,7 @@ export function ActivityVisualLayoutEditor({ activity }: ActivityVisualLayoutEdi
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h4 className="font-medium">صورة الخلفية</h4>
-                  <p className="text-xs text-muted-foreground">WebP أو PNG أو JPEG، والحد الأقصى 6MB.</p>
+                  <p className="text-xs text-muted-foreground pt-2">WebP أو PNG أو JPEG، والحد الأقصى 6MB.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <input
@@ -459,7 +459,7 @@ export function ActivityVisualLayoutEditor({ activity }: ActivityVisualLayoutEdi
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h4 className="font-medium">المعاينة والتحريك</h4>
-                  <p className="text-xs text-muted-foreground">الإحداثيات تحفظ كنسب مئوية من يسار وأعلى الصورة، ولا تنعكس مع RTL.</p>
+                  <p className="text-xs text-muted-foreground pt-2">الإحداثيات تحفظ كنسب مئوية من يسار وأعلى الصورة، ولا تنعكس مع RTL.</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Select value={previewState} onValueChange={value => setPreviewState(value as VisualLayoutState)}>
@@ -576,7 +576,7 @@ export function ActivityVisualLayoutEditor({ activity }: ActivityVisualLayoutEdi
                 ))}
               </div>
               {bindings.length === 0 && (
-                <p className="mt-3 rounded-md border border-dashed p-2 text-xs text-muted-foreground">
+                <p className="mt-3 rounded-md border border-dashed p-2 text-xs text-muted-foreground pt-2">
                   لا توجد روابط بيانات معتمدة لهذا النوع حاليا. استخدم النص الثابت فقط حتى يتوفر ربط لهذا النشاط.
                 </p>
               )}
@@ -731,7 +731,7 @@ export function ActivityVisualLayoutEditor({ activity }: ActivityVisualLayoutEdi
                     <Label>النمط</Label>
                     {styleKeys.map(key => (
                       <div key={key} className="grid grid-cols-[120px_1fr] items-center gap-2">
-                        <span className="text-xs text-muted-foreground">{key}</span>
+                        <span className="text-xs text-muted-foreground pt-2">{key}</span>
                         <Input
                           value={String(selected.style?.[key] ?? '')}
                           onChange={event => patchElement(selected.id, { style: { ...selected.style, [key]: event.target.value } })}

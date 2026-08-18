@@ -81,7 +81,7 @@ the copy reads in the same sequence the admin configured.
   the panel goes away — `ownOptions` now carries that meaning.
 
 Label **«خيارات خاصة بهذا السؤال»**, with helper text naming the source of the
-inherited scale (الاختبار or المجال) from the existing `inheritedOptions.source`.
+inherited scale (القياس or المجال) from the existing `inheritedOptions.source`.
 
 ### Validation
 

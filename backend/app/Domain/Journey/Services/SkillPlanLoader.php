@@ -107,6 +107,7 @@ class SkillPlanLoader
             'sections'              => $plan->sections->map(fn ($s) => [
                 'id'          => $s->id,
                 'item_type'   => $s->item_type,
+                'category_id' => $s->category_id,
                 'description' => $s->description,
                 'order'       => $s->order,
             ])->all(),

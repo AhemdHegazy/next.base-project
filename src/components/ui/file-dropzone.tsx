@@ -130,7 +130,7 @@ export function FileDropzone({
             <Upload className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />
           </div>
           <div className="text-sm font-medium">{label}</div>
-          <div className="text-xs text-muted-foreground">
+          <div className="text-xs text-muted-foreground pt-2">
             {hint ?? `حجم أقصى ${maxSizeMB} ميجابايت`}
           </div>
         </button>
@@ -144,7 +144,7 @@ export function FileDropzone({
             </div>
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium truncate">جارٍ رفع الملف…</div>
-              <div className="text-xs text-muted-foreground">يرجى عدم إغلاق هذه النافذة</div>
+              <div className="text-xs text-muted-foreground pt-2">يرجى عدم إغلاق هذه النافذة</div>
             </div>
             <span className="text-sm font-semibold tabular-nums text-primary">{progress}%</span>
           </div>
@@ -159,7 +159,7 @@ export function FileDropzone({
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium truncate">{value!.name}</div>
-            <div className="text-xs text-muted-foreground">
+            <div className="text-xs text-muted-foreground pt-2">
               {formatSize(value!.size)} • جاهز للرفع
             </div>
           </div>
@@ -182,7 +182,7 @@ export function FileDropzone({
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium truncate">{existingFile!.name}</div>
-            <div className="text-xs text-muted-foreground">الملف الحالي — استبدله برفع ملف جديد</div>
+            <div className="text-xs text-muted-foreground pt-2">الملف الحالي — استبدله برفع ملف جديد</div>
           </div>
           {existingFile!.url && (
             <a

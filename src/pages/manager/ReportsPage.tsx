@@ -51,13 +51,13 @@ export default function ManagerReportsPage() {
             <ReportCharts data={data} />
             <PerStudentSection students={data.students ?? []} />
             {comparison.length > 0 && (
-              <ChartCard title="مقارنة الميسرين" description="الطلاب / الجواز / البادج / المكتمل لكل ميسر">
+              <ChartCard title="مقارنة الميسرين" description="الطلاب / الجواز / الشارة / المكتمل لكل ميسر">
                 <ComparisonBars
                   rows={comparison}
                   metrics={[
                     { key: 'students', label: 'الطلاب', color: REPORT_COLORS.students },
                     { key: 'passports', label: 'الجواز', color: REPORT_COLORS.passport },
-                    { key: 'badges', label: 'البادج', color: REPORT_COLORS.badge },
+                    { key: 'badges', label: 'الشارة', color: REPORT_COLORS.badge },
                     { key: 'completed', label: 'المكتمل', color: REPORT_COLORS.completed },
                   ]}
                 />

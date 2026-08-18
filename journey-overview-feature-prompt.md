@@ -17,7 +17,7 @@ Upgrade the admin **متابعة الرحلة** page (`/admin/journey-overview`)
    - **عدد الطلاب** — number of students
    - **الرحلات المكتملة** — number of students who completed the journey
    - **حاصلون على جواز المعرفة المهاري** — number who earned the passport
-   - **حاصلون على بادج المؤثر المهاري** — number who earned the badge
+   - **حاصلون على شارة المؤثر المهاري** — number who earned the badge
 3. **Each area / manager / teacher row is clickable** → shows **all students in that scope** with their journey progress.
 4. **Each student is clickable** → shows that **student's full journey + progress** (phases → stations → steps with grades + passport/badge status).
 
@@ -32,7 +32,7 @@ There is one active `Journey` (`Journey::where('is_active', true)->first()`) wit
 - **جواز المعرفة المهاري (passport)** → a `PassportRecord` row exists for the student (the
   `CheckPassportEligibility` job creates it once earned ≥ `passport_threshold`).
   → **passport holders = `PassportRecord::count()`** (scoped by student set).
-- **بادج المؤثر المهاري (badge)** → `PassportRecord.has_badge = true` (earned ≥ `badge_threshold`).
+- **شارة المؤثر المهاري (badge)** → `PassportRecord.has_badge = true` (earned ≥ `badge_threshold`).
   → **badge holders = `PassportRecord::where('has_badge', true)->count()`** (scoped).
 - **completed journey** → the student has **all** active graded phase‑2 steps **approved**
   (`approved_count === steps_count && steps_count > 0`).
@@ -354,11 +354,11 @@ type View =
   - إجمالي الطلاب → `students({ scope:'all', filter:'all' })`, title «جميع الطلاب»
   - الرحلات المكتملة (`completed_journeys`) → `filter:'completed'`, title «الطلاب المكملون للرحلة»
   - جواز المعرفة المهاري (`passports_issued`) → `filter:'passport'`, title «الحاصلون على جواز المعرفة المهاري»
-  - بادج المؤثر المهاري (`badges_issued`) → `filter:'badge'`, title «الحاصلون على بادج المؤثر المهاري»
+  - شارة المؤثر المهاري (`badges_issued`) → `filter:'badge'`, title «الحاصلون على شارة المؤثر المهاري»
   (Icons e.g. `Users`, `CheckCircle`, `Award`, `Medal`. Keep the existing overall progress bar.)
 - **Tabs**: `['areas','managers','teachers']` → labels «المناطق», «المنسقون», «الميسرون».
 - Each tab renders a table. **Add columns** for the four counts: الطلاب (`students_count`),
-  مكتمل (`completed_count`), جواز (`passports_count`), بادج (`badges_count`), plus the existing
+  مكتمل (`completed_count`), جواز (`passports_count`), شارة (`badges_count`), plus the existing
   التقدم progress bar. Keep the areas/teachers row shapes; the managers rows have the same
   fields. **Make each row clickable** (cursor‑pointer + hover) → `students({ scope:<tab‑singular>, scopeId:row.id, filter:'all' })`
   with title e.g. «طلاب منطقة {name_ar}» / «طلاب المنسق {name}» / «طلاب الميسر {name}».
@@ -366,7 +366,7 @@ type View =
 **Students mode** (`view.mode === 'students'`):
 - Header shows `view.title` + a back button to overview.
 - Fetch `adminApi.journeyOverview.students({ scope, scope_id: scopeId, filter, search, per_page })`.
-- Table columns: الطالب (name) · المدرسة (school) · الميسر (teacher_name) · النقاط (`earned / total_possible`) · الحالة (badges: مكتمل if `completed`, جواز if `has_passport`, بادج if `has_badge`) · التقدم (`percentage` progress bar). Add a search box + simple pagination (meta).
+- Table columns: الطالب (name) · المدرسة (school) · الميسر (teacher_name) · النقاط (`earned / total_possible`) · الحالة (badges: مكتمل if `completed`, جواز if `has_passport`, شارة if `has_badge`) · التقدم (`percentage` progress bar). Add a search box + simple pagination (meta).
 - **Each row clickable** → `{ mode:'student', studentId:s.id, studentName:s.name }`.
 
 **Student mode** (`view.mode === 'student'`):
@@ -380,7 +380,7 @@ type View =
   controls** (no approve/revise, no `Select`/note textarea). Show per step: title, type label,
   status icon+label, and `grade_awarded / grade_upper` when present. At the top show a summary
   banner: earned/total points + progress %, and passport/badge chips (جواز المعرفة المهاري /
-  بادج المؤثر المهاري) driven by `passport.has_passport` / `passport.has_badge` (link the
+  شارة المؤثر المهاري) driven by `passport.has_passport` / `passport.has_badge` (link the
   `pdf_url` / `badge_url` when present). Consider extracting this into a shared
   `src/components/journey/StudentJourneyProgress.tsx` so the teacher page can reuse it later
   (optional).

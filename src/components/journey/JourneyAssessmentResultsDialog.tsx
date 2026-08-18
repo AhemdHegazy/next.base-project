@@ -27,7 +27,13 @@ interface SkillScore {
   level: Level | null;
 }
 interface ResultsData {
-  attempt: { total_score_percentage: number; passed: boolean; level: Level | null };
+  attempt: {
+    earned_points?: number;
+    total_points?: number;
+    total_score_percentage: number;
+    passed: boolean;
+    level: Level | null;
+  };
   assessment: { title_ar: string; pass_score: number } | null;
   category_scores: CategoryScore[];
   skill_scores: SkillScore[];
@@ -241,7 +247,22 @@ export function JourneyAssessmentResultsDialog({
           {results?.assessment && (
             <p className="text-sm text-muted-foreground text-right">
               {results.assessment.title_ar} — النتيجة الإجمالية{' '}
-              <span className="font-semibold text-primary tabular-nums">{results.attempt.total_score_percentage}%</span>
+              <span className="font-semibold text-primary tabular-nums" dir="ltr">
+                {(results.attempt.earned_points
+                  ?? results.category_scores.reduce((s, c) => s + (c.earned_points ?? 0), 0))}
+                /
+                {(results.attempt.total_points
+                  ?? results.category_scores.reduce((s, c) => s + (c.total_points ?? 0), 0))}
+              </span>
+              {' '}نقطة
+              {results.attempt.level && (
+                <Badge
+                  className="mr-2 align-middle text-xs"
+                  style={{ backgroundColor: results.attempt.level.color, color: '#fff' }}
+                >
+                  {results.attempt.level.name_ar}
+                </Badge>
+              )}
             </p>
           )}
         </DialogHeader>

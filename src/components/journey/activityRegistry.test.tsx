@@ -20,6 +20,7 @@ import {
 
 const WAVE_A = [
   'attendance',
+  'attendance_workshop',
   'passport',
   'badge',
   'progress_report',

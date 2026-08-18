@@ -17,7 +17,7 @@ const ROLE_REDIRECT: Record<string, string> = {
   admin: '/admin',
   manager: '/manager',
   teacher: '/teacher',
-  student: '/student',
+  student: '/dashboard',
 };
 
 export default function Login() {

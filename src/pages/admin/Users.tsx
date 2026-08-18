@@ -314,7 +314,7 @@ export default function AdminUsers() {
                             <p className="font-medium text-foreground">
                               {user.name || 'Unnamed User'}
                             </p>
-                            <p className="text-xs text-muted-foreground truncate max-w-[150px]">
+                            <p className="text-xs text-muted-foreground pt-2truncate max-w-[150px]">
                               {user.email}
                             </p>
                           </div>
@@ -447,7 +447,7 @@ export default function AdminUsers() {
                     <div className="bg-muted p-4 rounded-lg">
                       <p className="text-sm font-medium mb-2">Temporary Password:</p>
                       <p className="text-lg font-mono font-bold break-all">{tempPassword}</p>
-                      <p className="text-xs text-muted-foreground mt-2">
+                      <p className="text-xs text-muted-foreground pt-2mt-2">
                         Share this password with the user via a secure channel. 
                         They should change it after logging in.
                       </p>

@@ -111,7 +111,7 @@ export async function fireSchoolPride(): Promise<() => void> {
 
 /**
  * canvas-confetti's "Fireworks" recipe — random shells raining across the whole
- * screen for FIREWORKS_MS. The top tier, reserved for earning بادج المؤثر المهاري.
+ * screen for FIREWORKS_MS. The top tier, reserved for earning شارة المؤثر المهاري.
  *
  * Like fireSchoolPride, this returns a stop function the caller MUST invoke on
  * close/unmount, or the shells keep launching over a dismissed popup.

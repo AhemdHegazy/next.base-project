@@ -385,7 +385,7 @@ const AuthPage = () => {
                   <p id="otp-error" className="text-sm font-medium text-destructive mt-1">{errors.otp}</p>
                 )}
                 {otpSent && otpCountdown > 0 && (
-                  <p className="text-sm text-muted-foreground mt-1"  style="min-height: 35px;">
+                  <p className="text-sm text-muted-foreground mt-1">
                     Code expires in {formatCountdown(otpCountdown)}
                   </p>
                 )}
@@ -421,7 +421,7 @@ const AuthPage = () => {
                 {submitted && errors.password && (
                   <p id="password-error" className="text-sm font-medium text-destructive mt-1">{errors.password}</p>
                 )}
-                <p className="text-xs text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground pt-2mt-1">
                   Must contain uppercase, lowercase, number, and special character
                 </p>
               </div>

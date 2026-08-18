@@ -50,7 +50,7 @@ class AssessmentCategoryController extends Controller
             ->count();
 
         if ($questions > 0) {
-            abort(422, "لا يمكن إلغاء ربط المجال: يحتوي على {$questions} سؤال في هذا الاختبار. احذف الأسئلة أولاً.");
+            abort(422, "لا يمكن إلغاء ربط المجال: يحتوي على {$questions} سؤال في هذا القياس. احذف الأسئلة أولاً.");
         }
 
         $assessment->categories()->detach($category->id);

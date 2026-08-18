@@ -19,6 +19,7 @@ import {
   laravelDelete,
   laravelDownload,
   laravelPostBlob,
+  laravelUpload,
 } from '@/integrations/laravel/client';
 import { getAccessToken } from '@/services/authService';
 import type {
@@ -26,6 +27,7 @@ import type {
   UpdateActivityVisualLayoutPayload,
   UploadActivityVisualLayoutBackgroundResponse,
 } from '@/types/activityVisualLayout';
+import type { UploadedAudio } from '@/types/resource';
 
 export interface PaginatedMeta {
   current_page?: number;
@@ -68,6 +70,9 @@ const toQueryParams = (p?: Record<string, unknown>) => {
 };
 
 const wrap = <T,>(data: T): AxiosLikeResponse<T> => ({ data });
+
+/** Progress/cancel hooks for the multipart endpoints that carry large files. */
+type UploadOpts = { onProgress?: (percent: number) => void; signal?: AbortSignal };
 
 export const getActivityVisualLayout = async (activityId: number) =>
   wrap(await laravelGet<ActivityVisualLayout | null>(`/admin/activities/${activityId}/visual-layout`));
@@ -142,6 +147,8 @@ export const adminApi = {
       wrap(await laravelPost(`/admin/users/${id}/deactivate`)),
     autoAssignStudents: async (id: number) =>
       wrap(await laravelPost(`/admin/users/${id}/auto-assign-students`)),
+    ensureInviteLink: async (id: number) =>
+      wrap(await laravelPost<{ code: string; minted: boolean }>(`/admin/users/${id}/ensure-invite-link`)),
     sendEmail: async (id: number) =>
       wrap(await laravelPost<{ sent: boolean }>(`/admin/users/${id}/send-email`)),
     // Bulk mail sends inline (one SMTP round-trip per user), so the 10s default
@@ -356,6 +363,34 @@ export const adminApi = {
       return wrap(await laravelPost<GuestPageData>('/admin/guest-page', formData));
     },
   },
+  // Doc builder (مركز التوثيق) — sections, documents, and tags
+  docSections: {
+    list: async () => wrap(await laravelGet('/admin/doc-sections')),
+    create: async (d: Record<string, unknown>) => wrap(await laravelPost('/admin/doc-sections', d)),
+    update: async (id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/doc-sections/${id}`, d)),
+    remove: async (id: number) => wrap(await laravelDelete(`/admin/doc-sections/${id}`)),
+    reorder: async (ids: number[]) => wrap(await laravelPost('/admin/doc-sections/reorder', { ids })),
+  },
+  docs: {
+    list: async (p?: { section_id?: number; q?: string }) =>
+      wrap(await laravelGet('/admin/docs', toQueryParams(p))),
+    get: async (id: number) => wrap(await laravelGet(`/admin/docs/${id}`)),
+    create: async (d: Record<string, unknown>) => wrap(await laravelPost('/admin/docs', d)),
+    update: async (id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/docs/${id}`, d)),
+    remove: async (id: number) => wrap(await laravelDelete(`/admin/docs/${id}`)),
+    reorder: async (ids: number[]) => wrap(await laravelPost('/admin/docs/reorder', { ids })),
+    // Block images ride laravelUpload for byte-level progress; a screenshot-heavy
+    // guide uploads a lot of files and a dead spinner is not good enough.
+    uploadImage: async (id: number, formData: FormData, opts?: UploadOpts) =>
+      wrap(await laravelUpload<{ path: string; url: string }>(`/admin/docs/${id}/images`, formData, opts)),
+    searchStats: async () => wrap(await laravelGet('/admin/docs-search-stats')),
+  },
+  docTags: {
+    list: async () => wrap(await laravelGet('/admin/doc-tags')),
+    create: async (d: Record<string, unknown>) => wrap(await laravelPost('/admin/doc-tags', d)),
+    update: async (id: number, d: Record<string, unknown>) => wrap(await laravelPut(`/admin/doc-tags/${id}`, d)),
+    remove: async (id: number) => wrap(await laravelDelete(`/admin/doc-tags/${id}`)),
+  },
   // Footer contact details + social links (singleton row)
   siteSettings: {
     get: async () => wrap(await laravelGet('/admin/site-settings')),
@@ -537,16 +572,32 @@ export const adminApi = {
       if (p?.per_page) qs.per_page = p.per_page;
       return wrap(await laravelGet('/admin/supporting-resources', qs));
     },
-    create: async (formData: FormData) => wrap(await laravelPost('/admin/supporting-resources', formData)),
-    update: async (id: number, formData: FormData) => {
+    // A workshop PDF can be ~100MB, which never finishes inside laravelPost's 10s
+    // fetch timeout. laravelUpload is XHR-based: 10-minute ceiling and real
+    // byte-level progress instead of a spinner that dies mid-transfer.
+    create: async (formData: FormData, opts?: UploadOpts) =>
+      wrap(await laravelUpload('/admin/supporting-resources', formData, opts)),
+    update: async (id: number, formData: FormData, opts?: UploadOpts) => {
       formData.append('_method', 'PUT');
-      return wrap(await laravelPost(`/admin/supporting-resources/${id}`, formData));
+      return wrap(await laravelUpload(`/admin/supporting-resources/${id}`, formData, opts));
     },
     remove: async (id: number) => wrap(await laravelDelete(`/admin/supporting-resources/${id}`)),
     removeFile: async (resourceId: number, fileId: number) =>
       wrap(await laravelDelete(`/admin/supporting-resources/${resourceId}/files/${fileId}`)),
     reorder: async (items: { id: number; order: number }[]) =>
       wrap(await laravelPost('/admin/supporting-resources/reorder', { items })),
+    /**
+     * Stage a podcast audio file before its workshop is saved. Uses the XHR client so the
+     * dialog can show real progress and keep Save disabled until the bytes are up.
+     */
+    uploadAudio: async (
+      file: File,
+      opts?: { onProgress?: (percent: number) => void; signal?: AbortSignal },
+    ) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return laravelUpload<UploadedAudio>('/admin/supporting-resources/upload-audio', fd, opts);
+    },
   },
   notifications: {
     list: async (p?: Record<string, unknown>) =>

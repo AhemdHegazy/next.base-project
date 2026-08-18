@@ -15,6 +15,9 @@ class SupportingResourceController extends Controller
 {
     use ApiResponse;
 
+    /** Relations every single-item response loads, so toClientArray() can serialise them. */
+    private const WITH_RELATIONS = ['files', 'category:id,name_ar,name_en,color'];
+
     /** Where a podcast upload lands before the form that owns it is saved. */
     public const AUDIO_TMP_DIR = 'supporting-resources/audio/tmp';
 
@@ -31,7 +34,9 @@ class SupportingResourceController extends Controller
         $perPage = (int) $request->input('per_page', 20);
         $page    = (int) $request->input('page', 1);
 
-        $q = SupportingResource::query()->orderBy('order')->orderByDesc('id');
+        $q = SupportingResource::query()
+            ->with('category:id,name_ar,name_en,color')
+            ->orderBy('order')->orderByDesc('id');
 
         if ($type = $request->input('type')) {
             $q->where('type', $type);
@@ -60,12 +65,12 @@ class SupportingResourceController extends Controller
         $data = $this->validatePayload($request);
         $resource = SupportingResource::create($data['fields']);
         $this->handleFiles($request, $resource, $data['files']);
-        return $this->successResponse($resource->fresh()->load('files')->toClientArray(), 'تمت إضافة المادة الإثرائية', 201);
+        return $this->successResponse($resource->fresh()->load(self::WITH_RELATIONS)->toClientArray(), 'تمت إضافة المادة الإثرائية', 201);
     }
 
     public function show(SupportingResource $supportingResource): JsonResponse
     {
-        return $this->successResponse($supportingResource->load('files')->toClientArray());
+        return $this->successResponse($supportingResource->load(self::WITH_RELATIONS)->toClientArray());
     }
 
     public function update(Request $request, SupportingResource $supportingResource): JsonResponse
@@ -80,7 +85,7 @@ class SupportingResourceController extends Controller
         // previous file referenced by nothing, so it goes with it.
         $this->deleteReplacedFile($oldFilePath, $supportingResource->file_path);
 
-        return $this->successResponse($supportingResource->fresh()->load('files')->toClientArray(), 'تم تحديث المادة الإثرائية');
+        return $this->successResponse($supportingResource->fresh()->load(self::WITH_RELATIONS)->toClientArray(), 'تم تحديث المادة الإثرائية');
     }
 
     /**
@@ -170,6 +175,7 @@ class SupportingResourceController extends Controller
             'title_ar'         => "{$required}|string|max:255",
             'title_en'         => 'nullable|string|max:255',
             'type'             => "{$required}|in:video_youtube,podcast,image,pdf,article,study,link,journey_workshop",
+            'category_id'      => ['nullable', 'integer', Rule::exists('categories', 'id')],
             'description_ar'   => 'nullable|string|max:5000',
             'url'              => [Rule::requiredIf($urlRequired), 'nullable', 'url', 'max:1000'],
             'podcast_source'   => ['nullable', Rule::requiredIf($isDualSource), 'in:link,file'],
@@ -192,12 +198,17 @@ class SupportingResourceController extends Controller
             'file.required'     => 'ملف PDF مطلوب',
             'body_markdown.required_if' => 'محتوى المقال مطلوب لهذا النوع',
             'type.in'           => 'نوع المادة الإثرائية غير مدعوم',
+            'category_id.exists'  => 'المجال المحدد غير موجود',
+            'category_id.integer' => 'المجال المحدد غير صالح',
         ]);
 
         $fields = [
             'title_ar'       => $request->input('title_ar'),
             'title_en'       => $request->input('title_en'),
             'type'           => $request->input('type'),
+            // The admin form posts multipart, so "no category" arrives as '' rather
+            // than null — `?:` collapses both to null.
+            'category_id'    => $request->input('category_id') ?: null,
             'description_ar' => $request->input('description_ar'),
             'url'            => $request->input('url'),
             'body_markdown'  => $request->input('body_markdown'),
