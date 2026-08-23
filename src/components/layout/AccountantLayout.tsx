@@ -108,7 +108,7 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
 
   return (
     <div className="flex h-full flex-col border-r border-border bg-card">
-      <SidebarBrand collapsed={collapsed} resolvedMode={resolvedMode} alt="RegD ERP Accountant" />
+      <SidebarBrand collapsed={collapsed} resolvedMode={resolvedMode} alt="Rigid ERP Accountant" />
 
       {/* Nav — brand pinned above, footer below; this region scrolls. */}
       <nav className={cn('flex-1 overflow-y-auto py-3 scrollbar-thin', collapsed ? 'px-2' : 'px-3')}>

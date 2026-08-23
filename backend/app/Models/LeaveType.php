@@ -40,6 +40,11 @@ class LeaveType extends Model
 
     protected $keyType = 'string';
 
+    protected $hidden = [
+        // Soft-delete-aware unique index helper (generated column).
+        'code_for_unique',
+    ];
+
     protected $fillable = [
         'code',
         'name_en',

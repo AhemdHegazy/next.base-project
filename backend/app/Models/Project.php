@@ -53,6 +53,12 @@ class Project extends Model
 
     protected $keyType = 'string';
 
+    protected $hidden = [
+        // Soft-delete-aware unique index helpers (generated columns).
+        'code_for_unique',
+        'client_id_for_unique',
+    ];
+
     protected $fillable = [
         'code',
         'year',

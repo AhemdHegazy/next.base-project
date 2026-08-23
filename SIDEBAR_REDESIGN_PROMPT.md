@@ -4,7 +4,7 @@ Copy everything below the line into Claude Code, run from the repo root.
 
 ---
 
-You are working in the **RegD ERP** monorepo (React 18 + TS in `src/`, Tailwind + shadcn/ui). **Read `CLAUDE.md` first** and follow its conventions (brand tokens — primary `#1e3a5f`, accent `#2563eb`; i18n AR+EN+RTL; no `any`; mobile 375px). **Use the `frontend-design` skill** before building — this is a pure UI/UX polish task. If anything contradicts `CLAUDE.md`, stop and ask.
+You are working in the **Rigid ERP** monorepo (React 18 + TS in `src/`, Tailwind + shadcn/ui). **Read `CLAUDE.md` first** and follow its conventions (brand tokens — primary `#1e3a5f`, accent `#2563eb`; i18n AR+EN+RTL; no `any`; mobile 375px). **Use the `frontend-design` skill** before building — this is a pure UI/UX polish task. If anything contradicts `CLAUDE.md`, stop and ask.
 
 ## Goal
 

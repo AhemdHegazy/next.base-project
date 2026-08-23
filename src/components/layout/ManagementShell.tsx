@@ -387,7 +387,7 @@ function SidebarNav({
 
 interface ManagementShellProps {
   navItems: MainNavEntry[];
-  /** Brand image alt text — e.g. "RegD ERP Admin" / "RegD ERP Manager". */
+  /** Brand image alt text — e.g. "Rigid ERP Admin" / "Rigid ERP Manager". */
   brandAlt: string;
   /** Footer caption — "{year} {footerText}. All rights reserved." */
   footerText: string;
@@ -419,7 +419,7 @@ export function ManagementShell({
     navigate('/');
   };
 
-  // Short initials for the avatar fallback — "RegD Admin" → "RA".
+  // Short initials for the avatar fallback — "Rigid Admin" → "RA".
   const initials = (user?.name || user?.email || '?')
     .split(/\s+/)
     .map(part => part.charAt(0))

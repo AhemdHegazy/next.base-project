@@ -15,7 +15,7 @@ import {
 } from '@/integrations/laravel/client';
 
 /**
- * User interface matching the RegD ERP backend User model.
+ * User interface matching the Rigid ERP backend User model.
  *
  * The legacy marketplace-era related-data fields (provider, bookings,
  * reviews, savedItems) and the `interests`/`provider` role were removed

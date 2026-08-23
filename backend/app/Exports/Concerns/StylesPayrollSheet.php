@@ -8,7 +8,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 /**
- * Shared sheet styling for every payroll export sheet — RegD-blue header
+ * Shared sheet styling for every payroll export sheet — Rigid-blue header
  * row, bold bordered grand-total row, thin grid, gridlines off. Used by
  * the standalone exports and by every sheet of the multi-sheet workbook
  * so all payroll spreadsheets look identical.

@@ -4,7 +4,7 @@ Copy everything below the line into Claude Code, run from the repo root.
 
 ---
 
-You are working in the **RegD ERP** monorepo (Laravel 12 backend in `backend/`). **Read `CLAUDE.md` first** and follow its conventions. This task is **backend seeders only** — no API/UI changes. If anything here contradicts `CLAUDE.md` or the real schema, stop and ask.
+You are working in the **Rigid ERP** monorepo (Laravel 12 backend in `backend/`). **Read `CLAUDE.md` first** and follow its conventions. This task is **backend seeders only** — no API/UI changes. If anything here contradicts `CLAUDE.md` or the real schema, stop and ask.
 
 ## Goal
 

@@ -4,7 +4,7 @@ Paste this whole file as your prompt to Claude Code, run from the repo root.
 
 ---
 
-You are working in the RegD ERP monorepo. Before anything else, read `CLAUDE.md`
+You are working in the Rigid ERP monorepo. Before anything else, read `CLAUDE.md`
 at the repo root in full — it defines the tech stack, folder layout, API
 conventions, coding standards, and the Definition of Done. Everything below
 is governed by that file; if anything here conflicts with it, follow

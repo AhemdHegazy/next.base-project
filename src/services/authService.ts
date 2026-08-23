@@ -23,9 +23,9 @@ const ACCESS_TOKEN_STORAGE_KEY = 'laravel_access_token'; // Store access token p
 const TOKEN_EXPIRY_STORAGE_KEY = 'laravel_token_expiry'; // Store token expiry
 
 /**
- * Laravel User type (matches the RegD ERP backend User model).
+ * Laravel User type (matches the Rigid ERP backend User model).
  *
- * Roles are the four RegD ERP roles: user (engineer), manager, admin,
+ * Roles are the four Rigid ERP roles: user (engineer), manager, admin,
  * accountant. The legacy `provider` role and the marketplace-era
  * `interests`/`area`/`is_student` columns were removed alongside the
  * `drop_legacy_user_columns` migration.

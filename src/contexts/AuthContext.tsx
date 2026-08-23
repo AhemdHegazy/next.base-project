@@ -54,7 +54,7 @@ export interface Profile {
 
 /**
  * User interface (compatible with existing code).
- * Roles are the four RegD ERP roles: user (engineer), manager, admin, accountant.
+ * Roles are the four Rigid ERP roles: user (engineer), manager, admin, accountant.
  */
 export interface User {
   id: string;

@@ -20,7 +20,7 @@
             attached as <code>INV-{{ $invoice->invoice_number }}.pdf</code>.
         </div>
 
-        <div class="signoff">— RegD ERP</div>
+        <div class="signoff">— Rigid ERP</div>
     </div>
 </body>
 </html>

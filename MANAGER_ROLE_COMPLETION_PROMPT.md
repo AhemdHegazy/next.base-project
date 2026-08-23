@@ -4,7 +4,7 @@ Copy everything below the line into Claude Code, run from the repo root.
 
 ---
 
-You are working in the **RegD ERP** monorepo (Laravel 12 in `backend/`, React 18 + TS in `src/`). **Read `CLAUDE.md` first** and follow its conventions (thin controllers, Service/Policy/Resource layering, API envelope, pagination, i18n AR+EN+RTL, no `any`, loading/empty/error states, mobile at 375px, feature-flag gating). **Use the `frontend-design` skill** for all new UI (dashboard cards/charts, filter bars, the RACI highlight). If anything contradicts `CLAUDE.md`, stop and ask.
+You are working in the **Rigid ERP** monorepo (Laravel 12 in `backend/`, React 18 + TS in `src/`). **Read `CLAUDE.md` first** and follow its conventions (thin controllers, Service/Policy/Resource layering, API envelope, pagination, i18n AR+EN+RTL, no `any`, loading/empty/error states, mobile at 375px, feature-flag gating). **Use the `frontend-design` skill** for all new UI (dashboard cards/charts, filter bars, the RACI highlight). If anything contradicts `CLAUDE.md`, stop and ask.
 
 ## Context — a lot already exists; this is consolidation + gap-filling
 

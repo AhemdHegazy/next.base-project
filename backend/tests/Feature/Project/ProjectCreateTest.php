@@ -254,6 +254,34 @@ class ProjectCreateTest extends TestCase
             ->assertJsonValidationErrors('version');
     }
 
+    public function test_soft_deleted_project_frees_client_sector_version_and_code(): void
+    {
+        $this->kind->update(['code' => 'COMP']);
+        $client = Client::factory()->create();
+
+        $deleted = Project::factory()->create([
+            'code' => '2026-COMP05-FIRST',
+            'year' => '2026',
+            'version' => 5,
+            'name' => 'First',
+            'client_id' => $client->id,
+            'project_kind_id' => $this->kind->id,
+        ]);
+        $deleted->delete();
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'year' => '2026',
+                'version' => 5,
+                'name' => 'First',
+                'client_id' => $client->id,
+            ]));
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.code', '2026-COMP05-FIRST');
+        $this->assertSoftDeleted('projects', ['id' => $deleted->id]);
+    }
+
     public function test_different_client_can_use_same_sector_and_version(): void
     {
         Project::factory()->create([

@@ -19,11 +19,15 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [
-        'http://localhost:8080',
-        'https://rigderp.next-version.net',
-        'https://erp.rigid-consultants.com',
-    ],
+    // Set CORS_ALLOWED_ORIGINS (comma-separated) per environment; the list
+    // below is only a fallback for local development when it is not set.
+    'allowed_origins' => array_filter(array_merge(
+        array_map('trim', explode(',', (string) env('CORS_ALLOWED_ORIGINS', ''))),
+        [
+            'http://localhost:8080',
+            'http://localhost:5173',
+        ],
+    )),
 
     'allowed_origins_patterns' => [],
 
@@ -33,5 +37,5 @@ return [
 
     'max_age' => 0,
 
-    'supports_credentials' => false,
+    'supports_credentials' => env('CORS_SUPPORTS_CREDENTIALS', false),
 ];

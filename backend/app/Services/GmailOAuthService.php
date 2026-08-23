@@ -15,9 +15,9 @@ class GmailOAuthService
     private function refreshAccessToken(): ?string
     {
         try {
-            $clientId = env('GMAIL_CLIENT_ID');
-            $clientSecret = env('GMAIL_CLIENT_SECRET');
-            $refreshToken = env('GMAIL_REFRESH_TOKEN');
+            $clientId = config('services.gmail.client_id');
+            $clientSecret = config('services.gmail.client_secret');
+            $refreshToken = config('services.gmail.refresh_token');
 
             if (!$clientId || !$clientSecret || !$refreshToken) {
                 Log::error('Gmail OAuth credentials not fully configured for token refresh');
@@ -59,7 +59,7 @@ class GmailOAuthService
      */
     private function getValidAccessToken(): ?string
     {
-        $accessToken = env('GMAIL_ACCESS_TOKEN');
+        $accessToken = config('services.gmail.access_token');
         
         // Try to refresh if no token or if token might be expired
         // For simplicity, we'll always try to refresh to get a fresh token
@@ -87,7 +87,7 @@ class GmailOAuthService
                 return false;
             }
 
-            $senderEmail = $fromEmail ?: env('GMAIL_SENDER_EMAIL') ?: env('MAIL_FROM_ADDRESS');
+            $senderEmail = $fromEmail ?: config('services.gmail.sender_email') ?: config('mail.from.address');
 
             // Create email message in RFC 2822 format
             $message = $this->createMessage($senderEmail, $to, $subject, $body);
@@ -159,7 +159,7 @@ class GmailOAuthService
     private function createMessage(string $from, string $to, string $subject, string $body): string
     {
         $message = "MIME-Version: 1.0\r\n";
-        $message .= "From: " . (env('MAIL_FROM_NAME') ? env('MAIL_FROM_NAME') . ' ' : '') . "<{$from}>\r\n";
+        $message .= "From: " . (config('mail.from.name') ? config('mail.from.name') . ' ' : '') . "<{$from}>\r\n";
         $message .= "To: <{$to}>\r\n";
         $message .= "Subject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\n";
         $message .= "Content-Type: text/html; charset=UTF-8\r\n";

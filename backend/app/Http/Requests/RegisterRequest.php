@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Validation\Rule;
+
 class RegisterRequest extends BaseFormRequest
 {
     /**
@@ -13,9 +15,20 @@ class RegisterRequest extends BaseFormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->whereNull('deleted_at'),
+            ],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'phone' => ['nullable', 'string', 'egyptian_phone', 'unique:users,phone'],
+            'phone' => [
+                'nullable',
+                'string',
+                'egyptian_phone',
+                Rule::unique('users', 'phone')->whereNull('deleted_at'),
+            ],
         ];
     }
 

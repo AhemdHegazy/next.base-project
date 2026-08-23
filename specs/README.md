@@ -1,4 +1,4 @@
-# RegD ERP — Specs
+# Rigid ERP — Specs
 
 This folder is the **single source of truth** for what we are building, in what order, and to what quality bar. Every feature in the system traces back to a phase + task ID defined here.
 
@@ -8,7 +8,7 @@ This folder is the **single source of truth** for what we are building, in what 
 
 ## Project at a glance
 
-**RegD ERP** is the in-house ERP for **Rigid Engineering Consultants** — a structural / steel design consultancy currently managing everything (timesheets, payroll, projects, attendance) in Excel. The goal is to replace those spreadsheets with a single web system that:
+**Rigid ERP** is the in-house ERP for **Rigid Engineering Consultants** — a structural / steel design consultancy currently managing everything (timesheets, payroll, projects, attendance) in Excel. The goal is to replace those spreadsheets with a single web system that:
 
 - tracks engineering projects, clients, and the engineers assigned to them,
 - captures weekly timesheets that match the existing Excel format exactly,

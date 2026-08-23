@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils';
 export function SidebarBrand({
   collapsed,
   resolvedMode,
-  alt = 'RegD ERP',
+  alt = 'Rigid ERP',
 }: {
   collapsed?: boolean;
   resolvedMode: 'light' | 'dark';

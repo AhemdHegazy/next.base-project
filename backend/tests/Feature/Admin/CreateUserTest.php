@@ -112,6 +112,25 @@ class CreateUserTest extends TestCase
         $response->assertStatus(422);
     }
 
+    public function test_email_of_soft_deleted_user_can_be_reused(): void
+    {
+        $this->regularUser->delete();
+
+        $response = $this->withHeaders($this->asAdmin())->postJson('/api/v1/admin/users', [
+            'name' => 'Reborn Engineer',
+            'email' => 'eng@regd.test',
+            'password' => 'password',
+            'role' => 'user',
+        ]);
+
+        $response->assertStatus(201);
+        $this->assertDatabaseHas('users', [
+            'email' => 'eng@regd.test',
+            'name' => 'Reborn Engineer',
+            'deleted_at' => null,
+        ]);
+    }
+
     public function test_non_admin_cannot_create_users(): void
     {
         $token = JWTAuth::fromUser($this->regularUser);

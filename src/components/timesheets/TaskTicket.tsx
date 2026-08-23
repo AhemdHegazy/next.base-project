@@ -66,11 +66,11 @@ export function TaskTicket({ data, hours, compact = false, onOpenDetail, classNa
       />
 
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-hidden">
           <p
             className={cn(
-              'font-medium leading-snug text-foreground',
-              compact ? 'truncate text-xs' : 'line-clamp-2 text-sm',
+              'break-words font-medium leading-snug text-foreground',
+              compact ? 'text-xs' : 'text-sm',
             )}
           >
             {data.title}
@@ -78,7 +78,9 @@ export function TaskTicket({ data, hours, compact = false, onOpenDetail, classNa
 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
             {data.projectCode && (
-              <span className="font-mono font-medium text-foreground/70">{data.projectCode}</span>
+              <span className="max-w-full break-all font-mono font-medium text-foreground/70">
+                {data.projectCode}
+              </span>
             )}
             {data.statusName && (
               <span className="inline-flex items-center gap-1">

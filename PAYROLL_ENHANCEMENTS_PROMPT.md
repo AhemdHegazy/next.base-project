@@ -4,7 +4,7 @@ Copy everything below the line into Claude Code, run from the repo root.
 
 ---
 
-You are working in the **RegD ERP** monorepo (Laravel 12 in `backend/`, React 18 + TS in `src/`). **Read `CLAUDE.md` first** and follow its conventions (thin controllers, Service/Resource layering, API envelope, money = integer piasters, pagination, i18n AR+EN+RTL, no `any`, loading/empty/error states, mobile 375px, feature-flag gating `feature:payroll`). **Use the `frontend-design` skill** for every UI change (dialog, pickers, tables, scrollbars, hover, detail views). If anything contradicts `CLAUDE.md`, stop and ask.
+You are working in the **Rigid ERP** monorepo (Laravel 12 in `backend/`, React 18 + TS in `src/`). **Read `CLAUDE.md` first** and follow its conventions (thin controllers, Service/Resource layering, API envelope, money = integer piasters, pagination, i18n AR+EN+RTL, no `any`, loading/empty/error states, mobile 375px, feature-flag gating `feature:payroll`). **Use the `frontend-design` skill** for every UI change (dialog, pickers, tables, scrollbars, hover, detail views). If anything contradicts `CLAUDE.md`, stop and ask.
 
 The Payroll module lives at `/admin/payroll`. Files: frontend `src/pages/admin/payroll/{GeneratePayrollDialog,PayrollPeriodsList,PayrollPeriodDetail,PayrollBreakdownView,SalarySlipDetail}.tsx`, `src/services/payrollGateway.ts`, `src/hooks/usePayroll.ts`, `src/types/payroll.ts`; backend `app/Http/Controllers/Api/V1/Admin/PayrollController.php`, `app/Services/PayrollService.php`, `app/Exports/Payroll*Export.php`, models `SalarySlip` + `SalarySlipLine`, request `GeneratePayrollRequest`.
 

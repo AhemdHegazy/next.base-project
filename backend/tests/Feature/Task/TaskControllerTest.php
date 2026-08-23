@@ -309,8 +309,8 @@ class TaskControllerTest extends TestCase
     /**
      * `Task::scopeForUser()` scopes a manager to tasks on projects they
      * lead (the `project_manager` pivot) — a task in `otherProject`, which
-     * this manager does not manage, stays out of the list. This used to
-     * return every task company-wide under the (now-revoked)
+     * this manager does not manage or belong to, stays out of the list.
+     * This used to return every task company-wide under the (now-revoked)
      * admin-equivalence grant.
      */
     public function test_manager_lists_only_tasks_in_managed_projects(): void
@@ -323,6 +323,38 @@ class TaskControllerTest extends TestCase
         $response->assertStatus(200);
         $ids = collect($response->json('data'))->pluck('id')->all();
         $this->assertEqualsCanonicalizing([$mine->id], $ids);
+    }
+
+    /**
+     * Timesheet task picker: `GET /projects/{id}/tasks` authorizes via
+     * ProjectPolicy::view. A manager who is only a roster member (not the
+     * PM) must still receive the project's tasks so they can allocate hours.
+     */
+    public function test_manager_member_can_list_tasks_on_project_for_timesheet_picker(): void
+    {
+        $memberOnly = Project::factory()->create();
+        $memberOnly->employees()->attach($this->managerEmployee->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $task = $this->task($this->admin, $memberOnly);
+
+        $response = $this->as($this->managerUser)
+            ->getJson("/api/v1/projects/{$memberOnly->id}/tasks?per_page=100");
+
+        $response->assertStatus(200);
+        $ids = collect($response->json('data'))->pluck('id')->all();
+        $this->assertContains($task->id, $ids);
+    }
+
+    public function test_manager_non_member_cannot_list_tasks_on_unrelated_project(): void
+    {
+        $this->task($this->otherEngineerUser, $this->otherProject);
+
+        $this->as($this->managerUser)
+            ->getJson("/api/v1/projects/{$this->otherProject->id}/tasks")
+            ->assertStatus(403);
     }
 
     // ---------------------------------------------------------------------

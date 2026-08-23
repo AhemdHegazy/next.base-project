@@ -1,5 +1,5 @@
 /**
- * Role-based route guard for the RegD ERP.
+ * Role-based route guard for the Rigid ERP.
  *
  * Despite the legacy "Admin" name, this guard is the single
  * authentication + authorization gate used across the whole app. The

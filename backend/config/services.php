@@ -39,6 +39,8 @@ return [
         'client_id' => env('GMAIL_CLIENT_ID'),
         'client_secret' => env('GMAIL_CLIENT_SECRET'),
         'refresh_token' => env('GMAIL_REFRESH_TOKEN'),
+        'access_token' => env('GMAIL_ACCESS_TOKEN'),
+        'sender_email' => env('GMAIL_SENDER_EMAIL'),
     ],
 
 ];

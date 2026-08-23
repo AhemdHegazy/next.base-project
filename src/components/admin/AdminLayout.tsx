@@ -230,7 +230,7 @@ export function AdminLayout({ children, title }: AdminLayoutProps) {
   return (
     <ManagementShell
       navItems={mainNavItems}
-      brandAlt="RegD ERP Admin"
+      brandAlt="Rigid ERP Admin"
       footerText="Rigid ERP Admin"
       title={title}
     >

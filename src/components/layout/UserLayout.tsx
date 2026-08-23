@@ -336,7 +336,7 @@ export function UserLayout({ children, title }: UserLayoutProps) {
 
         <footer className="border-t border-border px-6 py-4">
           <p className="text-center text-xs text-muted-foreground">
-            © {new Date().getFullYear()} RegD ERP. All rights reserved.
+            © {new Date().getFullYear()} Rigid ERP. All rights reserved.
           </p>
         </footer>
       </div>

@@ -121,7 +121,7 @@ class HealthController extends Controller
         ];
 
         // Try to get git SHA from environment or git command
-        $gitSha = env('APP_VERSION') ?: $this->getGitSha();
+        $gitSha = config('app.version') ?: $this->getGitSha();
 
         if ($gitSha) {
             $version['git_sha'] = $gitSha;

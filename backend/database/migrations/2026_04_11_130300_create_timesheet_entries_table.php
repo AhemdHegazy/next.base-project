@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * RegD ERP — Phase 2
+ * Rigid ERP — Phase 2
  *
  * One row per (timesheet, day, project-or-category). A timesheet is
  * the sum of these entries.

@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Frontend env — mode files (.env.development/.staging/.production) are committed;
+# .env and *.local hold machine-specific overrides only
+.env
+.env.local
+.env.*.local
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

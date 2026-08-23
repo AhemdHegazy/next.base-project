@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * RegD ERP — Phase 0 Task 00-04
+ * Rigid ERP — Phase 0 Task 00-04
  *
  * The feature_flags table is the single source of truth for which
  * modules are turned on. Every module from Phase 1 onward is gated by

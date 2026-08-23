@@ -3,8 +3,8 @@
  *
  * Every layout (`AdminLayout`, `UserLayout`) calls this with whatever
  * `title` prop it received from the page — the result is that the
- * browser tab reads, e.g., "My profile · RegD ERP" while the user is
- * on `/me`, instead of the stale pre-login "RegD ERP | Admin Login"
+ * browser tab reads, e.g., "My profile · Rigid ERP" while the user is
+ * on `/me`, instead of the stale pre-login "Rigid ERP | Admin Login"
  * that lingers until something else actively resets it.
  *
  * Pass `null` or an empty string and you get just the site name —
@@ -12,7 +12,7 @@
  */
 import { useEffect } from 'react';
 
-const SITE_NAME = 'RegD ERP';
+const SITE_NAME = 'Rigid ERP';
 
 export function usePageTitle(title?: string | null) {
   useEffect(() => {

@@ -302,7 +302,8 @@ class UpdateProjectRequest extends FormRequest
             return;
         }
 
-        $query = Project::withTrashed()
+        // Soft-deleted projects do not reserve client/sector/version.
+        $query = Project::query()
             ->whereKeyNot($project->id)
             ->where('project_kind_id', $data['project_kind_id'])
             ->where('version', $data['version']);
@@ -335,7 +336,7 @@ class UpdateProjectRequest extends FormRequest
             $data['name'] ?? null,
         );
 
-        if (Project::withTrashed()->whereKeyNot($project->id)->where('code', $code)->exists()) {
+        if (Project::query()->whereKeyNot($project->id)->where('code', $code)->exists()) {
             $validator->errors()->add('code', 'This project code is already in use.');
         }
     }

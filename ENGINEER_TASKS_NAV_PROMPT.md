@@ -4,7 +4,7 @@ Copy everything below the line into Claude Code, run from the repo root.
 
 ---
 
-You are working in the **RegD ERP** monorepo (React 18 + TS frontend in `src/`, Laravel 12 in `backend/`). **Read `CLAUDE.md` first** and follow its conventions (feature-flag gating, i18n AR+EN+RTL, no `any`, loading/empty/error states, mobile at 375px). If anything contradicts `CLAUDE.md`, stop and ask.
+You are working in the **Rigid ERP** monorepo (React 18 + TS frontend in `src/`, Laravel 12 in `backend/`). **Read `CLAUDE.md` first** and follow its conventions (feature-flag gating, i18n AR+EN+RTL, no `any`, loading/empty/error states, mobile at 375px). If anything contradicts `CLAUDE.md`, stop and ask.
 
 ## Context — most of this already exists
 

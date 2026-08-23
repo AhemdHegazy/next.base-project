@@ -4,6 +4,7 @@ namespace App\Http\Requests\Leave;
 
 use App\Http\Requests\BaseFormRequest;
 use App\Models\LeaveType;
+use Illuminate\Validation\Rule;
 
 class StoreLeaveTypeRequest extends BaseFormRequest
 {
@@ -15,7 +16,13 @@ class StoreLeaveTypeRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'string', 'alpha_dash', 'max:32', 'unique:leave_types,code'],
+            'code' => [
+                'required',
+                'string',
+                'alpha_dash',
+                'max:32',
+                Rule::unique('leave_types', 'code')->whereNull('deleted_at'),
+            ],
             'name_en' => ['required', 'string', 'max:64'],
             'name_ar' => ['sometimes', 'nullable', 'string', 'max:64'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],

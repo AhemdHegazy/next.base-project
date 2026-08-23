@@ -7,7 +7,7 @@ use App\Models\Task;
 use App\Models\User;
 
 /**
- * RegD ERP role matrix for the Task model.
+ * Rigid ERP role matrix for the Task model.
  *
  *               | viewAny | view (scoped)         | create | update / changeStatus / editAssignments (scoped) | delete (scoped)                 | comment (scoped)
  *  -------------|---------|-----------------------|--------|----------------------------------------------------|----------------------------------|--------------------
@@ -57,7 +57,12 @@ class TaskPolicy
         }
 
         if ($user->isManager()) {
-            return $this->managesProject($user, $task);
+            // Lead OR roster member — same reach as ProjectPolicy::view so
+            // the timesheet task picker / ticket detail work on projects
+            // the manager logs time on without being the PM. Write
+            // abilities below stay lead-only.
+            return $this->managesProject($user, $task)
+                || $this->isProjectMember($user, $task);
         }
 
         // Engineer: any task where they hold any RACI role OR that they created.
@@ -179,7 +184,7 @@ class TaskPolicy
     }
 
     /**
-     * The manager is assigned to the task's project.
+     * The manager leads the task's project (PM pivot).
      */
     private function managesProject(User $user, Task $task): bool
     {
@@ -187,6 +192,17 @@ class TaskPolicy
 
         return $employeeId !== null
             && ($task->project?->managers()
+                ->where('employees.id', $employeeId)
+                ->exists() ?? false);
+    }
+
+    /** The user is on the project's employee roster (timesheet assignment). */
+    private function isProjectMember(User $user, Task $task): bool
+    {
+        $employeeId = $user->employee?->id;
+
+        return $employeeId !== null
+            && ($task->project?->employees()
                 ->where('employees.id', $employeeId)
                 ->exists() ?? false);
     }

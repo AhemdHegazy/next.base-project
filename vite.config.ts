@@ -33,6 +33,64 @@ function buildVersionPlugin(): Plugin {
   };
 }
 
+/**
+ * Build-time environment safety guard.
+ *
+ * Fails the build (or dev-server start) with a clear error when the API URL
+ * embedded for the current mode points at the wrong environment, e.g. a
+ * production build carrying a localhost/staging API URL, or a staging build
+ * carrying the production API URL.
+ */
+const PROD_API_HOST = "erpapi.rigid-consultants.com";
+const STAGING_API_HOST = "rigderpapi.next-version.net";
+
+function envGuardPlugin(): Plugin {
+  return {
+    name: "rigderp-env-guard",
+    configResolved(resolved) {
+      const appEnv = resolved.env.VITE_APP_ENV || resolved.mode;
+      const apiUrls = [
+        resolved.env.VITE_API_BASE_URL,
+        resolved.env.VITE_LARAVEL_API_BASE_URL,
+      ].filter(Boolean);
+      if (apiUrls.length === 0) return;
+
+      const problems: string[] = [];
+      for (const url of apiUrls) {
+        if (appEnv === "production") {
+          if (/localhost|127\.0\.0\.1/.test(url)) {
+            problems.push(`production build has a localhost API URL (${url})`);
+          }
+          if (url.includes(STAGING_API_HOST)) {
+            problems.push(`production build has the staging API URL (${url})`);
+          }
+        } else if (appEnv === "staging") {
+          if (/localhost|127\.0\.0\.1/.test(url)) {
+            problems.push(`staging build has a localhost API URL (${url})`);
+          }
+          if (url.includes(PROD_API_HOST)) {
+            problems.push(`staging build has the production API URL (${url})`);
+          }
+        } else if (appEnv === "development") {
+          if (url.includes(PROD_API_HOST)) {
+            problems.push(
+              `development is pointing at the PRODUCTION API (${url}) — use http://localhost:8000/api/v1`,
+            );
+          }
+        }
+      }
+
+      if (problems.length > 0) {
+        throw new Error(
+          `[env-guard] Unsafe environment configuration (mode=${resolved.mode}, VITE_APP_ENV=${appEnv}):\n` +
+            problems.map((p) => `  ERROR: ${p}`).join("\n") +
+            "\nCheck .env.development / .env.staging / .env.production and any .env.local overrides.",
+        );
+      }
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -46,6 +104,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     mode === "development" && componentTagger(),
     buildVersionPlugin(),
+    envGuardPlugin(),
   ].filter(Boolean),
   resolve: {
     alias: {

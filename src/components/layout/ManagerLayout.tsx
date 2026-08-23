@@ -99,7 +99,7 @@ export function ManagerLayout({ children, title }: ManagerLayoutProps) {
   return (
     <ManagementShell
       navItems={managerNavItems}
-      brandAlt="RegD ERP Manager"
+      brandAlt="Rigid ERP Manager"
       footerText="Rigid ERP Manager"
       title={title}
     >

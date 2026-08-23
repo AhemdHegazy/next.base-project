@@ -9,7 +9,7 @@
  *  - manager → /manager (the manager area + sidebar)
  *  - user (engineer) → /me    (the engineer's read-only profile page)
  *
- * The pre-RegD-ERP version of this guard sent every authenticated
+ * The pre-Rigid-ERP version of this guard sent every authenticated
  * user to /admin regardless of role, which caused engineers to enter
  * an infinite redirect loop with `AdminRouteGuard`. Don't go back.
  */

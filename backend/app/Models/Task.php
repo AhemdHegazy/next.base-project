@@ -85,8 +85,18 @@ class Task extends Model
         $employeeId = $user->employee?->id;
 
         if ($user->isManager() && $employeeId) {
+            // Led projects (PM pivot) OR roster membership — managers log
+            // their own timesheet hours on projects they're assigned to
+            // even when they aren't the PM, and the task picker needs
+            // every task on those projects.
             return $query->whereHas('project', function (Builder $q) use ($employeeId): void {
-                $q->managedBy($employeeId);
+                $q->where(function (Builder $inner) use ($employeeId): void {
+                    $inner->managedBy($employeeId)
+                        ->orWhereHas(
+                            'employees',
+                            fn (Builder $e) => $e->where('employees.id', $employeeId),
+                        );
+                });
             });
         }
 

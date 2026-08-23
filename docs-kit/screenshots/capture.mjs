@@ -1,5 +1,5 @@
 /**
- * capture.mjs — auto-capture every RegD ERP docs screenshot with Playwright.
+ * capture.mjs — auto-capture every Rigid ERP docs screenshot with Playwright.
  *
  * Run this on a machine that can reach the running app (i.e. your dev box where
  * http://localhost:8080 works). It logs in as each role, walks each screen and

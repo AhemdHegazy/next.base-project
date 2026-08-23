@@ -26,7 +26,13 @@ class UpdateLeaveTypeRequest extends BaseFormRequest
         $leaveType = $this->route('leaveType');
 
         return [
-            'code' => ['sometimes', 'string', 'alpha_dash', 'max:32', Rule::unique('leave_types', 'code')->ignore($leaveType->id)],
+            'code' => [
+                'sometimes',
+                'string',
+                'alpha_dash',
+                'max:32',
+                Rule::unique('leave_types', 'code')->ignore($leaveType->id)->whereNull('deleted_at'),
+            ],
             'name_en' => ['sometimes', 'string', 'max:64'],
             'name_ar' => ['sometimes', 'nullable', 'string', 'max:64'],
             'description' => ['sometimes', 'nullable', 'string', 'max:2000'],

@@ -6,24 +6,21 @@ use App\Models\Project;
 use App\Models\User;
 
 /**
- * RegD ERP role matrix for the Project model.
+ * Rigid ERP role matrix for the Project model.
  *
  *               | viewAny | view (scoped)      | create | update (scoped)    | delete (scoped)
  *  -------------|---------|--------------------|--------|--------------------|-----------------
  *  admin        | ✅      | ✅ (any)           | ✅     | ✅ (any)           | ✅ (any)
- *  manager      | ✅      | ✅ if they lead it | ✅     | ✅ if they lead it | ✅ if they lead it
- *  user (eng.)  | ✅      | ✅ if member       | ❌     | ❌                 | ❌
+ *  manager      | ✅      | ✅ if lead OR member | ✅   | ✅ if they lead it | ✅ if they lead it
+ *  user (eng.)  | ✅      | ✅ if member         | ❌   | ❌                 | ❌
  *
  * Manager admin-equivalence has been revoked here: `view()`, `update()`,
  * and `delete()` all key off `hasExactRole('admin')` for the admin branch,
- * with an explicit `isManager()` branch scoped to "leads this project" (the
- * `project_manager` pivot, via `Project::managers()` — NOT the legacy
- * `project_manager_id` mirror column, which is not the source of truth).
- * `view()`/`update()` already had this `isManager()` branch written — it was
- * simply dormant, since `isAdmin()` (true for managers under the old grant)
- * short-circuited above it. `delete()` had no such branch before; it's
- * added here rather than left admin-only, so a PM can still archive their
- * own project.
+ * with an explicit `isManager()` branch. Write abilities (`update` /
+ * `delete`) stay scoped to "leads this project" (the `project_manager`
+ * pivot via `Project::managers()` — NOT the legacy `project_manager_id`
+ * mirror). `view()` also admits team membership so a manager can open
+ * projects (and their task picker) they log time on without leading them.
  *
  * `create()` stays `isAdmin() || isManager()` unconverted on purpose: a
  * manager creating a project is unconditional (they auto-become PM — see
@@ -69,12 +66,15 @@ class ProjectPolicy
         }
 
         if ($user->isManager()) {
-            return $this->leadsProject($user, $project);
+            // Lead (PM) OR roster member — managers fill their own
+            // timesheets on projects they're assigned to even when they
+            // aren't the PM, and the timesheet task picker hits
+            // `GET /projects/{id}/tasks` which authorizes via view().
+            return $this->leadsProject($user, $project)
+                || $this->isProjectMember($employeeId, $project);
         }
 
-        return $project->employees()
-            ->where('employees.id', $employeeId)
-            ->exists();
+        return $this->isProjectMember($employeeId, $project);
     }
 
     public function create(User $user): bool
@@ -144,5 +144,12 @@ class ProjectPolicy
             && $project->managers()
                 ->where('employees.id', $employeeId)
                 ->exists();
+    }
+
+    private function isProjectMember(string $employeeId, Project $project): bool
+    {
+        return $project->employees()
+            ->where('employees.id', $employeeId)
+            ->exists();
     }
 }
