@@ -96,7 +96,8 @@
       "Bash(grep -n \"use App\\\\\\\\Http\\\\\\\\Controllers\\\\\\\\Api\\\\\\\\V1\\\\\\\\Task\" \"d:/Projects/Devolopment/bis.rigderp/backend/routes/api.php\")",
       "Bash(php -l app/Http/Controllers/Api/V1/TaskController.php app/Http/Controllers/Api/V1/TaskAttachmentController.php app/Http/Controllers/Api/V1/TaskCommentController.php app/Http/Controllers/Api/V1/TaskStatusController.php)",
       "Bash(php -l routes/api.php)",
-      "Bash(php -l app/Services/TaskService.php app/Services/TaskAttachmentService.php app/Services/TaskStatusService.php)"
+      "Bash(php -l app/Services/TaskService.php app/Services/TaskAttachmentService.php app/Services/TaskStatusService.php)",
+      "Bash(git status *)"
     ]
   }
 }
