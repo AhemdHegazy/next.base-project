@@ -180,6 +180,16 @@ class InvoicingReportTest extends TestCase
         // Total invoicing: 300k paid + 200k draft = 500,000.
         $this->assertEquals(500_000, $kpis['total_invoicing']);
 
+        // Date range does not change Projects value — it is the sum of
+        // contract_price_piasters on the filtered project set, not a
+        // period total.
+        $otherWindow = $this->getReport($this->admin, [
+            'from' => '2025-01-01',
+            'to' => '2025-01-31',
+        ]);
+        $otherWindow->assertStatus(200);
+        $this->assertEquals(1_500_000, $otherWindow->json('data.kpis.projects_value_total'));
+
         // Exceedance lists.
         $exceedsMargin = collect($response->json('data.exceeds_margin'));
         $exceedsContract = collect($response->json('data.exceeds_contract'));
@@ -335,6 +345,67 @@ class InvoicingReportTest extends TestCase
         $details->assertStatus(200);
         $details->assertJsonPath('data.summary.total_amount', $report->json('data.kpis.total_invoicing'));
         $this->assertEquals(2, $details->json('data.pagination.total'));
+
+        $paid = collect($details->json('data.records'))->firstWhere('invoice.number', 'INV-001');
+        $this->assertNotNull($paid);
+        $this->assertEquals(300_000, $paid['amounts']['collected_amount']);
+        $this->assertEquals(0, $paid['amounts']['remaining_amount']);
+    }
+
+    public function test_paid_invoice_without_payment_counts_toward_collected_and_remaining(): void
+    {
+        $project = Project::factory()->create([
+            'code' => '26-PAID-ONLY',
+            'name' => 'Paid Without Payment',
+            'client_id' => $this->acme->id,
+            'contract_price_piasters' => 800_000,
+        ]);
+        Invoice::create([
+            'project_id' => $project->id,
+            'client_id' => $this->acme->id,
+            'currency_id' => $this->egp->id,
+            'invoice_number' => 'INV-PAID-ONLY',
+            'subject' => 'Marked paid, no payment row',
+            'invoice_date' => '2026-04-18',
+            'subtotal_minor_units' => 200_000,
+            'vat_minor_units' => 0,
+            'total_minor_units' => 200_000,
+            'status' => InvoiceStatus::Paid->value,
+            'paid_at' => '2026-04-18 12:00:00',
+        ]);
+
+        $report = $this->getReport($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$project->id],
+        ]);
+
+        $report->assertStatus(200);
+        $this->assertEquals(800_000, $report->json('data.kpis.projects_value_total'));
+        $this->assertEquals(200_000, $report->json('data.kpis.total_collected'));
+        $this->assertEquals(600_000, $report->json('data.kpis.total_remaining'));
+        $this->assertEquals(200_000, $report->json('data.kpis.total_invoicing'));
+
+        $invoicing = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$project->id],
+            'metric' => 'total_invoicing',
+        ]);
+        $invoicing->assertStatus(200);
+        $this->assertEquals(200_000, $invoicing->json('data.records.0.amounts.collected_amount'));
+        $this->assertEquals(0, $invoicing->json('data.records.0.amounts.remaining_amount'));
+
+        $collected = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$project->id],
+            'metric' => 'total_collected',
+        ]);
+        $collected->assertStatus(200);
+        $this->assertEquals(1, $collected->json('data.pagination.total'));
+        $this->assertEquals(200_000, $collected->json('data.records.0.financials.total_collected'));
+        $this->assertEquals(600_000, $collected->json('data.records.0.financials.total_remaining'));
     }
 
     public function test_total_collected_details_match_summary_total(): void
@@ -353,6 +424,78 @@ class InvoicingReportTest extends TestCase
         $details->assertStatus(200);
         $details->assertJsonPath('data.summary.total_amount', $report->json('data.kpis.total_collected'));
         $this->assertEquals(2, $details->json('data.pagination.total'));
+    }
+
+    public function test_remaining_details_are_one_row_per_project_with_lifetime_financials(): void
+    {
+        Invoice::create([
+            'project_id' => $this->alpha->id,
+            'client_id' => $this->acme->id,
+            'currency_id' => $this->egp->id,
+            'invoice_number' => 'INV-003',
+            'subject' => 'Phase 3',
+            'invoice_date' => '2026-03-01',
+            'subtotal_minor_units' => 50_000,
+            'vat_minor_units' => 0,
+            'total_minor_units' => 50_000,
+            'status' => InvoiceStatus::Sent->value,
+        ]);
+        ProjectPayment::create([
+            'project_id' => $this->alpha->id,
+            'amount_piasters' => 40_000,
+            'paid_on' => '2026-03-15',
+            'collected' => true,
+        ]);
+        $settled = Project::factory()->create([
+            'code' => '26-SETTLED',
+            'name' => 'Settled Project',
+            'client_id' => $this->acme->id,
+            'contract_price_piasters' => 80_000,
+        ]);
+        ProjectPayment::create([
+            'project_id' => $settled->id,
+            'amount_piasters' => 80_000,
+            'paid_on' => '2026-04-10',
+            'collected' => true,
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$this->alpha->id, $settled->id],
+            'metric' => 'total_remaining',
+        ]);
+
+        $details->assertStatus(200);
+        $this->assertEquals(1, $details->json('data.pagination.total'));
+        $row = $details->json('data.records.0');
+        $this->assertEquals($this->alpha->id, $row['project']['id']);
+        $this->assertEquals(1_000_000, $row['financials']['contract_value']);
+        $this->assertEquals(550_000, $row['financials']['total_invoiced']);
+        $this->assertEquals(340_000, $row['financials']['total_collected']);
+        $this->assertEquals(660_000, $row['financials']['total_remaining']);
+    }
+
+    public function test_collected_details_only_include_projects_with_period_collections(): void
+    {
+        $quiet = Project::factory()->create([
+            'code' => '26-QUIET',
+            'name' => 'Quiet Project',
+            'client_id' => $this->acme->id,
+            'contract_price_piasters' => 200_000,
+        ]);
+
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'project_ids' => [$this->alpha->id, $quiet->id],
+            'metric' => 'total_collected',
+        ]);
+
+        $details->assertStatus(200);
+        $this->assertEquals(1, $details->json('data.pagination.total'));
+        $this->assertEquals($this->alpha->id, $details->json('data.records.0.project.id'));
+        $this->assertEquals(300_000, $details->json('data.records.0.financials.total_collected'));
     }
 
     public function test_engineer_role_is_forbidden_from_details(): void
@@ -418,6 +561,23 @@ class InvoicingReportTest extends TestCase
         $details->assertJsonPath('data.records.0.financials.total_collected', 0);
         $details->assertJsonPath('data.records.0.financials.total_remaining', 6_000_000);
         $details->assertJsonPath('data.records.0.financials.invoice_count', 0);
+    }
+
+    public function test_projects_value_details_sort_by_contract_value_desc(): void
+    {
+        $details = $this->getDetails($this->admin, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+            'metric' => 'projects_value',
+            'sort_by' => 'contract_value',
+            'sort_direction' => 'desc',
+        ]);
+
+        $details->assertStatus(200);
+        $records = collect($details->json('data.records'));
+        $this->assertGreaterThanOrEqual(2, $records->count());
+        $this->assertEquals(1_000_000, $records->first()['financials']['contract_value']);
+        $this->assertEquals('26-ALPHA', $records->first()['project']['code']);
     }
 
     public function test_invoice_based_details_do_not_fabricate_no_invoice_rows(): void

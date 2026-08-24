@@ -38,6 +38,13 @@ class EmployeeResource extends JsonResource
             ] : null),
 
             'employment_type' => $this->employment_type?->value,
+            'employee_type_id' => $this->employee_type_id,
+            'employee_type' => $this->whenLoaded('employeeType', fn () => $this->employeeType ? [
+                'id' => $this->employeeType->id,
+                'code' => $this->employeeType->code,
+                'name' => $this->employeeType->name,
+                'pay_scheme' => $this->employeeType->pay_scheme?->value,
+            ] : null),
             'hire_date' => $this->hire_date?->toDateString(),
             'graduation_date' => $this->graduation_date?->toDateString(),
 

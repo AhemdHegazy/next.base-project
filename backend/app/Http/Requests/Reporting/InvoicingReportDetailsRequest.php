@@ -26,6 +26,7 @@ class InvoicingReportDetailsRequest extends InvoicingReportRequest
                 'client_name',
                 'project_name',
                 'invoice_amount',
+                'contract_value',
                 'collected_amount',
                 'remaining_amount',
                 'status',

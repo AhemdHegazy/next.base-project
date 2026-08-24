@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Services\TaskCommentService;
+use App\Services\TaskRaciChainService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -15,11 +17,23 @@ class TaskResource extends JsonResource
                 'id'          => $a->id,
                 'employee_id' => $a->employee_id,
                 'raci_role'   => $a->raci_role->value,
+                // Per-holder sign-off, so the RACI stepper can tick each
+                // person individually on a stage held by more than one.
+                'completed_at'         => $a->completed_at?->toIso8601String(),
+                'completed_by_user_id' => $a->completed_by_user_id,
                 'employee'    => $a->relationLoaded('employee') && $a->employee
                     ? $this->employeeSummary($a->employee)
                     : null,
             ])->all()
         );
+
+        $chain      = app(TaskRaciChainService::class);
+        $employeeId = $user?->employee?->id;
+
+        // Every chain field is derived from `assignments`; without that
+        // relation loaded we'd be answering from an empty set and reporting
+        // "no chain" on a task that has one. Emit them only when we can.
+        $hasChainData = $this->resource->relationLoaded('assignments');
 
         return [
             'id'                => $this->id,
@@ -68,6 +82,35 @@ class TaskResource extends JsonResource
             ]),
             'created_at'        => $this->created_at?->toIso8601String(),
             'updated_at'        => $this->updated_at?->toIso8601String(),
+
+            // ---- RACI chain -------------------------------------------------
+            // The task's REAL status stays on `task_status_id` / `status`
+            // above and is what every filter, report and dashboard uses.
+            // The fields below are render-time only.
+            'current_raci_role'  => $hasChainData ? $chain->activeRole($this->resource)?->value : null,
+            'chain_completed_at' => $this->chain_completed_at?->toIso8601String(),
+            'my_raci_roles'      => $hasChainData ? $chain->rolesFor($this->resource, $employeeId) : [],
+            'my_stage_state'     => $hasChainData ? $chain->stageStateFor($this->resource, $employeeId) : null,
+            'stage_progress'     => $hasChainData ? $chain->stageProgress($this->resource) : null,
+
+            // The one place a viewer sees a different status from the task's
+            // real one: once your own RACI stage is signed off the task reads
+            // "Completed" for you, while it really sits in the next holder's
+            // To Do. That is the whole "Completed for the Responsible, To Do
+            // for the Accountable" requirement, in one branch.
+            'viewer_status_id'   => $hasChainData
+                ? ($chain->viewerStatusFor($this->resource, $employeeId)?->id ?? $this->task_status_id)
+                : $this->task_status_id,
+            'viewer_status'      => $hasChainData && $chain->viewerStatusFor($this->resource, $employeeId)
+                ? new TaskStatusResource($chain->viewerStatusFor($this->resource, $employeeId))
+                : $this->whenLoaded('status', fn () => new TaskStatusResource($this->status)),
+
+            // Who the comment box may offer for @mention. Keyed on USER id —
+            // mentions notify users, and an assignee with no linked account
+            // cannot be notified, so they are not offered.
+            'mentionables'       => $hasChainData
+                ? app(TaskCommentService::class)->mentionables($this->resource)
+                : [],
 
             // Per-record capability flags computed from TaskPolicy for the
             // current user — the frontend drives action buttons off these,

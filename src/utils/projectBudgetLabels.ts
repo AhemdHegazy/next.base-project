@@ -29,6 +29,7 @@ export const projectBudgetLabels = {
   estimated: { en: 'Estimated', ar: 'المقدّر' },
   actual: { en: 'Actual', ar: 'الفعلي' },
   hoursShort: { en: 'h', ar: 'س' },
+  minutesShort: { en: 'm', ar: 'د' },
   overEstimateBadge: { en: 'Over estimate', ar: 'تجاوز التقدير' },
   gridWarningTitle: {
     en: 'Project over estimated hours',

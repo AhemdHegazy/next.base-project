@@ -174,6 +174,9 @@ await withRole(browser, 'admin', async (page) => {
     await page.waitForTimeout(1000);
     if (await tab(page, 'Details'))  await shot(page, 'admin/task-detail-details.png', false);
     if (await tab(page, 'RACI'))     await shot(page, 'admin/task-detail-raci.png', false);
+    // The RACI tab now leads with the chain stepper (R -> A -> C -> I, skipped
+    // roles struck through). Same tab, framed on the stepper.
+    if (await tab(page, 'RACI'))     await shot(page, 'admin/tasks-raci-chain.png', false);
     if (await tab(page, 'Hours'))    await shot(page, 'admin/task-detail-hours.png', false);
     if (await tab(page, 'Comments')) await shot(page, 'admin/task-detail-comments.png', false);
     if (await tab(page, 'Files'))    await shot(page, 'admin/task-detail-files.png', false);
@@ -232,6 +235,13 @@ await withRole(browser, 'engineer', async (page) => {
     await shot(page, 'engineer/timesheet-grid.png');
   } catch (e) { console.log('  ! timesheet grid:', e.message.split('\n')[0]); }
   await go(page, '/tasks');       await shot(page, 'engineer/tasks-board.png');
+  // Notification bell, now present for engineers too. Opened so the dropdown
+  // (and its mute toggle) is in frame.
+  try {
+    await page.getByRole('button', { name: /notification/i }).first().click({ timeout: 3000 });
+    await page.waitForTimeout(500);
+    await shot(page, 'engineer/notification-bell.png', false);
+  } catch (e) { console.log('  ! notification bell:', e.message.split('\n')[0]); }
 });
 
 // ── Manager ───────────────────────────────────────────────────────────────

@@ -20,18 +20,11 @@ export function formatEgpFromPiasters(piasters: number | null | undefined): stri
   return `EGP ${EGP_FORMATTER.format(piasters / 100)}`;
 }
 
-/** "120.5h" — accepts either a number or the decimal-cast string Laravel returns. */
+import { formatDuration } from '@/utils/duration';
+
+/** "6h 30m" — accepts either a number or the decimal-cast string Laravel returns. */
 export function formatHours(value: number | string | null | undefined): string {
-  if (value === null || value === undefined || value === '') {
-    return '—';
-  }
-  const num = typeof value === 'string' ? Number.parseFloat(value) : value;
-  if (Number.isNaN(num)) {
-    return '—';
-  }
-  // Drop trailing zeros for clean reading (120 vs 120.0; 120.5 stays).
-  const rounded = Math.round(num * 10) / 10;
-  return `${rounded}h`;
+  return formatDuration(value);
 }
 
 /** "75%" — accepts a percentage value (already × 100), null-safe. */

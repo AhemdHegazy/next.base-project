@@ -121,6 +121,24 @@ class Timesheet extends Model
         return $query->where('status', TimesheetStatus::Submitted->value);
     }
 
+    /**
+     * Timesheets that have hours on `$projectId`, plus `filtered_hours` /
+     * `filtered_overtime` sums for that project only (not the week total).
+     */
+    public function scopeMatchingProject(Builder $query, string $projectId): Builder
+    {
+        return $query
+            ->whereHas('entries', fn (Builder $q) => $q->where('project_id', $projectId))
+            ->withSum(
+                ['entries as filtered_hours' => fn (Builder $q) => $q->where('project_id', $projectId)],
+                'hours',
+            )
+            ->withSum(
+                ['entries as filtered_overtime' => fn (Builder $q) => $q->where('project_id', $projectId)],
+                'overtime_hours',
+            );
+    }
+
     // ---------- Helpers ----------
 
     public function isEditable(): bool

@@ -10,6 +10,7 @@ import {
   getAllTasks,
   getProjectTasks,
   getTask,
+  getTaskAssigneeOptions,
   getTaskComments,
   getTaskTimeAllocations,
   getTasks,
@@ -42,6 +43,56 @@ export function useAllTasksList(params: TaskListParams = {}) {
     queryFn: () => getAllTasks(params),
     staleTime: 60 * 1000,
     placeholderData: (prev) => prev,
+  });
+}
+
+/** Badge count — unfiltered overdue + due-today tasks (non-terminal). */
+export function useOverdueTasksCount(enabled = true) {
+  return useQuery({
+    queryKey: [...TASKS_KEY, 'overdue', 'count'],
+    queryFn: () =>
+      getTasks({
+        overdue: 'only',
+        per_page: 1,
+        sort: 'due_date',
+        direction: 'asc',
+      }),
+    staleTime: 60 * 1000,
+    enabled,
+  });
+}
+
+/** Filtered overdue list for the Due reminders sheet — pages through all matches. */
+export function useOverdueTasksList(
+  params: Omit<TaskListParams, 'overdue' | 'sort' | 'direction'> = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...TASKS_KEY, 'overdue', 'list', params],
+    queryFn: () =>
+      getAllTasks({
+        ...params,
+        overdue: 'only',
+        sort: 'due_date',
+        direction: 'asc',
+      }),
+    staleTime: 60 * 1000,
+    enabled,
+  });
+}
+
+/** @deprecated Use useOverdueTasksCount or useOverdueTasksList */
+export function useOverdueTasks(enabled = true) {
+  return useOverdueTasksList({}, enabled);
+}
+
+/** Assignee picker for engineers — scoped to teammates on visible tasks. */
+export function useTaskAssigneeOptions(enabled = true) {
+  return useQuery({
+    queryKey: [...TASKS_KEY, 'assignee-options'],
+    queryFn: getTaskAssigneeOptions,
+    staleTime: 5 * 60 * 1000,
+    enabled,
   });
 }
 
@@ -171,10 +222,11 @@ export function useChangeTaskStatus() {
 }
 
 export function useReorderTask() {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, order }: { id: string; order: number }) => reorderTask(id, order),
-    onSuccess: () => qc.invalidateQueries({ queryKey: TASKS_KEY }),
+    // The kanban board already writes the drop order into the list cache.
+    // Invalidating here would refetch the due-date default and snap the card
+    // back before the drag rank can stick.
   });
 }
 

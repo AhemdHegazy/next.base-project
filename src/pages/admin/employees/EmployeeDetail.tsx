@@ -100,6 +100,7 @@ import {
 } from '@/hooks/useEmployees';
 import { useSetBreadcrumb } from '@/contexts/BreadcrumbContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { formatDuration } from '@/utils/duration';
 import { SalaryTab } from './SalaryTab';
 import { EmployeeTasksTab } from './EmployeeTasksTab';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
@@ -747,10 +748,10 @@ function TimesheetsTab({ employeeId }: { employeeId: string }) {
                       </Link>
                     </TableCell>
                     <TableCell className="text-right font-mono">
-                      {Number(timesheet.total_hours ?? 0).toFixed(1)}
+                      {formatDuration(Number(timesheet.total_hours ?? 0))}
                     </TableCell>
                     <TableCell className="text-right font-mono">
-                      {Number(timesheet.total_overtime ?? 0).toFixed(1)}
+                      {formatDuration(Number(timesheet.total_overtime ?? 0))}
                     </TableCell>
                     <TableCell>
                       <Badge

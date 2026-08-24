@@ -15,6 +15,7 @@ import {
   createProject,
   deleteProject,
   deleteProjectImage,
+  getAllProjectOptions,
   getProject,
   getProjectMembers,
   getProjectMetrics,
@@ -42,13 +43,24 @@ const projectKey = (id: string) => ['projects', id] as const;
  * `placeholderData` still keeps the old page visible while the refetch
  * is in flight, so paging doesn't flash.
  */
-export function useProjectsList(params: ProjectListParams = {}) {
+export function useProjectsList(params: ProjectListParams = {}, enabled = true) {
   return useQuery({
     queryKey: [...PROJECTS_KEY, 'list', params],
     queryFn: () => getProjects(params),
     staleTime: 0,
     refetchOnMount: 'always',
     placeholderData: previous => previous, // smooth pagination
+    enabled,
+  });
+}
+
+/** Unscoped project picker for New/Edit Task, filtered by client. */
+export function useProjectOptions(clientId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...PROJECTS_KEY, 'options', clientId],
+    queryFn: () => getAllProjectOptions({ client_id: clientId }),
+    staleTime: 60 * 1000,
+    enabled: enabled && !!clientId,
   });
 }
 

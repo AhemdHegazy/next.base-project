@@ -21,11 +21,10 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { budgetLabel } from '@/utils/projectBudgetLabels';
+import { formatDuration } from '@/utils/duration';
 import type { ProjectOverEstimate } from '@/types/project';
 
 const MAX_VISIBLE = 8;
-
-const fmtHours = (n: number) => `${n.toFixed(1)}${budgetLabel('hoursShort')}`;
 
 export function ProjectsOverEstimateCard({
   items,
@@ -100,10 +99,10 @@ export function ProjectsOverEstimateCard({
                     </div>
                     <div className="flex flex-shrink-0 flex-col items-end gap-1">
                       <Badge variant="destructive" className="whitespace-nowrap">
-                        {budgetLabel('overBy')} {fmtHours(project.over_by)}
+                        {budgetLabel('overBy')} {formatDuration(project.over_by)}
                       </Badge>
                       <span className="font-mono text-[11px] text-muted-foreground">
-                        {fmtHours(project.actual_hours)} / {fmtHours(project.estimated_hours)}
+                        {formatDuration(project.actual_hours)} / {formatDuration(project.estimated_hours)}
                       </span>
                     </div>
                   </Link>

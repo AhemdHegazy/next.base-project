@@ -32,6 +32,8 @@ export interface AreaPath {
   profilePath: string;
   /** Own (personal) timesheets list base — `/manager/my-timesheets` vs `/timesheets`. */
   myTimesheetsBase: string;
+  /** Tasks list — `/tasks` for engineers, `/admin/tasks` or `/manager/tasks` otherwise. */
+  tasksPath: string;
 }
 
 export function useAreaPath(): AreaPath {
@@ -50,6 +52,7 @@ export function useAreaPath(): AreaPath {
       dashboardPath: isManager ? '/manager/dashboard' : '/admin',
       profilePath: isManager ? '/manager' : isAdmin ? '/admin/me' : '/me',
       myTimesheetsBase: isManager ? '/manager/my-timesheets' : '/timesheets',
+      tasksPath: role === 'user' ? '/tasks' : `${base}/tasks`,
     };
   }, [role]);
 }

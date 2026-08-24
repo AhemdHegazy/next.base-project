@@ -24,8 +24,8 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  const [sort, setSort] = useState('created_at');
-  const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
+  const [sort, setSort] = useState('due_date');
+  const [direction, setDirection] = useState<'asc' | 'desc'>('asc');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<Task | undefined>();
   const [formOpen, setFormOpen] = useState(false);
@@ -93,6 +93,8 @@ export function ProjectTasksTab({ projectId }: ProjectTasksTabProps) {
           filters={filters}
           page={page}
           perPage={perPage}
+          sort={sort}
+          direction={direction}
           onPageChange={setPage}
           onPerPageChange={(pp) => { setPerPage(pp); setPage(1); }}
           onViewDetail={setSelectedTaskId}

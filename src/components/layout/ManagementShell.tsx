@@ -42,7 +42,9 @@ import {
   SidebarSectionLabel,
 } from '@/components/layout/sidebar/SidebarPrimitives';
 import { NotificationBell } from '@/components/common/NotificationBell';
+import { OverdueTasksBell } from '@/components/common/OverdueTasksBell';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
+import { PayrollPeriodSummaryPanel } from '@/components/work-rules/PayrollPeriodSummary';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAreaPath } from '@/hooks/useAreaPath';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -392,6 +394,7 @@ interface ManagementShellProps {
   /** Footer caption — "{year} {footerText}. All rights reserved." */
   footerText: string;
   title?: string;
+  description?: string;
   children: ReactNode;
 }
 
@@ -400,6 +403,7 @@ export function ManagementShell({
   brandAlt,
   footerText,
   title,
+  description,
   children,
 }: ManagementShellProps) {
   usePageTitle(title);
@@ -511,15 +515,22 @@ export function ManagementShell({
 
               {/* Mobile Title */}
               {title && (
-                <h1 className="sm:hidden text-lg font-display font-semibold text-foreground">
-                  {title}
-                </h1>
+                <div className="sm:hidden">
+                  <h1 className="text-lg font-display font-semibold text-foreground">
+                    {title}
+                  </h1>
+                  {description && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+                  )}
+                </div>
               )}
             </div>
 
             {/* Header Actions — theme toggle + notifications + user menu */}
             <div className="flex items-center gap-2">
+              <PayrollPeriodSummaryPanel />
               <ThemeSwitcher />
+              <OverdueTasksBell />
               <NotificationBell />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -578,6 +589,9 @@ export function ManagementShell({
             {title && (
               <div className="mb-6 hidden sm:block">
                 <h1 className="text-2xl font-display font-bold text-foreground">{title}</h1>
+                {description && (
+                  <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+                )}
               </div>
             )}
             {children}

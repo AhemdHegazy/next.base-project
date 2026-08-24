@@ -49,6 +49,13 @@ export interface Employee {
   position: EmployeePositionSummary | null;
 
   employment_type: EmploymentType;
+  employee_type_id: string | null;
+  employee_type: {
+    id: string;
+    code: string;
+    name: string;
+    pay_scheme: 'full_time' | 'part_time' | 'freelance';
+  } | null;
 
   hire_date: string; // ISO date (YYYY-MM-DD)
   graduation_date: string | null; // ISO date (YYYY-MM-DD)

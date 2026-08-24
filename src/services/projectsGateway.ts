@@ -18,6 +18,8 @@ import {
   laravelPost,
   laravelPut,
   laravelUpload,
+  type LaravelGetParams,
+  type LaravelPaginated,
 } from '@/integrations/laravel/client';
 import type { Employee, EmployeeListResponse } from '@/types/employee';
 import type {
@@ -26,6 +28,8 @@ import type {
   ProjectListParams,
   ProjectListResponse,
   ProjectMetrics,
+  ProjectOption,
+  ProjectOptionsParams,
   ProjectStatus,
   ProjectUpdatePayload,
 } from '@/types/project';
@@ -70,8 +74,67 @@ export async function getProjects(
 ): Promise<ProjectListResponse> {
   return laravelGetPaginated<Project>(
     '/projects',
-    params as Record<string, string | number | boolean | undefined | null>,
+    params as LaravelGetParams,
   );
+}
+
+const PROJECTS_MAX_PER_PAGE = 100;
+
+/**
+ * Fetch every project by paging through `/projects` at the API's max
+ * page size. Filter dropdowns need the full catalog — a single
+ * `per_page: 100` call silently drops older projects.
+ */
+export async function getAllProjects(params: ProjectListParams = {}): Promise<Project[]> {
+  const first = await getProjects({ ...params, page: 1, per_page: PROJECTS_MAX_PER_PAGE });
+  const lastPage = first.meta.last_page ?? 1;
+  if (lastPage <= 1) {
+    return first.data;
+  }
+
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, i) =>
+      getProjects({ ...params, page: i + 2, per_page: PROJECTS_MAX_PER_PAGE }),
+    ),
+  );
+
+  return [first.data, ...rest.map(r => r.data)].flat();
+}
+
+const PROJECT_OPTIONS_MAX_PER_PAGE = 200;
+
+/** GET /api/v1/projects/options — unscoped picker (admin + manager). */
+export async function getProjectOptions(
+  params: ProjectOptionsParams = {},
+): Promise<LaravelPaginated<ProjectOption>> {
+  return laravelGetPaginated<ProjectOption>('/projects/options', params as LaravelGetParams);
+}
+
+/** Page through `/projects/options` so a client with >200 projects is complete. */
+export async function getAllProjectOptions(
+  params: ProjectOptionsParams = {},
+): Promise<ProjectOption[]> {
+  const first = await getProjectOptions({
+    ...params,
+    page: 1,
+    per_page: PROJECT_OPTIONS_MAX_PER_PAGE,
+  });
+  const lastPage = first.meta.last_page ?? 1;
+  if (lastPage <= 1) {
+    return first.data;
+  }
+
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, i) =>
+      getProjectOptions({
+        ...params,
+        page: i + 2,
+        per_page: PROJECT_OPTIONS_MAX_PER_PAGE,
+      }),
+    ),
+  );
+
+  return [first.data, ...rest.map(r => r.data)].flat();
 }
 
 /** GET /api/v1/projects/{id}. */

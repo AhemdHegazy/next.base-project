@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TaskRaciRole;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -19,13 +20,33 @@ class TaskStatus extends Model
         'order',
         'is_default',
         'is_terminal',
+        'requires_responsible',
+        'requires_accountable',
+        'requires_consulted',
+        'requires_informed',
+        'requires_due_date',
     ];
 
     protected $casts = [
-        'is_default'  => 'boolean',
-        'is_terminal' => 'boolean',
-        'order'       => 'integer',
+        'is_default'            => 'boolean',
+        'is_terminal'           => 'boolean',
+        'requires_responsible'  => 'boolean',
+        'requires_accountable'  => 'boolean',
+        'requires_consulted'    => 'boolean',
+        'requires_informed'     => 'boolean',
+        'requires_due_date'     => 'boolean',
+        'order'                 => 'integer',
     ];
+
+    public function requiresRole(TaskRaciRole $role): bool
+    {
+        return match ($role) {
+            TaskRaciRole::Responsible => (bool) $this->requires_responsible,
+            TaskRaciRole::Accountable => (bool) $this->requires_accountable,
+            TaskRaciRole::Consulted   => (bool) $this->requires_consulted,
+            TaskRaciRole::Informed    => (bool) $this->requires_informed,
+        };
+    }
 
     public function tasks(): HasMany
     {

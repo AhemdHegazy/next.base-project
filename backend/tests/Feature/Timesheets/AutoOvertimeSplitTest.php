@@ -19,13 +19,8 @@ use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
- * Asserts that bulk-saving timesheet entries auto-splits each day's
- * total hours into regular + overtime based on the work_rules row:
- *   - weekend day → all hours overtime
- *   - weekday → up to standard_hours_per_day regular, rest overtime
- *
- * Inbound `overtime_hours` from the client is silently ignored — the
- * server is the sole source of truth for the split.
+ * Asserts that bulk-saving timesheet entries stores cell totals on `hours`
+ * with no per-day overtime split — monthly classification happens at payroll time.
  */
 class AutoOvertimeSplitTest extends TestCase
 {
@@ -79,30 +74,28 @@ class AutoOvertimeSplitTest extends TestCase
         $this->assertSame(0.0, (float) $entry->overtime_hours);
     }
 
-    public function test_weekday_over_standard_spills_into_overtime(): void
+    public function test_weekday_over_standard_stores_total_on_hours(): void
     {
-        $entry = $this->saveEntry('2026-04-13', 10.0); // Monday, 8h standard
+        $entry = $this->saveEntry('2026-04-13', 10.0);
 
-        $this->assertSame(8.0, (float) $entry->hours);
-        $this->assertSame(2.0, (float) $entry->overtime_hours);
+        $this->assertSame(10.0, (float) $entry->hours);
+        $this->assertSame(0.0, (float) $entry->overtime_hours);
     }
 
-    public function test_weekend_day_all_hours_overtime(): void
+    public function test_weekend_day_stores_total_on_hours(): void
     {
-        // Saturday 2026-04-18 is in the weekend list.
         $entry = $this->saveEntry('2026-04-18', 6.0);
 
-        $this->assertSame(0.0, (float) $entry->hours);
-        $this->assertSame(6.0, (float) $entry->overtime_hours);
+        $this->assertSame(6.0, (float) $entry->hours);
+        $this->assertSame(0.0, (float) $entry->overtime_hours);
     }
 
-    public function test_friday_is_also_weekend(): void
+    public function test_friday_stores_total_on_hours(): void
     {
-        // Friday 2026-04-17.
         $entry = $this->saveEntry('2026-04-17', 5.5);
 
-        $this->assertSame(0.0, (float) $entry->hours);
-        $this->assertSame(5.5, (float) $entry->overtime_hours);
+        $this->assertSame(5.5, (float) $entry->hours);
+        $this->assertSame(0.0, (float) $entry->overtime_hours);
     }
 
     public function test_inbound_overtime_hours_is_ignored(): void
@@ -129,18 +122,15 @@ class AutoOvertimeSplitTest extends TestCase
         $this->assertSame(0.0, (float) $entry->overtime_hours);
     }
 
-    public function test_changing_weekend_days_changes_split(): void
+    public function test_changing_weekend_days_does_not_split_entries(): void
     {
-        // Switch weekend to Sunday only.
         WorkRule::query()->update(['weekend_days' => [0]]);
-        // Bust the WorkRuleService cache so the next save picks it up.
         cache()->forget('work_rules:current');
 
-        // 2026-04-12 is a Sunday; with [0] it's now weekend → all OT.
         $entry = $this->saveEntry('2026-04-12', 6.0);
 
-        $this->assertSame(0.0, (float) $entry->hours);
-        $this->assertSame(6.0, (float) $entry->overtime_hours);
+        $this->assertSame(6.0, (float) $entry->hours);
+        $this->assertSame(0.0, (float) $entry->overtime_hours);
     }
 
     public function test_total_hours_over_24_is_rejected(): void
@@ -177,8 +167,8 @@ class AutoOvertimeSplitTest extends TestCase
 
         $timesheet->refresh();
 
-        $this->assertSame(8.0, (float) $timesheet->total_hours);
-        $this->assertSame(5.0, (float) $timesheet->total_overtime);
+        $this->assertSame(13.0, (float) $timesheet->total_hours);
+        $this->assertSame(0.0, (float) $timesheet->total_overtime);
     }
 
     /**

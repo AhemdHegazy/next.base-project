@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseISO } from 'date-fns';
 import { toast } from 'sonner';
+import { toLocalDateString } from '@/utils/localDate';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,13 +22,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { TaskRaciSection } from '@/components/tasks/TaskRaciSection';
+import { apiErrorMessage } from '@/integrations/laravel/client';
+import { useAuth } from '@/contexts/AuthContext';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useCreateTask, useUpdateTask } from '@/hooks/useTasks';
-import { useProject, useProjectMembers, useProjectsList } from '@/hooks/useProjects';
+import { useProject, useProjectMembers, useProjectOptions } from '@/hooks/useProjects';
+import { useMyAssignedProjects } from '@/hooks/useTimesheets';
 import { useClientsList } from '@/hooks/useClients';
 import { taskFormSchema, formValuesToPayload, type TaskFormValues } from './taskFormSchema';
 import type { Task, TaskAssignment } from '@/types/task';
+import {
+  requiredRaciRoles,
+  resolveTaskStatus,
+  statusRequiresDueDate,
+} from '@/utils/taskStatusRequirements';
 
 interface TaskFormProps {
   open: boolean;
@@ -40,14 +50,21 @@ interface TaskFormProps {
 
 export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProject }: TaskFormProps) {
   const isEdit = !!task;
+  const { user } = useAuth();
+  const isEngineer = user?.role === 'user';
+  const isEngineerRef = useRef(isEngineer);
+  isEngineerRef.current = isEngineer;
 
   const { data: statuses } = useTaskStatuses();
   const { data: clients } = useClientsList({ per_page: 100, status: 'active' });
   const { data: lockedProject } = useProject(lockProject ? defaultProjectId : undefined);
-  const { data: projects } = useProjectsList({ per_page: 100, status: 'active' });
+  const { data: engineerProjects = [] } = useMyAssignedProjects(isEngineer);
 
   const createMutation = useCreateTask();
   const updateMutation = useUpdateTask();
+  const statusesRef = useRef(statuses);
+  statusesRef.current = statuses;
+  const skipStatusRevalidate = useRef(true);
 
   const {
     register,
@@ -56,9 +73,15 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
     control,
     reset,
     setValue,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<TaskFormValues>({
-    resolver: zodResolver(taskFormSchema),
+    resolver: (values, context, options) => {
+      const status = resolveTaskStatus(statusesRef.current, values.task_status_id || undefined);
+      return zodResolver(
+        taskFormSchema(status, { requireClient: !isEngineerRef.current }),
+      )(values, context, options);
+    },
     defaultValues: {
       client_id: lockedProject?.client_id ?? lockedProject?.client?.id ?? '',
       project_id: defaultProjectId ?? '',
@@ -73,10 +96,50 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
   const watchedClientId = watch('client_id');
   const watchedProjectId = watch('project_id');
   const watchedAssignments = watch('assignments');
-  const visibleProjects = projects?.data.filter((project) => {
-    if (isEdit || lockProject || !watchedClientId) return true;
-    return project.client_id === watchedClientId;
-  }) ?? [];
+  const watchedStatusId = watch('task_status_id');
+  const { data: clientProjects = [] } = useProjectOptions(
+    watchedClientId || undefined,
+    open && !isEngineer && !lockProject,
+  );
+  const availableProjects = isEngineer ? engineerProjects : clientProjects;
+  const resolvedStatus = resolveTaskStatus(statuses, watchedStatusId || undefined);
+  const requiredRoles = requiredRaciRoles(resolvedStatus);
+  const dueDateRequired = statusRequiresDueDate(resolvedStatus);
+  const visibleProjects = useMemo(() => {
+    if (isEngineer) return availableProjects;
+    if (isEdit || lockProject) return availableProjects;
+    if (!watchedClientId) return [];
+    return availableProjects.filter(
+      (project) =>
+        project.client_id === watchedClientId || project.client?.id === watchedClientId,
+    );
+  }, [availableProjects, isEdit, lockProject, isEngineer, watchedClientId]);
+
+  const projectOptions = useMemo(() => {
+    const options = visibleProjects.map((project) => ({
+      value: project.id,
+      label: `${project.code} — ${project.name}`,
+      keywords: project.client?.name_en ?? '',
+    }));
+
+    // Keep the current project selectable even if it fell off the scoped list
+    // (e.g. engineer was removed from a roster but still owns the task).
+    if (
+      isEdit &&
+      task?.project_id &&
+      !options.some((option) => option.value === task.project_id)
+    ) {
+      options.unshift({
+        value: task.project_id,
+        label: task.project
+          ? `${task.project.code} — ${task.project.name}`
+          : task.project_id,
+        keywords: task.project?.client?.name_en ?? '',
+      });
+    }
+
+    return options;
+  }, [visibleProjects, isEdit, task]);
 
   const { data: membersData } = useProjectMembers(watchedProjectId || undefined, { per_page: 100 });
   const projectMembers = membersData?.data ?? [];
@@ -109,6 +172,18 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
     }
   }, [task, defaultProjectId, lockedProject, open, reset]);
 
+  useEffect(() => {
+    if (!open) {
+      skipStatusRevalidate.current = true;
+      return;
+    }
+    if (skipStatusRevalidate.current) {
+      skipStatusRevalidate.current = false;
+      return;
+    }
+    void trigger(['assignments', 'due_date']);
+  }, [watchedStatusId, trigger, open]);
+
   function handleClientChange(value: string) {
     const next = value === '__none__' ? '' : value;
     setValue('client_id', next, { shouldDirty: true, shouldValidate: true });
@@ -122,7 +197,19 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
   }
 
   async function onSubmit(values: TaskFormValues) {
-    const payload = formValuesToPayload(values);
+    const selectedProject = availableProjects.find((project) => project.id === values.project_id);
+    const clientId =
+      values.client_id ||
+      selectedProject?.client_id ||
+      selectedProject?.client?.id ||
+      '';
+
+    if (!clientId) {
+      toast.error('Could not determine the client for this project.');
+      return;
+    }
+
+    const payload = formValuesToPayload(values, clientId);
     try {
       if (isEdit) {
         await updateMutation.mutateAsync({ id: task!.id, payload });
@@ -133,8 +220,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
       }
       onOpenChange(false);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'An error occurred';
-      toast.error(msg);
+      toast.error(apiErrorMessage(err, 'An error occurred'));
     }
   }
 
@@ -148,7 +234,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 mt-2">
           {!lockProject && (
             <>
-              {!isEdit && (
+              {!isEdit && !isEngineer && (
                 <div className="space-y-1.5">
                   <Label>Client *</Label>
                   <Controller
@@ -185,22 +271,26 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
                   name="project_id"
                   control={control}
                   render={({ field }) => (
-                    <Select
+                    <SearchableSelect
+                      id="project_id"
+                      options={projectOptions}
                       value={field.value}
-                      onValueChange={(value) => handleProjectChange(value, field.onChange)}
-                      disabled={isEdit || (!lockProject && !isEdit && !watchedClientId)}
-                    >
-                      <SelectTrigger id="project_id" className={errors.project_id ? 'border-destructive' : ''}>
-                        <SelectValue placeholder="Select project..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {visibleProjects.map((project) => (
-                          <SelectItem key={project.id} value={project.id}>
-                            {project.code} - {project.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      onChange={(value) => handleProjectChange(value, field.onChange)}
+                      placeholder="Select project..."
+                      searchPlaceholder="Search projects..."
+                      emptyText={
+                        isEngineer
+                          ? 'No projects assigned to you.'
+                          : isEdit || watchedClientId
+                            ? 'No projects found.'
+                            : 'Select a client first.'
+                      }
+                      disabled={!isEngineer && !isEdit && !watchedClientId}
+                      className={errors.project_id ? 'border-destructive' : ''}
+                      modal
+                      contentClassName="z-[200]"
+                      aria-label="Project"
+                    />
                   )}
                 />
                 {errors.project_id && (
@@ -260,7 +350,7 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Due Date</Label>
+              <Label>Due Date{dueDateRequired ? ' *' : ''}</Label>
               <Controller
                 name="due_date"
                 control={control}
@@ -268,21 +358,28 @@ export function TaskForm({ open, onOpenChange, task, defaultProjectId, lockProje
                   <DatePickerInput
                     value={field.value ? parseISO(field.value) : null}
                     onChange={(date) =>
-                      field.onChange(date ? date.toISOString().slice(0, 10) : '')
+                      field.onChange(date ? toLocalDateString(date) : '')
                     }
                     placeholder="Pick a date"
+                    className={errors.due_date ? 'border-destructive' : ''}
                   />
                 )}
               />
+              {errors.due_date && (
+                <p className="text-xs text-destructive">{errors.due_date.message}</p>
+              )}
             </div>
           </div>
 
           {watchedProjectId && (
             <div className="space-y-1.5 border rounded-md p-3">
-              <Label className="text-sm font-semibold">RACI Assignments</Label>
+              <Label className="text-sm font-semibold">
+                RACI Assignments{requiredRoles.length > 0 ? ' *' : ''}
+              </Label>
               <TaskRaciSection
                 assignments={watchedAssignments as Omit<TaskAssignment, 'id'>[]}
                 projectMembers={projectMembers}
+                requiredRoles={requiredRoles}
                 onChange={(updated) =>
                   setValue('assignments', updated as TaskFormValues['assignments'], {
                     shouldDirty: true,

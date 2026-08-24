@@ -86,4 +86,5 @@ A task is done only when **every** box is ticked:
 - Never push to `master` directly without a PR.
 - Never use `--no-verify`, `--no-gpg-sign`, or any hook-skipping flag unless explicitly asked.
 - Never run `git reset --hard` or `git push --force` without explicit approval.
+- Never run `php artisan migrate:refresh` — it rolls back and re-runs all migrations, wiping local/dev data. Use targeted migrations or test-only DB setup instead.
 - Never add a feature flag, fallback, or "improvement" beyond what the task asked for.

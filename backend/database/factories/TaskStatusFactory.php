@@ -15,11 +15,16 @@ class TaskStatusFactory extends Factory
     public function definition(): array
     {
         return [
-            'name'        => fake()->unique()->randomElement(['To Do', 'In Progress', 'Review', 'Submitted', 'Done']),
-            'color'       => '#6b7280',
-            'order'       => fake()->numberBetween(1, 10),
-            'is_default'  => false,
-            'is_terminal' => false,
+            'name'                  => fake()->unique()->randomElement(['To Do', 'In Progress', 'Review', 'Submitted', 'Done']),
+            'color'                 => '#6b7280',
+            'order'                 => fake()->numberBetween(1, 10),
+            'is_default'            => false,
+            'is_terminal'           => false,
+            'requires_responsible'  => true,
+            'requires_accountable'  => false,
+            'requires_consulted'    => false,
+            'requires_informed'     => false,
+            'requires_due_date'     => false,
         ];
     }
 

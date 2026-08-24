@@ -1,0 +1,197 @@
+<?php
+
+namespace Tests\Feature\Invoice;
+
+use App\Enums\InvoiceStatus;
+use App\Models\Client;
+use App\Models\Currency;
+use App\Models\FeatureFlag;
+use App\Models\Invoice;
+use App\Models\Project;
+use App\Models\ProjectPayment;
+use App\Models\User;
+use Database\Seeders\FeatureFlagSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+use Tymon\JWTAuth\Facades\JWTAuth;
+
+/**
+ * Invoice ↔ payment status stays in lockstep:
+ *  - creating an invoice with create_draft_payment writes a linked draft
+ *  - mark-paid collects that draft
+ *  - collecting the payment marks the invoice Paid
+ */
+class InvoicePaymentSyncTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private Project $project;
+
+    private Currency $egp;
+
+    private Client $client;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(FeatureFlagSeeder::class);
+        FeatureFlag::where('key', 'invoicing')->update(['is_enabled' => true]);
+        FeatureFlag::where('key', 'accounting')->update(['is_enabled' => true]);
+
+        $this->admin = User::create([
+            'name' => 'Admin',
+            'email' => 'admin-'.uniqid().'@example.com',
+            'password' => Hash::make('password'),
+            'role' => 'admin',
+        ]);
+
+        $this->egp = Currency::create([
+            'code' => 'EGP',
+            'name' => 'Egyptian Pound',
+            'symbol' => 'E£',
+            'decimals' => 2,
+            'is_default' => true,
+            'is_active' => true,
+        ]);
+
+        $this->client = Client::factory()->create();
+        $this->project = Project::factory()->create([
+            'client_id' => $this->client->id,
+        ]);
+    }
+
+    public function test_create_invoice_with_draft_payment_flag_writes_uncollected_linked_payment(): void
+    {
+        $response = $this->asAdmin()
+            ->postJson("/api/v1/projects/{$this->project->id}/invoices", $this->invoicePayload([
+                'create_draft_payment' => true,
+            ]));
+
+        $response->assertCreated();
+        $invoiceId = $response->json('data.id');
+        $this->assertNotNull($invoiceId);
+
+        $this->assertDatabaseHas('project_payments', [
+            'project_id' => $this->project->id,
+            'invoice_id' => $invoiceId,
+            'amount_piasters' => 200_000,
+            'collected' => false,
+        ]);
+    }
+
+    public function test_create_invoice_without_flag_does_not_create_a_payment(): void
+    {
+        $this->asAdmin()
+            ->postJson("/api/v1/projects/{$this->project->id}/invoices", $this->invoicePayload())
+            ->assertCreated();
+
+        $this->assertSame(0, ProjectPayment::query()->count());
+    }
+
+    public function test_marking_invoice_paid_collects_linked_draft_payment(): void
+    {
+        $invoice = $this->createInvoiceViaApi();
+        $payment = ProjectPayment::query()->where('invoice_id', $invoice->id)->first();
+        $this->assertNotNull($payment);
+        $this->assertFalse($payment->collected);
+
+        $this->asAdmin()
+            ->postJson("/api/v1/projects/{$this->project->id}/invoices/{$invoice->id}/mark-paid")
+            ->assertOk()
+            ->assertJsonPath('data.status', InvoiceStatus::Paid->value);
+
+        $this->assertTrue($payment->fresh()->collected);
+    }
+
+    public function test_collecting_draft_payment_marks_linked_invoice_paid(): void
+    {
+        $invoice = $this->createInvoiceViaApi();
+        $payment = ProjectPayment::query()->where('invoice_id', $invoice->id)->first();
+        $this->assertNotNull($payment);
+        $this->assertSame(InvoiceStatus::Draft, $invoice->fresh()->status);
+
+        $this->asAdmin()
+            ->postJson("/api/v1/projects/{$this->project->id}/payments/{$payment->id}/collect")
+            ->assertOk()
+            ->assertJsonPath('data.collected', true);
+
+        $invoice->refresh();
+        $this->assertSame(InvoiceStatus::Paid, $invoice->status);
+        $this->assertNotNull($invoice->paid_at);
+    }
+
+    public function test_recording_payment_as_draft_does_not_mark_invoice_paid(): void
+    {
+        $invoice = Invoice::create([
+            'project_id' => $this->project->id,
+            'client_id' => $this->client->id,
+            'currency_id' => $this->egp->id,
+            'invoice_number' => 'INV-DRAFT-PAY',
+            'subject' => 'Existing invoice',
+            'invoice_date' => '2026-08-23',
+            'subtotal_minor_units' => 150_000,
+            'vat_minor_units' => 0,
+            'total_minor_units' => 150_000,
+            'status' => InvoiceStatus::Draft->value,
+        ]);
+
+        $this->asAdmin()
+            ->postJson("/api/v1/projects/{$this->project->id}/payments", [
+                'amount_piasters' => 150_000,
+                'paid_on' => '2026-08-23',
+                'collected' => false,
+                'invoice_id' => $invoice->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.collected', false);
+
+        $this->assertSame(InvoiceStatus::Draft, $invoice->fresh()->status);
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function invoicePayload(array $overrides = []): array
+    {
+        return array_merge([
+            'client_id' => $this->client->id,
+            'currency_id' => $this->egp->id,
+            'invoice_number' => 'INV-SYNC-1',
+            'subject' => 'Sync test',
+            'invoice_date' => '2026-08-23',
+            'taxable' => false,
+            'vat_applicable' => false,
+            'items' => [
+                [
+                    'description' => 'Work',
+                    'lump_sum_minor_units' => 200_000,
+                    'billing_percent' => 100,
+                ],
+            ],
+        ], $overrides);
+    }
+
+    private function createInvoiceViaApi(): Invoice
+    {
+        $id = $this->asAdmin()
+            ->postJson("/api/v1/projects/{$this->project->id}/invoices", $this->invoicePayload([
+                'create_draft_payment' => true,
+            ]))
+            ->assertCreated()
+            ->json('data.id');
+
+        return Invoice::query()->findOrFail($id);
+    }
+
+    private function asAdmin(): self
+    {
+        return $this->withHeaders([
+            'Authorization' => 'Bearer '.JWTAuth::fromUser($this->admin),
+        ]);
+    }
+}

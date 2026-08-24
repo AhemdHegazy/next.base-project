@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TaskRaciRole;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,12 +25,22 @@ class Task extends Model
         'due_date',
         'reporter_user_id',
         'order',
+        'current_raci_role',
+        'chain_completed_at',
     ];
 
     protected $casts = [
-        'due_date' => 'date',
-        'order'    => 'integer',
+        'due_date'           => 'date',
+        'order'              => 'integer',
+        'current_raci_role'  => TaskRaciRole::class,
+        'chain_completed_at' => 'datetime',
     ];
+
+    /** The RACI chain has run to its end — nobody is holding this task. */
+    public function chainIsFinished(): bool
+    {
+        return $this->chain_completed_at !== null;
+    }
 
     public function project(): BelongsTo
     {

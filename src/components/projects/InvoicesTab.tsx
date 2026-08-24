@@ -3,7 +3,8 @@
  *
  * Lists invoices for the project, lets admin/accountant create/edit
  * draft invoices, download/email the PDF, and transition status
- * (Mark Sent / Mark Paid / Mark Cancelled).
+ * (Mark Sent / Mark Paid / Mark Cancelled). Admins can delete an
+ * invoice in any status.
  */
 
 import { useState } from 'react';
@@ -55,6 +56,7 @@ import {
 import { invoicesGateway } from '@/services/invoicesGateway';
 import { InvoiceFormDialog } from '@/components/projects/InvoiceFormDialog';
 import { InvoiceEmailDialog } from '@/components/projects/InvoiceEmailDialog';
+import { useAuth } from '@/contexts/AuthContext';
 import type { Invoice, InvoiceStatus, TaxTreatment } from '@/types/invoice';
 
 interface InvoicesTabProps {
@@ -104,7 +106,9 @@ export function InvoicesTab({
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<Invoice | null>(null);
   const [emailing, setEmailing] = useState<Invoice | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Invoice | null>(null);
+  const { user } = useAuth();
+  const canDelete = user?.role === 'admin';
   const [confirmTransition, setConfirmTransition] = useState<{
     invoice: Invoice;
     kind: 'sent' | 'paid' | 'cancelled';
@@ -317,6 +321,17 @@ export function InvoicesTab({
                         >
                           <Mail className="h-4 w-4" />
                         </Button>
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            title="Delete invoice"
+                            onClick={() => setDeleting(inv)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                         {inv.status === 'draft' && (
                           <>
                             <Button
@@ -363,17 +378,6 @@ export function InvoicesTab({
                             }
                           >
                             <XCircle className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {inv.status === 'draft' && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-destructive hover:text-destructive"
-                            title="Delete"
-                            onClick={() => setDeleteId(inv.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
                           </Button>
                         )}
                       </div>
@@ -431,27 +435,33 @@ export function InvoicesTab({
       )}
 
       <AlertDialog
-        open={!!deleteId}
+        open={!!deleting}
         dismissible={!deleteMutation.isPending}
-        onOpenChange={(o) => !o && setDeleteId(null)}
+        onOpenChange={(o) => !o && !deleteMutation.isPending && setDeleting(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete invoice?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deleting
+                ? `Delete invoice ${deleting.invoice_number}?`
+                : 'Delete invoice?'}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Only draft invoices can be deleted. This action cannot be undone.
+              This removes the invoice from the project. Linked payments stay
+              but will no longer be tied to this invoice. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                if (deleteId) {
-                  deleteMutation.mutate(
-                    { projectId, invoiceId: deleteId },
-                    { onSuccess: () => setDeleteId(null) },
-                  );
-                }
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (!deleting) return;
+                deleteMutation.mutate(
+                  { projectId, invoiceId: deleting.id },
+                  { onSuccess: () => setDeleting(null) },
+                );
               }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >

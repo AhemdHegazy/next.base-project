@@ -9,6 +9,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { SalarySlip } from '@/types/payroll';
+import { formatHours } from '@/utils/money';
 
 interface Props {
   slips: SalarySlip[];
@@ -27,7 +28,7 @@ export function PayrollHoursBarChart({ slips }: Props) {
         <CartesianGrid strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="name" tick={{ fontSize: 12 }} />
         <YAxis tick={{ fontSize: 12 }} unit="h" />
-        <Tooltip formatter={(v: number) => `${v}h`} />
+        <Tooltip formatter={(v: number) => formatHours(v)} />
         <Legend />
         <Bar dataKey="Regular Hours" fill="#2563eb" radius={[4, 4, 0, 0]} />
         <Bar dataKey="Overtime Hours" fill="#f59e0b" radius={[4, 4, 0, 0]} />

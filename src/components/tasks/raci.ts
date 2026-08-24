@@ -1,5 +1,6 @@
 import type { Task, TaskAssignment, TaskRaciRole } from '@/types/task';
 import { RACI_ROLE_LABELS } from '@/types/task';
+import { unmetTaskStatusRequirements } from '@/utils/taskStatusRequirements';
 
 export function employeeDisplayName(
   employee?: { display_name?: string | null; name?: string | null; employee_code?: string | null } | null,
@@ -101,6 +102,9 @@ export function projectManagerNames(task: Pick<Task, 'project'>, limit = 2) {
   return compactPeople(managers.map(manager => employeeDisplayName(manager)), limit);
 }
 
-export function hasIncompleteTaskData(task: Pick<Task, 'project' | 'assignments'>): boolean {
-  return !task.project || !task.project.client || responsibleNames(task, 1).shown.length === 0;
+export function hasIncompleteTaskData(
+  task: Pick<Task, 'project' | 'assignments' | 'status' | 'due_date'>,
+): boolean {
+  if (!task.project || !task.project.client) return true;
+  return unmetTaskStatusRequirements(task, task.status).length > 0;
 }

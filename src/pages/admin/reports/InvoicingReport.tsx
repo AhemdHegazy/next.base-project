@@ -13,7 +13,7 @@
  * Aggregation report — exempt from pagination per CLAUDE.md.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -47,7 +47,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import {
   Dialog,
@@ -62,7 +61,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Select,
   SelectContent,
@@ -79,16 +77,21 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { useInvoicingReport, useInvoicingReportDetails } from '@/hooks/useReporting';
 import { invoicesGateway } from '@/services/invoicesGateway';
-import { getClients } from '@/services/clientsGateway';
+import { getAllClients } from '@/services/clientsGateway';
 import { getCountries } from '@/services/countriesGateway';
 import { currenciesGateway } from '@/services/currenciesGateway';
-import { getProjects } from '@/services/projectsGateway';
-import { getProjectKinds } from '@/services/projectKindsGateway';
-import { getServices } from '@/services/servicesGateway';
+import { getAllProjects } from '@/services/projectsGateway';
+import { getAllProjectKinds } from '@/services/projectKindsGateway';
+import { getAllServices } from '@/services/servicesGateway';
 import type {
   InvoicingMetricKey,
   InvoicingReportDetails,
@@ -96,6 +99,11 @@ import type {
   InvoicingReportCurrency,
   InvoicingReportFilters,
 } from '@/types/reporting';
+import {
+  keepAllowedIds,
+  projectClientId,
+  type InvoicingFacet,
+} from '@/utils/invoicingFilterFacets';
 
 // ----------------------- date range presets ---------------------------
 
@@ -167,7 +175,8 @@ const toIsoDate = (d: Date) => format(d, 'yyyy-MM-dd');
 const METRIC_LABELS: Record<InvoicingMetricKey, { title: string; description: string; isCount?: boolean }> = {
   projects_value: {
     title: 'Projects value',
-    description: 'Projects contributing contract value under the selected filters.',
+    description:
+      'Sum of each matching project’s contract value. Client / project / country / service / sector filters apply; the date range does not.',
   },
   wip_projects: {
     title: 'WIP projects',
@@ -182,11 +191,11 @@ const METRIC_LABELS: Record<InvoicingMetricKey, { title: string; description: st
   },
   total_collected: {
     title: 'Total collected',
-    description: 'Collected project payments in the selected reporting period.',
+    description: 'Projects with collections in the selected period — collected payments or invoices marked Paid. Collected is the greater of those lifetime totals; remaining is contract minus that.',
   },
   total_remaining: {
     title: 'Total remaining',
-    description: 'Outstanding project balances using lifetime collected payments.',
+    description: 'Projects that still have an outstanding contract balance. Remaining = contract − the greater of lifetime collected payments and paid invoices.',
   },
   drafts_not_collected: {
     title: 'Draft invoices — not collected',
@@ -219,9 +228,53 @@ type InvoicingDetailsSortBy =
   | 'client_name'
   | 'project_name'
   | 'invoice_amount'
+  | 'contract_value'
   | 'collected_amount'
   | 'remaining_amount'
   | 'status';
+
+/**
+ * Drawing-stamp inks for the filter legend. Each facet keeps a distinct
+ * color so a selected client can never be mistaken for a selected project
+ * — like the legend on a structural sheet, not a pile of identical chips.
+ */
+const FACET_TONE: Record<InvoicingFacet, {
+  mark: string;
+  chip: string;
+  count: string;
+  abbrev: string;
+}> = {
+  clients: {
+    abbrev: 'Client',
+    mark: 'bg-brand-teal text-white',
+    chip: 'border-brand-teal/40 bg-brand-teal/10 text-brand-teal',
+    count: 'bg-brand-teal/15 text-brand-teal',
+  },
+  projects: {
+    abbrev: 'Project',
+    mark: 'bg-primary text-primary-foreground',
+    chip: 'border-primary/40 bg-primary/10 text-primary',
+    count: 'bg-primary/15 text-primary',
+  },
+  countries: {
+    abbrev: 'Country',
+    mark: 'bg-info text-info-foreground',
+    chip: 'border-info/40 bg-info/10 text-info',
+    count: 'bg-info/15 text-info',
+  },
+  services: {
+    abbrev: 'Service',
+    mark: 'bg-brand-brown text-white',
+    chip: 'border-brand-brown/40 bg-brand-brown/10 text-brand-brown',
+    count: 'bg-brand-brown/15 text-brand-brown',
+  },
+  sectors: {
+    abbrev: 'Sector',
+    mark: 'bg-warning text-warning-foreground',
+    chip: 'border-warning/40 bg-warning/10 text-warning',
+    count: 'bg-warning/15 text-warning',
+  },
+};
 
 // ----------------------- filter dropdown -------------------------------
 
@@ -233,6 +286,7 @@ interface MultiSelectOption {
 interface MultiSelectFilterProps {
   label: string;
   icon: typeof Users;
+  facet: InvoicingFacet;
   options: MultiSelectOption[];
   selected: string[];
   onChange: (next: string[]) => void;
@@ -242,12 +296,15 @@ interface MultiSelectFilterProps {
 function MultiSelectFilter({
   label,
   icon: Icon,
+  facet,
   options,
   selected,
   onChange,
   loading,
 }: MultiSelectFilterProps) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const tone = FACET_TONE[facet];
 
   const toggle = (id: string) => {
     onChange(
@@ -255,20 +312,33 @@ function MultiSelectFilter({
     );
   };
 
+  const needle = search.trim().toLowerCase();
+  const visibleOptions = needle
+    ? options.filter(option => option.label.toLowerCase().includes(needle))
+    : options;
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={next => {
+        setOpen(next);
+        if (!next) {
+          setSearch('');
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="gap-2">
           <Icon className="h-3.5 w-3.5" />
           {label}
           {selected.length > 0 && (
-            <Badge variant="secondary" className="ml-1 text-xs">
+            <Badge variant="secondary" className={cn('ml-1 border-0 text-xs', tone.count)}>
               {selected.length}
             </Badge>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-0" align="start">
+      <PopoverContent className="w-72 p-0" align="start">
         <div className="flex items-center justify-between border-b px-3 py-2 text-xs">
           <span className="font-medium">{label}</span>
           {selected.length > 0 && (
@@ -281,30 +351,137 @@ function MultiSelectFilter({
             </button>
           )}
         </div>
-        <ScrollArea className="max-h-64">
-          <div className="p-2 space-y-1">
+        <div className="border-b p-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              className="h-8 pl-8 text-sm"
+              placeholder={`Search ${label.toLowerCase()}`}
+              aria-label={`Search ${label.toLowerCase()}`}
+            />
+          </div>
+        </div>
+        <div className="max-h-64 overflow-y-auto overscroll-contain p-2 [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border hover:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/40">
+          <div className="space-y-1">
             {loading && <p className="text-xs text-muted-foreground p-2">Loading…</p>}
             {!loading && options.length === 0 && (
               <p className="text-xs text-muted-foreground p-2">No options</p>
             )}
-            {options.map(option => (
-              <button
+            {!loading && options.length > 0 && visibleOptions.length === 0 && (
+              <p className="text-xs text-muted-foreground p-2">No matches</p>
+            )}
+            {visibleOptions.map(option => (
+              <FilterOptionButton
                 key={option.id}
-                type="button"
-                onClick={() => toggle(option.id)}
-                className="w-full flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted text-left"
-              >
-                <Checkbox
-                  checked={selected.includes(option.id)}
-                  className="pointer-events-none"
-                />
-                <span className="truncate">{option.label}</span>
-              </button>
+                option={option}
+                checked={selected.includes(option.id)}
+                onToggle={() => toggle(option.id)}
+              />
             ))}
           </div>
-        </ScrollArea>
+        </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/**
+ * Filter row that truncates long names and shows the full string on hover
+ * only when the label is actually overflowing (the "…" case).
+ * z-index sits above the filter popover (z-[102]).
+ */
+function FilterOptionButton({
+  option,
+  checked,
+  onToggle,
+}: {
+  option: MultiSelectOption;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Tooltip
+      delayDuration={150}
+      open={open}
+      onOpenChange={next => {
+        const el = labelRef.current;
+        const truncated = !!el && el.scrollWidth > el.clientWidth + 1;
+        setOpen(next && truncated);
+      }}
+    >
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+        >
+          <span
+            aria-hidden
+            className={cn(
+              'flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary',
+              checked && 'bg-primary text-primary-foreground',
+            )}
+          >
+            {checked ? <span className="block h-2 w-2 rounded-[1px] bg-primary-foreground" /> : null}
+          </span>
+          <span ref={labelRef} className="min-w-0 flex-1 truncate">
+            {option.label}
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent
+        side="top"
+        collisionPadding={8}
+        className="z-[110] max-w-sm break-words"
+      >
+        {option.label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function FilterStamp({
+  facet,
+  label,
+  onRemove,
+}: {
+  facet: InvoicingFacet;
+  label: string;
+  onRemove: () => void;
+}) {
+  const tone = FACET_TONE[facet];
+  return (
+    <span
+      className={cn(
+        'inline-flex max-w-full items-stretch overflow-hidden rounded-sm border font-body text-xs shadow-sm',
+        tone.chip,
+      )}
+    >
+      <span
+        className={cn(
+          'flex shrink-0 items-center px-1.5 py-1 font-display text-[9px] font-semibold uppercase leading-none tracking-[0.16em]',
+          tone.mark,
+        )}
+      >
+        {tone.abbrev}
+      </span>
+      <span className="max-w-[11rem] truncate px-2 py-1" title={label}>
+        {label}
+      </span>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="px-1.5 text-current/70 hover:bg-black/10 hover:text-current dark:hover:bg-white/10"
+        aria-label={`Remove ${label}`}
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </span>
   );
 }
 
@@ -333,14 +510,42 @@ export default function InvoicingReportPage() {
   const [detailsSortBy, setDetailsSortBy] = useState<InvoicingDetailsSortBy>('invoice_date');
   const [detailsSortDirection, setDetailsSortDirection] = useState<'asc' | 'desc'>('desc');
 
+  function openMetric(metric: InvoicingMetricKey) {
+    setSelectedMetric(metric);
+    setDetailsPage(1);
+    setDetailsSearch('');
+    if (metric === 'projects_value') {
+      setDetailsSortBy('contract_value');
+      setDetailsSortDirection('desc');
+      return;
+    }
+    if (metric === 'total_remaining') {
+      setDetailsSortBy('remaining_amount');
+      setDetailsSortDirection('desc');
+      return;
+    }
+    if (metric === 'total_collected') {
+      setDetailsSortBy('collected_amount');
+      setDetailsSortDirection('desc');
+      return;
+    }
+    if (PROJECT_ROW_METRICS.has(metric)) {
+      setDetailsSortBy('project_name');
+      setDetailsSortDirection('asc');
+      return;
+    }
+    setDetailsSortBy('invoice_date');
+    setDetailsSortDirection('desc');
+  }
+
   const clientsQuery = useQuery({
-    queryKey: ['clients', 'filter-options'],
-    queryFn: () => getClients({ per_page: 100 }),
+    queryKey: ['clients', 'filter-options', 'all'],
+    queryFn: () => getAllClients({ sort: 'name_en', direction: 'asc' }),
     staleTime: 5 * 60 * 1000,
   });
   const projectsQuery = useQuery({
-    queryKey: ['projects', 'filter-options'],
-    queryFn: () => getProjects({ per_page: 100 }),
+    queryKey: ['projects', 'filter-options', 'all'],
+    queryFn: () => getAllProjects({ sort: 'name', direction: 'asc' }),
     staleTime: 5 * 60 * 1000,
   });
   const countriesQuery = useQuery({
@@ -349,13 +554,13 @@ export default function InvoicingReportPage() {
     staleTime: 5 * 60 * 1000,
   });
   const servicesQuery = useQuery({
-    queryKey: ['services', 'filter-options'],
-    queryFn: () => getServices({ per_page: 100 }),
+    queryKey: ['services', 'filter-options', 'all'],
+    queryFn: () => getAllServices(),
     staleTime: 5 * 60 * 1000,
   });
   const sectorsQuery = useQuery({
-    queryKey: ['project-kinds', 'filter-options'],
-    queryFn: () => getProjectKinds({ per_page: 100 }),
+    queryKey: ['project-kinds', 'filter-options', 'all'],
+    queryFn: () => getAllProjectKinds(),
     staleTime: 5 * 60 * 1000,
   });
   const currenciesQuery = useQuery({
@@ -364,34 +569,124 @@ export default function InvoicingReportPage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const allClients = clientsQuery.data ?? [];
+  const allProjects = projectsQuery.data ?? [];
+  const allCountries = countriesQuery.data?.data ?? [];
+  const allServices = servicesQuery.data ?? [];
+  const allSectors = sectorsQuery.data ?? [];
+
   const clientOptions: MultiSelectOption[] = useMemo(
-    () => (clientsQuery.data?.data ?? []).map(c => ({ id: c.id, label: c.name_en })),
-    [clientsQuery.data],
-  );
-  const projectOptions: MultiSelectOption[] = useMemo(
     () =>
-      (projectsQuery.data?.data ?? []).map(p => ({
-        id: p.id,
-        label: p.code ? `${p.code} — ${p.name}` : p.name,
+      allClients.map(c => ({
+        id: c.id,
+        label: c.name_en || c.name_ar || c.id,
       })),
-    [projectsQuery.data],
+    [allClients],
   );
+
+  // The only coupled lists: picking clients narrows the project dropdown.
+  // Countries / services / sectors stay independent so choosing one never
+  // deletes another filter's tags.
+  const projectOptions: MultiSelectOption[] = useMemo(() => {
+    const rows =
+      clientIds.length === 0
+        ? allProjects
+        : allProjects.filter(project => {
+            const clientId = projectClientId(project);
+            return clientId !== null && clientIds.includes(clientId);
+          });
+    return rows.map(p => ({
+      id: p.id,
+      label: p.code ? `${p.code} — ${p.name}` : p.name,
+    }));
+  }, [allProjects, clientIds]);
+
   const countryOptions: MultiSelectOption[] = useMemo(
-    () => (countriesQuery.data?.data ?? []).map(c => ({ id: c.id, label: c.name_en })),
-    [countriesQuery.data],
+    () => allCountries.map(c => ({ id: c.id, label: c.name_en || c.name_ar || c.code })),
+    [allCountries],
   );
+
   const serviceOptions: MultiSelectOption[] = useMemo(
-    () => (servicesQuery.data?.data ?? []).map(s => ({ id: s.id, label: s.name_en })),
-    [servicesQuery.data],
+    () => allServices.map(s => ({ id: s.id, label: s.name_en || s.name_ar || s.id })),
+    [allServices],
   );
+
   const sectorOptions: MultiSelectOption[] = useMemo(
-    () => (sectorsQuery.data?.data ?? []).map(s => ({ id: s.id, label: s.name })),
-    [sectorsQuery.data],
+    () => allSectors.map(s => ({ id: s.id, label: s.name })),
+    [allSectors],
   );
+
   const currencyOptions = useMemo(
     () => currenciesQuery.data?.data ?? [],
     [currenciesQuery.data],
   );
+
+  const selectedStamps = useMemo(() => {
+    const clientLabel = (id: string) => {
+      const row = allClients.find(c => c.id === id);
+      return row ? (row.name_en || row.name_ar || id) : id;
+    };
+    const projectLabel = (id: string) => {
+      const row = allProjects.find(p => p.id === id);
+      return row ? (row.code ? `${row.code} — ${row.name}` : row.name) : id;
+    };
+    const countryLabel = (id: string) => {
+      const row = allCountries.find(c => c.id === id);
+      return row ? (row.name_en || row.name_ar || row.code) : id;
+    };
+    const serviceLabel = (id: string) => {
+      const row = allServices.find(s => s.id === id);
+      return row ? (row.name_en || row.name_ar || id) : id;
+    };
+    const sectorLabel = (id: string) => allSectors.find(s => s.id === id)?.name ?? id;
+
+    return [
+      ...clientIds.map(id => ({ facet: 'clients' as const, id, label: clientLabel(id) })),
+      ...projectIds.map(id => ({ facet: 'projects' as const, id, label: projectLabel(id) })),
+      ...countryIds.map(id => ({ facet: 'countries' as const, id, label: countryLabel(id) })),
+      ...serviceIds.map(id => ({ facet: 'services' as const, id, label: serviceLabel(id) })),
+      ...sectorIds.map(id => ({ facet: 'sectors' as const, id, label: sectorLabel(id) })),
+    ];
+  }, [
+    clientIds,
+    projectIds,
+    countryIds,
+    serviceIds,
+    sectorIds,
+    allClients,
+    allProjects,
+    allCountries,
+    allServices,
+    allSectors,
+  ]);
+
+  const setClientsAndScopeProjects = (nextClientIds: string[]) => {
+    setClientIds(nextClientIds);
+    if (nextClientIds.length === 0) {
+      return;
+    }
+    const allowedProjectIds = new Set(
+      allProjects
+        .filter(project => {
+          const clientId = projectClientId(project);
+          return clientId !== null && nextClientIds.includes(clientId);
+        })
+        .map(project => project.id),
+    );
+    setProjectIds(prev => keepAllowedIds(prev, allowedProjectIds));
+  };
+
+  const removeStamp = (facet: InvoicingFacet, id: string) => {
+    const drop = (ids: string[]) => ids.filter(value => value !== id);
+    if (facet === 'clients') {
+      setClientsAndScopeProjects(clientIds.filter(value => value !== id));
+      return;
+    }
+    if (facet === 'projects') setProjectIds(drop);
+    if (facet === 'countries') setCountryIds(drop);
+    if (facet === 'services') setServiceIds(drop);
+    if (facet === 'sectors') setSectorIds(drop);
+  };
 
   // Default to the system default currency once the list loads — keeps
   // the Total Invoicing / Draft KPIs populated even before the user
@@ -538,14 +833,16 @@ export default function InvoicingReportPage() {
 
               <MultiSelectFilter
                 label="Clients"
+                facet="clients"
                 icon={Building2}
                 options={clientOptions}
                 selected={clientIds}
-                onChange={setClientIds}
+                onChange={setClientsAndScopeProjects}
                 loading={clientsQuery.isLoading}
               />
               <MultiSelectFilter
                 label="Projects"
+                facet="projects"
                 icon={Briefcase}
                 options={projectOptions}
                 selected={projectIds}
@@ -554,6 +851,7 @@ export default function InvoicingReportPage() {
               />
               <MultiSelectFilter
                 label="Countries"
+                facet="countries"
                 icon={Globe}
                 options={countryOptions}
                 selected={countryIds}
@@ -562,6 +860,7 @@ export default function InvoicingReportPage() {
               />
               <MultiSelectFilter
                 label="Services"
+                facet="services"
                 icon={Wrench}
                 options={serviceOptions}
                 selected={serviceIds}
@@ -570,6 +869,7 @@ export default function InvoicingReportPage() {
               />
               <MultiSelectFilter
                 label="Sectors"
+                facet="sectors"
                 icon={Filter}
                 options={sectorOptions}
                 selected={sectorIds}
@@ -614,6 +914,19 @@ export default function InvoicingReportPage() {
                 </Button>
               </div>
             </div>
+
+            {selectedStamps.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
+                {selectedStamps.map(stamp => (
+                  <FilterStamp
+                    key={`${stamp.facet}-${stamp.id}`}
+                    facet={stamp.facet}
+                    label={stamp.label}
+                    onRemove={() => removeStamp(stamp.facet, stamp.id)}
+                  />
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -641,7 +954,7 @@ export default function InvoicingReportPage() {
             accent="text-primary"
             bg="bg-primary/10"
             loading={isLoading && !data}
-            onClick={() => setSelectedMetric('projects_value')}
+            onClick={() => openMetric('projects_value')}
             active={selectedMetric === 'projects_value'}
             fetchingDetails={selectedMetric === 'projects_value' && detailsQuery.isFetching}
           />
@@ -652,7 +965,7 @@ export default function InvoicingReportPage() {
             accent="text-info"
             bg="bg-info/10"
             loading={isLoading && !data}
-            onClick={() => setSelectedMetric('wip_projects')}
+            onClick={() => openMetric('wip_projects')}
             active={selectedMetric === 'wip_projects'}
             fetchingDetails={selectedMetric === 'wip_projects' && detailsQuery.isFetching}
           />
@@ -663,7 +976,7 @@ export default function InvoicingReportPage() {
             accent="text-info"
             bg="bg-info/10"
             loading={isLoading && !data}
-            onClick={() => setSelectedMetric('wip_clients')}
+            onClick={() => openMetric('wip_clients')}
             active={selectedMetric === 'wip_clients'}
             fetchingDetails={selectedMetric === 'wip_clients' && detailsQuery.isFetching}
           />
@@ -674,7 +987,7 @@ export default function InvoicingReportPage() {
             accent="text-success"
             bg="bg-success/10"
             loading={isLoading && !data}
-            onClick={() => setSelectedMetric('total_collected')}
+            onClick={() => openMetric('total_collected')}
             active={selectedMetric === 'total_collected'}
             fetchingDetails={selectedMetric === 'total_collected' && detailsQuery.isFetching}
           />
@@ -685,7 +998,7 @@ export default function InvoicingReportPage() {
             accent="text-warning"
             bg="bg-warning/10"
             loading={isLoading && !data}
-            onClick={() => setSelectedMetric('total_remaining')}
+            onClick={() => openMetric('total_remaining')}
             active={selectedMetric === 'total_remaining'}
             fetchingDetails={selectedMetric === 'total_remaining' && detailsQuery.isFetching}
           />
@@ -696,7 +1009,7 @@ export default function InvoicingReportPage() {
             accent="text-warning"
             bg="bg-warning/10"
             loading={isLoading && !data}
-            onClick={() => setSelectedMetric('drafts_not_collected')}
+            onClick={() => openMetric('drafts_not_collected')}
             active={selectedMetric === 'drafts_not_collected'}
             fetchingDetails={selectedMetric === 'drafts_not_collected' && detailsQuery.isFetching}
           />
@@ -707,7 +1020,7 @@ export default function InvoicingReportPage() {
             accent="text-primary"
             bg="bg-primary/10"
             loading={isLoading && !data}
-            onClick={() => setSelectedMetric('total_invoicing')}
+            onClick={() => openMetric('total_invoicing')}
             active={selectedMetric === 'total_invoicing'}
             fetchingDetails={selectedMetric === 'total_invoicing' && detailsQuery.isFetching}
           />
@@ -744,7 +1057,7 @@ export default function InvoicingReportPage() {
               setDetailsSearch('');
             }
           }}
-          data={detailsQuery.data}
+          data={detailsQuery.data?.metric === selectedMetric ? detailsQuery.data : undefined}
           loading={detailsQuery.isLoading || detailsQuery.isFetching}
           error={detailsQuery.isError}
           page={detailsPage}
@@ -897,21 +1210,36 @@ function InvoicingDetailsDialog({
   // are projects, so show both so the row count is never mistaken for the
   // client count.
   const isWipClients = metric === 'wip_clients';
+  const isProjectsValue = metric === 'projects_value';
+  const highlightColumn =
+    metric === 'projects_value'
+      ? 'contract'
+      : metric === 'total_collected'
+        ? 'collected'
+        : metric === 'total_remaining'
+          ? 'remaining'
+          : metric === 'drafts_not_collected' || metric === 'total_invoicing'
+            ? 'invoice'
+            : null;
   const uniqueClients = data?.summary.unique_clients ?? data?.summary.total_amount ?? 0;
   const projectRecords = data?.summary.project_records ?? pagination?.total ?? 0;
+  const pageContractTotal = records.reduce(
+    (sum, record) => sum + (record.financials?.contract_value ?? 0),
+    0,
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-hidden sm:max-w-6xl">
-        <DialogHeader>
+      <DialogContent className="flex h-[90vh] max-h-[90vh] flex-col overflow-hidden sm:max-w-6xl">
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>{config?.title ?? 'Invoicing details'}</DialogTitle>
           <DialogDescription>
             {config?.description ?? 'Invoices included in the selected reporting period and filters.'}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 overflow-y-auto pr-1">
-          <div className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="shrink-0 rounded-md border bg-muted/30 p-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             {isWipClients ? (
               <div className="flex gap-6">
                 <div>
@@ -927,127 +1255,156 @@ function InvoicingDetailsDialog({
               <div>
                 <p className="text-xs text-muted-foreground">Selected total</p>
                 <p className="text-lg font-semibold">{totalLabel}</p>
+                {isProjectsValue && records.length > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    This page {formatMoney(pageContractTotal)}
+                    {pagination && pagination.total > records.length
+                      ? ` · ${records.length} of ${pagination.total} projects`
+                      : null}
+                  </p>
+                )}
               </div>
             )}
             <ActiveReportFilters filters={activeFilters} />
           </div>
+        </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative sm:w-80">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={event => onSearchChange(event.target.value)}
-                className="pl-8"
-                placeholder="Search invoices, clients, projects"
-                aria-label="Search invoicing details"
-              />
-            </div>
-            <div className="flex gap-2">
-              <Select value={sortBy} onValueChange={value => onSortByChange(value as InvoicingDetailsSortBy)}>
-                <SelectTrigger className="w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="invoice_date">Invoice date</SelectItem>
-                  <SelectItem value="invoice_number">Invoice number</SelectItem>
-                  <SelectItem value="client_name">Client name</SelectItem>
-                  <SelectItem value="project_name">Project name</SelectItem>
-                  <SelectItem value="invoice_amount">Invoice amount</SelectItem>
-                  <SelectItem value="collected_amount">Collected amount</SelectItem>
-                  <SelectItem value="remaining_amount">Remaining amount</SelectItem>
-                  <SelectItem value="status">Status</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={sortDirection} onValueChange={value => onSortDirectionChange(value as 'asc' | 'desc')}>
-                <SelectTrigger className="w-28">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="desc">Desc</SelectItem>
-                  <SelectItem value="asc">Asc</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+        <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative sm:w-80">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={event => onSearchChange(event.target.value)}
+              className="pl-8"
+              placeholder="Search invoices, clients, projects"
+              aria-label="Search invoicing details"
+            />
           </div>
+          <div className="flex gap-2">
+            <Select value={sortBy} onValueChange={value => onSortByChange(value as InvoicingDetailsSortBy)}>
+              <SelectTrigger className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {projectRows ? (
+                  <>
+                    <SelectItem value="contract_value">Contract value</SelectItem>
+                    <SelectItem value="project_name">Project name</SelectItem>
+                    <SelectItem value="client_name">Client name</SelectItem>
+                    <SelectItem value="collected_amount">Collected amount</SelectItem>
+                    <SelectItem value="remaining_amount">Remaining amount</SelectItem>
+                  </>
+                ) : (
+                  <>
+                    <SelectItem value="invoice_date">Invoice date</SelectItem>
+                    <SelectItem value="invoice_number">Invoice number</SelectItem>
+                    <SelectItem value="client_name">Client name</SelectItem>
+                    <SelectItem value="project_name">Project name</SelectItem>
+                    <SelectItem value="invoice_amount">Invoice amount</SelectItem>
+                    <SelectItem value="collected_amount">Collected amount</SelectItem>
+                    <SelectItem value="remaining_amount">Remaining amount</SelectItem>
+                    <SelectItem value="status">Status</SelectItem>
+                  </>
+                )}
+              </SelectContent>
+            </Select>
+            <Select value={sortDirection} onValueChange={value => onSortDirectionChange(value as 'asc' | 'desc')}>
+              <SelectTrigger className="w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="desc">Desc</SelectItem>
+                <SelectItem value="asc">Asc</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
+        <div className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md border [&>div]:h-full [&>div]:max-h-full">
           {error ? (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertDescription>Unable to load invoicing details. Please try again.</AlertDescription>
-            </Alert>
+            <div className="p-3">
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>Unable to load invoicing details. Please try again.</AlertDescription>
+              </Alert>
+            </div>
           ) : loading && records.length === 0 ? (
-            <div className="space-y-2 rounded-md border p-3">
+            <div className="space-y-2 p-3">
               <Skeleton className="h-9 w-full" />
               <Skeleton className="h-9 w-full" />
               <Skeleton className="h-9 w-full" />
               <Skeleton className="h-9 w-full" />
             </div>
           ) : records.length === 0 ? (
-            <div className="rounded-md border p-10 text-center text-sm text-muted-foreground">
+            <div className="p-10 text-center text-sm text-muted-foreground">
               No records were found for this statistic and the selected filters.
             </div>
           ) : projectRows ? (
-            <div className="overflow-x-auto rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Client</TableHead>
-                    <TableHead>Project</TableHead>
-                    <TableHead>Project code</TableHead>
-                    <TableHead>Sector</TableHead>
-                    <TableHead className="text-right">Contract value</TableHead>
-                    <TableHead className="text-right">Total invoiced</TableHead>
-                    <TableHead className="text-right">Total collected</TableHead>
-                    <TableHead className="text-right">Remaining</TableHead>
-                    <TableHead className="text-right">Invoices</TableHead>
-                    <TableHead>Invoice state</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {records.map((record, index) => (
-                    <ProjectFinancialDetailsRow
-                      key={`${record.record_type}-${record.project?.id ?? record.client.id ?? index}`}
-                      record={record}
-                      formatMoney={formatMoney}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <Table key={`${metric}-projects`}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Client</TableHead>
+                  <TableHead>Project</TableHead>
+                  <TableHead className={cn('text-right', highlightColumn === 'contract' && 'bg-primary/15 font-semibold text-primary')}>
+                    Contract value
+                  </TableHead>
+                  <TableHead className="text-right">Total invoiced</TableHead>
+                  <TableHead className={cn('text-right', highlightColumn === 'collected' && 'bg-primary/15 font-semibold text-primary')}>
+                    Total collected
+                  </TableHead>
+                  <TableHead className={cn('text-right', highlightColumn === 'remaining' && 'bg-primary/15 font-semibold text-primary')}>
+                    Remaining
+                  </TableHead>
+                  <TableHead className="text-right">Invoices</TableHead>
+                  <TableHead>Invoice state</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {records.map((record, index) => (
+                  <ProjectFinancialDetailsRow
+                    key={`${metric}-${record.record_type}-${record.project?.id ?? record.client.id ?? 'row'}-${index}`}
+                    record={record}
+                    formatMoney={formatMoney}
+                    highlightColumn={highlightColumn}
+                  />
+                ))}
+              </TableBody>
+            </Table>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Invoice number</TableHead>
-                    <TableHead>Invoice subject</TableHead>
-                    <TableHead>Client name</TableHead>
-                    <TableHead>Project name</TableHead>
-                    <TableHead>Sector</TableHead>
-                    <TableHead className="text-right">Invoice amount</TableHead>
-                    <TableHead className="text-right">Collected</TableHead>
-                    <TableHead className="text-right">Remaining</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Invoice date</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {records.map((record, index) => (
+            <Table key={`${metric}-invoices`}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Invoice number</TableHead>
+                  <TableHead>Invoice subject</TableHead>
+                  <TableHead>Client</TableHead>
+                  <TableHead>Project</TableHead>
+                  <TableHead className={cn('text-right', highlightColumn === 'invoice' && 'bg-primary/15 font-semibold text-primary')}>
+                    Invoice amount
+                  </TableHead>
+                  <TableHead className="text-right">Collected</TableHead>
+                  <TableHead className="text-right">Remaining</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Invoice date</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {records.map((record, index) => (
                     <InvoicingDetailsRow
-                      key={`${record.record_type}-${record.invoice?.id ?? record.project?.id ?? record.client.id ?? index}`}
+                      key={`${metric}-${record.record_type}-${record.invoice?.id ?? record.invoice?.number ?? record.project?.id ?? 'row'}-${index}`}
                       record={record}
                       formatMoney={formatMoney}
+                      highlightInvoiceAmount={highlightColumn === 'invoice'}
                     />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                ))}
+              </TableBody>
+            </Table>
           )}
+        </div>
 
-          {pagination && pagination.total > 0 && (
+        {pagination && pagination.total > 0 && (
+          <div className="shrink-0">
             <DataTablePagination
               page={page}
               perPage={perPage}
@@ -1058,8 +1415,8 @@ function InvoicingDetailsDialog({
               disabled={loading}
               itemLabel={{ singular: 'record', plural: 'records' }}
             />
-          )}
-        </div>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -1090,9 +1447,11 @@ function ActiveReportFilters({ filters }: { filters: InvoicingDetailsDialogProps
 function InvoicingDetailsRow({
   record,
   formatMoney,
+  highlightInvoiceAmount = false,
 }: {
   record: InvoicingReportDetailRecord;
   formatMoney: (minor: number | null | undefined) => string;
+  highlightInvoiceAmount?: boolean;
 }) {
   const invoice = record.invoice;
   const project = record.project;
@@ -1107,21 +1466,17 @@ function InvoicingDetailsRow({
       <TableCell className="max-w-[12rem] truncate" title={record.client.name ?? undefined}>
         {record.client.name ?? '—'}
       </TableCell>
-      <TableCell className="max-w-[14rem] truncate">
-        {project ? (
-          <Link
-            to={`/admin/projects/${project.uuid}?tab=invoices`}
-            className="text-primary underline-offset-2 hover:underline"
-            title={project.name}
-          >
-            {project.name}
-          </Link>
-        ) : (
-          '—'
-        )}
+      <TableCell className="max-w-[18rem]">
+        <ProjectIdentity record={record} />
       </TableCell>
-      <TableCell>{record.sector?.name ?? '—'}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoney(record.amounts.invoice_amount)}</TableCell>
+      <TableCell
+        className={cn(
+          'text-right tabular-nums',
+          highlightInvoiceAmount && 'bg-primary/15 font-semibold text-foreground',
+        )}
+      >
+        {formatMoney(record.amounts.invoice_amount)}
+      </TableCell>
       <TableCell className="text-right tabular-nums">{formatMoney(record.amounts.collected_amount)}</TableCell>
       <TableCell className="text-right tabular-nums">{formatMoney(record.amounts.remaining_amount)}</TableCell>
       <TableCell>
@@ -1167,12 +1522,39 @@ function InvoicingDetailsRow({
   );
 }
 
+function ProjectIdentity({ record }: { record: InvoicingReportDetailRecord }) {
+  const project = record.project;
+  const sector = record.sector?.name;
+
+  if (!project) {
+    return <span>—</span>;
+  }
+
+  return (
+    <div className="min-w-0">
+      <Link
+        to={`/admin/projects/${project.uuid}?tab=invoices`}
+        className="block truncate font-medium text-primary underline-offset-2 hover:underline"
+        title={project.name}
+      >
+        {project.name}
+      </Link>
+      <p className="mt-0.5 truncate text-[11px] leading-4 text-muted-foreground">
+        {project.code ?? 'No code'}
+        {sector ? ` · ${sector}` : ' · No sector'}
+      </p>
+    </div>
+  );
+}
+
 function ProjectFinancialDetailsRow({
   record,
   formatMoney,
+  highlightColumn = null,
 }: {
   record: InvoicingReportDetailRecord;
   formatMoney: (minor: number | null | undefined) => string;
+  highlightColumn?: 'contract' | 'collected' | 'remaining' | 'invoice' | null;
 }) {
   const project = record.project;
   const invoiceState = record.invoice_state === 'no_invoices'
@@ -1184,33 +1566,34 @@ function ProjectFinancialDetailsRow({
       <TableCell className="max-w-[12rem] truncate" title={record.client.name ?? undefined}>
         {record.client.name ?? '—'}
       </TableCell>
-      <TableCell className="max-w-[14rem] truncate">
-        {project ? (
-          <Link
-            to={`/admin/projects/${project.uuid}?tab=invoices`}
-            className="text-primary underline-offset-2 hover:underline"
-            title={project.name}
-          >
-            {project.name}
-          </Link>
-        ) : (
-          record.project?.name ?? '—'
-        )}
+      <TableCell className="max-w-[20rem]">
+        <ProjectIdentity record={record} />
       </TableCell>
-      <TableCell className="font-mono text-xs">{project?.code ?? '—'}</TableCell>
-      <TableCell>
-        {record.sector?.name ?? (
-          project ? (
-            <span className="text-muted-foreground italic">No sector assigned</span>
-          ) : (
-            '—'
-          )
+      <TableCell
+        className={cn(
+          'text-right tabular-nums',
+          highlightColumn === 'contract' && 'bg-primary/15 font-semibold text-foreground',
         )}
+      >
+        {formatMoney(record.financials.contract_value)}
       </TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoney(record.financials.contract_value)}</TableCell>
       <TableCell className="text-right tabular-nums">{formatMoney(record.financials.total_invoiced)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoney(record.financials.total_collected)}</TableCell>
-      <TableCell className="text-right tabular-nums">{formatMoney(record.financials.total_remaining)}</TableCell>
+      <TableCell
+        className={cn(
+          'text-right tabular-nums',
+          highlightColumn === 'collected' && 'bg-primary/15 font-semibold text-foreground',
+        )}
+      >
+        {formatMoney(record.financials.total_collected)}
+      </TableCell>
+      <TableCell
+        className={cn(
+          'text-right tabular-nums',
+          highlightColumn === 'remaining' && 'bg-primary/15 font-semibold text-foreground',
+        )}
+      >
+        {formatMoney(record.financials.total_remaining)}
+      </TableCell>
       <TableCell className="text-right tabular-nums">{record.financials.invoice_count}</TableCell>
       <TableCell>
         <Badge className={invoiceState.className} variant="secondary">{invoiceState.label}</Badge>

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -121,6 +122,51 @@ class ProfileService
             $this->deleteFiles($oldPaths);
 
             return $user->fresh(self::WITH);
+        });
+    }
+
+    /**
+     * Replace one national-ID card image on the caller's linked employee
+     * record. Stored on the public disk under `employee-ids/`.
+     */
+    public function updateIdImage(User $user, UploadedFile $file, string $side): Employee
+    {
+        $employee = $user->employee;
+        abort_if($employee === null, 404, 'Employee record not found.');
+
+        $column = $side === 'front' ? 'id_front_path' : 'id_back_path';
+
+        return DB::transaction(function () use ($employee, $file, $column) {
+            $oldPath = $employee->{$column};
+            $newPath = $file->store('employee-ids', 'public');
+
+            $employee->update([$column => $newPath]);
+
+            if ($oldPath && $oldPath !== $newPath) {
+                Storage::disk('public')->delete($oldPath);
+            }
+
+            return $employee->fresh(['user', 'manager', 'position']);
+        });
+    }
+
+    /**
+     * Clear one national-ID card image on the caller's linked employee record.
+     */
+    public function deleteIdImage(User $user, string $side): Employee
+    {
+        $employee = $user->employee;
+        abort_if($employee === null, 404, 'Employee record not found.');
+
+        $column = $side === 'front' ? 'id_front_path' : 'id_back_path';
+
+        return DB::transaction(function () use ($employee, $column) {
+            if ($employee->{$column}) {
+                Storage::disk('public')->delete($employee->{$column});
+                $employee->update([$column => null]);
+            }
+
+            return $employee->fresh(['user', 'manager', 'position']);
         });
     }
 

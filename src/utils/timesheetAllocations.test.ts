@@ -11,6 +11,8 @@ describe('parseCellHours', () => {
   it('reads the grid cell string', () => {
     expect(parseCellHours('8')).toBe(8);
     expect(parseCellHours('7.5')).toBe(7.5);
+    expect(parseCellHours('6:30')).toBe(6.5);
+    expect(parseCellHours('6h 30m')).toBe(6.5);
   });
 
   it('treats an empty or unparseable cell as zero', () => {

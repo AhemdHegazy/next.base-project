@@ -40,7 +40,7 @@ import AdminNewUser from "./pages/admin/NewUser";
 import AdminUsersPage from "./pages/admin/AdminUsers";
 import NewAdminUser from "./pages/admin/NewAdminUser";
 import ModulesSettingsPage from "./pages/admin/settings/Modules";
-import WorkRulesSettingsPage from "./pages/admin/settings/WorkRules";
+import WorkRulesSettingsPage, { AccountantWorkRulesPage } from "./pages/admin/settings/WorkRules";
 import CurrenciesSettingsPage from "./pages/admin/settings/Currencies";
 import BankAccountsSettingsPage from "./pages/admin/settings/BankAccounts";
 import InvoiceBrandingSettingsPage from "./pages/admin/settings/InvoiceBranding";
@@ -1064,6 +1064,17 @@ const App = () => (
                 <AccountantRouteGuard>
                   <FeatureRoute flag="payroll">
                     <PayrollBreakdownPage />
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+
+            <Route
+              path="/accountant/settings/work-rules"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="time_tracking">
+                    <AccountantWorkRulesPage />
                   </FeatureRoute>
                 </AccountantRouteGuard>
               }

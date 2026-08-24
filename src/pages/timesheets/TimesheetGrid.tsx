@@ -110,7 +110,13 @@ import type {
   TimesheetSalary,
 } from '@/types/timesheet';
 import { budgetLabel } from '@/utils/projectBudgetLabels';
-import { allocationSum, cellValueFromAllocations } from '@/utils/timesheetAllocations';
+import {
+  formatDuration,
+  formatDurationForEdit,
+  isValidDurationInput,
+} from '@/utils/duration';
+import { formatHours } from '@/utils/money';
+import { allocationSum, cellValueFromAllocations, parseCellHours } from '@/utils/timesheetAllocations';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -191,8 +197,7 @@ function TimesheetGridBase({
   const { data: assignedProjects = [] } = useMyAssignedProjects();
   const { data: nbCategoriesData } = useActiveNonBillableCategories();
   const nbCategories = nbCategoriesData?.data ?? [];
-  // Work rules drive both visual weekend highlighting and the per-cell
-  // OT preview hint. Backend remains the source of truth on save.
+  // Work rules drive visual weekend highlighting on the grid.
   const { data: workRules } = useWorkRules();
   // Memoise the fallback so a missing workRules row doesn't reallocate
   // the array on every render and break the weekend/OT useCallback deps.
@@ -200,18 +205,9 @@ function TimesheetGridBase({
     () => workRules?.weekend_days ?? [5, 6],
     [workRules?.weekend_days],
   );
-  const standardHoursPerDay = workRules?.standard_hours_per_day ?? 8;
   const isWeekendDate = useCallback(
     (date: string) => weekendDays.includes(parseISO(date).getDay()),
     [weekendDays],
-  );
-  const previewOvertime = useCallback(
-    (date: string, total: number): number => {
-      if (total <= 0) return 0;
-      if (isWeekendDate(date)) return total;
-      return Math.max(0, total - standardHoursPerDay);
-    },
-    [isWeekendDate, standardHoursPerDay],
   );
 
   // Label the `:id` crumb with the timesheet's week (no-op in the
@@ -391,13 +387,13 @@ function TimesheetGridBase({
 
   const rowTotal = useCallback(
     (rowKey: string) =>
-      weekDates.reduce((sum, date) => sum + (parseFloat(cells[cellKey(rowKey, date)] || '0') || 0), 0),
+      weekDates.reduce((sum, date) => sum + parseCellHours(cells[cellKey(rowKey, date)]), 0),
     [cells, weekDates],
   );
 
   const dayTotal = useCallback(
     (date: string) =>
-      rows.reduce((sum, row) => sum + (parseFloat(cells[cellKey(row.key, date)] || '0') || 0), 0),
+      rows.reduce((sum, row) => sum + parseCellHours(cells[cellKey(row.key, date)]), 0),
     [cells, rows],
   );
 
@@ -424,7 +420,7 @@ function TimesheetGridBase({
       if (warnings.length === 1) {
         const w = warnings[0];
         toast.warning(
-          `${w.code} is over its estimated hours — ${budgetLabel('overBy').toLowerCase()} ${w.over_by.toFixed(1)}${budgetLabel('hoursShort')}.`,
+          `${w.code} is over its estimated hours — ${budgetLabel('overBy').toLowerCase()} ${formatDuration(w.over_by)}.`,
         );
       } else if (warnings.length > 1) {
         toast.warning(`${warnings.length} projects are over their estimated hours.`);
@@ -463,7 +459,7 @@ function TimesheetGridBase({
         const hours =
           allocs.length > 0
             ? allocationSum(allocs)
-            : parseFloat(cells[key] || '0') || 0;
+            : parseCellHours(cells[key]);
 
         // Emit entry if it has hours or a note worth preserving. The
         // server splits `hours` into regular + OT on save based on
@@ -538,12 +534,32 @@ function TimesheetGridBase({
   // ----------------------------------------------------------------
 
   const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const [focusedCell, setFocusedCell] = useState<string | null>(null);
 
   const setCell = (rowKey: string, date: string, value: string) => {
-    // Allow only numbers and a single decimal point.
-    if (value !== '' && !/^\d*\.?\d*$/.test(value)) return;
+    if (value !== '' && !isValidDurationInput(value)) return;
     setCells(prev => ({ ...prev, [cellKey(rowKey, date)]: value }));
     setDirty(true);
+  };
+
+  const handleCellFocus = (rowKey: string, date: string) => {
+    const key = cellKey(rowKey, date);
+    setFocusedCell(key);
+    setCells(prev => {
+      const parsed = parseCellHours(prev[key] ?? '');
+      if (parsed <= 0) return prev;
+      return { ...prev, [key]: formatDurationForEdit(parsed) };
+    });
+  };
+
+  const handleCellBlur = (rowKey: string, date: string) => {
+    const key = cellKey(rowKey, date);
+    setFocusedCell(null);
+    setCells(prev => {
+      const parsed = parseCellHours(prev[key] ?? '');
+      if (parsed <= 0) return { ...prev, [key]: '' };
+      return { ...prev, [key]: formatDurationForEdit(parsed) };
+    });
   };
 
   const setNotes = (rowKey: string, date: string, value: string) => {
@@ -827,8 +843,8 @@ function TimesheetGridBase({
                 {budgetWarnings.map(w => (
                   <li key={w.project_id}>
                     <span className="font-medium">{w.code}</span> — {budgetLabel('overBy').toLowerCase()}{' '}
-                    {w.over_by.toFixed(1)}{budgetLabel('hoursShort')} ({w.actual_hours.toFixed(1)}/
-                    {w.estimated_hours.toFixed(1)}{budgetLabel('hoursShort')})
+                    {formatDuration(w.over_by)} ({formatDuration(w.actual_hours)}/
+                    {formatDuration(w.estimated_hours)})
                   </li>
                 ))}
               </ul>
@@ -836,11 +852,11 @@ function TimesheetGridBase({
           </Alert>
         )}
 
-        <Card>
+        <Card className="overflow-hidden border-border/80 shadow-sm">
           <CardContent className="overflow-x-auto p-0">
-            <table className="w-full min-w-[960px] border-collapse text-sm [&_td]:border [&_td]:border-border [&_th]:border [&_th]:border-border">
+            <table className="w-full min-w-[960px] border-collapse text-sm [&_td]:border [&_td]:border-border/70 [&_th]:border [&_th]:border-border/70">
               <thead>
-                <tr className="border-b border-border bg-muted/50 text-xs uppercase">
+                <tr className="border-b border-border bg-muted/40 text-xs uppercase tracking-wide">
                   <th className="sticky left-0 z-10 min-w-[260px] bg-muted/50 px-3 py-3 text-left font-medium">
                     Project / Category
                   </th>
@@ -866,13 +882,20 @@ function TimesheetGridBase({
                       </th>
                     );
                   })}
-                  <th className="min-w-[70px] px-2 py-3 text-center font-medium">Total</th>
+                  <th
+                    className="min-w-[76px] bg-primary/5 px-2 py-3 text-center font-semibold text-primary"
+                    title="Row total hours"
+                  >
+                    Total
+                  </th>
                   {!isReadOnly && <th className="w-10" />}
                 </tr>
               </thead>
 
               <tbody>
-                {rows.map((row, rowIndex) => (
+                {rows.map((row, rowIndex) => {
+                  const total = rowTotal(row.key);
+                  return (
                   <tr
                     key={row.key}
                     className={cn(
@@ -906,8 +929,7 @@ function TimesheetGridBase({
                                     />
                                   </TooltipTrigger>
                                   <TooltipContent>
-                                    {budgetLabel('overBy')} {(row.project.over_by ?? 0).toFixed(1)}
-                                    {budgetLabel('hoursShort')}
+                                    {budgetLabel('overBy')} {formatDuration(row.project.over_by ?? 0)}
                                   </TooltipContent>
                                 </Tooltip>
                               </TooltipProvider>
@@ -931,11 +953,10 @@ function TimesheetGridBase({
 
                     {weekDates.map((date, dayIndex) => {
                       const key = cellKey(row.key, date);
-                      const value = cells[key] ?? '';
+                      const rawValue = cells[key] ?? '';
                       const hasNote = !!notesCells[key];
                       const isWeekend = isWeekendDate(date);
                       const isFuture = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
-                      const previewOt = previewOvertime(date, parseFloat(value || '0') || 0);
                       const cellDisabled = isReadOnly || isFuture;
                       const dayCellTotal = dayTotal(date);
                       const overflow = dayCellTotal > 24;
@@ -949,6 +970,14 @@ function TimesheetGridBase({
                       const allocCount = allocations.length;
                       const hasAllocations = allocCount > 0;
 
+                      const isCellFocused = focusedCell === key;
+                      const displayValue =
+                        cellDisabled || hasAllocations
+                          ? formatDuration(parseCellHours(rawValue), { emptyZero: true })
+                          : isCellFocused
+                            ? rawValue
+                            : formatDuration(parseCellHours(rawValue), { emptyZero: true });
+
                       return (
                         <td
                           key={date}
@@ -961,20 +990,27 @@ function TimesheetGridBase({
                                 else inputRefs.current.delete(key);
                               }}
                               type="text"
-                              inputMode="decimal"
-                              value={value}
+                              inputMode="numeric"
+                              value={displayValue}
                               placeholder="0"
                               onChange={event => setCell(row.key, date, event.target.value)}
+                              onFocus={() => handleCellFocus(row.key, date)}
+                              onBlur={() => handleCellBlur(row.key, date)}
                               onKeyDown={event => handleKeyDown(event, rowIndex, dayIndex)}
                               disabled={cellDisabled}
                               readOnly={hasAllocations}
-                              title={hasAllocations ? 'Split across tasks — edit in the task panel' : undefined}
+                              title={
+                                hasAllocations
+                                  ? 'Split across tasks — edit in the task panel'
+                                  : 'Type 6:30 or 6 30 for hours and minutes'
+                              }
                               className={cn(
-                                'h-9 w-full rounded border border-border bg-transparent px-2 text-center font-mono text-sm placeholder:text-muted-foreground/40',
-                                'focus:border-primary focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary',
-                                overflow && value && 'border-destructive bg-destructive/5',
-                                cellDisabled && 'cursor-default opacity-70',
-                                hasAllocations && !cellDisabled && 'cursor-default border-accent/50 bg-accent/5',
+                                'h-9 w-full rounded-md border border-border/80 bg-background/80 px-1 text-center font-mono text-xs shadow-sm sm:text-sm',
+                                'placeholder:text-muted-foreground/40',
+                                'focus:border-primary focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20',
+                                overflow && rawValue && 'border-destructive bg-destructive/5 focus:ring-destructive/20',
+                                cellDisabled && 'cursor-default bg-muted/30 opacity-70 shadow-none',
+                                hasAllocations && !cellDisabled && 'cursor-default border-primary/30 bg-primary/5',
                               )}
                               aria-label={`${row.kind === 'project' ? row.project.code : row.category} on ${date}`}
                             />
@@ -993,7 +1029,7 @@ function TimesheetGridBase({
                                 date={date}
                                 rowLabel={rowLabel}
                                 currentEmployeeId={timesheet.employee_id}
-                                cellHours={value}
+                                cellHours={rawValue}
                                 allocations={allocations}
                                 note={notesCells[key] ?? ''}
                                 disabled={false}
@@ -1003,10 +1039,12 @@ function TimesheetGridBase({
                                 <button
                                   type="button"
                                   className={cn(
-                                    'absolute -bottom-1 -right-1 flex h-4 items-center justify-center rounded-full border border-border bg-background shadow-sm',
-                                    'opacity-0 transition-opacity group-hover/cell:opacity-100 focus:opacity-100',
-                                    (hasAllocations || hasNote) && 'opacity-70',
-                                    hasAllocations ? 'min-w-4 gap-0.5 border-accent/50 px-0.5 text-accent' : 'w-4',
+                                    'absolute -bottom-1 -end-1 flex h-5 items-center justify-center rounded-full border shadow-md transition-all',
+                                    'opacity-0 group-hover/cell:opacity-100 focus:opacity-100',
+                                    hasAllocations || hasNote
+                                      ? 'border-primary/40 bg-primary text-primary-foreground opacity-90'
+                                      : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary',
+                                    hasAllocations ? 'min-w-5 gap-0.5 px-1' : 'w-5',
                                   )}
                                   aria-label={`${hasAllocations ? `${allocCount} task allocation${allocCount > 1 ? 's' : ''} —` : 'Split by task or add a note'} for ${rowLabel} on ${format(parseISO(date), 'EEE d MMM')}`}
                                 >
@@ -1088,25 +1126,12 @@ function TimesheetGridBase({
                               </span>
                             )}
                           </div>
-
-                          {/* OT preview hint — flow-layout, takes space.
-                              Shows what the server will count as overtime
-                              when this cell is saved (weekend day, or
-                              spillover above standard_hours_per_day). */}
-                          {previewOt > 0 && (
-                            <div
-                              className="mt-0.5 text-center font-mono text-[9px] leading-none text-amber-600"
-                              aria-label={`Overtime portion: ${previewOt.toFixed(1)} hours`}
-                            >
-                              OT {previewOt.toFixed(1)}
-                            </div>
-                          )}
                         </td>
                       );
                     })}
 
                     <td className="bg-muted/30 px-2 py-2 text-center font-mono text-sm font-semibold">
-                      {rowTotal(row.key).toFixed(1)}
+                      {formatDuration(total)}
                     </td>
 
                     {!isReadOnly && (
@@ -1127,7 +1152,8 @@ function TimesheetGridBase({
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
 
                 {rows.length === 0 && (
                   <tr>
@@ -1158,12 +1184,12 @@ function TimesheetGridBase({
                           overflow && 'bg-destructive/10 text-destructive',
                         )}
                       >
-                        {total.toFixed(1)}
+                        {formatDuration(total)}
                       </td>
                     );
                   })}
                   <td className="bg-primary/10 px-2 py-2 text-center text-base">
-                    {grandTotal.toFixed(1)}
+                    {formatDuration(grandTotal)}
                   </td>
                   {!isReadOnly && <td />}
                 </tr>
@@ -1227,9 +1253,17 @@ function TimesheetGridBase({
 
         {/* Tip strip */}
         {!isReadOnly && (
-          <p className="mt-4 text-xs text-muted-foreground">
-            Tip — Tab moves right, Enter moves down (Shift+Enter moves up). Auto-saves 2 seconds
-            after you stop typing.
+          <p className="mt-4 rounded-lg border border-border/60 bg-muted/20 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+            <span className="font-medium text-foreground">Tip</span> — Type hours as{' '}
+            <kbd className="rounded border border-border/80 bg-background px-1 py-0.5 font-mono text-[10px]">
+              6:30
+            </kbd>{' '}
+            or{' '}
+            <kbd className="rounded border border-border/80 bg-background px-1 py-0.5 font-mono text-[10px]">
+              6 30
+            </kbd>
+            . Tab moves right, Enter moves down (Shift+Enter moves up). Auto-saves 2 seconds after you stop
+            typing.
           </p>
         )}
       </div>
@@ -1239,7 +1273,7 @@ function TimesheetGridBase({
           <AlertDialogHeader>
             <AlertDialogTitle>Submit this timesheet?</AlertDialogTitle>
             <AlertDialogDescription>
-              Sending {grandTotal.toFixed(1)} hours to your manager for approval. After this you
+              Sending {formatDuration(grandTotal)} to your manager for approval. After this you
               can't edit until they either approve or send it back.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1346,14 +1380,25 @@ function GridHeader({
   const hasAnyContent = grandTotal > 0;
 
   return (
-    <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 className="text-base font-display font-bold text-foreground">
-          {timesheet.employee?.display_name ?? 'Timesheet'} · {format(start, 'd MMM')} –{' '}
-          {format(end, 'd MMM yyyy')}
+    <div className="flex flex-col gap-4 border-b border-border/80 pb-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="space-y-2">
+        <h1 className="font-display text-lg font-bold tracking-tight text-foreground">
+          {timesheet.employee?.display_name ?? 'Timesheet'}
         </h1>
+        <p className="text-sm text-muted-foreground">
+          {format(start, 'd MMM')} – {format(end, 'd MMM yyyy')}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <HoursChip label="Total" value={grandTotal} variant="total" />
+        </div>
         <p className="text-xs text-muted-foreground">
-          {grandTotal.toFixed(1)} hours · {saveStatus}
+          {dirty ? (
+            <span className="text-amber-600 dark:text-amber-400">Unsaved changes</span>
+          ) : isSaving ? (
+            'Saving…'
+          ) : (
+            saveStatus
+          )}
         </p>
         {/* Pay line — admin-only. `useTimesheetSalary` is disabled for
             managers and engineers, so `salary` is undefined and nothing
@@ -1362,11 +1407,11 @@ function GridHeader({
         {salary && (salary.regular_hours > 0 || salary.overtime_hours > 0) && (
           <p className="mt-1 text-xs text-muted-foreground">
             <span className="font-mono text-foreground">
-              Reg {salary.regular_hours.toFixed(1)}h
+              Reg {formatHours(salary.regular_hours)}
             </span>
             {' · '}
             <span className="font-mono text-foreground">
-              OT {salary.overtime_hours.toFixed(1)}h
+              OT {formatHours(salary.overtime_hours)}
             </span>
             {' · '}
             <span className="font-mono text-foreground">
@@ -1431,6 +1476,33 @@ function GridHeader({
         )}
       </div>
     </div>
+  );
+}
+
+function HoursChip({
+  label,
+  value,
+  variant = 'default',
+}: {
+  label: string;
+  value: number;
+  variant?: 'default' | 'overtime' | 'total';
+}) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums',
+        variant === 'overtime' &&
+          'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+        variant === 'total' && 'border-primary/30 bg-primary/10 text-primary',
+        variant === 'default' && 'border-border bg-muted/50 text-foreground',
+      )}
+    >
+      <span className="font-sans text-[10px] font-medium uppercase tracking-wide opacity-70">
+        {label}
+      </span>
+      {formatDuration(value)}
+    </span>
   );
 }
 

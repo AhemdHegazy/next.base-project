@@ -65,8 +65,9 @@ import {
   useMyAssignedProjects,
   useTimesheetsList,
 } from '@/hooks/useTimesheets';
-import type { Timesheet, TimesheetEntry, TimesheetStatus } from '@/types/timesheet';
+import type { Timesheet, TimesheetEntry, TimesheetListParams, TimesheetStatus } from '@/types/timesheet';
 import { cn } from '@/lib/utils';
+import { formatDuration } from '@/utils/duration';
 
 const STATUS_VARIANTS: Record<TimesheetStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
   draft: 'secondary',
@@ -133,6 +134,8 @@ export function MyTimesheetsContent({
   showHeading?: boolean;
 }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const employeeId = user?.employee_id ?? undefined;
   const { myTimesheetsBase } = useAreaPath();
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [view, setView] = useState<'list' | 'calendar'>('list');
@@ -145,14 +148,22 @@ export function MyTimesheetsContent({
 
   const { data: assignedProjects = [] } = useMyAssignedProjects();
 
-  // Server-side params
-  const listParams = useMemo(() => {
-    const params: Record<string, unknown> = { per_page: 50 };
+  // Server-side params — always scope to the signed-in employee so managers
+  // don't see their team's drafts on this personal page.
+  const listParams = useMemo((): TimesheetListParams => {
+    const params: TimesheetListParams = {
+      per_page: 50,
+      mine: true,
+    };
+    if (employeeId) params.employee_id = employeeId;
     if (statusFilter !== 'all') params.status = statusFilter;
     return params;
-  }, [statusFilter]);
+  }, [statusFilter, employeeId]);
 
-  const { data, isLoading, isError, refetch } = useTimesheetsList(listParams);
+  const { data, isLoading, isError, refetch } = useTimesheetsList(
+    listParams,
+    { enabled: !!employeeId },
+  );
 
   const createMutation = useCreateOrGetTimesheet();
 
@@ -160,6 +171,21 @@ export function MyTimesheetsContent({
     () => startOfWeek(new Date(), { weekStartsOn: 0 }),
     [],
   );
+
+  const currentWeekStartStr = format(currentWeekStart, 'yyyy-MM-dd');
+
+  const { data: currentWeekLookup } = useTimesheetsList(
+    {
+      employee_id: employeeId,
+      mine: true,
+      date_from: currentWeekStartStr,
+      date_to: currentWeekStartStr,
+      per_page: 1,
+    },
+    { enabled: !!employeeId },
+  );
+
+  const currentWeekTimesheet = currentWeekLookup?.data[0];
 
   // Client-side filtering (date range + project)
   const filteredTimesheets = useMemo(() => {
@@ -185,8 +211,13 @@ export function MyTimesheetsContent({
   }, [data, dateFrom, dateTo, selectedProjectIds]);
 
   const handleStartCurrentWeek = () => {
+    if (currentWeekTimesheet) {
+      navigate(`${myTimesheetsBase}/${currentWeekTimesheet.id}/edit`);
+      return;
+    }
+
     createMutation.mutate(
-      { week_start_date: format(currentWeekStart, 'yyyy-MM-dd') },
+      { week_start_date: currentWeekStartStr },
       {
         onSuccess: timesheet => {
           navigate(`${myTimesheetsBase}/${timesheet.id}/edit`);
@@ -259,9 +290,13 @@ export function MyTimesheetsContent({
             <Timer className="mr-2 h-4 w-4" />
             Add hours
           </Button>
-          <Button onClick={handleStartCurrentWeek} disabled={createMutation.isPending}>
+          <Button onClick={handleStartCurrentWeek} disabled={createMutation.isPending || !employeeId}>
             <CalendarPlus className="mr-2 h-4 w-4" />
-            {createMutation.isPending ? 'Opening…' : 'Open this week'}
+            {createMutation.isPending
+              ? 'Opening…'
+              : currentWeekTimesheet
+                ? 'Continue this week'
+                : 'Open this week'}
           </Button>
         </div>
       </div>
@@ -388,7 +423,23 @@ export function MyTimesheetsContent({
       />
 
       {view === 'calendar' ? (
-        <TimesheetCalendarView onRefetch={() => refetch()} />
+        employeeId ? (
+          <TimesheetCalendarView employeeId={employeeId} onRefetch={() => refetch()} />
+        ) : (
+          <Alert>
+            <AlertTitle>No employee profile linked</AlertTitle>
+            <AlertDescription>
+              Your account is not linked to an employee record, so personal timesheets cannot be loaded.
+            </AlertDescription>
+          </Alert>
+        )
+      ) : !employeeId ? (
+        <Alert>
+          <AlertTitle>No employee profile linked</AlertTitle>
+          <AlertDescription>
+            Your account is not linked to an employee record, so personal timesheets cannot be loaded.
+          </AlertDescription>
+        </Alert>
       ) : isLoading ? (
         <ListSkeleton />
       ) : isError ? (
@@ -527,7 +578,7 @@ function TimesheetCard({
                     : 'bg-muted-foreground/20 text-muted-foreground',
                 )}
               >
-                {item.hours.toFixed(1)}
+                {formatDuration(item.hours)}
               </span>
             </span>
           ))}
@@ -535,8 +586,7 @@ function TimesheetCard({
       )}
 
       <div className="mt-3 flex items-baseline gap-1">
-        <span className="text-lg font-bold text-foreground">{timesheet.total_hours.toFixed(1)}</span>
-        <span className="text-xs text-muted-foreground">hours</span>
+        <span className="text-lg font-bold text-foreground">{formatDuration(timesheet.total_hours)}</span>
       </div>
 
       {/* Progress bar — hours vs 40h baseline */}

@@ -17,6 +17,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 export interface MultiSelectOption {
   value: string;
   label: string;
+  /** Extra text included in the in-list search (e.g. project code). */
+  keywords?: string;
 }
 
 interface MultiSelectProps {
@@ -74,24 +76,31 @@ export function MultiSelect({
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            'h-9 justify-between gap-2 text-sm font-normal',
+            'h-9 justify-between gap-2 overflow-hidden text-sm font-normal',
             selected.length === 0 && 'text-muted-foreground',
             className,
           )}
         >
-          <span className="flex items-center gap-1.5 truncate">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
             {selected.length > 1 && (
-              <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">
+              <Badge variant="secondary" className="h-5 shrink-0 px-1.5 text-[11px] tabular-nums">
                 {selected.length}
               </Badge>
             )}
-            <span className="truncate">{label}</span>
+            <span className="truncate" title={selected.length === 1 ? label : undefined}>
+              {label}
+            </span>
           </span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[200px] p-0" align="start">
-        <Command>
+        <Command
+          filter={(value, search) => {
+            if (!search.trim()) return 1;
+            return value.toLowerCase().includes(search.trim().toLowerCase()) ? 1 : 0;
+          }}
+        >
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>
             <CommandEmpty>{emptyText}</CommandEmpty>
@@ -101,7 +110,7 @@ export function MultiSelect({
                 return (
                   <CommandItem
                     key={option.value}
-                    value={option.label}
+                    value={`${option.label} ${option.keywords ?? ''} ${option.value}`}
                     onSelect={() => toggle(option.value)}
                     className="cursor-pointer"
                   >
@@ -115,7 +124,9 @@ export function MultiSelect({
                     >
                       <Check className="h-3 w-3" />
                     </div>
-                    <span className="truncate">{option.label}</span>
+                    <span className="truncate" title={option.label}>
+                      {option.label}
+                    </span>
                   </CommandItem>
                 );
               })}

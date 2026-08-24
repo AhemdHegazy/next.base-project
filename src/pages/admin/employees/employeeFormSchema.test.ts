@@ -21,10 +21,13 @@ const VALID_BASE: EmployeeFormValues = {
   full_name_en: 'Ahmed Hegazy',
   full_name_ar: 'أحمد حجازي',
   department: 'Engineering',
-  position: 'Structural Engineer',
-  employment_type: 'full_time',
+  position_id: '',
+  employee_type_id: '11111111-1111-1111-1111-111111111111',
+  pay_scheme: 'full_time',
   hire_date: '2024-01-15',
+  graduation_date: '',
   basic_salary_egp: 12_500,
+  hourly_rate_egp: 0,
   phone: '',
   address: '',
   national_id: '',
@@ -91,12 +94,17 @@ describe('employeeFormSchema — validation', () => {
     }
   });
 
-  it('accepts zero salary (e.g. unpaid intern)', () => {
+  it('rejects zero salary for full-time employment types', () => {
     const result = employeeFormSchema.safeParse({
       ...VALID_BASE,
+      pay_scheme: 'full_time',
       basic_salary_egp: 0,
     });
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find(i => i.path[0] === 'basic_salary_egp');
+      expect(issue?.message).toMatch(/salary/i);
+    }
   });
 
   describe('account block conditional validation', () => {

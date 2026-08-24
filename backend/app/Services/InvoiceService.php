@@ -94,6 +94,7 @@ class InvoiceService
      *   signature_html?: string|null,
      *   footer_html?: string|null,
      *   logo_path?: string|null,
+     *   create_draft_payment?: bool,
      * } $data
      */
     public function create(Project $project, array $data, User $createdBy): Invoice
@@ -131,6 +132,18 @@ class InvoiceService
 
             $this->syncItems($invoice, $data['items'] ?? []);
             $this->recomputeTotals($invoice);
+            $invoice->refresh();
+
+            if (! empty($data['create_draft_payment'])) {
+                ProjectPayment::create([
+                    'project_id' => $project->id,
+                    'invoice_id' => $invoice->id,
+                    'amount_piasters' => (int) $invoice->total_minor_units,
+                    'paid_on' => $invoice->invoice_date,
+                    'collected' => false,
+                    'created_by_user_id' => $createdBy->id,
+                ]);
+            }
 
             return $invoice->fresh(['items', 'client', 'currency', 'bankAccount.currency', 'createdBy']);
         });
@@ -256,9 +269,9 @@ class InvoiceService
             'sent_at' => $invoice->sent_at ?? now(),
         ]);
 
-        // Bulk-collect all payments linked to this invoice so the payment
-        // list reflects the settled state without manual follow-up.
-        ProjectPayment::where('invoice_id', $invoice->id)
+        // Bulk-collect every linked draft payment so marking the invoice
+        // Paid also settles the "also create a draft payment" row.
+        $invoice->payments()
             ->where('collected', false)
             ->update(['collected' => true]);
 
@@ -274,13 +287,16 @@ class InvoiceService
         return $invoice->fresh();
     }
 
+    /**
+     * Soft-delete an invoice in any status. Linked payments stay on the
+     * project but lose the invoice_id so reports don't join a missing row.
+     */
     public function delete(Invoice $invoice): void
     {
-        if ($invoice->status !== InvoiceStatus::Draft) {
-            throw new RuntimeException('Only draft invoices can be deleted.');
-        }
-
-        $invoice->delete();
+        DB::transaction(function () use ($invoice): void {
+            $invoice->payments()->update(['invoice_id' => null]);
+            $invoice->delete();
+        });
     }
 
     /**

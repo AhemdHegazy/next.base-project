@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Task\ChangeTaskStatusRequest;
 use App\Http\Requests\Task\ListTasksRequest;
 use App\Http\Requests\Task\StoreTaskRequest;
 use App\Http\Requests\Task\UpdateTaskRequest;
+use App\Http\Resources\EmployeeOptionResource;
 use App\Http\Resources\TaskResource;
 use App\Http\Resources\TaskTimeAllocationResource;
 use App\Models\Project;
@@ -27,6 +29,22 @@ class TaskController extends Controller
         $paginator = $this->service->list($request->user(), $request->validated());
 
         return $this->paginated($paginator, TaskResource::class);
+    }
+
+    /**
+     * GET /api/v1/tasks/assignee-options — searchable assignee picker for
+     * the task filter bar. Engineers get teammates from visible tasks;
+     * admins/managers typically use `/employees/options` instead.
+     */
+    public function assigneeOptions(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', Task::class);
+
+        return $this->success(
+            data: EmployeeOptionResource::collection(
+                $this->service->assigneeFilterOptions($request->user()),
+            ),
+        );
     }
 
     public function indexByProject(ListTasksRequest $request, Project $project): JsonResponse
@@ -89,16 +107,15 @@ class TaskController extends Controller
         return $this->noContent();
     }
 
-    public function changeStatus(Request $request, Task $task): JsonResponse
+    public function changeStatus(ChangeTaskStatusRequest $request, Task $task): JsonResponse
     {
-        $this->authorize('changeStatus', $task);
+        $task = $this->service->changeStatus($task, $request->validated('task_status_id'), $request->user());
 
-        $request->validate([
-            'task_status_id' => ['required', 'uuid', 'exists:task_statuses,id'],
-        ]);
-
-        $task = $this->service->changeStatus($task, $request->input('task_status_id'));
-        $task->load('status');
+        // The chain fields on TaskResource (current_raci_role, my_stage_state,
+        // stage_progress, viewer_status) are all derived from `assignments`,
+        // so loading only `status` here would silently omit them from the
+        // response the board optimistically reconciles against.
+        $task->load(['status', 'assignments.employee.user', 'reporter', 'project.client', 'project.projectManager', 'project.managers']);
 
         return $this->success(data: new TaskResource($task));
     }

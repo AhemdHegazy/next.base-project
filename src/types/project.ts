@@ -186,10 +186,31 @@ export interface ProjectListParams {
   service_id?: string;
   /** Filter to projects led by a specific employee. Admins only — managers are auto-scoped server-side. */
   project_manager_id?: string;
+  /**
+   * Filter to projects that list any of these employees on the
+   * `project_manager` pivot (OR). Admins only — managers are auto-scoped.
+   */
+  project_manager_ids?: string[];
   /** Filter to projects assigned to a specific accountant user. Admins only — accountants are auto-scoped server-side. */
   accountant_id?: string;
   sort?: 'code' | 'name' | 'status' | 'created_at';
   direction?: 'asc' | 'desc';
+  page?: number;
+  per_page?: number;
+}
+
+/** Lightweight project row from `GET /projects/options` (task form picker). */
+export interface ProjectOption {
+  id: string;
+  code: string;
+  name: string;
+  client_id: string | null;
+  client: ProjectClientSummary | null;
+}
+
+export interface ProjectOptionsParams {
+  client_id?: string;
+  search?: string;
   page?: number;
   per_page?: number;
 }
@@ -248,9 +269,16 @@ export type ProjectUpdatePayload = Partial<ProjectCreatePayload>;
  * accounts every money/cost field is nulled out server-side.
  */
 export interface ProjectMetrics {
+  /** Submitted + approved hours (draft / rejected excluded). */
   actual_hours: number;
   actual_regular_hours: number;
   actual_overtime_hours: number;
+  submitted_hours: number;
+  submitted_regular_hours: number;
+  submitted_overtime_hours: number;
+  approved_hours: number;
+  approved_regular_hours: number;
+  approved_overtime_hours: number;
   actual_cost_piasters: number | null;
   avg_hourly_rate_piasters: number | null;
   estimated_hours_admin: number | null;

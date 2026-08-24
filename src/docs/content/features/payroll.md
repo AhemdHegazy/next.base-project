@@ -13,7 +13,10 @@ roles: [admin, accountant]
 
 # الرواتب (Payroll)
 
-الرواتب بتتولّد شهريًا من **التايم شيت المعتمد**: أساسي + أوفر تايم. كل المبالغ بالجنيه المصري.
+الرواتب بتتولّد شهريًا (من أول الشهر لآخره) من **التايم شيت المعتمد**. كل موظف له **التزام ساعات شهري**
+(أيام العمل في الشهر × ساعات اليوم، مع خصم الإجازات المدفوعة المعتمدة). الساعات بعد هذا الالتزام
+تُحسب **أوفر تايم** بمضاعف من **Work Rules**. أنواع التوظيف (Full time / Part time / Freelance)
+تحدد الراتب الأساسي أو الأجر بالساعة. كل المبالغ بالجنيه المصري.
 
 ## فترات الرواتب
 
@@ -55,8 +58,8 @@ roles: [admin, accountant]
 
 ![قسيمة الراتب](../../screenshots/admin/salary-slip.png)
 
-> مضاعف الأوفر تايم وساعات اليوم بتتحدد من **الإعدادات → Work Rules**، والتغيير بيسري على الفترات
-> الجديدة فقط (مش بأثر رجعي على شهور معتمدة).
+> مضاعف الأوفر تايم وساعات اليوم بتتحدد من **الإعدادات → Work Rules**. يوم الصرف (Payday) للعرض
+> والصرف فقط — فترة الحساب دائمًا شهر تقويمي كامل. التغيير بيسري على الفترات الجديدة فقط.
 
 ## حسب الدور
 
@@ -67,7 +70,11 @@ roles: [admin, accountant]
 
 # Payroll
 
-Payroll is generated monthly from **approved timesheets**: basic + overtime. All amounts are in EGP.
+Payroll is generated for each **full calendar month** (1st through last day) from **approved
+timesheets**. Each employee has a **monthly hour commitment** (working days in that month × standard
+hours per day, reduced by approved paid leave). Hours beyond that commitment are **overtime** at the
+multiplier from **Work Rules**. Employment types (Full time / Part time / Freelance) control whether
+pay is a monthly salary or hourly. All amounts are in EGP.
 
 ## Payroll periods
 
@@ -110,8 +117,8 @@ Project** chart.
 
 ![Salary slip](../../screenshots/admin/salary-slip.png)
 
-> The OT multiplier and hours‑per‑day come from **Settings → Work Rules**, and changes apply to new
-> periods only (not retroactively to approved months).
+> The OT multiplier and hours‑per‑day come from **Settings → Work Rules**. **Payday** is payment
+> metadata only — payroll always runs on a full calendar month. Changes apply to new periods only.
 
 ## By role
 

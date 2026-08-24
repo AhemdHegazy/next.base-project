@@ -41,6 +41,10 @@ class ListTasksRequest extends FormRequest
             'search'               => ['sometimes', 'string', 'max:255'],
             'due_from'             => ['sometimes', 'date'],
             'due_to'               => ['sometimes', 'date', 'after_or_equal:due_from'],
+            // Overdue filter: `only` = due on/before today & non-terminal;
+            // `exclude` = future-dated, undated, or terminal.
+            'overdue'              => ['sometimes', Rule::in(['only', 'exclude'])],
+            // Omitted `sort` defaults to due_date asc in TaskService::list.
             'sort'                 => ['sometimes', Rule::in(['title', 'created_at', 'due_date', 'order'])],
             'direction'            => ['sometimes', Rule::in(['asc', 'desc'])],
             'page'                 => ['sometimes', 'integer', 'min:1'],

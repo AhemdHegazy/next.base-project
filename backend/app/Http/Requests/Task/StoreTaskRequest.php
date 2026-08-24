@@ -5,6 +5,7 @@ namespace App\Http\Requests\Task;
 use App\Enums\TaskRaciRole;
 use App\Models\Project;
 use App\Models\Task;
+use App\Services\TaskStatusRequirementValidator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -25,7 +26,7 @@ class StoreTaskRequest extends FormRequest
             'description'                    => ['nullable', 'string', 'max:20000'],
             'task_status_id'                 => ['nullable', 'uuid', 'exists:task_statuses,id'],
             'due_date'                       => ['nullable', 'date'],
-            'assignments'                    => ['required', 'array', 'min:1'],
+            'assignments'                    => ['present', 'array'],
             'assignments.*.employee_id'      => ['required_with:assignments', 'uuid', 'exists:employees,id'],
             'assignments.*.raci_role'        => ['required_with:assignments', Rule::enum(TaskRaciRole::class)],
         ];
@@ -44,33 +45,16 @@ class StoreTaskRequest extends FormRequest
                     $validator->errors()->add('project_id', 'The selected project does not belong to the selected client.');
                 }
 
-                $this->validateRaciAssignments($validator, $this->input('assignments', []));
+                $assignments = $this->input('assignments', []);
+                $requirements = app(TaskStatusRequirementValidator::class);
+                $requirements->validateUniquePairs($validator, $assignments);
+                $requirements->validate(
+                    $validator,
+                    $requirements->statusFor($this->input('task_status_id')),
+                    $assignments,
+                    $this->input('due_date'),
+                );
             },
         ];
-    }
-
-    private function validateRaciAssignments(Validator $validator, array $assignments): void
-    {
-        $hasResponsible = false;
-        $seen = [];
-
-        foreach ($assignments as $assignment) {
-            $role = $assignment['raci_role'] ?? null;
-            $employeeId = $assignment['employee_id'] ?? null;
-            if ($role === TaskRaciRole::Responsible->value) {
-                $hasResponsible = true;
-            }
-
-            $key = "{$role}:{$employeeId}";
-            if (isset($seen[$key])) {
-                $validator->errors()->add('assignments', 'The same employee cannot be selected twice for the same RACI role.');
-                return;
-            }
-            $seen[$key] = true;
-        }
-
-        if (! $hasResponsible) {
-            $validator->errors()->add('assignments', 'At least one Responsible employee is required.');
-        }
     }
 }

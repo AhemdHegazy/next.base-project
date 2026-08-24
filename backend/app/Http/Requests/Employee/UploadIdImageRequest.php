@@ -7,7 +7,8 @@ use Illuminate\Foundation\Http\FormRequest;
 /**
  * Validates a national-ID card image upload (FEAT-001). `side` picks the
  * front/back column; the file rules mirror the avatar upload. Authorization
- * is the admin-only `update` Employee ability (HR manages ID images).
+ * Authorization is the admin-only `update` Employee ability (HR manages ID
+ * images). Engineers upload their own via `/auth/profile/id-image`.
  */
 class UploadIdImageRequest extends FormRequest
 {

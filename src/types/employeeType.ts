@@ -6,6 +6,7 @@ export interface EmployeeType {
   id: string;
   code: string;
   name: string;
+  pay_scheme: 'full_time' | 'part_time' | 'freelance';
   description: string | null;
   is_active: boolean;
   sort_order: number;
@@ -33,6 +34,7 @@ export interface EmployeeTypeListResponse {
 export interface EmployeeTypeCreatePayload {
   code: string;
   name: string;
+  pay_scheme: 'full_time' | 'part_time' | 'freelance';
   description?: string | null;
   is_active?: boolean;
   sort_order?: number;

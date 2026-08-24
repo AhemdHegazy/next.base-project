@@ -121,4 +121,36 @@ class ManagerScopeService
             ->whereHas('employee', fn ($query) => $query->whereIn('id', $managerEmployeeIds->all()))
             ->get();
     }
+
+    /**
+     * Everyone who may review this employee's submissions: the reviewing
+     * managers above, union'd with every active admin.
+     *
+     * Admins are always included so a submission is never silently
+     * unreviewable — an employee staffed on no project, or on projects with
+     * no PM, would otherwise submit into a void. If even the active-admin set
+     * is empty (a very degenerate deployment), fall back to every admin
+     * regardless of suspension so somebody is notified.
+     *
+     * This is the single definition of "who reviews this person", shared by
+     * leave requests and timesheets. Route review notifications through it
+     * rather than re-deriving an audience per module — the two would drift,
+     * and a recipient whose own reach-scoped inbox cannot open the record is
+     * worse than no notification at all.
+     *
+     * @return Collection<int, User>
+     */
+    public function reviewersFor(Employee $employee): Collection
+    {
+        $reviewers = $this->reviewingManagersFor($employee)
+            ->merge(User::query()->where('role', 'admin')->whereNull('suspended_at')->get())
+            ->unique('id')
+            ->values();
+
+        if ($reviewers->isEmpty()) {
+            return User::query()->where('role', 'admin')->get();
+        }
+
+        return $reviewers;
+    }
 }

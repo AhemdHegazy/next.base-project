@@ -7,11 +7,16 @@ use App\Http\Requests\Task\StoreTaskCommentRequest;
 use App\Http\Resources\TaskCommentResource;
 use App\Models\Task;
 use App\Models\TaskComment;
+use App\Services\TaskCommentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class TaskCommentController extends Controller
 {
+    public function __construct(
+        private readonly TaskCommentService $comments,
+    ) {}
+
     public function index(Request $request, Task $task): JsonResponse
     {
         $this->authorize('view', $task);
@@ -27,12 +32,11 @@ class TaskCommentController extends Controller
 
     public function store(StoreTaskCommentRequest $request, Task $task): JsonResponse
     {
-        $comment = $task->comments()->create([
-            'user_id' => $request->user()->id,
-            'comment' => $request->validated('comment'),
-        ]);
-
-        $comment->load('user');
+        $comment = $this->comments->create(
+            $task,
+            $request->validated('comment'),
+            $request->user(),
+        );
 
         return $this->created(data: new TaskCommentResource($comment));
     }

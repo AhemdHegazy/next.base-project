@@ -219,6 +219,78 @@ class ProfileControllerTest extends TestCase
     }
 
     // ---------------------------------------------------------------
+    // National-ID images (self-service)
+    // ---------------------------------------------------------------
+
+    public function test_employee_uploads_id_front_via_profile(): void
+    {
+        Storage::fake('public');
+        $user = $this->makeUser('user');
+        $employee = Employee::factory()->create(['user_id' => $user->id]);
+
+        $this->as($user)
+            ->postJson('/api/v1/auth/profile/id-image', [
+                'side' => 'front',
+                'image' => UploadedFile::fake()->image('front.jpg'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.employee.id_front_path', fn ($p) => $p !== null);
+
+        Storage::disk('public')->assertExists($employee->fresh()->id_front_path);
+    }
+
+    public function test_id_back_is_independent_of_front_via_profile(): void
+    {
+        Storage::fake('public');
+        $user = $this->makeUser('user');
+        Employee::factory()->create(['user_id' => $user->id]);
+
+        $this->as($user)
+            ->postJson('/api/v1/auth/profile/id-image', [
+                'side' => 'back',
+                'image' => UploadedFile::fake()->image('back.jpg'),
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.employee.id_back_path', fn ($p) => $p !== null)
+            ->assertJsonPath('data.employee.id_front_path', null);
+    }
+
+    public function test_id_image_delete_via_profile_clears_file(): void
+    {
+        Storage::fake('public');
+        $user = $this->makeUser('user');
+        Employee::factory()->create(['user_id' => $user->id]);
+
+        $this->as($user)->postJson('/api/v1/auth/profile/id-image', [
+            'side' => 'front',
+            'image' => UploadedFile::fake()->image('front.jpg'),
+        ])->assertStatus(200);
+
+        $path = $user->fresh()->employee->id_front_path;
+
+        $this->as($user)
+            ->deleteJson('/api/v1/auth/profile/id-image?side=front')
+            ->assertStatus(200)
+            ->assertJsonPath('data.employee.id_front_path', null);
+
+        Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_id_image_upload_requires_employee_record(): void
+    {
+        Storage::fake('public');
+        $user = $this->makeUser('accountant');
+
+        $this->as($user)
+            ->postJson('/api/v1/auth/profile/id-image', [
+                'side' => 'front',
+                'image' => UploadedFile::fake()->image('front.jpg'),
+            ])
+            ->assertStatus(404)
+            ->assertJsonPath('error.code', 'EMPLOYEE_NOT_PROVISIONED');
+    }
+
+    // ---------------------------------------------------------------
     // Change password
     // ---------------------------------------------------------------
 

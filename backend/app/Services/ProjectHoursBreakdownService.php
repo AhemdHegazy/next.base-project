@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\TimesheetStatus;
+use App\Models\Employee;
 use App\Models\Project;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -10,23 +11,40 @@ use Illuminate\Support\Facades\DB;
 /**
  * Per-project hours rollup for the project-detail Hours tab.
  *
- * Returns the planner estimate, the total approved hours within the
- * requested date window, and a per-engineer breakdown. Approved-only
- * filtering matches {@see ProjectMetricsService} and the rest of the
- * reporting stack — unapproved hours don't feed payroll, so they
- * shouldn't drive project-cost views either.
+ * Counts submitted + approved timesheets in the requested date window
+ * (draft and rejected stay out). Matches the Hours-worked card on
+ * {@see ProjectMetricsService}. Approved regular/overtime use the monthly
+ * commitment classifier; submitted rows show raw logged totals.
  */
 class ProjectHoursBreakdownService
 {
+    public function __construct(
+        private readonly MonthlyCompensationService $compensation,
+    ) {
+    }
+
     /**
      * @return array{
      *   estimated_hours_admin: float|null,
      *   total_hours: float,
      *   regular_hours: float,
      *   overtime_hours: float,
+     *   submitted_hours: float,
+     *   submitted_regular_hours: float,
+     *   submitted_overtime_hours: float,
+     *   approved_hours: float,
+     *   approved_regular_hours: float,
+     *   approved_overtime_hours: float,
      *   from: string|null,
      *   to: string|null,
-     *   by_engineer: array<int, array{employee_id: string, name: string, regular_hours: float, overtime_hours: float, total_hours: float}>
+     *   by_engineer: array<int, array{
+     *     employee_id: string,
+     *     name: string,
+     *     status: string,
+     *     regular_hours: float,
+     *     overtime_hours: float,
+     *     total_hours: float
+     *   }>
      * }
      */
     public function compute(Project $project, ?string $from = null, ?string $to = null): array
@@ -38,7 +56,10 @@ class ProjectHoursBreakdownService
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->join('employees as e', 'e.id', '=', 't.employee_id')
             ->where('te.project_id', $project->id)
-            ->where('t.status', TimesheetStatus::Approved->value);
+            ->whereIn('t.status', [
+                TimesheetStatus::Submitted->value,
+                TimesheetStatus::Approved->value,
+            ]);
 
         if ($fromDate) {
             $query->where('te.work_date', '>=', $fromDate->toDateString());
@@ -51,31 +72,61 @@ class ProjectHoursBreakdownService
             ->select([
                 'e.id as employee_id',
                 'e.full_name_en as name',
-                DB::raw('COALESCE(SUM(te.hours), 0) as regular_hours'),
-                DB::raw('COALESCE(SUM(te.overtime_hours), 0) as overtime_hours'),
+                't.status',
+                DB::raw('COALESCE(SUM(te.hours + te.overtime_hours), 0) as total_hours'),
             ])
-            ->groupBy('e.id', 'e.full_name_en')
+            ->groupBy('e.id', 'e.full_name_en', 't.status')
             ->orderBy('e.full_name_en')
+            ->orderByRaw("CASE t.status WHEN 'submitted' THEN 0 ELSE 1 END")
             ->get();
 
         $byEngineer = [];
-        $totalRegular = 0.0;
-        $totalOvertime = 0.0;
+        $submittedHours = 0.0;
+        $approvedRegular = 0.0;
+        $approvedOvertime = 0.0;
 
         foreach ($rows as $row) {
-            $regular = (float) $row->regular_hours;
-            $overtime = (float) $row->overtime_hours;
-            $totalRegular += $regular;
-            $totalOvertime += $overtime;
+            $total = (float) $row->total_hours;
+            $isApproved = $row->status === TimesheetStatus::Approved->value;
+
+            if ($isApproved) {
+                $employee = Employee::with('employeeType')->find($row->employee_id);
+                if ($employee) {
+                    $slice = $this->compensation->summarizeApprovedProjectForEmployee(
+                        $employee,
+                        $project->id,
+                        $fromDate?->toMutable(),
+                        $toDate?->toMutable(),
+                    );
+                    $regular = $slice['regular_hours'];
+                    $overtime = $slice['overtime_hours'];
+                } else {
+                    $regular = $total;
+                    $overtime = 0.0;
+                }
+
+                $approvedRegular += $regular;
+                $approvedOvertime += $overtime;
+            } else {
+                $regular = $total;
+                $overtime = 0.0;
+                $submittedHours += $total;
+            }
 
             $byEngineer[] = [
                 'employee_id' => (string) $row->employee_id,
                 'name' => (string) $row->name,
+                'status' => $isApproved
+                    ? TimesheetStatus::Approved->value
+                    : TimesheetStatus::Submitted->value,
                 'regular_hours' => round($regular, 2),
                 'overtime_hours' => round($overtime, 2),
                 'total_hours' => round($regular + $overtime, 2),
             ];
         }
+
+        $totalRegular = $submittedHours + $approvedRegular;
+        $totalOvertime = $approvedOvertime;
 
         return [
             'estimated_hours_admin' => $project->estimated_hours_admin !== null
@@ -84,6 +135,12 @@ class ProjectHoursBreakdownService
             'total_hours' => round($totalRegular + $totalOvertime, 2),
             'regular_hours' => round($totalRegular, 2),
             'overtime_hours' => round($totalOvertime, 2),
+            'submitted_hours' => round($submittedHours, 2),
+            'submitted_regular_hours' => round($submittedHours, 2),
+            'submitted_overtime_hours' => 0.0,
+            'approved_hours' => round($approvedRegular + $approvedOvertime, 2),
+            'approved_regular_hours' => round($approvedRegular, 2),
+            'approved_overtime_hours' => round($approvedOvertime, 2),
             'from' => $fromDate?->toDateString(),
             'to' => $toDate?->toDateString(),
             'by_engineer' => $byEngineer,

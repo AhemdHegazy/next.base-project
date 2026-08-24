@@ -11,6 +11,7 @@ import {
   Building2,
   CalendarOff,
   FileBarChart,
+  Timer,
   Wallet,
   Receipt,
 } from 'lucide-react';
@@ -32,6 +33,8 @@ import {
   SidebarItem,
 } from '@/components/layout/sidebar/SidebarPrimitives';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
+import { NotificationBell } from '@/components/common/NotificationBell';
+import { PayrollPeriodSummaryPanel } from '@/components/work-rules/PayrollPeriodSummary';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext';
@@ -62,6 +65,7 @@ const navItems: NavLeaf[] = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/accountant' },
   { icon: FolderKanban, label: 'My projects', path: '/accountant/projects' },
   { icon: Wallet, label: 'Payroll', path: '/accountant/payroll', flag: 'payroll' },
+  { icon: Timer, label: 'Work rules', path: '/accountant/settings/work-rules', flag: 'time_tracking' },
   // Invoicing Reporting lives under /admin/* but is accountant-visible and
   // backend-scoped to their projects (FEAT-011). Gated by `reports` (the
   // route's own flag), NOT `invoicing` (a different module).
@@ -255,7 +259,9 @@ export function AccountantLayout({ children, title }: AccountantLayoutProps) {
             </div>
 
             <div className="flex items-center gap-2">
+              <PayrollPeriodSummaryPanel />
               <ThemeSwitcher />
+              <NotificationBell />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button

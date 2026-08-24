@@ -46,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
 import {
@@ -66,12 +67,18 @@ import {
 import { useProjectsList, useProjectMembers } from '@/hooks/useProjects';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Timesheet, TimesheetStatus } from '@/types/timesheet';
+import { toLocalDateString } from '@/utils/localDate';
+import { AnimatedNumber } from '@/components/common/AnimatedNumber';
+import { cn } from '@/lib/utils';
+import { timesheetListHours, timesheetListStats } from '@/utils/timesheetListHours';
+import { formatHours } from '@/utils/money';
+import { formatDuration, roundHours } from '@/utils/duration';
 
 const ALL = '__all__';
 
 /** Date <-> 'YYYY-MM-DD' helper. */
 function toIsoDate(date: Date | undefined): string | undefined {
-  return date ? date.toISOString().slice(0, 10) : undefined;
+  return date ? toLocalDateString(date) : undefined;
 }
 
 const STATUS_VARIANTS: Record<TimesheetStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
@@ -141,6 +148,29 @@ export default function AdminTimesheetsListPage() {
   const { data: projects } = useProjectsList({ per_page: 100 });
   const { data: members } = useProjectMembers(projectId, { per_page: 100 });
 
+  const projectOptions = useMemo(
+    () => [
+      { value: ALL, label: 'All projects' },
+      ...(projects?.data.map((p) => ({
+        value: p.id,
+        label: `${p.code} — ${p.name}`,
+      })) ?? []),
+    ],
+    [projects],
+  );
+
+  const engineerOptions = useMemo(
+    () => [
+      { value: ALL, label: 'Any engineer' },
+      ...(members?.data.map((m) => ({
+        value: m.id,
+        label: m.display_name,
+        keywords: m.employee_code,
+      })) ?? []),
+    ],
+    [members],
+  );
+
   const params = useMemo(
     () => ({
       year,
@@ -191,21 +221,16 @@ export default function AdminTimesheetsListPage() {
       { header: 'Department', value: t => t.employee?.department ?? '' },
       { header: 'Week start', value: t => t.week_start_date },
       { header: 'Week end', value: t => t.week_end_date },
-      { header: 'Total hours', value: t => t.total_hours },
-      { header: 'Total overtime', value: t => t.total_overtime },
+      { header: 'Total hours', value: t => timesheetListHours(t).hours },
+      { header: 'Total overtime', value: t => timesheetListHours(t).overtime },
       { header: 'Status', value: t => t.status },
       { header: 'Submitted', value: t => t.submitted_at ?? '' },
     ]);
     toast.success(`Exported ${timesheets.length} ${timesheets.length === 1 ? 'timesheet' : 'timesheets'}.`);
   };
 
-  const stats = useMemo(() => {
-    const submitted = timesheets.filter(t => t.status === 'submitted').length;
-    const approved = timesheets.filter(t => t.status === 'approved').length;
-    const rejected = timesheets.filter(t => t.status === 'rejected').length;
-    const totalHours = timesheets.reduce((sum, t) => sum + t.total_hours, 0);
-    return { submitted, approved, rejected, totalHours };
-  }, [timesheets]);
+  const stats = useMemo(() => timesheetListStats(timesheets), [timesheets]);
+  const filterHint = projectId ? 'this project' : 'this filter';
 
   const handleApprove = () => {
     if (!pendingApprove) return;
@@ -252,35 +277,50 @@ export default function AdminTimesheetsListPage() {
           </p>
         )}
 
-        {/* Search + export bar */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1 sm:max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search by employee name or code…"
-              value={searchInput}
-              onChange={e => setSearchInput(e.target.value)}
-              className="pl-9"
-              aria-label="Search timesheets"
-            />
-          </div>
+        <div className="flex justify-end">
           <Button variant="outline" onClick={handleExport}>
             <Download className="mr-2 h-4 w-4" />
             Export
           </Button>
         </div>
 
-        {/* Stats strip */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Submitted" value={stats.submitted} hint="awaiting review" />
-          <StatCard label="Approved" value={stats.approved} hint="locked" />
-          <StatCard label="Rejected" value={stats.rejected} hint="sent back" />
-          <StatCard label="Total hours" value={stats.totalHours.toFixed(1)} hint="this filter" />
+        {/* Hours first, then the combined review statuses — each tile
+            carries a split bar that reads like a timesheet allocation. */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <HoursStatCard
+            workingHours={stats.workingHours}
+            overtimeHours={stats.overtimeHours}
+            hint={filterHint}
+          />
+          <ReviewStatCard
+            total={stats.reviewTotal}
+            submitted={stats.submitted}
+            approved={stats.approved}
+            rejected={stats.rejected}
+            hint={filterHint}
+          />
         </div>
 
         {/* Filters */}
         <Card>
           <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs" htmlFor="timesheet-search">
+                Search
+              </Label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="timesheet-search"
+                  placeholder="Employee name or code…"
+                  value={searchInput}
+                  onChange={e => setSearchInput(e.target.value)}
+                  className="pl-9"
+                  aria-label="Search timesheets"
+                />
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <Label className="text-xs">Year</Label>
               <Select
@@ -350,43 +390,32 @@ export default function AdminTimesheetsListPage() {
 
             <div className="space-y-1.5">
               <Label className="text-xs">Project</Label>
-              <Select value={projectId ?? ALL} onValueChange={handleProjectChange}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All projects" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>All projects</SelectItem>
-                  {projects?.data.map(p => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.code} — {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                options={projectOptions}
+                value={projectId ?? ALL}
+                onChange={handleProjectChange}
+                placeholder="All projects"
+                searchPlaceholder="Search projects…"
+                emptyText="No projects found."
+                aria-label="Filter by project"
+              />
             </div>
 
             <div className="space-y-1.5">
               <Label className="text-xs">Engineer</Label>
-              <Select
+              <SearchableSelect
+                options={engineerOptions}
                 value={employeeId ?? ALL}
-                onValueChange={value => {
+                onChange={value => {
                   setEmployeeId(value === ALL ? undefined : value);
                   resetToFirstPage();
                 }}
                 disabled={!projectId}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={projectId ? 'Any engineer' : 'Select a project first'} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>Any engineer</SelectItem>
-                  {members?.data.map(m => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.display_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder={projectId ? 'Any engineer' : 'Select a project first'}
+                searchPlaceholder="Search engineers…"
+                emptyText="No engineers found."
+                aria-label="Filter by engineer"
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -450,15 +479,21 @@ export default function AdminTimesheetsListPage() {
                     <TableRow>
                       <TableHead>Employee</TableHead>
                       <TableHead>Week</TableHead>
-                      <TableHead className="text-right">Hours</TableHead>
-                      <TableHead className="text-right">OT</TableHead>
+                      <TableHead className="text-right">
+                        {projectId ? 'Hours (project)' : 'Hours'}
+                      </TableHead>
+                      <TableHead className="text-right">
+                        {projectId ? 'OT (project)' : 'OT'}
+                      </TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Submitted</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {timesheets.map(timesheet => (
+                    {timesheets.map(timesheet => {
+                      const listHours = timesheetListHours(timesheet);
+                      return (
                       <TableRow key={timesheet.id}>
                         <TableCell>
                           <div className="font-medium">
@@ -473,10 +508,10 @@ export default function AdminTimesheetsListPage() {
                           {format(parseISO(timesheet.week_end_date), 'd MMM yyyy')}
                         </TableCell>
                         <TableCell className="text-right font-mono">
-                          {timesheet.total_hours.toFixed(1)}
+                          {formatHours(listHours.hours)}
                         </TableCell>
                         <TableCell className="text-right font-mono">
-                          {timesheet.total_overtime.toFixed(1)}
+                          {formatHours(listHours.overtime)}
                         </TableCell>
                         <TableCell>
                           <Badge variant={STATUS_VARIANTS[timesheet.status]}>
@@ -520,7 +555,8 @@ export default function AdminTimesheetsListPage() {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
 
@@ -552,7 +588,7 @@ export default function AdminTimesheetsListPage() {
             <DialogDescription>
               Approving {pendingApprove?.employee?.display_name ?? 'this timesheet'} —{' '}
               <span className="font-mono">
-                {pendingApprove ? `${pendingApprove.total_hours} hours` : ''}
+                {pendingApprove ? formatDuration(pendingApprove.total_hours) : ''}
                 {pendingApprove && Number(pendingApprove.total_overtime) > 0
                   ? ` + ${pendingApprove.total_overtime} OT`
                   : ''}
@@ -627,13 +663,133 @@ export default function AdminTimesheetsListPage() {
   );
 }
 
-function StatCard({ label, value, hint }: { label: string; value: number | string; hint: string }) {
+function SplitBar({
+  segments,
+}: {
+  segments: { key: string; value: number; className: string }[];
+}) {
+  const total = segments.reduce((sum, segment) => sum + segment.value, 0);
+
   return (
-    <Card>
+    <div className="flex h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      {total > 0 &&
+        segments.map((segment) =>
+          segment.value <= 0 ? null : (
+            <span
+              key={segment.key}
+              className={cn('h-full min-w-0', segment.className)}
+              style={{ width: `${(segment.value / total) * 100}%` }}
+            />
+          ),
+        )}
+    </div>
+  );
+}
+
+function HoursStatCard({
+  workingHours,
+  overtimeHours,
+  hint,
+}: {
+  workingHours: number;
+  overtimeHours: number;
+  hint: string;
+}) {
+  const working = roundHours(workingHours);
+  const overtime = roundHours(overtimeHours);
+  const total = roundHours(working + overtime);
+
+  return (
+    <Card className="overflow-hidden">
       <CardContent className="p-4">
-        <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-        <div className="mt-1 text-2xl font-semibold text-foreground">{value}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Total hours
+          </div>
+          <div className="text-[11px] text-muted-foreground">{hint}</div>
+        </div>
+        <AnimatedNumber
+          value={total}
+          format={formatHours}
+          className="mt-1 block font-semibold tabular-nums tracking-tight text-foreground text-[2rem] leading-none"
+        />
+        <div className="mt-3">
+          <SplitBar
+            segments={[
+              { key: 'working', value: working, className: 'bg-primary' },
+              { key: 'overtime', value: overtime, className: 'bg-primary/40' },
+            ]}
+          />
+        </div>
+        <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <dt className="text-muted-foreground">Working hours</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+              {formatHours(working)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Overtime hours</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+              {formatHours(overtime)}
+            </dd>
+          </div>
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ReviewStatCard({
+  total,
+  submitted,
+  approved,
+  rejected,
+  hint,
+}: {
+  total: number;
+  submitted: number;
+  approved: number;
+  rejected: number;
+  hint: string;
+}) {
+  return (
+    <Card className="overflow-hidden">
+      <CardContent className="p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Review
+          </div>
+          <div className="text-[11px] text-muted-foreground">{hint}</div>
+        </div>
+        <AnimatedNumber
+          value={total}
+          format={(value) => String(Math.round(value))}
+          className="mt-1 block font-semibold tabular-nums tracking-tight text-foreground text-[2rem] leading-none"
+        />
+        <div className="mt-3">
+          <SplitBar
+            segments={[
+              { key: 'submitted', value: submitted, className: 'bg-foreground/35' },
+              { key: 'approved', value: approved, className: 'bg-primary' },
+              { key: 'rejected', value: rejected, className: 'bg-destructive' },
+            ]}
+          />
+        </div>
+        <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+          <div>
+            <dt className="text-muted-foreground">Submitted</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">{submitted}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Approved</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">{approved}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Rejected</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">{rejected}</dd>
+          </div>
+        </dl>
       </CardContent>
     </Card>
   );

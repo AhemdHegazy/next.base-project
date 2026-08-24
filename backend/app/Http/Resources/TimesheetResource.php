@@ -29,6 +29,8 @@ class TimesheetResource extends JsonResource
             'status' => $this->status?->value,
             'total_hours' => (float) $this->total_hours,
             'total_overtime' => (float) $this->total_overtime,
+            'filtered_hours' => $this->filteredHoursFor($request),
+            'filtered_overtime' => $this->filteredOvertimeFor($request),
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'approved_by' => $this->approved_by,
             'approver' => $this->whenLoaded('approver', fn () => $this->approver ? [
@@ -46,5 +48,52 @@ class TimesheetResource extends JsonResource
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * Hours on the filtered project only. Null when the list is not
+     * scoped by `project_id` so the UI keeps the stored week totals.
+     */
+    private function filteredHoursFor(Request $request): ?float
+    {
+        $projectId = $this->projectFilterId($request);
+        if ($projectId === null) {
+            return null;
+        }
+
+        if (array_key_exists('filtered_hours', $this->resource->getAttributes())) {
+            return round((float) $this->resource->getAttribute('filtered_hours'), 2);
+        }
+
+        if ($this->relationLoaded('entries')) {
+            return round((float) $this->entries->where('project_id', $projectId)->sum('hours'), 2);
+        }
+
+        return null;
+    }
+
+    private function filteredOvertimeFor(Request $request): ?float
+    {
+        $projectId = $this->projectFilterId($request);
+        if ($projectId === null) {
+            return null;
+        }
+
+        if (array_key_exists('filtered_overtime', $this->resource->getAttributes())) {
+            return round((float) $this->resource->getAttribute('filtered_overtime'), 2);
+        }
+
+        if ($this->relationLoaded('entries')) {
+            return round((float) $this->entries->where('project_id', $projectId)->sum('overtime_hours'), 2);
+        }
+
+        return null;
+    }
+
+    private function projectFilterId(Request $request): ?string
+    {
+        $projectId = $request->input('project_id');
+
+        return is_string($projectId) && $projectId !== '' ? $projectId : null;
     }
 }

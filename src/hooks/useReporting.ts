@@ -49,6 +49,14 @@ export function useInvoicingReportDetails(
     queryFn: () => getInvoicingReportDetails(filters as InvoicingReportDetailsFilters),
     enabled: enabled && !!filters?.from && !!filters?.to && !!filters?.metric,
     staleTime: 30 * 1000,
-    placeholderData: previous => previous,
+    // Keep the previous page while paging/searching the same card, but
+    // never reuse another metric's rows — invoice grain vs project grain.
+    placeholderData: (previous, previousQuery) => {
+      const previousMetric = (previousQuery?.queryKey[2] as InvoicingReportDetailsFilters | undefined)?.metric;
+      if (previous && previousMetric === filters?.metric) {
+        return previous;
+      }
+      return undefined;
+    },
   });
 }

@@ -13,11 +13,16 @@ use App\Models\TimesheetEntryTaskAllocation;
 use App\Models\User;
 use App\Models\WorkRule;
 use App\Notifications\ProjectHoursExceededNotification;
+use App\Notifications\TimesheetApprovedNotification;
+use App\Notifications\TimesheetRejectedNotification;
+use App\Notifications\TimesheetSubmittedNotification;
 use Carbon\Carbon;
 use DomainException;
 use Illuminate\Support\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use InvalidArgumentException;
 
 /**
@@ -34,6 +39,9 @@ class TimesheetService
         private readonly WorkRuleService $workRules,
         private readonly FeatureFlagService $features,
         private readonly ProjectHoursBudgetService $hoursBudget,
+        private readonly ManagerScopeService $managerScope,
+        private readonly MonthlyCompensationService $compensation,
+        private readonly WorkingMonthCalculator $monthCalculator,
     ) {
     }
 
@@ -45,21 +53,35 @@ class TimesheetService
     {
         $weekStart = $this->normaliseToSunday($weekStart);
         $weekEnd = $weekStart->copy()->addDays(6);
+        $weekStartDate = $weekStart->toDateString();
 
-        return Timesheet::firstOrCreate(
-            [
-                'employee_id' => $employee->id,
-                'week_start_date' => $weekStart->toDateString(),
-            ],
-            [
-                'week_end_date' => $weekEnd->toDateString(),
-                'month' => (int) $weekStart->format('n'),
-                'year' => (int) $weekStart->format('Y'),
-                'status' => TimesheetStatus::Draft->value,
-                'total_hours' => 0,
-                'total_overtime' => 0,
-            ],
-        );
+        try {
+            return Timesheet::firstOrCreate(
+                [
+                    'employee_id' => $employee->id,
+                    'week_start_date' => $weekStartDate,
+                ],
+                [
+                    'week_end_date' => $weekEnd->toDateString(),
+                    'month' => (int) $weekStart->format('n'),
+                    'year' => (int) $weekStart->format('Y'),
+                    'status' => TimesheetStatus::Draft->value,
+                    'total_hours' => 0,
+                    'total_overtime' => 0,
+                ],
+            );
+        } catch (QueryException $e) {
+            // A double-click race can hit the unique (employee_id, week_start_date)
+            // index between two firstOrCreate calls — fetch the winner instead of 500.
+            if ($this->isUniqueConstraintViolation($e)) {
+                return Timesheet::query()
+                    ->where('employee_id', $employee->id)
+                    ->where('week_start_date', $weekStartDate)
+                    ->firstOrFail();
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -142,7 +164,10 @@ class TimesheetService
                     continue;
                 }
 
-                [$regular, $overtime] = $this->splitHours($total, $row['work_date'], $rule);
+                // Monthly commitment model: store the cell total on `hours`;
+                // overtime is computed at month/payroll time, not per day.
+                $regular = round($total, 2);
+                $overtime = 0.0;
 
                 $projectId = $row['project_id'] ?? null;
                 $category = $row['non_billable_category'] ?? null;
@@ -324,10 +349,7 @@ class TimesheetService
     }
 
     /**
-     * Split a day's total hours into [regular, overtime] using the
-     * weekend list + standard-day length from work_rules. Pure
-     * function — no DB access — so callers (including the migration
-     * backfill) can mirror the same logic with a hydrated rule.
+     * @deprecated Overtime is classified monthly — entries store totals only.
      *
      * @return array{0: float, 1: float}
      */
@@ -337,23 +359,13 @@ class TimesheetService
             return [0.0, 0.0];
         }
 
-        $isWeekend = $rule->isWeekend(Carbon::parse($workDate));
-
-        if ($isWeekend) {
-            return [0.0, round($total, 2)];
-        }
-
-        $standard = (float) $rule->standard_hours_per_day;
-        $regular = min($total, $standard);
-        $overtime = max(0.0, $total - $regular);
-
-        return [round($regular, 2), round($overtime, 2)];
+        return [round($total, 2), 0.0];
     }
 
     /**
      * Engineer marks the timesheet ready for review.
      */
-    public function submit(Timesheet $timesheet): Timesheet
+    public function submit(Timesheet $timesheet, ?User $actor = null): Timesheet
     {
         if ($timesheet->status !== TimesheetStatus::Draft && $timesheet->status !== TimesheetStatus::Rejected) {
             throw new DomainException("Timesheet is already {$timesheet->status?->value}.");
@@ -370,6 +382,8 @@ class TimesheetService
         ]);
 
         Log::info('TimesheetSubmitted', ['timesheet_id' => $timesheet->id]);
+
+        $this->notifyReviewersOfSubmission($timesheet, $actor);
 
         return $timesheet->fresh();
     }
@@ -393,6 +407,8 @@ class TimesheetService
             'timesheet_id' => $timesheet->id,
             'approver_id' => $approver->id,
         ]);
+
+        $this->notifyEmployee($timesheet, $approver, new TimesheetApprovedNotification($timesheet, $approver));
 
         return $timesheet->fresh();
     }
@@ -419,7 +435,68 @@ class TimesheetService
             'approver_id' => $approver->id,
         ]);
 
+        $this->notifyEmployee($timesheet, $approver, new TimesheetRejectedNotification($timesheet, $approver, $reason));
+
         return $timesheet->fresh();
+    }
+
+    /**
+     * Tell this employee's reviewers there is a week waiting for them.
+     *
+     * The audience is ManagerScopeService::reviewersFor — the PMs of projects
+     * the employee is staffed on, plus every active admin — so each recipient
+     * can actually open the sheet from their own reach-scoped review queue.
+     * Routing this through the shared definition rather than a local query is
+     * what keeps it in step with leave review; a recipient whose inbox cannot
+     * open the record is worse than no notification at all.
+     *
+     * The submitter is excluded: a manager filing their own week must not be
+     * asked to review it, and they can never approve it anyway.
+     */
+    private function notifyReviewersOfSubmission(Timesheet $timesheet, ?User $actor): void
+    {
+        $timesheet->loadMissing('employee');
+        $employee = $timesheet->employee;
+
+        if ($employee === null) {
+            return;
+        }
+
+        $recipients = $this->managerScope->reviewersFor($employee)
+            ->reject(fn (User $u) => $actor !== null && $u->id === $actor->id)
+            ->unique('id')
+            ->values();
+
+        if ($recipients->isEmpty()) {
+            return;
+        }
+
+        $notification = new TimesheetSubmittedNotification($timesheet, $employee->display_name);
+
+        // Deferred so a rollback can't leave a bell row for a submission that
+        // never persisted. Outside a transaction this runs immediately.
+        DB::afterCommit(fn () => Notification::send($recipients, $notification));
+    }
+
+    /**
+     * Tell the sheet's owner about a reviewer's decision.
+     *
+     * Skipped when the actor IS the owner — self-review is blocked upstream,
+     * but a bell for your own click would be noise even if it slipped through.
+     */
+    private function notifyEmployee(
+        Timesheet $timesheet,
+        User $actor,
+        \Illuminate\Notifications\Notification $notification,
+    ): void {
+        $timesheet->loadMissing('employee.user');
+        $owner = $timesheet->employee?->user;
+
+        if ($owner === null || $owner->id === $actor->id || $owner->isSuspended()) {
+            return;
+        }
+
+        DB::afterCommit(fn () => $owner->notify($notification));
     }
 
     /**
@@ -470,8 +547,8 @@ class TimesheetService
             $hasServices ? 's.name_en as service_name' : DB::raw('NULL as service_name'),
             'e.id as employee_id',
             'e.full_name_en as employee_name',
-            DB::raw('SUM(te.hours) as total_hours'),
-            DB::raw('SUM(te.overtime_hours) as total_overtime'),
+            DB::raw('SUM(te.hours + te.overtime_hours) as total_hours'),
+            DB::raw('0 as total_overtime'),
         ];
 
         $groupBy = ['p.id', 'p.code', 'p.name'];
@@ -505,7 +582,36 @@ class TimesheetService
             ->orderBy('e.full_name_en')
             ->get();
 
-        return collect($rows)->map(fn ($row) => (array) $row);
+        $start = $this->monthCalculator->monthStart($year, $month);
+        $end = $this->monthCalculator->monthEnd($year, $month);
+
+        $employeeOt = [];
+        $employeeLogged = [];
+
+        foreach ($rows->pluck('employee_id')->unique() as $employeeId) {
+            $employee = Employee::with('employeeType')->find($employeeId);
+            if (! $employee) {
+                continue;
+            }
+
+            $classified = $this->compensation->computeForEmployee($employee, $start, $end);
+            $employeeOt[$employeeId] = (float) $classified['overtime_hours'];
+            $employeeLogged[$employeeId] = (float) $classified['logged_hours'];
+        }
+
+        return collect($rows)->map(function ($row) use ($employeeOt, $employeeLogged) {
+            $data = (array) $row;
+            $employeeId = $data['employee_id'];
+            $rowHours = (float) $data['total_hours'];
+            $empLogged = $employeeLogged[$employeeId] ?? 0.0;
+            $empOt = $employeeOt[$employeeId] ?? 0.0;
+
+            $data['total_overtime'] = $empLogged > 0
+                ? round($empOt * ($rowHours / $empLogged), 2)
+                : 0.0;
+
+            return $data;
+        });
     }
 
     // ----------------------------------------------------------------
@@ -734,21 +840,64 @@ class TimesheetService
      */
     public function weeklySalary(Timesheet $timesheet): array
     {
-        $employee = $timesheet->employee;
-        $hourlyRate = (int) ($employee->hourly_rate_piasters ?? 0);
-        $rule = $this->workRules->current();
-        $multiplier = (float) $rule->overtime_multiplier;
+        $employee = $timesheet->employee()->with('employeeType')->first();
+        $weekStart = $timesheet->week_start_date->copy()->startOfDay();
+        $weekEnd = $timesheet->week_end_date->copy()->startOfDay();
 
-        $regularHours = (float) $timesheet->total_hours;
-        $overtimeHours = (float) $timesheet->total_overtime;
+        $regularHours = 0.0;
+        $overtimeHours = 0.0;
 
-        $regularPay = (int) round($regularHours * $hourlyRate);
-        $overtimePay = (int) round($overtimeHours * $hourlyRate * $multiplier);
+        $cursor = $weekStart->copy()->startOfMonth();
+        while ($cursor->lte($weekEnd)) {
+            $year = (int) $cursor->year;
+            $month = (int) $cursor->month;
+            $monthStart = $this->monthCalculator->monthStart($year, $month);
+            $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+            $filterStart = $weekStart->greaterThan($monthStart) ? $weekStart->copy() : $monthStart->copy();
+            $filterEnd = $weekEnd->lessThan($monthEnd) ? $weekEnd->copy() : $monthEnd->copy();
+
+            if ($filterStart->lte($filterEnd)) {
+                $slice = $this->compensation->classifyForDateFilter(
+                    $employee,
+                    $year,
+                    $month,
+                    $filterStart,
+                    $filterEnd,
+                );
+                $regularHours += $slice['regular_hours'];
+                $overtimeHours += $slice['overtime_hours'];
+            }
+
+            $cursor = $monthEnd->copy()->addDay()->startOfMonth();
+        }
+
+        $monthStart = $this->monthCalculator->monthStart((int) $weekStart->year, (int) $weekStart->month);
+        $monthEnd = $this->monthCalculator->monthEnd((int) $weekStart->year, (int) $weekStart->month);
+        $monthCalc = $this->compensation->computeForEmployee($employee, $monthStart, $monthEnd);
+
+        $weekLogged = $regularHours + $overtimeHours;
+        $monthLogged = (float) $monthCalc['logged_hours'];
+        $multiplier = (float) $monthCalc['overtime_multiplier'];
+
+        if ($monthLogged > 0 && $weekLogged > 0) {
+            $regularPay = (int) round($monthCalc['regular_pay_piasters'] * ($regularHours / max($monthCalc['regular_hours'], 0.0001)));
+            $overtimePay = (int) round($monthCalc['overtime_pay_piasters'] * ($overtimeHours / max($monthCalc['overtime_hours'], 0.0001)));
+            if ($monthCalc['overtime_hours'] <= 0) {
+                $overtimePay = 0;
+            }
+            if ($monthCalc['regular_hours'] <= 0) {
+                $regularPay = (int) round($monthCalc['total_pay_piasters'] * ($weekLogged / $monthLogged));
+                $overtimePay = 0;
+            }
+        } else {
+            $regularPay = 0;
+            $overtimePay = 0;
+        }
 
         return [
             'regular_hours' => round($regularHours, 2),
             'overtime_hours' => round($overtimeHours, 2),
-            'hourly_rate_piasters' => $hourlyRate,
+            'hourly_rate_piasters' => (int) ($monthCalc['hourly_rate_piasters'] ?? $employee->hourly_rate_piasters),
             'overtime_multiplier' => $multiplier,
             'regular_pay_piasters' => $regularPay,
             'overtime_pay_piasters' => $overtimePay,
@@ -758,52 +907,41 @@ class TimesheetService
 
     /**
      * One row per employee with hours + pay totals for the given month.
-     * Reads from approved-only timesheets to match `monthlySummary`.
      *
      * @return Collection<int, array<string, mixed>>
      */
     public function monthlySalaries(int $year, int $month): Collection
     {
-        $rule = $this->workRules->current();
-        $multiplier = (float) $rule->overtime_multiplier;
+        $start = $this->monthCalculator->monthStart($year, $month);
+        $end = $this->monthCalculator->monthEnd($year, $month);
 
-        $rows = DB::table('timesheet_entries as te')
+        $employeeIds = DB::table('timesheet_entries as te')
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
-            ->join('employees as e', 'e.id', '=', 't.employee_id')
-            ->where('t.year', $year)
-            ->where('t.month', $month)
+            ->whereBetween('te.work_date', [$start->toDateString(), $end->toDateString()])
             ->where('t.status', TimesheetStatus::Approved->value)
-            ->select([
-                'e.id as employee_id',
-                'e.full_name_en as employee_name',
-                'e.hourly_rate_piasters',
-                DB::raw('SUM(te.hours) as regular_hours'),
-                DB::raw('SUM(te.overtime_hours) as overtime_hours'),
-            ])
-            ->groupBy('e.id', 'e.full_name_en', 'e.hourly_rate_piasters')
-            ->orderBy('e.full_name_en')
-            ->get();
+            ->distinct()
+            ->pluck('t.employee_id');
 
-        return collect($rows)->map(function ($row) use ($multiplier): array {
-            $regularHours = (float) $row->regular_hours;
-            $overtimeHours = (float) $row->overtime_hours;
-            $hourlyRate = (int) ($row->hourly_rate_piasters ?? 0);
+        return $employeeIds->map(function (string $employeeId) use ($start, $end): array {
+            $employee = Employee::with('employeeType')->find($employeeId);
+            if (! $employee) {
+                return [];
+            }
 
-            $regularPay = (int) round($regularHours * $hourlyRate);
-            $overtimePay = (int) round($overtimeHours * $hourlyRate * $multiplier);
+            $calc = $this->compensation->computeForEmployee($employee, $start, $end);
 
             return [
-                'employee_id' => $row->employee_id,
-                'employee_name' => $row->employee_name,
-                'regular_hours' => round($regularHours, 2),
-                'overtime_hours' => round($overtimeHours, 2),
-                'hourly_rate_piasters' => $hourlyRate,
-                'overtime_multiplier' => $multiplier,
-                'regular_pay_piasters' => $regularPay,
-                'overtime_pay_piasters' => $overtimePay,
-                'total_pay_piasters' => $regularPay + $overtimePay,
+                'employee_id' => $employee->id,
+                'employee_name' => $employee->full_name_en,
+                'regular_hours' => $calc['regular_hours'],
+                'overtime_hours' => $calc['overtime_hours'],
+                'hourly_rate_piasters' => $calc['hourly_rate_piasters'],
+                'overtime_multiplier' => $calc['overtime_multiplier'],
+                'regular_pay_piasters' => $calc['regular_pay_piasters'],
+                'overtime_pay_piasters' => $calc['overtime_pay_piasters'],
+                'total_pay_piasters' => $calc['total_pay_piasters'],
             ];
-        });
+        })->filter()->values();
     }
 
     /**
@@ -816,5 +954,12 @@ class TimesheetService
     private function normaliseToSunday(Carbon $date): Carbon
     {
         return $date->copy()->startOfWeek(Carbon::SUNDAY);
+    }
+
+    private function isUniqueConstraintViolation(QueryException $exception): bool
+    {
+        $sqlState = $exception->errorInfo[0] ?? null;
+
+        return $sqlState === '23000' || str_contains($exception->getMessage(), 'Duplicate entry');
     }
 }

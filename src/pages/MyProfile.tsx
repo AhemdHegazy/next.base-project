@@ -61,6 +61,7 @@ import { AdminLayout } from '@/components/admin/AdminLayout';
 import { AccountantLayout } from '@/components/layout/AccountantLayout';
 import { MyTimesheetsContent } from '@/pages/timesheets/MyTimesheets';
 import { EditProfileDialog } from '@/components/profile/EditProfileDialog';
+import { EmployeeIdImagesCard } from '@/components/profile/EmployeeIdImagesCard';
 import { ChangePasswordCard } from '@/components/profile/ChangePasswordCard';
 import { useMyEmployee } from '@/hooks/useEmployees';
 import { useFeature } from '@/hooks/useFeatureFlags';
@@ -327,6 +328,8 @@ function EmployeeInfo({ employee, user }: { employee: Employee; user: AuthUser }
           </CardContent>
         </Card>
       </div>
+
+      <EmployeeIdImagesCard employee={employee} />
 
       {/* Phase placeholders */}
       <Card>

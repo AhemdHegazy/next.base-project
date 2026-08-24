@@ -57,17 +57,17 @@ import { useAreaPath } from '@/hooks/useAreaPath';
 import { useProjectsList } from '@/hooks/useProjects';
 import { useTimesheetsList } from '@/hooks/useTimesheets';
 import { useProjectsOverEstimate } from '@/hooks/useDashboard';
-import { useTasksList } from '@/hooks/useTasks';
+import { useAllTasksList } from '@/hooks/useTasks';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useTimeTrackingReport } from '@/hooks/useReporting';
 import { useFeature } from '@/hooks/useFeatureFlags';
 import { isAssignedToMe } from '@/components/tasks/raci';
+import { formatDuration } from '@/utils/duration';
 import { cn } from '@/lib/utils';
 import { getDashboardStats, type DashboardStats } from '@/services/adminGateway';
 import type { FeatureKey } from '@/types/featureFlags';
 import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
 import { ProjectsOverEstimateCard } from '@/components/dashboard/ProjectsOverEstimateCard';
-
 // ---------------- config ----------------
 
 type StatCardConfig = {
@@ -450,11 +450,10 @@ function ManagerDashboard() {
   const pendingQuery = useTimesheetsList({ status: 'submitted', per_page: 5 });
   const overEstimateQuery = useProjectsOverEstimate();
 
-  // Tasks across the manager's projects (scoped server-side). We page up
-  // to 200 — the same bound the Kanban board uses — and aggregate by
-  // status client-side for the donut; the accurate count comes from
-  // `meta.total`.
-  const tasksQuery = useTasksList({ per_page: 200, sort: 'due_date', direction: 'asc' });
+  // Tasks across the manager's projects (scoped server-side). Page through
+  // the list at the API's 100/page cap (same as the Kanban board) and
+  // aggregate by status client-side for the donut.
+  const tasksQuery = useAllTasksList({ sort: 'due_date', direction: 'asc' });
   const { data: statuses } = useTaskStatuses();
 
   // Approved hours this month for the team, reusing the now manager-scoped
@@ -471,8 +470,8 @@ function ManagerDashboard() {
   const pending = pendingQuery.data?.data ?? [];
   const totalPending = pendingQuery.data?.meta.total ?? 0;
 
-  const tasks = tasksQuery.data?.data ?? [];
-  const totalTasks = tasksQuery.data?.meta.total ?? 0;
+  const tasks = tasksQuery.data ?? [];
+  const totalTasks = tasks.length;
   const myTasks = tasks.filter((t) => isAssignedToMe(t, user?.employee_id));
 
   // Tasks-by-status donut data, in the configured status order.
@@ -573,7 +572,7 @@ function ManagerDashboard() {
                   <Skeleton className="h-7 w-16" />
                 ) : (
                   <p className="text-2xl font-bold leading-none tabular-nums">
-                    {approvedHours.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+                    {formatDuration(approvedHours)}
                   </p>
                 )}
                 <p className="mt-1 text-[11px] text-muted-foreground">

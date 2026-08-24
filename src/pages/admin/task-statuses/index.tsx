@@ -38,9 +38,34 @@ interface StatusFormState {
   color: string;
   is_default: boolean;
   is_terminal: boolean;
+  requires_responsible: boolean;
+  requires_accountable: boolean;
+  requires_consulted: boolean;
+  requires_informed: boolean;
+  requires_due_date: boolean;
 }
 
-const EMPTY_FORM: StatusFormState = { name: '', color: '#6b7280', is_default: false, is_terminal: false };
+const EMPTY_FORM: StatusFormState = {
+  name: '',
+  color: '#6b7280',
+  is_default: false,
+  is_terminal: false,
+  requires_responsible: true,
+  requires_accountable: false,
+  requires_consulted: false,
+  requires_informed: false,
+  requires_due_date: false,
+};
+
+const REQUIREMENT_SWITCHES: { key: keyof Pick<StatusFormState,
+  'requires_responsible' | 'requires_accountable' | 'requires_consulted' | 'requires_informed' | 'requires_due_date'
+>; label: string; hint: string }[] = [
+  { key: 'requires_responsible', label: 'Responsible', hint: 'At least one R' },
+  { key: 'requires_accountable', label: 'Accountable', hint: 'At least one A' },
+  { key: 'requires_consulted', label: 'Consulted', hint: 'At least one C' },
+  { key: 'requires_informed', label: 'Informed', hint: 'At least one I' },
+  { key: 'requires_due_date', label: 'Due date', hint: 'Task must have a due date' },
+];
 
 export default function TaskStatusesPage() {
   const { data: statuses, isLoading } = useTaskStatuses();
@@ -67,6 +92,11 @@ export default function TaskStatusesPage() {
       color: status.color,
       is_default: status.is_default,
       is_terminal: status.is_terminal,
+      requires_responsible: status.requires_responsible,
+      requires_accountable: status.requires_accountable,
+      requires_consulted: status.requires_consulted,
+      requires_informed: status.requires_informed,
+      requires_due_date: status.requires_due_date,
     });
     setFormOpen(true);
   }
@@ -162,6 +192,21 @@ export default function TaskStatusesPage() {
                           {status.is_terminal && (
                             <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">terminal</span>
                           )}
+                          {status.requires_responsible && (
+                            <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">R</span>
+                          )}
+                          {status.requires_accountable && (
+                            <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">A</span>
+                          )}
+                          {status.requires_consulted && (
+                            <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">C</span>
+                          )}
+                          {status.requires_informed && (
+                            <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">I</span>
+                          )}
+                          {status.requires_due_date && (
+                            <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">Due</span>
+                          )}
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(status)}>
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
@@ -187,7 +232,7 @@ export default function TaskStatusesPage() {
 
       {/* Create / Edit dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editTarget ? 'Edit Status' : 'New Status'}</DialogTitle>
           </DialogHeader>
@@ -230,6 +275,24 @@ export default function TaskStatusesPage() {
                 checked={formState.is_terminal}
                 onCheckedChange={(v) => setFormState((p) => ({ ...p, is_terminal: v }))}
               />
+            </div>
+            <div className="space-y-2 rounded-md border p-3">
+              <p className="text-sm font-medium">Required on this status</p>
+              <p className="text-xs text-muted-foreground">
+                A task cannot use this status until these fields are filled in.
+              </p>
+              {REQUIREMENT_SWITCHES.map(item => (
+                <div key={item.key} className="flex items-center justify-between gap-3">
+                  <div>
+                    <Label>{item.label}</Label>
+                    <p className="text-xs text-muted-foreground">{item.hint}</p>
+                  </div>
+                  <Switch
+                    checked={formState[item.key]}
+                    onCheckedChange={(v) => setFormState((p) => ({ ...p, [item.key]: v }))}
+                  />
+                </div>
+              ))}
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>

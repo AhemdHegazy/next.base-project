@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, Trash2, X } from 'lucide-react';
+import { Clock, Plus, Search, Trash2, X } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 
 import { Input } from '@/components/ui/input';
+import { DurationPair } from '@/components/ui/duration-pair';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 import { useAllProjectTasksList } from '@/hooks/useTasks';
 import { TaskDetail } from '@/pages/admin/tasks/TaskDetail';
@@ -18,13 +21,10 @@ import { TaskTicket, type TaskTicketData } from './TaskTicket';
 import type { Task, TaskRaciRole } from '@/types/task';
 import type { TaskAllocation } from '@/types/timesheet';
 import { allocationSum, unallocatedHours } from '@/utils/timesheetAllocations';
-
-/** Round to the grid's 0.25h granularity and clamp to [0, 24]. */
-const clampHours = (n: number): number => Math.min(24, Math.max(0, Math.round(n * 100) / 100));
+import { formatDuration, roundHours } from '@/utils/duration';
 
 function raciFor(task: Task, employeeId: string | null): TaskRaciRole | null {
   if (!employeeId) return null;
-  // Strongest role wins if the user holds several on one task.
   const order: TaskRaciRole[] = ['responsible', 'accountable', 'consulted', 'informed'];
   const roles = (task.assignments ?? [])
     .filter((a) => a.employee_id === employeeId)
@@ -60,13 +60,7 @@ interface CellAllocationPopoverProps {
   projectId: string;
   date: string;
   rowLabel: string;
-  /** The acting engineer's employee id — drives the RACI badge. */
   currentEmployeeId: string | null;
-  /**
-   * The cell's current hours as typed in the grid. A freshly-picked task
-   * inherits whatever of it no other task has claimed, so opening this
-   * panel on an 8h cell and adding one task keeps the cell at 8h.
-   */
   cellHours: string;
   allocations: TaskAllocation[];
   note: string;
@@ -77,10 +71,9 @@ interface CellAllocationPopoverProps {
 }
 
 /**
- * Day-cell editor for a project row: split the cell's hours across one or
- * more project tasks (searchable picker → kanban-style tickets with a
- * per-task hours field) plus the free-text note. The cell total is the
- * sum of the allocations — the grid input is read-only once any exist.
+ * Day-cell editor for a project row: split hours across tasks plus a note.
+ * Layout follows a compact "day ledger" — teal-accent header, stacked task
+ * cards with duration wells, searchable picker below.
  */
 export function CellAllocationPopover({
   projectId,
@@ -99,8 +92,6 @@ export function CellAllocationPopover({
   const [search, setSearch] = useState('');
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
 
-  // Project tasks for the picker — scoped server-side to what the user
-  // may see. Fetched only while the popover is open.
   const { data: tasksData, isLoading } = useAllProjectTasksList(
     open ? projectId : '',
     { search: search.trim() || undefined },
@@ -113,7 +104,6 @@ export function CellAllocationPopover({
 
   const allocatedIds = useMemo(() => new Set(allocations.map((a) => a.task_id)), [allocations]);
   const total = useMemo(() => allocationSum(allocations), [allocations]);
-
   const pickable = projectTasks.filter((t) => !allocatedIds.has(t.id));
 
   function addTask(task: Task) {
@@ -121,9 +111,6 @@ export function CellAllocationPopover({
       ...allocations,
       {
         task_id: task.id,
-        // Inherit the cell's still-unclaimed hours rather than starting
-        // at 0 — otherwise adding a task to an 8h cell would drop the
-        // cell (whose total is the allocation sum) straight to zero.
         hours: unallocatedHours(cellHours, allocations),
         notes: null,
         task: {
@@ -138,11 +125,10 @@ export function CellAllocationPopover({
     setSearch('');
   }
 
-  function setHours(taskId: string, raw: string) {
-    if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+  function setTaskHours(taskId: string, decimalHours: number) {
     onChangeAllocations(
       allocations.map((a) =>
-        a.task_id === taskId ? { ...a, hours: raw === '' ? 0 : clampHours(parseFloat(raw)) } : a,
+        a.task_id === taskId ? { ...a, hours: roundHours(Math.min(24, Math.max(0, decimalHours))) } : a,
       ),
     );
   }
@@ -165,83 +151,123 @@ export function CellAllocationPopover({
         <PopoverContent
           side="bottom"
           align="start"
-          className="flex w-[24rem] max-h-[min(70vh,36rem)] max-w-[calc(100vw-2rem)] flex-col p-0"
+          className="flex w-[min(100vw-2rem,26rem)] max-h-[min(72vh,38rem)] flex-col overflow-hidden border-border/80 p-0 shadow-lg"
         >
-          <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <p className="break-all text-xs font-semibold leading-snug text-foreground">{rowLabel}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {format(parseISO(date), 'EEE d MMM yyyy')}
-              </p>
+          {/* Header — project context + day total */}
+          <div className="relative shrink-0 border-b border-border/80 bg-gradient-to-br from-primary/10 via-background to-background px-4 py-3">
+            <div
+              aria-hidden
+              className="absolute inset-y-0 start-0 w-1 bg-primary"
+            />
+            <div className="flex items-start justify-between gap-3 ps-1">
+              <div className="min-w-0 flex-1 space-y-1">
+                <p
+                  className="truncate text-sm font-semibold leading-snug text-foreground"
+                  title={rowLabel}
+                >
+                  {rowLabel}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {format(parseISO(date), 'EEEE, d MMM yyyy')}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  Cell total
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-sm font-semibold tabular-nums text-primary">
+                  <Clock className="h-3.5 w-3.5 opacity-70" aria-hidden />
+                  {formatDuration(total, { emptyZero: true }) || '0h'}
+                </span>
+              </div>
             </div>
-            <span className="shrink-0 rounded-md bg-primary/10 px-2 py-1 font-mono text-sm font-semibold text-primary tabular-nums">
-              {total.toFixed(2).replace(/\.00$/, '')}h
-            </span>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-            {/* Current allocations */}
-            {allocations.length > 0 ? (
-              <div className="space-y-2">
-                {allocations.map((alloc) => (
-                  <div key={alloc.task_id} className="flex items-stretch gap-2">
-                    <TaskTicket
-                      data={ticketFor(alloc)}
-                      className="flex-1"
-                      onOpenDetail={() => setDetailTaskId(alloc.task_id)}
-                    />
-                    <div className="flex flex-col items-center justify-center gap-1">
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={`Hours for ${alloc.task?.title ?? 'task'}`}
-                        value={alloc.hours ? String(alloc.hours) : ''}
-                        placeholder="0"
-                        onChange={(e) => setHours(alloc.task_id, e.target.value)}
-                        className="h-8 w-14 px-1 text-center font-mono text-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeTask(alloc.task_id)}
-                        className="text-muted-foreground transition-colors hover:text-destructive"
-                        aria-label={`Remove ${alloc.task?.title ?? 'task'}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            {/* Logged tasks */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Logged tasks
+                </h3>
+                {allocations.length > 0 && (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+                    {allocations.length}
+                  </span>
+                )}
               </div>
-            ) : (
-              <p className="rounded-md border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
-                No tasks yet. Search below to split this day's hours by task.
-              </p>
-            )}
 
-            {/* A cell that totals 0h is not persisted — the backend only
-                stores entries with hours — so say so rather than letting
-                the picked tasks quietly vanish on the next page load. */}
-            {allocations.length > 0 && total === 0 && (
-              <p className="rounded-md border border-dashed border-amber-500/50 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-500">
-                Enter hours for at least one task — a 0h day isn't saved.
-              </p>
-            )}
+              {allocations.length > 0 ? (
+                <div className="space-y-2.5">
+                  {allocations.map((alloc) => (
+                    <article
+                      key={alloc.task_id}
+                      className="overflow-hidden rounded-lg border border-border/80 bg-card shadow-sm"
+                    >
+                      <TaskTicket
+                        data={ticketFor(alloc)}
+                        className="rounded-none border-0 border-b border-border/60 bg-transparent shadow-none hover:border-border/60"
+                        onOpenDetail={() => setDetailTaskId(alloc.task_id)}
+                      />
+                      <div className="flex items-center gap-2 bg-muted/30 px-3 py-2">
+                        <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          Duration
+                        </span>
+                        <DurationPair
+                          size="compact"
+                          value={alloc.hours}
+                          onChange={(h) => setTaskHours(alloc.task_id, h)}
+                          aria-label={`Duration for ${alloc.task?.title ?? 'task'}`}
+                          className="ms-auto flex-1 max-w-[9.5rem]"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => removeTask(alloc.task_id)}
+                          aria-label={`Remove ${alloc.task?.title ?? 'task'}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-border/80 bg-muted/20 px-4 py-5 text-center">
+                  <ListChecksIcon />
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    No tasks yet. Search below to split this day&apos;s hours by task.
+                  </p>
+                </div>
+              )}
 
-            {/* Task picker — search stays put; list shows ~2 tickets then scrolls. */}
-            <div className="space-y-2">
+              {allocations.length > 0 && total === 0 && (
+                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-700 dark:text-amber-400">
+                  Enter hours for at least one task — a 0h day is not saved.
+                </p>
+              )}
+            </section>
+
+            {/* Task picker */}
+            <section className="space-y-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Add task
+              </h3>
               <div className="relative">
-                <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search tasks by title…"
-                  className="h-8 ps-8 text-sm"
+                  className="h-9 border-border/80 bg-background ps-9 pe-9 text-sm shadow-sm"
                 />
                 {search && (
                   <button
                     type="button"
                     onClick={() => setSearch('')}
-                    className="absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    className="absolute end-2.5 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     aria-label="Clear search"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -250,57 +276,80 @@ export function CellAllocationPopover({
               </div>
 
               {isLoading ? (
-                <div className="space-y-2">
-                  <Skeleton className="h-10 w-full" />
-                  <Skeleton className="h-10 w-full" />
+                <div className="space-y-2 pt-1">
+                  <Skeleton className="h-11 w-full rounded-lg" />
+                  <Skeleton className="h-11 w-full rounded-lg" />
                 </div>
               ) : pickable.length === 0 ? (
-                <p className="px-1 py-2 text-center text-xs text-muted-foreground">
+                <p className="py-3 text-center text-xs text-muted-foreground">
                   {search ? 'No matching tasks.' : 'No more tasks to add for this project.'}
                 </p>
               ) : (
-                // ~2 compact tickets tall; remaining tasks scroll inside.
-                <ScrollArea className="h-36">
-                  <div className="space-y-1.5 pe-3">
+                <ScrollArea className="h-40 rounded-lg border border-border/60 bg-muted/10">
+                  <div className="space-y-1 p-2">
                     {pickable.slice(0, 25).map((task) => (
                       <button
                         key={task.id}
                         type="button"
                         onClick={() => addTask(task)}
-                        className="group/add flex w-full items-center gap-2 text-start"
+                        className={cn(
+                          'group/add flex w-full items-center gap-2 rounded-md p-1 text-start',
+                          'transition-colors hover:bg-background',
+                        )}
                       >
-                        <TaskTicket data={taskToTicket(task, currentEmployeeId)} compact className="flex-1" />
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors group-hover/add:border-primary group-hover/add:text-primary">
-                          <Plus className="h-3.5 w-3.5" />
+                        <TaskTicket
+                          data={taskToTicket(task, currentEmployeeId)}
+                          compact
+                          className="flex-1 border-transparent bg-transparent shadow-none group-hover/add:border-primary/20 group-hover/add:bg-card"
+                        />
+                        <span
+                          className={cn(
+                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border/80',
+                            'bg-background text-muted-foreground shadow-sm transition-all',
+                            'group-hover/add:border-primary group-hover/add:bg-primary group-hover/add:text-primary-foreground',
+                          )}
+                        >
+                          <Plus className="h-4 w-4" />
                         </span>
                       </button>
                     ))}
                   </div>
                 </ScrollArea>
               )}
-            </div>
+            </section>
           </div>
 
-          {/* Note stays pinned under the scrollable body. */}
-          <div className="shrink-0 space-y-1.5 border-t border-border bg-popover p-3">
-            <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          {/* Note */}
+          <div className="shrink-0 space-y-2 border-t border-border/80 bg-muted/20 px-4 py-3">
+            <label
+              htmlFor={`cell-note-${projectId}-${date}`}
+              className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+            >
               Note
             </label>
             <Textarea
+              id={`cell-note-${projectId}-${date}`}
               dir="auto"
               value={note}
               onChange={(e) => onChangeNote(e.target.value)}
               placeholder="What did you work on?"
               rows={2}
               maxLength={1000}
-              className="text-sm"
+              className="resize-none border-border/80 bg-background text-sm shadow-sm"
             />
           </div>
         </PopoverContent>
       </Popover>
 
-      {/* Inline task detail — reuses the same Sheet as the task board. */}
       <TaskDetail taskId={detailTaskId} onClose={() => setDetailTaskId(null)} />
     </>
+  );
+}
+
+function ListChecksIcon() {
+  return (
+    <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-muted">
+      <Clock className="h-4 w-4 text-muted-foreground" aria-hidden />
+    </div>
   );
 }

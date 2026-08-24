@@ -18,28 +18,26 @@ use Illuminate\Support\Facades\DB;
 
 class PayrollService
 {
-    public function __construct(private readonly WorkRuleService $workRules)
-    {
+    public function __construct(
+        private readonly WorkRuleService $workRules,
+        private readonly MonthlyCompensationService $compensation,
+        private readonly WorkingMonthCalculator $monthCalculator,
+    ) {
     }
 
     /**
-     * Compute the inclusive period_start and period_end dates for a
-     * given payday and reference month/year.
-     *
-     * e.g. payday=25, year=2026, month=4 → start=2026-04-25, end=2026-05-24
+     * Compute the inclusive period_start and period_end for a calendar month.
      *
      * @return array{period_start: Carbon, period_end: Carbon}
      */
     public function computePeriodDates(int $payday, int $year, int $month): array
     {
-        $start = Carbon::createFromDate($year, $month, 1);
-        // Clamp payday to the actual last day of the start month.
-        $day = min($payday, $start->daysInMonth);
-        $start->setDay($day);
+        unset($payday);
 
-        $end = $start->copy()->addMonthNoOverflow()->subDay();
-
-        return ['period_start' => $start, 'period_end' => $end];
+        return [
+            'period_start' => $this->monthCalculator->monthStart($year, $month),
+            'period_end' => $this->monthCalculator->monthEnd($year, $month),
+        ];
     }
 
     /**
@@ -246,26 +244,20 @@ class PayrollService
         ?array $projectIds = null,
         ?array $clientIds = null,
     ): Collection {
-        return $this->aggregateEntries($start, $end, $employeeIds, $projectIds, $clientIds);
+        $this->compensation->assertFullCalendarMonth($start, $end);
+
+        return $this->compensation->aggregateForPayroll($start, $end, $employeeIds, $projectIds, $clientIds);
     }
 
     /**
-     * Read-only "mini payroll" preview for one employee over an arbitrary
-     * date range — the data behind the employee profile Salary tab
-     * (FEAT-003). Computes the same regular/overtime/total breakdown a real
-     * payroll run would, sourced from the employee's approved timesheet
-     * entries, WITHOUT touching any PayrollPeriod / SalarySlip rows.
-     *
      * @return array<string, mixed>
      */
     public function previewEmployeeSalary(Employee $employee, Carbon $start, Carbon $end): array
     {
-        $rows = $this->aggregateEntries($start, $end, [$employee->id]);
+        $this->compensation->assertFullCalendarMonth($start, $end);
 
-        $rate = (int) $employee->hourly_rate_piasters;
-        $multiplier = (float) $this->workRules->current()->overtime_multiplier;
-
-        $calc = $this->computeEmployeeSalary($rows, $rate, $multiplier);
+        $employee->loadMissing('employeeType');
+        $calc = $this->compensation->computeForEmployee($employee, $start, $end);
 
         return [
             'employee' => [
@@ -277,29 +269,24 @@ class PayrollService
             ],
             'date_from' => $start->toDateString(),
             'date_to' => $end->toDateString(),
-            'hourly_rate_piasters' => $rate,
-            'overtime_multiplier' => $multiplier,
+            'hourly_rate_piasters' => $calc['hourly_rate_piasters'],
+            'overtime_multiplier' => $calc['overtime_multiplier'],
             'regular_hours' => $calc['regular_hours'],
             'overtime_hours' => $calc['overtime_hours'],
             'regular_pay_piasters' => $calc['regular_pay_piasters'],
             'overtime_pay_piasters' => $calc['overtime_pay_piasters'],
             'total_pay_piasters' => $calc['total_pay_piasters'],
+            'month_base_hours' => $calc['month_base_hours'],
+            'adjusted_base_hours' => $calc['adjusted_base_hours'],
+            'paid_leave_days' => $calc['paid_leave_days'],
             'lines' => $calc['lines'],
         ];
     }
 
     /**
-     * Pure salary computation for one employee from their aggregated
-     * (per-project) timesheet rows — the single source of truth for the pay
-     * math, shared by persisted payroll generation (`generatePeriod`) and
-     * the read-only Salary-tab preview (`previewEmployeeSalary`). No DB
-     * access, no persistence; given the same rows + rate + multiplier it
-     * always yields the same numbers the real run would store.
+     * @deprecated Use MonthlyCompensationService — kept for legacy callers/tests.
      *
-     * Line keys mirror the `salary_slip_lines` columns exactly so a caller
-     * can spread a line straight into `SalarySlipLine::create()`.
-     *
-     * @param  Collection<int, array<string, mixed>>  $rows  aggregateEntries() output for one employee
+     * @param  Collection<int, array<string, mixed>>  $rows
      * @return array{regular_hours: float, overtime_hours: float, regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int, lines: list<array<string, mixed>>}
      */
     public function computeEmployeeSalary(Collection $rows, int $rate, float $multiplier): array
@@ -358,6 +345,8 @@ class PayrollService
         ?array $projectIds = null,
         ?array $clientIds = null,
     ): PayrollPeriod {
+        $this->compensation->assertFullCalendarMonth($start, $end);
+
         if (PayrollPeriod::where('period_start', $start->toDateString())
             ->where('period_end', $end->toDateString())
             ->exists()
@@ -366,9 +355,10 @@ class PayrollService
         }
 
         $workRule = $this->workRules->current();
-        $rows = $this->aggregateEntries($start, $end, $employeeIds, $projectIds, $clientIds);
+        $flatRows = $this->compensation->aggregateForPayroll($start, $end, $employeeIds, $projectIds, $clientIds);
+        $employeeIdsInScope = $flatRows->pluck('employee_id')->unique()->values();
 
-        return DB::transaction(function () use ($start, $end, $generatedBy, $workRule, $rows): PayrollPeriod {
+        return DB::transaction(function () use ($start, $end, $generatedBy, $workRule, $employeeIdsInScope, $projectIds, $clientIds): PayrollPeriod {
             $period = PayrollPeriod::create([
                 'period_start' => $start->toDateString(),
                 'period_end' => $end->toDateString(),
@@ -377,37 +367,61 @@ class PayrollService
                 'generated_by' => $generatedBy->id,
             ]);
 
-            // Group flat rows by employee.
-            $byEmployee = $rows->groupBy('employee_id');
-
-            foreach ($byEmployee as $employeeId => $employeeRows) {
-                $employee = Employee::find($employeeId);
+            foreach ($employeeIdsInScope as $employeeId) {
+                $employee = Employee::with('employeeType')->find($employeeId);
                 if (! $employee) {
                     continue;
                 }
 
-                $rate = (int) $employee->hourly_rate_piasters;
-                $multiplier = (float) $workRule->overtime_multiplier;
+                $calc = $this->compensation->computeForEmployee($employee, $start, $end);
+                $lines = collect($calc['lines']);
 
-                // Single source of truth for the pay math — shared with the
-                // read-only Salary-tab preview so the two can never drift.
-                $calc = $this->computeEmployeeSalary($employeeRows, $rate, $multiplier);
+                if (! empty($projectIds)) {
+                    $lines = $lines->filter(fn (array $line) => $line['project_id'] && in_array($line['project_id'], $projectIds, true));
+                }
+
+                if (! empty($clientIds)) {
+                    $lines = $lines->filter(fn (array $line) => isset($line['client_id']) && in_array($line['client_id'], $clientIds, true));
+                }
+
+                $lines = $lines->values();
+
+                if ($lines->isEmpty()) {
+                    continue;
+                }
+
+                $useCalcTotals = empty($projectIds) && empty($clientIds);
+                $regularHours = $useCalcTotals ? $calc['regular_hours'] : (float) $lines->sum('regular_hours');
+                $overtimeHours = $useCalcTotals ? $calc['overtime_hours'] : (float) $lines->sum('overtime_hours');
+                $regularPay = $useCalcTotals ? $calc['regular_pay_piasters'] : (int) $lines->sum('regular_pay_piasters');
+                $overtimePay = $useCalcTotals ? $calc['overtime_pay_piasters'] : (int) $lines->sum('overtime_pay_piasters');
 
                 $slip = SalarySlip::create([
                     'payroll_period_id' => $period->id,
                     'employee_id' => $employeeId,
-                    'hourly_rate_piasters' => $rate,
-                    'overtime_multiplier' => $multiplier,
-                    'regular_hours' => $calc['regular_hours'],
-                    'overtime_hours' => $calc['overtime_hours'],
-                    'regular_pay_piasters' => $calc['regular_pay_piasters'],
-                    'overtime_pay_piasters' => $calc['overtime_pay_piasters'],
-                    'total_pay_piasters' => $calc['total_pay_piasters'],
+                    'hourly_rate_piasters' => $calc['hourly_rate_piasters'],
+                    'overtime_multiplier' => $calc['overtime_multiplier'],
+                    'regular_hours' => $regularHours,
+                    'overtime_hours' => $overtimeHours,
+                    'regular_pay_piasters' => $regularPay,
+                    'overtime_pay_piasters' => $overtimePay,
+                    'total_pay_piasters' => $regularPay + $overtimePay,
                     'status' => SalarySlipStatus::Pending,
                 ]);
 
-                foreach ($calc['lines'] as $line) {
-                    SalarySlipLine::create(['salary_slip_id' => $slip->id, ...$line]);
+                foreach ($lines as $line) {
+                    SalarySlipLine::create([
+                        'salary_slip_id' => $slip->id,
+                        'project_id' => $line['project_id'],
+                        'project_name' => $line['project_name'],
+                        'project_code' => $line['project_code'],
+                        'client_name' => $line['client_name'],
+                        'regular_hours' => $line['regular_hours'],
+                        'overtime_hours' => $line['overtime_hours'],
+                        'regular_pay_piasters' => $line['regular_pay_piasters'],
+                        'overtime_pay_piasters' => $line['overtime_pay_piasters'],
+                        'total_pay_piasters' => $line['total_pay_piasters'],
+                    ]);
                 }
             }
 

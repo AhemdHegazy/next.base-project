@@ -19,6 +19,7 @@ interface TaskRaciSectionProps {
   projectMembers: Employee[];
   onChange: (assignments: Omit<TaskAssignment, 'id'>[]) => void;
   readOnly?: boolean;
+  requiredRoles?: TaskRaciRole[];
 }
 
 const RACI_ROLES: TaskRaciRole[] = ['responsible', 'accountable', 'consulted', 'informed'];
@@ -28,6 +29,7 @@ export function TaskRaciSection({
   projectMembers,
   onChange,
   readOnly = false,
+  requiredRoles = [],
 }: TaskRaciSectionProps) {
   const [newEmployeeId, setNewEmployeeId] = useState('');
   const [newRole, setNewRole] = useState<TaskRaciRole>('responsible');
@@ -60,11 +62,12 @@ export function TaskRaciSection({
         <div key={role}>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
             {RACI_ROLE_LABELS[role]}
+            {requiredRoles.includes(role) ? ' *' : ''}
           </p>
           <div className="flex flex-wrap gap-2 min-h-[28px]">
             {grouped[role].length === 0 ? (
               <span className="text-xs text-muted-foreground italic">
-                {role === 'responsible' ? 'Missing required assignment' : 'None'}
+                {requiredRoles.includes(role) ? 'Missing required assignment' : 'None'}
               </span>
             ) : (
               grouped[role].map((a) => {

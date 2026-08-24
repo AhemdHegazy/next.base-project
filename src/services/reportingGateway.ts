@@ -33,6 +33,8 @@ function coerceReport(raw: TimeTrackingReport): TimeTrackingReport {
       distinct_projects: Number(raw.kpis.distinct_projects) || 0,
       distinct_employees: Number(raw.kpis.distinct_employees) || 0,
     },
+    active_projects: raw.active_projects ?? [],
+    active_employees: raw.active_employees ?? [],
     by_client: raw.by_client.map(r => ({
       ...r,
       hours: Number(r.hours) || 0,

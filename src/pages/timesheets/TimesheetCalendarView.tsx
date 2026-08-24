@@ -36,6 +36,7 @@ import { cn } from '@/lib/utils';
 import { useTimesheetsList } from '@/hooks/useTimesheets';
 import type { Timesheet, TimesheetEntry } from '@/types/timesheet';
 import { QuickAddHoursDialog } from './QuickAddHoursDialog';
+import { formatDuration } from '@/utils/duration';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -48,10 +49,11 @@ function formatCategoryKey(key: string): string {
 }
 
 interface TimesheetCalendarViewProps {
+  employeeId: string;
   onRefetch?: () => void;
 }
 
-export function TimesheetCalendarView({ onRefetch }: TimesheetCalendarViewProps) {
+export function TimesheetCalendarView({ employeeId, onRefetch }: TimesheetCalendarViewProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddDate, setQuickAddDate] = useState<Date>(new Date());
@@ -59,11 +61,16 @@ export function TimesheetCalendarView({ onRefetch }: TimesheetCalendarViewProps)
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth() + 1;
 
-  const { data, isLoading, refetch } = useTimesheetsList({
-    year,
-    month,
-    per_page: 10,
-  });
+  const { data, isLoading, refetch } = useTimesheetsList(
+    {
+      year,
+      month,
+      employee_id: employeeId,
+      mine: true,
+      per_page: 20,
+    },
+    { enabled: !!employeeId },
+  );
 
   const timesheets = data?.data ?? [];
 
@@ -73,11 +80,12 @@ export function TimesheetCalendarView({ onRefetch }: TimesheetCalendarViewProps)
     for (const ts of timesheets) {
       for (const entry of ts.entries ?? []) {
         const existing = map.get(entry.work_date);
+        const entryTotal = entry.hours + (entry.overtime_hours ?? 0);
         if (existing) {
-          existing.hours += entry.hours;
+          existing.hours += entryTotal;
           existing.entries.push(entry);
         } else {
-          map.set(entry.work_date, { hours: entry.hours, entries: [entry] });
+          map.set(entry.work_date, { hours: entryTotal, entries: [entry] });
         }
       }
     }
@@ -198,7 +206,7 @@ export function TimesheetCalendarView({ onRefetch }: TimesheetCalendarViewProps)
                                   : 'bg-primary/10 text-primary',
                               )}
                             >
-                              {hours.toFixed(1)}h
+                              {formatDuration(hours)}
                             </span>
                           )}
 
@@ -211,12 +219,12 @@ export function TimesheetCalendarView({ onRefetch }: TimesheetCalendarViewProps)
                       {hasEntries && dayData && (
                         <TooltipContent side="bottom" className="max-w-xs">
                           <p className="font-medium text-xs mb-1">
-                            {format(day, 'EEEE, d MMM yyyy')} — {hours.toFixed(1)}h
+                            {format(day, 'EEEE, d MMM yyyy')} — {formatDuration(hours)}
                           </p>
                           <ul className="text-xs space-y-0.5">
                             {dayData.entries.map((entry, i) => (
                               <li key={i} className="text-muted-foreground">
-                                {entry.project?.name ?? (entry.non_billable_category ? formatCategoryKey(entry.non_billable_category) : 'Unknown')}: {entry.hours}h
+                                {entry.project?.name ?? (entry.non_billable_category ? formatCategoryKey(entry.non_billable_category) : 'Unknown')}: {formatDuration(entry.hours)}
                                 {entry.notes && (
                                   <span dir="auto" className="block text-[10px] italic truncate max-w-[200px]">
                                     {entry.notes}

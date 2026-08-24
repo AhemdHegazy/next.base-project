@@ -8,14 +8,15 @@
  * hours the engineer already typed.
  */
 
+import { parseDuration, roundHours } from '@/utils/duration';
+
 /** Round to the grid's 0.01h precision — kills float noise (0.1 + 0.2). */
-const round2 = (n: number): number => Math.round(n * 100) / 100;
+const round2 = roundHours;
 
 /** Read a grid cell's raw string value as hours. Empty / garbage → 0. */
 export function parseCellHours(value: string | number | null | undefined): number {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
-  const parsed = parseFloat(value ?? '');
-  return Number.isFinite(parsed) ? parsed : 0;
+  return parseDuration(value ?? '');
 }
 
 /** Hours already claimed by a cell's task allocations. */

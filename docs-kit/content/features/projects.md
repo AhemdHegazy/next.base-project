@@ -21,7 +21,7 @@ roles: [admin, manager, accountant, user]
 ## عرض وفلترة المشاريع
 
 - ابحث بالكود أو الاسم أو العميل.
-- فلاتر: الحالة، القطاع، العميل، الخدمة.
+- فلاتر: الحالة، القطاع، العميل، الخدمة، ومديرو المشروع (واحد أو أكثر — المشروع يظهر لو أي مدير مختار موجود في قائمة مديري المشروع).
 - الحالات: **Active** (نشط)، **On Hold** (متوقف)، **Completed** (مكتمل)، **Archived** (مؤرشف).
 - لو ساعات المشروع تخطّت التقدير بيظهر تنبيه أحمر مثل **«Over by 30.0h»**.
 
@@ -73,7 +73,7 @@ roles: [admin, manager, accountant, user]
 
 ## تبويبات صفحة تفاصيل المشروع
 
-لما تفتح مشروع، فوق بتلاقي ملخص مالي وكروت (قيمة العقد، المدفوع، المتبقي، الساعات مقابل التقدير)،
+لما تفتح مشروع، فوق بتلاقي ملخص مالي وكروت (قيمة العقد، المدفوع، المتبقي، الساعات المُرسلة + المعتمدة مقابل التقدير)،
 وتحتها **ستة تبويبات**:
 
 **Overview (نظرة عامة)** — بيانات المشروع الأساسية (العميل، الخدمة، القطاع، الحالة، الدفعة القادمة)
@@ -89,7 +89,7 @@ roles: [admin, manager, accountant, user]
 
 ![مدفوعات المشروع](../../screenshots/admin/project-payments.png)
 
-**Hours (الساعات)** — الساعات المقدّرة مقابل المسجّلة، فلترة بالتاريخ، والساعات لكل مهندس.
+**Hours (الساعات)** — الساعات المقدّرة مقابل المسجّلة (مُرسلة + معتمدة)، فلترة بالتاريخ، والساعات لكل عضو فريق مع الحالة (Submitted / Approved) وإجمالي كل حالة.
 
 ![ساعات المشروع](../../screenshots/admin/project-hours.png)
 
@@ -98,6 +98,7 @@ roles: [admin, manager, accountant, user]
 ![مهام المشروع](../../screenshots/admin/project-tasks.png)
 
 **Invoices (الفواتير)** — فواتير المشروع، فلاتر (المعالجة الضريبية/الحالة/التاريخ)، وإنشاء فاتورة.
+وقت الإنشاء تقدر تعلّم **Also create a draft payment** عشان تتسجل دفعة مسودة مربوطة بالفاتورة. تعليم الفاتورة **Paid** بيعلّم الدفعة **collected**، وتعليم الدفعة collected بيعلّم الفاتورة Paid.
 
 ![فواتير المشروع](../../screenshots/admin/project-invoices.png)
 
@@ -126,7 +127,7 @@ Projects are the backbone that hours and invoicing attach to. Each project has a
 ## Viewing & filtering projects
 
 - Search by code, name, or client.
-- Filters: status, sector, client, service.
+- Filters: status, sector, client, service, and project managers (one or many — a project matches if any selected manager is on its Project Managers list).
 - Statuses: **Active**, **On Hold**, **Completed**, **Archived**.
 - If a project's hours exceed its estimate, a red badge such as **“Over by 30.0h”** appears.
 
@@ -185,7 +186,7 @@ typing in the code field stops the auto‑generation. Codes must be unique.
 ## Project detail tabs
 
 When you open a project, the top shows a finance summary and cards (contract value, paid, remaining,
-hours vs. estimate), and below them are **six tabs**:
+submitted + approved hours vs. estimate), and below them are **six tabs**:
 
 **Overview** — core project data (client, service, sector, status, next payment) and the Team
 (project manager and assigned team).
@@ -200,7 +201,7 @@ hours vs. estimate), and below them are **six tabs**:
 
 ![Project payments](../../screenshots/admin/project-payments.png)
 
-**Hours** — estimated vs. logged hours, filter by date, and hours per engineer.
+**Hours** — estimated vs. logged hours (submitted + approved), filter by date, and hours per team member with status plus submitted / approved / grand totals.
 
 ![Project hours](../../screenshots/admin/project-hours.png)
 
@@ -209,6 +210,7 @@ hours vs. estimate), and below them are **six tabs**:
 ![Project tasks](../../screenshots/admin/project-tasks.png)
 
 **Invoices** — the project's invoices, filters (tax treatment/status/date), and create an invoice.
+Check **Also create a draft payment** when creating to record a linked draft payment. Marking the invoice **Paid** marks that payment collected, and marking the payment collected marks the invoice Paid.
 
 ![Project invoices](../../screenshots/admin/project-invoices.png)
 

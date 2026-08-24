@@ -16,9 +16,9 @@ class EmployeeTypeSeeder extends Seeder
     public function run(): void
     {
         $types = [
-            ['code' => 'full_time', 'name' => 'Full Time', 'sort_order' => 1],
-            ['code' => 'part_time', 'name' => 'Part Time', 'sort_order' => 2],
-            ['code' => 'contract', 'name' => 'Contract', 'sort_order' => 3],
+            ['code' => 'full_time', 'name' => 'Full Time', 'pay_scheme' => 'full_time', 'sort_order' => 1],
+            ['code' => 'part_time', 'name' => 'Part Time', 'pay_scheme' => 'part_time', 'sort_order' => 2],
+            ['code' => 'contract', 'name' => 'Contract', 'pay_scheme' => 'freelance', 'sort_order' => 3],
         ];
 
         foreach ($types as $row) {

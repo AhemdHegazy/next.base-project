@@ -75,6 +75,7 @@ import {
   downloadMonthlySummaryPdf,
 } from '@/services/timesheetsGateway';
 import type { MonthlySalaryRow, MonthlySummaryRow } from '@/types/timesheet';
+import { formatDuration } from '@/utils/duration';
 
 /** Money is stored as integer piasters (1 EGP = 100 piasters). */
 const formatEgp = (piasters: number): string =>
@@ -362,10 +363,10 @@ function PayrollPreviewTab({ year, month }: { year: number; month: number }) {
               <TableRow key={row.employee_id}>
                 <TableCell className="font-medium">{row.employee_name}</TableCell>
                 <TableCell className="text-right font-mono">
-                  {row.regular_hours.toFixed(1)}
+                  {formatDuration(row.regular_hours)}
                 </TableCell>
                 <TableCell className="text-right font-mono">
-                  {row.overtime_hours.toFixed(1)}
+                  {formatDuration(row.overtime_hours)}
                 </TableCell>
                 <TableCell className="text-right font-mono">
                   {formatEgp(row.hourly_rate_piasters)}
@@ -386,10 +387,10 @@ function PayrollPreviewTab({ year, month }: { year: number; month: number }) {
             <TableRow>
               <TableCell className="font-semibold">Total</TableCell>
               <TableCell className="text-right font-mono font-semibold">
-                {totals.regularHours.toFixed(1)}
+                {formatDuration(totals.regularHours)}
               </TableCell>
               <TableCell className="text-right font-mono font-semibold">
-                {totals.overtimeHours.toFixed(1)}
+                {formatDuration(totals.overtimeHours)}
               </TableCell>
               <TableCell />
               <TableCell className="text-right font-mono font-semibold">
@@ -502,14 +503,14 @@ function TimeSheetSummaryTab({
                 <TableCell>{project.service_name}</TableCell>
                 <TableCell className="font-medium">{project.name}</TableCell>
                 <TableCell className="font-mono text-[11px]">{project.code}</TableCell>
-                <TableCell className="text-right font-mono">{project.totalHours.toFixed(1)}</TableCell>
+                <TableCell className="text-right font-mono">{formatDuration(project.totalHours)}</TableCell>
                 <TableCell className="text-right">{project.engineerCount}</TableCell>
-                <TableCell className="text-right font-mono">{project.totalOvertime.toFixed(1)}</TableCell>
+                <TableCell className="text-right font-mono">{formatDuration(project.totalOvertime)}</TableCell>
                 {employees.map(employee => {
                   const value = project.hoursByEmployee[employee] ?? 0;
                   return (
                     <TableCell key={employee} className="text-right font-mono">
-                      {value > 0 ? value.toFixed(1) : ''}
+                      {value > 0 ? formatDuration(value) : ''}
                     </TableCell>
                   );
                 })}
@@ -522,15 +523,15 @@ function TimeSheetSummaryTab({
                 Grand Total
               </TableCell>
               <TableCell className="text-right font-mono font-semibold">
-                {totals.hours.toFixed(1)}
+                {formatDuration(totals.hours)}
               </TableCell>
               <TableCell className="text-right" />
               <TableCell className="text-right font-mono font-semibold">
-                {totals.overtime.toFixed(1)}
+                {formatDuration(totals.overtime)}
               </TableCell>
               {employees.map(employee => (
                 <TableCell key={employee} className="text-right font-mono font-semibold">
-                  {totals.perEmployee[employee]?.toFixed(1) ?? '0.0'}
+                  {formatDuration(totals.perEmployee[employee] ?? 0)}
                 </TableCell>
               ))}
             </TableRow>
@@ -605,9 +606,9 @@ function SummaryTab({ rows }: { rows: MonthlySummaryRow[] }) {
                 <TableCell className="text-right">{row.projects.size}</TableCell>
                 <TableCell className="text-right">{row.engineers.size}</TableCell>
                 <TableCell className="text-right font-mono font-semibold">
-                  {row.hours.toFixed(1)}
+                  {formatDuration(row.hours)}
                 </TableCell>
-                <TableCell className="text-right font-mono">{row.overtime.toFixed(1)}</TableCell>
+                <TableCell className="text-right font-mono">{formatDuration(row.overtime)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -671,7 +672,7 @@ function ProjectTab({ rows }: { rows: MonthlySummaryRow[] }) {
                 <TableCell className="text-muted-foreground">{p.service}</TableCell>
                 <TableCell className="text-right">{p.engineers.size}</TableCell>
                 <TableCell className="text-right font-mono font-semibold">
-                  {p.hours.toFixed(1)}
+                  {formatDuration(p.hours)}
                 </TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">
                   {grandTotal > 0 ? ((p.hours / grandTotal) * 100).toFixed(1) : '0.0'}%
@@ -685,7 +686,7 @@ function ProjectTab({ rows }: { rows: MonthlySummaryRow[] }) {
                 Grand Total
               </TableCell>
               <TableCell className="text-right font-mono font-semibold">
-                {grandTotal.toFixed(1)}
+                {formatDuration(grandTotal)}
               </TableCell>
               <TableCell className="text-right text-xs text-muted-foreground">100%</TableCell>
             </TableRow>
@@ -734,7 +735,7 @@ function ClientTab({ rows }: { rows: MonthlySummaryRow[] }) {
                   borderColor: 'hsl(var(--border))',
                   fontSize: 12,
                 }}
-                formatter={(value: number) => [`${value.toFixed(1)}h`, 'Hours']}
+                formatter={(value: number) => [formatDuration(value), 'Hours']}
               />
               <Bar dataKey="hours" fill="#1e3a5f" radius={[6, 6, 0, 0]} />
             </BarChart>
@@ -761,7 +762,7 @@ function ClientTab({ rows }: { rows: MonthlySummaryRow[] }) {
                   <TableCell className="text-right">{c.projects.size}</TableCell>
                   <TableCell className="text-right">{c.engineers.size}</TableCell>
                   <TableCell className="text-right font-mono font-semibold">
-                    {c.hours.toFixed(1)}
+                    {formatDuration(c.hours)}
                   </TableCell>
                   <TableCell className="text-right text-xs text-muted-foreground">
                     {grandTotal > 0 ? ((c.hours / grandTotal) * 100).toFixed(1) : '0.0'}%
@@ -775,7 +776,7 @@ function ClientTab({ rows }: { rows: MonthlySummaryRow[] }) {
                   Grand Total
                 </TableCell>
                 <TableCell className="text-right font-mono font-semibold">
-                  {grandTotal.toFixed(1)}
+                  {formatDuration(grandTotal)}
                 </TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">100%</TableCell>
               </TableRow>

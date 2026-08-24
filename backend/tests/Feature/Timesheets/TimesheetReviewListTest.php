@@ -169,4 +169,72 @@ class TimesheetReviewListTest extends TestCase
         $byCode = $this->listAs($this->managerUser, ['search' => 'EMP-ENG'])->assertStatus(200);
         $this->assertSame([$eddie->id], collect($byCode->json('data'))->pluck('id')->all());
     }
+
+    public function test_project_filter_scopes_hours_to_that_project_not_the_week_total(): void
+    {
+        $week = \Carbon\Carbon::parse('2026-08-02');
+        $ts = Timesheet::create([
+            'employee_id' => $this->teamMember->id,
+            'week_start_date' => $week->toDateString(),
+            'week_end_date' => $week->copy()->addDays(6)->toDateString(),
+            'month' => 8,
+            'year' => 2026,
+            'status' => TimesheetStatus::Submitted->value,
+            'total_hours' => 40.0,
+            'total_overtime' => 2.0,
+            'submitted_at' => now(),
+        ]);
+
+        TimesheetEntry::create([
+            'timesheet_id' => $ts->id,
+            'project_id' => $this->managedProject->id,
+            'work_date' => '2026-08-03',
+            'hours' => 3.0,
+            'overtime_hours' => 0.0,
+            'is_billable' => true,
+        ]);
+        TimesheetEntry::create([
+            'timesheet_id' => $ts->id,
+            'project_id' => $this->otherProject->id,
+            'work_date' => '2026-08-04',
+            'hours' => 37.0,
+            'overtime_hours' => 2.0,
+            'is_billable' => true,
+        ]);
+
+        $unfiltered = $this->listAs($this->managerUser, [
+            'year' => 2026,
+            'month' => 8,
+        ])->assertStatus(200);
+        $unfilteredRow = collect($unfiltered->json('data'))->firstWhere('id', $ts->id);
+        $this->assertSame(40.0, (float) $unfilteredRow['total_hours']);
+        $this->assertSame(2.0, (float) $unfilteredRow['total_overtime']);
+        $this->assertNull($unfilteredRow['filtered_hours']);
+        $this->assertNull($unfilteredRow['filtered_overtime']);
+
+        $filtered = $this->listAs($this->managerUser, [
+            'project_id' => $this->managedProject->id,
+        ])->assertStatus(200);
+        $row = collect($filtered->json('data'))->firstWhere('id', $ts->id);
+
+        $this->assertNotNull($row);
+        $this->assertSame(40.0, (float) $row['total_hours'], 'Week total stays on the sheet for approve/payroll.');
+        $this->assertSame(2.0, (float) $row['total_overtime']);
+        $this->assertSame(3.0, (float) $row['filtered_hours']);
+        $this->assertSame(0.0, (float) $row['filtered_overtime']);
+    }
+
+    public function test_status_and_search_filters_keep_stored_week_totals(): void
+    {
+        $ts = $this->timesheet($this->teamMember, '2026-08-02', $this->managedProject);
+
+        $byStatus = $this->listAs($this->managerUser, ['status' => 'submitted'])->assertStatus(200);
+        $statusRow = collect($byStatus->json('data'))->firstWhere('id', $ts->id);
+        $this->assertSame(8.0, (float) $statusRow['total_hours']);
+        $this->assertNull($statusRow['filtered_hours']);
+
+        $bySearch = $this->listAs($this->managerUser, ['search' => 'Eddie'])->assertStatus(200);
+        $searchRow = collect($bySearch->json('data'))->firstWhere('id', $ts->id);
+        $this->assertSame(8.0, (float) $searchRow['total_hours']);
+    }
 }

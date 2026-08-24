@@ -17,6 +17,7 @@ class EmployeeTypeResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'name' => $this->name,
+            'pay_scheme' => $this->pay_scheme?->value,
             'description' => $this->description,
             'is_active' => $this->is_active,
             'sort_order' => $this->sort_order,

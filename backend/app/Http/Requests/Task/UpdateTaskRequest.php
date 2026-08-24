@@ -4,6 +4,8 @@ namespace App\Http\Requests\Task;
 
 use App\Enums\TaskRaciRole;
 use App\Models\Project;
+use App\Models\Task;
+use App\Services\TaskStatusRequirementValidator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -24,7 +26,7 @@ class UpdateTaskRequest extends FormRequest
             'description'                    => ['sometimes', 'nullable', 'string', 'max:20000'],
             'task_status_id'                 => ['sometimes', 'nullable', 'uuid', 'exists:task_statuses,id'],
             'due_date'                       => ['sometimes', 'nullable', 'date'],
-            'assignments'                    => ['sometimes', 'array', 'min:1'],
+            'assignments'                    => ['sometimes', 'present', 'array'],
             'assignments.*.employee_id'      => ['required_with:assignments', 'uuid', 'exists:employees,id'],
             'assignments.*.raci_role'        => ['required_with:assignments', Rule::enum(TaskRaciRole::class)],
         ];
@@ -38,49 +40,42 @@ class UpdateTaskRequest extends FormRequest
                     return;
                 }
 
+                /** @var Task|null $task */
                 $task = $this->route('task');
                 $projectId = $this->input('project_id', $task?->project_id);
-                $clientId = $this->input('client_id', $task?->project?->client_id);
-
                 $project = $projectId ? Project::query()->find($projectId) : null;
+                $clientId = $this->input(
+                    'client_id',
+                    $project?->client_id ?? $task?->project?->client_id,
+                );
+
                 if ($project && $clientId && $project->client_id !== $clientId) {
                     $validator->errors()->add('project_id', 'The selected project does not belong to the selected client.');
                 }
 
+                $requirements = app(TaskStatusRequirementValidator::class);
+                $assignments = $this->has('assignments')
+                    ? $this->input('assignments', [])
+                    : ($task ? $requirements->assignmentSnapshot($task) : []);
+
                 if ($this->has('assignments')) {
-                    $this->validateRaciAssignments($validator, $this->input('assignments', []));
-                    return;
+                    $requirements->validateUniquePairs($validator, $assignments);
                 }
 
-                if ($task && ! $task->assignments()->where('raci_role', TaskRaciRole::Responsible->value)->exists()) {
-                    $validator->errors()->add('assignments', 'At least one Responsible employee is required.');
-                }
+                $statusId = $this->has('task_status_id')
+                    ? $this->input('task_status_id')
+                    : $task?->task_status_id;
+                $dueDate = $this->has('due_date')
+                    ? $this->input('due_date')
+                    : $task?->due_date;
+
+                $requirements->validate(
+                    $validator,
+                    $requirements->statusFor($statusId),
+                    $assignments,
+                    $dueDate,
+                );
             },
         ];
-    }
-
-    private function validateRaciAssignments(Validator $validator, array $assignments): void
-    {
-        $hasResponsible = false;
-        $seen = [];
-
-        foreach ($assignments as $assignment) {
-            $role = $assignment['raci_role'] ?? null;
-            $employeeId = $assignment['employee_id'] ?? null;
-            if ($role === TaskRaciRole::Responsible->value) {
-                $hasResponsible = true;
-            }
-
-            $key = "{$role}:{$employeeId}";
-            if (isset($seen[$key])) {
-                $validator->errors()->add('assignments', 'The same employee cannot be selected twice for the same RACI role.');
-                return;
-            }
-            $seen[$key] = true;
-        }
-
-        if (! $hasResponsible) {
-            $validator->errors()->add('assignments', 'At least one Responsible employee is required.');
-        }
     }
 }

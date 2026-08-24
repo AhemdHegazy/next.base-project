@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { cn } from '@/lib/utils';
 import { useTaskTimeAllocations } from '@/hooks/useTasks';
+import { formatDuration } from '@/utils/duration';
 
 interface TaskLoggedHoursProps {
   taskId: string;
@@ -49,8 +50,7 @@ export function TaskLoggedHours({ taskId, totalHours }: TaskLoggedHoursProps) {
         <div>
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Total logged</p>
           <p className="font-mono text-lg font-semibold tabular-nums text-foreground">
-            {(total ?? 0).toFixed(2).replace(/\.00$/, '')}
-            <span className="ms-1 text-xs font-normal text-muted-foreground">hours</span>
+            {formatDuration(total ?? 0)}
           </p>
         </div>
       </div>
@@ -108,7 +108,7 @@ export function TaskLoggedHours({ taskId, totalHours }: TaskLoggedHoursProps) {
                   )}
                 </div>
                 <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-foreground">
-                  {row.hours.toFixed(2).replace(/\.00$/, '')}h
+                  {formatDuration(row.hours)}
                 </span>
               </li>
             ))}

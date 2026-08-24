@@ -31,6 +31,8 @@ interface DraggableTaskCardProps {
   onClick?: () => void;
   /** Entry-stagger delay (ms), applied only while idle (not dragging). */
   enterDelayMs?: number;
+  /** Kanban columns encode status in the header — cards stay neutral. */
+  cardVariant?: 'default' | 'board';
 }
 
 export function DraggableTaskCard({
@@ -40,6 +42,7 @@ export function DraggableTaskCard({
   isDragDisabled,
   onClick,
   enterDelayMs,
+  cardVariant = 'default',
 }: DraggableTaskCardProps) {
   return (
     <Draggable draggableId={draggableId} index={index} isDragDisabled={isDragDisabled}>
@@ -76,7 +79,7 @@ export function DraggableTaskCard({
                 : 'cursor-grab transition-transform animate-in fade-in-0 fill-mode-both duration-500 motion-reduce:animate-none'
             }
           >
-            <TaskCard task={task} onClick={onClick} />
+            <TaskCard task={task} onClick={onClick} variant={cardVariant} />
           </div>
         );
 

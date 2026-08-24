@@ -151,6 +151,12 @@ class TaskControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.title', 'Edited by admin');
 
+        $otherProject = Project::factory()->create();
+        $this->as($this->admin)
+            ->putJson("/api/v1/tasks/{$task->id}", ['project_id' => $otherProject->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.project_id', $otherProject->id);
+
         $response = $this->as($this->admin)
             ->deleteJson("/api/v1/tasks/{$task->id}")
             ->assertStatus(204);
@@ -203,27 +209,11 @@ class TaskControllerTest extends TestCase
             ->assertStatus(201);
     }
 
-    /**
-     * `create()` itself is unconditional for managers, but
-     * `TaskService::createTask()` guards `project_id` directly: a manager
-     * who doesn't lead the target project fails validation before the row
-     * is ever created — this fires whether or not the payload carries
-     * `assignments`, unlike relying on `editAssignments()` (which only
-     * runs when assignments are present and would leave a bare
-     * no-assignments task creation unguarded). Mirrors the sibling
-     * `assertProjectMembership()` guard one role down for engineers, which
-     * uses the same `ValidationException` shape. This used to pass at 201
-     * under the (now-revoked) admin-equivalence grant, which kept this
-     * guard dormant.
-     */
-    public function test_manager_cannot_create_task_in_unmanaged_project(): void
+    public function test_manager_can_create_task_on_any_client_project(): void
     {
         $this->as($this->managerUser)
             ->postJson('/api/v1/tasks', $this->validTaskPayload($this->otherProject, 'PM task'))
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('project_id');
-
-        $this->assertDatabaseMissing('tasks', ['title' => 'PM task']);
+            ->assertStatus(201);
     }
 
     public function test_manager_can_edit_and_change_status_for_any_task_in_managed_project(): void
@@ -387,6 +377,16 @@ class TaskControllerTest extends TestCase
             ->assertStatus(200);
 
         $this->as($this->engineerUser)
+            ->putJson("/api/v1/tasks/{$task->id}", ['project_id' => $this->managedProject->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.project_id', $this->managedProject->id);
+
+        $this->as($this->engineerUser)
+            ->putJson("/api/v1/tasks/{$task->id}", ['project_id' => $this->otherProject->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('project_id');
+
+        $this->as($this->engineerUser)
             ->deleteJson("/api/v1/tasks/{$task->id}")
             ->assertStatus(204);
     }
@@ -423,6 +423,7 @@ class TaskControllerTest extends TestCase
     public function test_engineer_can_change_status_on_own_task(): void
     {
         $task = $this->task($this->engineerUser);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
 
         $this->as($this->engineerUser)
             ->patchJson("/api/v1/tasks/{$task->id}/status", ['task_status_id' => $this->done->id])
@@ -439,14 +440,28 @@ class TaskControllerTest extends TestCase
             ->assertStatus(200);
     }
 
-    public function test_engineer_cannot_change_status_when_only_informed(): void
+    /**
+     * The Informed exclusion is POSITIONAL now, not absolute.
+     *
+     * This used to assert that an Informed-only assignee could never change a
+     * status. Under the RACI chain, Informed is simply the last link: on a
+     * task whose only assignee is Informed, that person IS the active stage,
+     * so refusing them would leave the task closable by nobody but an admin.
+     * The rule that actually matters — Informed cannot jump ahead of a live
+     * Responsible — is covered by
+     * TaskRaciChainTest::test_informed_holder_cannot_change_status_while_responsible_is_active.
+     */
+    public function test_informed_only_task_makes_informed_the_active_stage(): void
     {
         $task = $this->task($this->admin);
         $this->assign($task, $this->engineerEmployee, TaskRaciRole::Informed);
 
+        // `done` requires a Responsible, so the requirement validator — not
+        // the policy — is what stops this one. Authorization passed.
         $this->as($this->engineerUser)
             ->patchJson("/api/v1/tasks/{$task->id}/status", ['task_status_id' => $this->done->id])
-            ->assertStatus(403);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('assignments');
     }
 
     public function test_engineer_sees_tasks_with_any_raci_role_and_own_created(): void
@@ -661,11 +676,15 @@ class TaskControllerTest extends TestCase
             ->assertJsonPath('data.can_edit_assignments', true);
     }
 
-    public function test_list_endpoint_marks_informed_only_task_non_changeable(): void
+    /**
+     * Counterpart to test_informed_only_task_makes_informed_the_active_stage:
+     * the board gates each card's drag on `can_change_status`, and an
+     * Informed-only assignee is the active stage, so the card IS draggable.
+     * The "Informed must not jump the queue" case — Informed alongside a live
+     * Responsible — is asserted in TaskRaciChainTest.
+     */
+    public function test_list_endpoint_marks_informed_only_task_changeable(): void
     {
-        // The kanban board fetches tasks via the LIST endpoint and gates each
-        // card's drag on `can_change_status`. An engineer who is only Informed
-        // on a task must see that flag as false so the card stays non-draggable.
         $task = $this->task($this->admin);
         $this->assign($task, $this->engineerEmployee, TaskRaciRole::Informed);
 
@@ -673,7 +692,9 @@ class TaskControllerTest extends TestCase
             ->getJson('/api/v1/tasks')
             ->assertStatus(200)
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.can_change_status', false);
+            ->assertJsonPath('data.0.can_change_status', true)
+            ->assertJsonPath('data.0.current_raci_role', 'informed')
+            ->assertJsonPath('data.0.my_stage_state', 'active');
     }
 
     public function test_list_endpoint_marks_admin_task_changeable(): void
@@ -707,6 +728,36 @@ class TaskControllerTest extends TestCase
 
         $this->assertSame($mine->id, $response->json('data.0.id'));
         $this->assertNotContains($other->id, collect($response->json('data'))->pluck('id')->all());
+    }
+
+    public function test_assignee_options_returns_managers_and_engineers_on_visible_tasks(): void
+    {
+        $task = $this->task($this->admin);
+        $this->assign($task, $this->engineerEmployee, TaskRaciRole::Responsible);
+
+        $ids = $this->as($this->engineerUser)
+            ->getJson('/api/v1/tasks/assignee-options')
+            ->assertStatus(200)
+            ->json('data');
+
+        $this->assertContains($this->engineerEmployee->id, collect($ids)->pluck('id')->all());
+    }
+
+    public function test_list_defaults_to_due_date_ascending_with_nulls_last(): void
+    {
+        $late  = $this->task($this->admin, null, ['due_date' => '2026-08-20']);
+        $early = $this->task($this->admin, null, ['due_date' => '2026-08-01']);
+        $none  = $this->task($this->admin, null, ['due_date' => null]);
+
+        $ids = $this->as($this->admin)
+            ->getJson('/api/v1/tasks')
+            ->assertStatus(200)
+            ->json('data');
+
+        $this->assertSame(
+            [$early->id, $late->id, $none->id],
+            collect($ids)->pluck('id')->all(),
+        );
     }
 
     public function test_due_date_range_filters_on_single_due_date(): void
@@ -802,6 +853,60 @@ class TaskControllerTest extends TestCase
             ->getJson('/api/v1/tasks?due_from=2026-03-01&due_to=2026-02-01')
             ->assertStatus(422)
             ->assertJsonValidationErrors('due_to');
+    }
+
+    public function test_overdue_only_returns_past_due_and_due_today_non_terminal_tasks(): void
+    {
+        $this->travelTo('2026-08-24');
+
+        $pastDue = $this->task($this->admin, null, ['due_date' => '2026-08-20']);
+        $dueToday = $this->task($this->admin, null, ['due_date' => '2026-08-24']);
+        $future = $this->task($this->admin, null, ['due_date' => '2026-08-30']);
+        $completed = $this->task($this->admin, null, [
+            'due_date' => '2026-08-01',
+            'task_status_id' => $this->done->id,
+        ]);
+        $undated = $this->task($this->admin, null, ['due_date' => null]);
+
+        $ids = collect(
+            $this->as($this->admin)
+                ->getJson('/api/v1/tasks?overdue=only')
+                ->assertStatus(200)
+                ->json('data'),
+        )->pluck('id')->all();
+
+        $this->assertContains($pastDue->id, $ids);
+        $this->assertContains($dueToday->id, $ids);
+        $this->assertNotContains($future->id, $ids);
+        $this->assertNotContains($completed->id, $ids);
+        $this->assertNotContains($undated->id, $ids);
+
+        $this->travelBack();
+    }
+
+    public function test_overdue_exclude_omits_past_due_and_due_today_open_tasks(): void
+    {
+        $this->travelTo('2026-08-24');
+
+        $pastDue = $this->task($this->admin, null, ['due_date' => '2026-08-20']);
+        $future = $this->task($this->admin, null, ['due_date' => '2026-08-30']);
+        $completed = $this->task($this->admin, null, [
+            'due_date' => '2026-08-01',
+            'task_status_id' => $this->done->id,
+        ]);
+
+        $ids = collect(
+            $this->as($this->admin)
+                ->getJson('/api/v1/tasks?overdue=exclude')
+                ->assertStatus(200)
+                ->json('data'),
+        )->pluck('id')->all();
+
+        $this->assertContains($future->id, $ids);
+        $this->assertContains($completed->id, $ids);
+        $this->assertNotContains($pastDue->id, $ids);
+
+        $this->travelBack();
     }
 
     public function test_filters_cannot_widen_engineer_scope(): void

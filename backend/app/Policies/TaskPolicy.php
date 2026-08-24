@@ -5,6 +5,8 @@ namespace App\Policies;
 use App\Enums\TaskRaciRole;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\TaskRaciChainService;
+use Illuminate\Support\Collection;
 
 /**
  * Rigid ERP role matrix for the Task model.
@@ -41,6 +43,26 @@ use App\Models\User;
  * query per role. That scope checks `$user->isAdmin()` inline and picked up
  * the narrower manager behaviour automatically once the (now-revoked)
  * admin-equivalence grant was removed from `User::hasRole()`.
+ *
+ * `changeStatus` is the one ability the RACI chain narrows (see
+ * TaskRaciChainService). On a task with assignments, an engineer may move it
+ * only while their own RACI role is the *active* stage — before then it is
+ * not their turn, after then their part is already signed off. Two knock-on
+ * effects worth knowing about:
+ *
+ *  - The Informed exclusion **moved**. It used to be absolute ("Informed may
+ *    never advance a task"); it is now positional. Informed can close the
+ *    chain when Informed is the active stage, because on an R→I task there is
+ *    nobody else left to close it — but cannot act while Responsible is live.
+ *
+ *  - The engineer-**creator** shortcut does not apply to a chained task. Its
+ *    author must not be able to jump their own hand-off order. It still
+ *    applies to chain-inert tasks, which behave exactly as they always did.
+ *
+ * Everything else — `view`, `update`, `delete`, `editAssignments`, `comment`,
+ * and `Task::scopeForUser` — is deliberately UNCHANGED by the chain. Every
+ * person in the chain must keep seeing the task at every stage, including
+ * after their own stage is done; that is how they see it as "Completed".
  */
 class TaskPolicy
 {
@@ -111,6 +133,18 @@ class TaskPolicy
         return $this->isCreator($user, $task);
     }
 
+    /**
+     * Who may move a task through its statuses.
+     *
+     * Once a task has RACI assignments it is walking the sequential chain
+     * (see TaskRaciChainService), and only the holders of the *currently
+     * active* stage may act on it — plus admins and the project's PM, who can
+     * always override. Engineers whose stage has not arrived yet, or has
+     * already finished, get a disabled dropdown and an undraggable card.
+     *
+     * A task with no assignments at all is chain-inert and keeps the old
+     * rule verbatim, so nothing about the pre-chain behaviour changes there.
+     */
     public function changeStatus(User $user, Task $task): bool
     {
         if ($user->hasExactRole('admin')) {
@@ -121,23 +155,53 @@ class TaskPolicy
             return $this->managesProject($user, $task);
         }
 
-        // Engineer: tasks they created OR any task they actively work on.
-        // "Actively" excludes the Informed role — an Informed assignee is only
-        // kept in the loop and must not be able to advance the task's status
-        // (Responsible / Accountable / Consulted may).
-        if ($this->isCreator($user, $task)) {
-            return true;
-        }
-
         $employeeId = $user->employee?->id;
         if ($employeeId === null) {
+            return $this->isCreator($user, $task);
+        }
+
+        $chain  = app(TaskRaciChainService::class);
+        $active = $chain->activeRole($task);
+
+        // --- Chain-inert task: the pre-chain rule, unchanged. ---
+        // "Actively" excludes Informed — an Informed assignee on a task with
+        // no real chain is only kept in the loop.
+        if ($active === null && ! $task->chainIsFinished()) {
+            return $this->isCreator($user, $task)
+                || $this->assignmentsOf($task)->contains(
+                    fn ($a) => $a->employee_id === $employeeId
+                            && $a->raci_role !== TaskRaciRole::Informed,
+                );
+        }
+
+        // --- Chain finished: reopening is an admin / PM decision. ---
+        if ($task->chainIsFinished()) {
             return false;
         }
 
-        return $task->assignments()
-            ->where('employee_id', $employeeId)
-            ->where('raci_role', '!=', TaskRaciRole::Informed->value)
-            ->exists();
+        // --- Chain active: the current stage's holders, and nobody else. ---
+        // Note the creator branch is deliberately absent here: an engineer who
+        // raises a task and hands the RACI to other people must not be able to
+        // short-circuit their own chain. Note also that Informed CAN act when
+        // Informed is the active stage — otherwise an R→I task could only ever
+        // be closed by an admin.
+        return $this->assignmentsOf($task)->contains(
+            fn ($a) => $a->employee_id === $employeeId && $a->raci_role === $active,
+        );
+    }
+
+    /**
+     * Prefer the eager-loaded relation. TaskResource calls `can('changeStatus')`
+     * once per row, so a fresh `->exists()` query here was a 100-query N+1 on
+     * the kanban board; TaskService::list already loads `assignments.employee.user`.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\TaskAssignment>
+     */
+    private function assignmentsOf(Task $task): Collection
+    {
+        return $task->relationLoaded('assignments')
+            ? $task->assignments
+            : $task->assignments()->get();
     }
 
     /**

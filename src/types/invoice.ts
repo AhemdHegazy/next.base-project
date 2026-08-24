@@ -119,6 +119,7 @@ export interface InvoicePayload {
   signature_html?: string | null;
   footer_html?: string | null;
   logo_path?: string | null;
+  create_draft_payment?: boolean;
 }
 
 export interface SendInvoiceEmailPayload {

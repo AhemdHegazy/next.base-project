@@ -2,12 +2,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { useTasksList } from '@/hooks/useTasks';
+import {
+  DEFAULT_TASK_SORT,
+  DEFAULT_TASK_SORT_DIRECTION,
+} from '@/utils/taskDueDateSort';
 import type { TaskListParams } from '@/types/task';
 
 interface TasksCardsProps {
   filters: TaskListParams;
   page: number;
   perPage: number;
+  sort?: string;
+  direction?: 'asc' | 'desc';
   onPageChange: (page: number) => void;
   onPerPageChange: (perPage: number) => void;
   onViewDetail: (taskId: string) => void;
@@ -17,11 +23,13 @@ export function TasksCards({
   filters,
   page,
   perPage,
+  sort = DEFAULT_TASK_SORT,
+  direction = DEFAULT_TASK_SORT_DIRECTION,
   onPageChange,
   onPerPageChange,
   onViewDetail,
 }: TasksCardsProps) {
-  const params = { ...filters, page, per_page: perPage };
+  const params = { ...filters, page, per_page: perPage, sort, direction };
   const { data, isLoading, isFetching } = useTasksList(params);
 
   return (

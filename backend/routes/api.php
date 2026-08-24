@@ -79,6 +79,8 @@ Route::prefix('v1')->group(function () {
             Route::match(['put', 'patch'], '/profile', [ProfileController::class, 'update']);
             Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar']);
             Route::delete('/profile/avatar', [ProfileController::class, 'deleteAvatar']);
+            Route::post('/profile/id-image', [ProfileController::class, 'uploadIdImage']);
+            Route::delete('/profile/id-image', [ProfileController::class, 'deleteIdImage']);
         });
         Route::post('/change-password', [ProfileController::class, 'changePassword'])
             ->middleware(['auth:api', 'throttle:10,1']);
@@ -173,6 +175,9 @@ Route::prefix('v1')->group(function () {
             // without opening the user directory. Role filter is
             // validated down to `accountant` in the controller.
             Route::get('users/options', [UserOptionController::class, 'index'])
+                ->middleware('role:admin,manager');
+
+            Route::get('projects/options', [ProjectController::class, 'options'])
                 ->middleware('role:admin,manager');
 
             Route::apiResource('projects', ProjectController::class);
@@ -453,6 +458,7 @@ Route::prefix('v1')->group(function () {
         Route::get('task-statuses', [TaskStatusController::class, 'index']);
 
         // Tasks CRUD + custom actions
+        Route::get('tasks/assignee-options', [TaskController::class, 'assigneeOptions']);
         Route::apiResource('tasks', TaskController::class)->except(['create', 'edit']);
         Route::patch('tasks/{task}/status', [TaskController::class, 'changeStatus']);
         Route::put('tasks/{task}/order', [TaskController::class, 'reorder']);

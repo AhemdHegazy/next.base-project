@@ -24,7 +24,6 @@ import { toast } from 'sonner';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { ClickableImageInput } from '@/components/common/ClickableImageInput';
 import { Button } from '@/components/ui/button';
-import { useWorkRules } from '@/hooks/useWorkRules';
 import { getInitials } from '@/utils/formatting';
 import {
   Card,
@@ -67,6 +66,7 @@ import {
   formValuesToUpdatePayload,
   type EmployeeFormValues,
 } from './employeeFormSchema';
+import { useActiveEmployeeTypesOptions } from '@/hooks/useEmployeeTypes';
 import { EMPLOYEE_DEPARTMENTS } from '@/types/employee';
 
 export default function EmployeeFormPage() {
@@ -84,9 +84,8 @@ export default function EmployeeFormPage() {
   const uploadAvatarMutation = useUploadEmployeeAvatar();
   const deleteAvatarMutation = useDeleteEmployeeAvatar();
   const positionsQuery = useActivePositionsOptions();
-  // Work rules drive the "calculate from basic salary" helper on the
-  // hourly rate field (basic_salary / days_per_month / hours_per_day).
-  const { data: workRules } = useWorkRules();
+  const employeeTypesQuery = useActiveEmployeeTypesOptions();
+  const employeeTypes = employeeTypesQuery.data?.data ?? [];
 
   // ----------------------------------------------------------------
   // Avatar — works in both create and edit modes.
@@ -199,7 +198,8 @@ export default function EmployeeFormPage() {
       full_name_ar: '',
       department: 'Engineering',
       position_id: '',
-      employment_type: 'full_time',
+      employee_type_id: '',
+      pay_scheme: undefined,
       hire_date: new Date().toISOString().slice(0, 10),
       graduation_date: '',
       basic_salary_egp: 0,
@@ -245,7 +245,8 @@ export default function EmployeeFormPage() {
         ? (existing.department as EmployeeFormValues['department'])
         : 'Engineering',
       position_id: existing.position_id ?? '',
-      employment_type: existing.employment_type,
+      employee_type_id: existing.employee_type_id ?? existing.employee_type?.id ?? '',
+      pay_scheme: (existing.employee_type?.pay_scheme as EmployeeFormValues['pay_scheme']) ?? undefined,
       hire_date: existing.hire_date ?? new Date().toISOString().slice(0, 10),
       graduation_date: existing.graduation_date ?? '',
       basic_salary_egp: existing.basic_salary_egp,
@@ -264,10 +265,21 @@ export default function EmployeeFormPage() {
   }, [isEditMode, existing, reset]);
 
   const department = watch('department');
-  const employmentType = watch('employment_type');
+  const employeeTypeId = watch('employee_type_id');
+  const payScheme = watch('pay_scheme');
   const status = watch('status');
   const accountRole = watch('account_role');
   const createAccount = watch('create_account');
+
+  useEffect(() => {
+    if (isEditMode || employeeTypes.length === 0 || employeeTypeId) return;
+    const defaultType = employeeTypes.find(t => t.code === 'full_time') ?? employeeTypes[0];
+    if (!defaultType) return;
+    setValue('employee_type_id', defaultType.id, { shouldValidate: true });
+    setValue('pay_scheme', defaultType.pay_scheme as EmployeeFormValues['pay_scheme'], {
+      shouldValidate: true,
+    });
+  }, [isEditMode, employeeTypes, employeeTypeId, setValue]);
 
   const onSubmit = handleSubmit(async values => {
     const onError = (error: unknown) => {
@@ -492,18 +504,27 @@ export default function EmployeeFormPage() {
               </Select>
             </FormField>
 
-            <FormField label="Employment type" required error={errors.employment_type?.message}>
+            <FormField label="Employment type" required error={errors.employee_type_id?.message}>
               <Select
-                value={employmentType}
-                onValueChange={value => setValue('employment_type', value as EmployeeFormValues['employment_type'], { shouldValidate: true })}
+                value={employeeTypeId || undefined}
+                onValueChange={value => {
+                  const selected = employeeTypes.find(type => type.id === value);
+                  setValue('employee_type_id', value, { shouldValidate: true });
+                  setValue('pay_scheme', selected?.pay_scheme as EmployeeFormValues['pay_scheme'], {
+                    shouldValidate: true,
+                  });
+                }}
+                disabled={employeeTypesQuery.isLoading}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Select employment type…" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="full_time">Full Time</SelectItem>
-                  <SelectItem value="part_time">Part Time</SelectItem>
-                  <SelectItem value="contract">Contract</SelectItem>
+                  {employeeTypes.map(type => (
+                    <SelectItem key={type.id} value={type.id}>
+                      {type.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </FormField>
@@ -526,61 +547,41 @@ export default function EmployeeFormPage() {
               <Input type="date" {...register('graduation_date')} />
             </FormField>
 
-            <FormField
-              label="Basic salary (EGP)"
-              required
-              error={errors.basic_salary_egp?.message}
-              hint="Stored as integer piasters internally."
-            >
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                {...register('basic_salary_egp', { valueAsNumber: true })}
-              />
-            </FormField>
+            {payScheme === 'full_time' && (
+              <FormField
+                label="Basic salary (EGP)"
+                required
+                error={errors.basic_salary_egp?.message}
+                hint="Monthly salary used for payroll proration and overtime."
+              >
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  {...register('basic_salary_egp', { valueAsNumber: true })}
+                />
+              </FormField>
+            )}
 
-            <FormField
-              label="Hourly rate (EGP)"
-              required
-              error={errors.hourly_rate_egp?.message}
-              hint={
-                workRules
-                  ? `Used by payroll OT calculation (× ${workRules.overtime_multiplier}).`
-                  : 'Used by payroll OT calculation.'
-              }
-            >
-              <div className="flex gap-2">
+            {payScheme && payScheme !== 'full_time' && (
+              <FormField
+                label="Hourly rate (EGP)"
+                required
+                error={errors.hourly_rate_egp?.message}
+                hint={
+                  payScheme === 'part_time'
+                    ? 'Used for base hours and overtime after the half-month commitment.'
+                    : 'Pure hourly pay — no overtime.'
+                }
+              >
                 <Input
                   type="number"
                   step="0.01"
                   min="0"
                   {...register('hourly_rate_egp', { valueAsNumber: true })}
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={!workRules}
-                  onClick={() => {
-                    // Suggest a rate derived from basic salary and the
-                    // current work rules. HR can override after.
-                    if (!workRules) return;
-                    const salary = watch('basic_salary_egp') || 0;
-                    const days = workRules.standard_working_days_per_month;
-                    const hours = workRules.standard_hours_per_day;
-                    if (salary <= 0 || days <= 0 || hours <= 0) return;
-                    const suggested = salary / days / hours;
-                    setValue('hourly_rate_egp', Number(suggested.toFixed(2)), {
-                      shouldDirty: true,
-                      shouldValidate: true,
-                    });
-                  }}
-                >
-                  Calculate
-                </Button>
-              </div>
-            </FormField>
+              </FormField>
+            )}
 
             <FormField label="Status" error={errors.status?.message}>
               <Select

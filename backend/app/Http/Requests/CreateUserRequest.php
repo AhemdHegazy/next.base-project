@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\PayScheme;
+use App\Models\EmployeeType;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class CreateUserRequest extends BaseFormRequest
 {
@@ -25,9 +28,10 @@ class CreateUserRequest extends BaseFormRequest
             'employee.full_name_en' => ['required_with:employee', 'string', 'max:255'],
             'employee.full_name_ar' => ['required_with:employee', 'string', 'max:255'],
             'employee.department' => ['required_with:employee', 'string', 'max:64'],
-            'employee.employment_type' => ['required_with:employee', Rule::in(['full_time', 'part_time', 'contract'])],
+            'employee.employee_type_id' => ['required_with:employee', 'uuid', 'exists:employee_types,id'],
             'employee.hire_date' => ['required_with:employee', 'date'],
-            'employee.basic_salary' => ['required_with:employee', 'integer', 'min:0'], // piasters
+            'employee.basic_salary' => ['nullable', 'integer', 'min:0'],
+            'employee.hourly_rate_piasters' => ['nullable', 'integer', 'min:0'],
             'employee.position_id' => ['sometimes', 'nullable', 'uuid', 'exists:positions,id'],
             'employee.national_id' => [
                 'sometimes',
@@ -39,5 +43,34 @@ class CreateUserRequest extends BaseFormRequest
             'employee.manager_id' => ['sometimes', 'nullable', 'uuid', 'exists:employees,id'],
             'employee.address' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v): void {
+            $typeId = $this->input('employee.employee_type_id');
+            if (! $typeId) {
+                return;
+            }
+
+            $type = EmployeeType::query()->find($typeId);
+            if (! $type) {
+                return;
+            }
+
+            $scheme = $type->pay_scheme instanceof PayScheme
+                ? $type->pay_scheme
+                : PayScheme::tryFrom($type->pay_scheme);
+
+            if ($scheme === PayScheme::FullTime) {
+                if ($this->input('employee.basic_salary') === null) {
+                    $v->errors()->add('employee.basic_salary', 'Basic salary is required for full-time employment types.');
+                }
+            } else {
+                if ($this->input('employee.hourly_rate_piasters') === null) {
+                    $v->errors()->add('employee.hourly_rate_piasters', 'Hourly rate is required for this employment type.');
+                }
+            }
+        });
     }
 }

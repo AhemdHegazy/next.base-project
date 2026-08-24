@@ -1,7 +1,21 @@
-import { AlertTriangle, Bell, CheckCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRightLeft,
+  AtSign,
+  Bell,
+  CheckCheck,
+  CheckCircle2,
+  ClipboardCheck,
+  MessageSquare,
+  UserPlus,
+  Volume2,
+  VolumeX,
+  XCircle,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import type { AppNotification } from '@/types/task';
+import type { AppNotification, TaskRaciRole } from '@/types/task';
+import { RACI_ROLE_LABELS } from '@/types/task';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -11,21 +25,55 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useUnreadNotificationCount } from '@/hooks/useNotifications';
+import {
+  useMarkAllNotificationsRead,
+  useMarkNotificationRead,
+  useNotificationFeed,
+  useUnreadNotificationCount,
+} from '@/hooks/useNotifications';
+import { useNotificationSound, useNotificationSoundPref } from '@/hooks/useNotificationSound';
 import { useAreaPath } from '@/hooks/useAreaPath';
 import { useAuth } from '@/contexts/AuthContext';
-import { formatDistanceToNow, parseISO } from 'date-fns';
+import { format, formatDistanceToNow, parseISO } from 'date-fns';
+import { formatDuration } from '@/utils/duration';
+
+/** Human label for a RACI role, tolerant of an unknown value from the API. */
+function roleLabel(role?: TaskRaciRole): string {
+  return role ? RACI_ROLE_LABELS[role] ?? role : '';
+}
+
+/**
+ * "Aug 3 – Aug 9" for a timesheet week. Falls back gracefully: the dates are
+ * plain YYYY-MM-DD strings from the API and either end may be missing.
+ */
+function weekLabel(start?: string, end?: string): string | undefined {
+  if (!start) return undefined;
+  try {
+    const from = format(parseISO(start), 'MMM d');
+    return end ? `${from} – ${format(parseISO(end), 'MMM d')}` : from;
+  } catch {
+    return end ? `${start} – ${end}` : start;
+  }
+}
 
 export function NotificationBell() {
   const navigate     = useNavigate();
-  const { area }     = useAreaPath();
+  const { area, myTimesheetsBase } = useAreaPath();
   const { user }     = useAuth();
-  const { data }     = useNotifications(1);
-  const { data: unreadCount = 0 } = useUnreadNotificationCount();
+  const { data }     = useNotificationFeed();
+  const unreadCount  = useUnreadNotificationCount();
   const markRead     = useMarkNotificationRead();
   const markAllRead  = useMarkAllNotificationsRead();
+  const { muted, setMuted } = useNotificationSoundPref();
 
   const recent = data?.data.slice(0, 5) ?? [];
+  const newestUnread = data?.data.find((n) => !n.read_at);
+
+  // Chime on arrival, plus a toast so a muted user (or one whose browser is
+  // still blocking audio) gets the same cue visually.
+  useNotificationSound(newestUnread?.id, unreadCount, muted, () => {
+    if (newestUnread) toast(describe(newestUnread).title);
+  });
 
   async function handleMarkAll() {
     try {
@@ -52,7 +100,24 @@ export function NotificationBell() {
     } else if (n.data.kind === 'leave_balance_adjusted') {
       navigate('/leave');
     } else if (n.data.task_id) {
-      navigate(area(`/tasks?task=${n.data.task_id}`));
+      // Comment and mention notifications open the task straight on its
+      // Comments tab, scrolled to the comment in question.
+      const isComment = n.data.kind === 'task_commented' || n.data.kind === 'task_mentioned';
+      const suffix = isComment && n.data.comment_id
+        ? `/tasks?task=${n.data.task_id}&tab=comments&comment=${n.data.comment_id}`
+        : `/tasks?task=${n.data.task_id}`;
+
+      navigate(tasksPath(suffix));
+    } else if (n.data.timesheet_id) {
+      // A submission goes to a reviewer, so open it in their review queue's
+      // editor; a decision goes to the sheet's owner, so open it in theirs.
+      // Both `:id/edit` routes exist for every role that can receive the
+      // matching notification.
+      navigate(
+        n.data.kind === 'timesheet_submitted'
+          ? area(`/timesheets/${n.data.timesheet_id}/edit`)
+          : `${myTimesheetsBase}/${n.data.timesheet_id}/edit`,
+      );
     }
   }
 
@@ -65,13 +130,50 @@ export function NotificationBell() {
     return user?.role === 'admin' || user?.role === 'manager' ? area(suffix) : suffix;
   }
 
+  /**
+   * Same problem as leavePath, and it mattered more here: `useAreaPath`
+   * returns '/admin' for any non-manager INCLUDING engineers, so routing task
+   * notifications through `area()` sent an engineer to /admin/tasks — a route
+   * their role cannot open. Engineers are the main audience for task
+   * notifications, so this has to pick by role too.
+   */
+  function tasksPath(suffix: string): string {
+    return user?.role === 'admin' || user?.role === 'manager' ? area(suffix) : suffix;
+  }
+
+  /** Leading icon for a notification, or null when it needs none. */
+  function iconFor(n: AppNotification) {
+    switch (n.data.kind) {
+      case 'project_hours_exceeded':
+        return <AlertTriangle className="h-3 w-3 flex-shrink-0 text-destructive" aria-hidden="true" />;
+      case 'task_assigned':
+        return <UserPlus className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden="true" />;
+      case 'task_handed_off':
+        return <ArrowRightLeft className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden="true" />;
+      case 'task_chain_completed':
+        return <CheckCircle2 className="h-3 w-3 flex-shrink-0 text-emerald-600" aria-hidden="true" />;
+      case 'task_commented':
+        return <MessageSquare className="h-3 w-3 flex-shrink-0 text-muted-foreground" aria-hidden="true" />;
+      case 'task_mentioned':
+        return <AtSign className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden="true" />;
+      case 'timesheet_submitted':
+        return <ClipboardCheck className="h-3 w-3 flex-shrink-0 text-primary" aria-hidden="true" />;
+      case 'timesheet_approved':
+        return <CheckCircle2 className="h-3 w-3 flex-shrink-0 text-emerald-600" aria-hidden="true" />;
+      case 'timesheet_rejected':
+        return <XCircle className="h-3 w-3 flex-shrink-0 text-destructive" aria-hidden="true" />;
+      default:
+        return null;
+    }
+  }
+
   /** Title + subtitle copy for one notification, keyed by its kind. */
   function describe(n: AppNotification): { title: string; subtitle?: string } {
     if (n.data.kind === 'project_hours_exceeded') {
-      const over = typeof n.data.over_by === 'number' ? n.data.over_by.toFixed(1) : null;
+      const over = typeof n.data.over_by === 'number' ? formatDuration(n.data.over_by) : null;
       return {
         title: `${n.data.project_code ?? n.data.project_name ?? 'Project'} over estimated hours`,
-        subtitle: over ? `Over by ${over}h` : n.data.project_name ?? undefined,
+        subtitle: over ? `Over by ${over}` : n.data.project_name ?? undefined,
       };
     }
     if (n.data.kind?.startsWith('leave_')) {
@@ -107,6 +209,67 @@ export function NotificationBell() {
           return { title: 'Leave update', subtitle: range };
       }
     }
+
+    if (n.data.kind?.startsWith('timesheet_')) {
+      const week = weekLabel(n.data.week_start_date, n.data.week_end_date);
+      const hours = typeof n.data.total_hours === 'number' ? formatDuration(n.data.total_hours) : null;
+
+      switch (n.data.kind) {
+        case 'timesheet_submitted':
+          return {
+            title: `${n.data.employee_name ?? 'An employee'} submitted a timesheet`,
+            subtitle: [week, hours].filter(Boolean).join(' · ') || undefined,
+          };
+        case 'timesheet_approved':
+          return {
+            title: `Your timesheet was approved`,
+            subtitle: [week, n.data.approver_name ? `by ${n.data.approver_name}` : null]
+              .filter(Boolean).join(' · ') || undefined,
+          };
+        case 'timesheet_rejected':
+          return {
+            title: 'Your timesheet was sent back',
+            // The reason is the whole point — being told "rejected" without
+            // being told why gives the engineer nothing to act on.
+            subtitle: n.data.rejection_reason ?? week,
+          };
+      }
+    }
+
+    const task = n.data.task_title ?? 'a task';
+
+    switch (n.data.kind) {
+      case 'task_assigned':
+        return {
+          title: `New task: ${task}`,
+          subtitle: [roleLabel(n.data.raci_role), n.data.project_name].filter(Boolean).join(' · ') || undefined,
+        };
+      case 'task_handed_off': {
+        const from = n.data.from_raci_role ? ` (after ${roleLabel(n.data.from_raci_role)})` : '';
+        return {
+          title: `Your turn: ${task}`,
+          subtitle: `Now with ${roleLabel(n.data.raci_role)}${from}`,
+        };
+      }
+      case 'task_chain_completed':
+        return {
+          title: `Task completed: ${task}`,
+          subtitle: n.data.completed_by ? `Finished by ${n.data.completed_by}` : n.data.project_name ?? undefined,
+        };
+      case 'task_commented':
+        return {
+          title: `${n.data.author_name ?? 'Someone'} commented on ${task}`,
+          subtitle: n.data.comment_excerpt ?? n.data.project_name ?? undefined,
+        };
+      case 'task_mentioned':
+        return {
+          title: `${n.data.author_name ?? 'Someone'} mentioned you on ${task}`,
+          subtitle: n.data.comment_excerpt ?? n.data.project_name ?? undefined,
+        };
+    }
+
+    // Notification rows written before `kind` existed carry no discriminator.
+    // Keep this fallback so the history in the table still renders.
     return {
       title: n.data.task_title ?? 'Notification',
       subtitle: n.data.project_name ?? undefined,
@@ -131,18 +294,34 @@ export function NotificationBell() {
           <DropdownMenuLabel className="p-0 text-sm font-semibold">
             Notifications
           </DropdownMenuLabel>
-          {unreadCount > 0 && (
+          <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-2 text-xs"
-              onClick={handleMarkAll}
-              disabled={markAllRead.isPending}
+              className="h-6 w-6 p-0"
+              onClick={(e) => {
+                // Keep the dropdown open — muting is a setting, not a navigation.
+                e.preventDefault();
+                setMuted(!muted);
+              }}
+              title={muted ? 'Unmute notification sound' : 'Mute notification sound'}
+              aria-label={muted ? 'Unmute notification sound' : 'Mute notification sound'}
             >
-              <CheckCheck className="h-3.5 w-3.5 mr-1" />
-              Mark all read
+              {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </Button>
-          )}
+            {unreadCount > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-xs"
+                onClick={handleMarkAll}
+                disabled={markAllRead.isPending}
+              >
+                <CheckCheck className="h-3.5 w-3.5 mr-1" />
+                Mark all read
+              </Button>
+            )}
+          </div>
         </div>
 
         <DropdownMenuSeparator />
@@ -154,7 +333,7 @@ export function NotificationBell() {
         ) : (
           recent.map((n) => {
             const { title, subtitle } = describe(n);
-            const isBudget = n.data.kind === 'project_hours_exceeded';
+            const icon = iconFor(n);
             return (
               <DropdownMenuItem
                 key={n.id}
@@ -163,7 +342,7 @@ export function NotificationBell() {
               >
                 <div className="flex items-start justify-between w-full gap-2">
                   <span className="text-xs font-medium leading-snug line-clamp-2 flex items-center gap-1">
-                    {isBudget && <AlertTriangle className="h-3 w-3 flex-shrink-0 text-destructive" aria-hidden="true" />}
+                    {icon}
                     {title}
                   </span>
                   {!n.read_at && (
@@ -171,7 +350,7 @@ export function NotificationBell() {
                   )}
                 </div>
                 {subtitle && (
-                  <span className="text-xs text-muted-foreground">{subtitle}</span>
+                  <span className="text-xs text-muted-foreground line-clamp-2">{subtitle}</span>
                 )}
                 <span className="text-xs text-muted-foreground mt-0.5">
                   {formatDistanceToNow(parseISO(n.created_at), { addSuffix: true })}

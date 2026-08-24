@@ -26,6 +26,30 @@ export async function getProjectKinds(
   );
 }
 
+const PROJECT_KINDS_MAX_PER_PAGE = 100;
+
+/**
+ * Fetch every sector by paging through `/project-kinds`. Report
+ * filter dropdowns need the full catalog.
+ */
+export async function getAllProjectKinds(
+  params: ProjectKindListParams = {},
+): Promise<ProjectKind[]> {
+  const first = await getProjectKinds({ ...params, page: 1, per_page: PROJECT_KINDS_MAX_PER_PAGE });
+  const lastPage = first.meta.last_page ?? 1;
+  if (lastPage <= 1) {
+    return first.data;
+  }
+
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, i) =>
+      getProjectKinds({ ...params, page: i + 2, per_page: PROJECT_KINDS_MAX_PER_PAGE }),
+    ),
+  );
+
+  return [first.data, ...rest.map(r => r.data)].flat();
+}
+
 export async function getProjectKind(id: string): Promise<ProjectKind> {
   return await laravelGet<ProjectKind>(`/project-kinds/${id}`);
 }

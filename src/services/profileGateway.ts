@@ -18,6 +18,7 @@ import {
   laravelUpload,
 } from '@/integrations/laravel/client';
 import type { LaravelUser } from '@/services/authService';
+import type { Employee } from '@/types/employee';
 
 /**
  * Personal fields a user may change on their own profile. Employment /
@@ -65,6 +66,34 @@ export async function uploadMyAvatar(file: File): Promise<LaravelUser> {
 export async function deleteMyAvatar(): Promise<LaravelUser> {
   const { user } = await laravelDelete<{ user: LaravelUser }>('/auth/profile/avatar');
   return user;
+}
+
+export type ProfileIdImageSide = 'front' | 'back';
+
+/**
+ * POST /api/v1/auth/profile/id-image — upload or replace the caller's own
+ * national-ID card image. Requires a linked employee record.
+ */
+export async function uploadMyIdImage(
+  side: ProfileIdImageSide,
+  file: File,
+): Promise<Employee> {
+  const formData = new FormData();
+  formData.append('side', side);
+  formData.append('image', file);
+  const { employee } = await laravelUpload<{ employee: Employee }>(
+    '/auth/profile/id-image',
+    formData,
+  );
+  return employee;
+}
+
+/** DELETE /api/v1/auth/profile/id-image?side=… */
+export async function deleteMyIdImage(side: ProfileIdImageSide): Promise<Employee> {
+  const { employee } = await laravelDelete<{ employee: Employee }>(
+    `/auth/profile/id-image?side=${side}`,
+  );
+  return employee;
 }
 
 /**

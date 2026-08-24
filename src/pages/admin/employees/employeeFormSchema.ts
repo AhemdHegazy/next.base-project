@@ -1,18 +1,11 @@
 /**
  * Zod schema for the employee create / edit form.
- *
- * Mirrors `StoreEmployeeRequest` on the backend so the user sees the
- * same validation messages locally before the request is even sent.
- *
- * Money is captured as **EGP (number with two decimals)** in the form
- * and converted to **piasters (integer)** at submit time — never store
- * EGP in the API payload.
  */
 
 import { z } from 'zod';
 import { EMPLOYEE_DEPARTMENTS } from '@/types/employee';
 
-const employmentTypes = ['full_time', 'part_time', 'contract'] as const;
+const paySchemes = ['full_time', 'part_time', 'freelance'] as const;
 const employeeStatuses = ['active', 'inactive', 'terminated'] as const;
 const accountRoles = ['user', 'manager', 'admin', 'accountant'] as const;
 
@@ -25,8 +18,6 @@ export const employeeFormSchema = z
     department: z.enum(EMPLOYEE_DEPARTMENTS, {
       errorMap: () => ({ message: 'Pick a department.' }),
     }),
-    // Position is now a FK to the `positions` reference table.
-    // Empty string = "not set" (nullable on the backend).
     position_id: z
       .string()
       .trim()
@@ -37,9 +28,14 @@ export const employeeFormSchema = z
       .optional()
       .or(z.literal('')),
 
-    employment_type: z.enum(employmentTypes, {
-      errorMap: () => ({ message: 'Pick an employment type.' }),
-    }),
+    employee_type_id: z
+      .string()
+      .trim()
+      .min(1, 'Pick an employment type.')
+      .uuid('Pick an employment type.'),
+
+    /** Derived from the selected employment type — drives conditional fields. */
+    pay_scheme: z.enum(paySchemes).optional(),
 
     hire_date: z
       .string()
@@ -52,21 +48,10 @@ export const employeeFormSchema = z
       .optional()
       .or(z.literal('')),
 
-    /**
-     * Captured in EGP. Decimal values are allowed (e.g. 12,500.50).
-     * Converted to integer piasters at submit time.
-     */
     basic_salary_egp: z
       .number({ invalid_type_error: 'Basic salary must be a number.' })
       .nonnegative('Basic salary cannot be negative.'),
 
-    /**
-     * Per-employee hourly rate in EGP. Option B: HR enters this
-     * directly, it is not derived from basic salary on save. The
-     * form offers a helper button that *suggests* a value computed
-     * from the current work rules (basic_salary / days / hours),
-     * but the stored value is always what the user typed.
-     */
     hourly_rate_egp: z
       .number({ invalid_type_error: 'Hourly rate must be a number.' })
       .nonnegative('Hourly rate cannot be negative.'),
@@ -76,12 +61,9 @@ export const employeeFormSchema = z
     national_id: z.string().trim().max(32).optional().or(z.literal('')),
 
     status: z.enum(employeeStatuses).optional(),
-
     manager_id: z.string().uuid().optional().or(z.literal('')),
-
     notes: z.string().optional().or(z.literal('')),
 
-    /** Optional account block — only used in create mode. */
     create_account: z.boolean().default(false),
     account_email: z.string().trim().email('Invalid email').optional().or(z.literal('')),
     account_role: z.enum(accountRoles).optional(),
@@ -93,6 +75,22 @@ export const employeeFormSchema = z
       .or(z.literal('')),
   })
   .superRefine((data, ctx) => {
+    if (data.pay_scheme === 'full_time' && data.basic_salary_egp <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['basic_salary_egp'],
+        message: 'Basic salary is required for full-time employees.',
+      });
+    }
+
+    if (data.pay_scheme && data.pay_scheme !== 'full_time' && data.hourly_rate_egp <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['hourly_rate_egp'],
+        message: 'Hourly rate is required for this employment type.',
+      });
+    }
+
     if (!data.create_account) return;
 
     if (!data.account_email) {
@@ -113,14 +111,6 @@ export const employeeFormSchema = z
 
 export type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
 
-/**
- * Convert form values into the payload the API expects.
- *
- * Handles:
- *  - EGP → integer piasters
- *  - empty strings → null for nullable fields
- *  - the optional `account` block (only when `create_account` is true)
- */
 export function formValuesToCreatePayload(values: EmployeeFormValues) {
   const base = {
     employee_code: values.employee_code || undefined,
@@ -128,7 +118,7 @@ export function formValuesToCreatePayload(values: EmployeeFormValues) {
     full_name_ar: values.full_name_ar,
     department: values.department,
     position_id: values.position_id || null,
-    employment_type: values.employment_type,
+    employee_type_id: values.employee_type_id,
     hire_date: values.hire_date,
     graduation_date: values.graduation_date || null,
     basic_salary: Math.round(values.basic_salary_egp * 100),
@@ -155,10 +145,8 @@ export function formValuesToCreatePayload(values: EmployeeFormValues) {
   };
 }
 
-/** Same conversion for the update endpoint — strips the account block. */
 export function formValuesToUpdatePayload(values: EmployeeFormValues) {
   const payload = formValuesToCreatePayload(values);
-  // Remove `account` if it crept in — updates use a dedicated endpoint.
   if ('account' in payload) {
     const { account: _account, ...rest } = payload;
     return rest;

@@ -1,19 +1,21 @@
-import { Paperclip, MessageSquare, Calendar, Users, UserCog } from 'lucide-react';
+import { Paperclip, MessageSquare, Users, UserCog } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
 import { TaskStatusBadge } from './TaskStatusBadge';
+import { TaskDueDateLine } from './TaskDueDateLine';
+import { stageChipLabel, viewerStatus } from './viewerStatus';
 import { hasIncompleteTaskData, isAssignedToMe, myRaciLabel, projectManagerNames, responsibleNames } from './raci';
 import type { Task } from '@/types/task';
-import { format, parseISO } from 'date-fns';
-
 interface TaskCardProps {
   task: Task;
   onClick?: () => void;
+  /** In kanban columns the header already encodes status — skip the card stripe. */
+  variant?: 'default' | 'board';
 }
 
-export function TaskCard({ task, onClick }: TaskCardProps) {
+export function TaskCard({ task, onClick, variant = 'default' }: TaskCardProps) {
   const { user } = useAuth();
   const managers = projectManagerNames(task, 1);
   const responsible = responsibleNames(task, 1);
@@ -22,16 +24,23 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
 
   const mine = isAssignedToMe(task, user?.employee_id);
   const myRoles = mine ? myRaciLabel(task, user?.employee_id) : '';
+  const boardMode = variant === 'board';
+  const statusColor = task.status?.color;
 
   return (
     <Card
       className={cn(
-        'cursor-pointer hover:shadow-md transition-all duration-1500 border hover:border-primary/30 overflow-hidden',
-        // RACI needs-action: static accent ring (kept under reduced motion)
-        // plus an expanding ping that motion-reduce users never see.
-        mine && 'ring-2 ring-accent ring-offset-1 animate-raci-pulse motion-reduce:animate-none',
+        'cursor-pointer overflow-hidden border-border/60 bg-card shadow-sm',
+        'transition-shadow duration-200 hover:border-border hover:shadow-md',
+        mine && 'bg-accent/[0.035]',
+        !boardMode && statusColor && !mine && 'border-l-[3px]',
+        !boardMode && mine && 'border-l-[3px] border-l-accent',
       )}
-      style={task.status ? { borderLeft: `3px solid ${task.status.color}` } : undefined}
+      style={
+        !boardMode && statusColor && !mine
+          ? { borderLeftColor: statusColor }
+          : undefined
+      }
       onClick={onClick}
     >
       <CardContent className="p-4 space-y-3">
@@ -44,6 +53,24 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
             Assigned to you{myRoles && ` · ${myRoles}`}
           </Badge>
         )}
+        {/* Where the RACI chain currently stands for THIS viewer: whether it
+            is their move, still upstream, or already signed off by them. */}
+        {stageChipLabel(task) && (
+          <Badge
+            variant="outline"
+            className={
+              'ml-1 text-[10px] font-medium px-1.5 py-0 h-5 ' +
+              (task.my_stage_state === 'active'
+                ? 'border-primary text-primary'
+                : 'border-muted-foreground/40 text-muted-foreground')
+            }
+          >
+            {stageChipLabel(task)}
+            {task.my_stage_state === 'pending' && task.current_raci_role
+              ? ` · after ${task.current_raci_role}`
+              : ''}
+          </Badge>
+        )}
         {hasIncompleteTaskData(task) && (
           <Badge variant="destructive" className="text-[10px] font-medium px-1.5 py-0 h-5">
             Incomplete task data
@@ -51,7 +78,7 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
         )}
         <div className="flex items-start justify-between gap-2">
           <p className="text-sm font-medium leading-snug line-clamp-2 flex-1">{task.title}</p>
-          {task.status && <TaskStatusBadge status={task.status} size="sm" />}
+          {viewerStatus(task) && <TaskStatusBadge status={viewerStatus(task)!} size="sm" />}
         </div>
 
         {task.description && (
@@ -74,12 +101,8 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
         )}
 
         {task.due_date && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Calendar className="h-3 w-3" />
-            <span>Due {format(parseISO(task.due_date), 'MMM d, yyyy')}</span>
-          </div>
+          <TaskDueDateLine dueDate={task.due_date} status={task.status} />
         )}
-
         {managers.shown.length > 0 && (
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <UserCog className="h-3 w-3" />

@@ -51,6 +51,7 @@ import { LEAVE_ENABLED } from '@/config/comingSoon';
 interface AdminLayoutProps {
   children: ReactNode;
   title?: string;
+  description?: string;
 }
 
 // Main navigation items.
@@ -218,13 +219,17 @@ const mainNavItems: MainNavEntry[] = [
   // { kind: 'leaf', icon: BookOpen, label: 'Docs', path: '/docs', section: 'system' },
 ];
 
-export function AdminLayout({ children, title }: AdminLayoutProps) {
+export function AdminLayout({ children, title, description }: AdminLayoutProps) {
   const { user } = useAuth();
 
   // Managers get their own dedicated rail. Every `/admin/*` page wraps
   // itself in <AdminLayout>, so this single delegation covers them all.
   if (user?.role === 'manager') {
-    return <ManagerLayout title={title}>{children}</ManagerLayout>;
+    return (
+      <ManagerLayout title={title} description={description}>
+        {children}
+      </ManagerLayout>
+    );
   }
 
   return (
@@ -233,6 +238,7 @@ export function AdminLayout({ children, title }: AdminLayoutProps) {
       brandAlt="Rigid ERP Admin"
       footerText="Rigid ERP Admin"
       title={title}
+      description={description}
     >
       {children}
     </ManagementShell>

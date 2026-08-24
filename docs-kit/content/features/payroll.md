@@ -67,7 +67,11 @@ roles: [admin, accountant]
 
 # Payroll
 
-Payroll is generated monthly from **approved timesheets**: basic + overtime. All amounts are in EGP.
+Payroll is generated for each **full calendar month** (1st through last day) from **approved
+timesheets**. Each employee has a **monthly hour commitment** (working days in that month × standard
+hours per day, reduced by approved paid leave). Hours beyond that commitment are **overtime** at the
+multiplier from **Work Rules**. Employment types (Full time / Part time / Freelance) control whether
+pay is a monthly salary or hourly. All amounts are in EGP.
 
 ## Payroll periods
 

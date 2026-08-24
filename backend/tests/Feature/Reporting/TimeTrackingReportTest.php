@@ -122,6 +122,8 @@ class TimeTrackingReportTest extends TestCase
                     'distinct_projects',
                     'distinct_employees',
                 ],
+                'active_projects',
+                'active_employees',
                 'by_client',
                 'by_project',
                 'by_sector',
@@ -131,18 +133,29 @@ class TimeTrackingReportTest extends TestCase
         ]);
 
         $kpis = $response->json('data.kpis');
-        // 8 + 7.5 + 4 + 6 = 25.5 regular hours from approved timesheets only.
-        $this->assertEquals(25.5, $kpis['total_hours']);
-        $this->assertEquals(3.0, $kpis['overtime_hours']);
+        // Logged hours include stored regular + overtime columns (28.5 total).
+        $this->assertEquals(28.5, $kpis['total_hours']);
+        // Monthly classifier: all hours sit under April commitment → 0 OT.
+        $this->assertEquals(0.0, $kpis['overtime_hours']);
         $this->assertEquals(2, $kpis['distinct_projects']);
         $this->assertEquals(2, $kpis['distinct_employees']);
+
+        $this->assertEqualsCanonicalizing(
+            [
+                '26-BLD1 — Acme HQ Tower',
+                '26-IND2 — Globex Plant',
+            ],
+            array_column($response->json('data.active_projects'), 'label'),
+        );
+        $this->assertCount(2, $response->json('data.active_employees'));
+        $this->assertNotEmpty($response->json('data.active_employees.0.label'));
 
         // Acme should be the bigger client (15.5h on alpha vs 10h on beta).
         $byClient = collect($response->json('data.by_client'));
         $acmeRow = $byClient->firstWhere('client_name', 'Acme Corp');
         $globexRow = $byClient->firstWhere('client_name', 'Globex');
-        $this->assertEquals(15.5, $acmeRow['hours']);
-        $this->assertEquals(10.0, $globexRow['hours']);
+        $this->assertEquals(16.5, $acmeRow['hours']);
+        $this->assertEquals(12.0, $globexRow['hours']);
     }
 
     public function test_engineer_role_is_forbidden(): void
@@ -188,9 +201,9 @@ class TimeTrackingReportTest extends TestCase
 
         $response->assertStatus(200);
         $kpis = $response->json('data.kpis');
-        // Only alpha project should remain — 8 + 7.5 = 15.5 regular, 1.0 overtime.
-        $this->assertEquals(15.5, $kpis['total_hours']);
-        $this->assertEquals(1.0, $kpis['overtime_hours']);
+        // Only alpha project — 8 + 1 + 7.5 = 16.5 logged hours; monthly OT = 0.
+        $this->assertEquals(16.5, $kpis['total_hours']);
+        $this->assertEquals(0.0, $kpis['overtime_hours']);
         $this->assertEquals(1, $kpis['distinct_projects']);
     }
 

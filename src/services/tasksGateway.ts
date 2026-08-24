@@ -8,6 +8,10 @@ import {
   laravelUpload,
   type LaravelPaginated,
 } from '@/integrations/laravel/client';
+import {
+  DEFAULT_TASK_SORT,
+  DEFAULT_TASK_SORT_DIRECTION,
+} from '@/utils/taskDueDateSort';
 import type {
   Task,
   TaskAttachment,
@@ -21,6 +25,7 @@ import type {
   AppNotification,
   NotificationListResponse,
 } from '@/types/task';
+import type { EmployeeOption } from '@/types/employee';
 
 // ── Task Statuses ──────────────────────────────────────────────────────────────
 
@@ -34,13 +39,29 @@ export async function createTaskStatus(payload: {
   order?: number;
   is_default?: boolean;
   is_terminal?: boolean;
+  requires_responsible?: boolean;
+  requires_accountable?: boolean;
+  requires_consulted?: boolean;
+  requires_informed?: boolean;
+  requires_due_date?: boolean;
 }): Promise<TaskStatus> {
   return laravelPost<TaskStatus>('/admin/task-statuses', payload);
 }
 
 export async function updateTaskStatus(
   id: string,
-  payload: Partial<{ name: string; color: string; order: number; is_default: boolean; is_terminal: boolean }>,
+  payload: Partial<{
+    name: string;
+    color: string;
+    order: number;
+    is_default: boolean;
+    is_terminal: boolean;
+    requires_responsible: boolean;
+    requires_accountable: boolean;
+    requires_consulted: boolean;
+    requires_informed: boolean;
+    requires_due_date: boolean;
+  }>,
 ): Promise<TaskStatus> {
   return laravelPut<TaskStatus>(`/admin/task-statuses/${id}`, payload);
 }
@@ -55,19 +76,50 @@ export async function reorderTaskStatuses(ids: string[]): Promise<void> {
 
 // ── Tasks ──────────────────────────────────────────────────────────────────────
 
+/** API hard cap on `per_page` (see ListTasksRequest `max:100`). */
+const TASKS_MAX_PER_PAGE = 100;
+
+function withDefaultTaskSort(params: TaskListParams): TaskListParams {
+  return {
+    ...params,
+    sort: params.sort ?? DEFAULT_TASK_SORT,
+    direction: params.direction ?? DEFAULT_TASK_SORT_DIRECTION,
+  };
+}
+
+/** Never send `per_page` above the API max — oversized values 422. */
+function clampTaskListParams(params: TaskListParams): TaskListParams {
+  if (params.per_page === undefined) {
+    return params;
+  }
+
+  return {
+    ...params,
+    per_page: Math.min(Math.max(params.per_page, 1), TASKS_MAX_PER_PAGE),
+  };
+}
+
 export async function getTasks(params: TaskListParams = {}): Promise<TaskListResponse> {
-  return laravelGetPaginated<Task>('/tasks', params);
+  return laravelGetPaginated<Task>(
+    '/tasks',
+    withDefaultTaskSort(clampTaskListParams(params)),
+  );
+}
+
+/** Distinct managers + engineers on visible tasks — task filter assignee picker. */
+export async function getTaskAssigneeOptions(): Promise<EmployeeOption[]> {
+  return laravelGet<EmployeeOption[]>('/tasks/assignee-options');
 }
 
 export async function getProjectTasks(
   projectId: string,
   params: TaskListParams = {},
 ): Promise<TaskListResponse> {
-  return laravelGetPaginated<Task>(`/projects/${projectId}/tasks`, params);
+  return laravelGetPaginated<Task>(
+    `/projects/${projectId}/tasks`,
+    withDefaultTaskSort(clampTaskListParams(params)),
+  );
 }
-
-/** API hard cap on `per_page` (see ListTasksRequest `max:100`). */
-const TASKS_MAX_PER_PAGE = 100;
 
 /**
  * Fetch EVERY task matching `params` by paging through the list at the

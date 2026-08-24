@@ -80,6 +80,33 @@ export class LaravelApiError extends Error {
   }
 }
 
+/**
+ * 422 bodies from this API use the `{ success, error: { details } }` envelope.
+ * A few older callers (and Laravel's default renderer) use `{ message, errors }`.
+ * Prefer envelope details so field-level messages survive to the form.
+ */
+function laravelValidationError(status: number, body: unknown): LaravelApiError {
+  const rec = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const envelope = rec.error as { code?: string; message?: string; details?: unknown } | undefined;
+  const details =
+    envelope?.details && typeof envelope.details === 'object'
+      ? envelope.details
+      : rec.errors && typeof rec.errors === 'object'
+        ? rec.errors
+        : undefined;
+  const message =
+    (typeof envelope?.message === 'string' && envelope.message) ||
+    (typeof rec.message === 'string' && rec.message) ||
+    'Validation failed';
+
+  return new LaravelApiError(
+    envelope?.code || 'VALIDATION_ERROR',
+    message,
+    status,
+    details,
+  );
+}
+
 async function parseLaravelJson<T>(response: Response): Promise<LaravelApiResponse<T> | null> {
   if (response.status === 204 || response.status === 205) {
     return null;
@@ -243,13 +270,7 @@ export async function laravelGetPaginated<T = unknown, M = Record<string, never>
     clearTimeout(timeoutId);
 
     if (response.status === 422) {
-      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
-      throw new LaravelApiError(
-        'VALIDATION_ERROR',
-        validationData.message || 'Validation failed',
-        response.status,
-        validationData.errors
-      );
+      throw laravelValidationError(response.status, await response.json());
     }
 
     const envelope: LaravelApiResponse<T[]> = await response.json();
@@ -348,13 +369,7 @@ export async function laravelGet<T = unknown>(
     clearTimeout(timeoutId);
 
     if (response.status === 422) {
-      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
-      throw new LaravelApiError(
-        'VALIDATION_ERROR',
-        validationData.message || 'Validation failed',
-        response.status,
-        validationData.errors
-      );
+      throw laravelValidationError(response.status, await response.json());
     }
 
     const data = await parseLaravelJson<T>(response);
@@ -447,13 +462,7 @@ export async function laravelPost<T = unknown>(
     clearTimeout(timeoutId);
 
     if (response.status === 422) {
-      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
-      throw new LaravelApiError(
-        'VALIDATION_ERROR',
-        validationData.message || 'Validation failed',
-        response.status,
-        validationData.errors
-      );
+      throw laravelValidationError(response.status, await response.json());
     }
 
     const data = await parseLaravelJson<T>(response);
@@ -557,16 +566,7 @@ export async function laravelUpload<T = unknown>(
     clearTimeout(timeoutId);
 
     if (response.status === 422) {
-      const validationData = (await response.json()) as {
-        message: string;
-        errors: Record<string, string[]>;
-      };
-      throw new LaravelApiError(
-        'VALIDATION_ERROR',
-        validationData.message || 'Validation failed',
-        response.status,
-        validationData.errors,
-      );
+      throw laravelValidationError(response.status, await response.json());
     }
 
     const data: LaravelApiResponse<T> = await response.json();
@@ -644,13 +644,7 @@ export async function laravelPut<T = unknown>(
     clearTimeout(timeoutId);
 
     if (response.status === 422) {
-      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
-      throw new LaravelApiError(
-        'VALIDATION_ERROR',
-        validationData.message || 'Validation failed',
-        response.status,
-        validationData.errors
-      );
+      throw laravelValidationError(response.status, await response.json());
     }
 
     const data = await parseLaravelJson<T>(response);
@@ -741,13 +735,7 @@ export async function laravelDelete<T = unknown>(
     clearTimeout(timeoutId);
 
     if (response.status === 422) {
-      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
-      throw new LaravelApiError(
-        'VALIDATION_ERROR',
-        validationData.message || 'Validation failed',
-        response.status,
-        validationData.errors
-      );
+      throw laravelValidationError(response.status, await response.json());
     }
 
     const data = await parseLaravelJson<T>(response);
@@ -840,13 +828,7 @@ export async function laravelPatch<T = unknown>(
     clearTimeout(timeoutId);
 
     if (response.status === 422) {
-      const validationData = await response.json() as { message: string; errors: Record<string, string[]> };
-      throw new LaravelApiError(
-        'VALIDATION_ERROR',
-        validationData.message || 'Validation failed',
-        response.status,
-        validationData.errors
-      );
+      throw laravelValidationError(response.status, await response.json());
     }
 
     const data: LaravelApiResponse<T> = await response.json();

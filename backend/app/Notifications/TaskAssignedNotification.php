@@ -4,13 +4,23 @@ namespace App\Notifications;
 
 use App\Enums\TaskRaciRole;
 use App\Models\Task;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use App\Notifications\Concerns\TaskPayload;
 use Illuminate\Notifications\Notification;
 
-class TaskAssignedNotification extends Notification implements ShouldQueue
+/**
+ * "You have a new task" — sent to the holders of the FIRST populated role in
+ * the RACI chain when a task is created, and to anyone later added straight
+ * into the currently-active role.
+ *
+ * Deliberately NOT ShouldQueue: via() is database-only, so the whole job is
+ * one row insert — queueing it costs more than doing it inline, and with
+ * QUEUE_CONNECTION=database it would never arrive at all unless a worker
+ * happens to be running. Dispatched via DB::afterCommit() by the caller.
+ * Re-add ShouldQueue if a mail or broadcast channel is ever added to via().
+ */
+class TaskAssignedNotification extends Notification
 {
-    use Queueable;
+    use TaskPayload;
 
     public function __construct(
         private readonly Task $task,
@@ -24,13 +34,10 @@ class TaskAssignedNotification extends Notification implements ShouldQueue
 
     public function toDatabase(object $notifiable): array
     {
-        return [
-            'task_id'      => $this->task->id,
-            'task_title'   => $this->task->title,
-            'project_id'   => $this->task->project_id,
-            'project_name' => $this->task->project?->name,
-            'raci_role'    => $this->raciRole->value,
-            'due_date'     => $this->task->due_date?->toDateString(),
+        return $this->taskPayload($this->task) + [
+            'kind'      => 'task_assigned',
+            'raci_role' => $this->raciRole->value,
+            'due_date'  => $this->task->due_date?->toDateString(),
         ];
     }
 }

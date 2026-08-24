@@ -2,25 +2,34 @@
 
 namespace App\Services;
 
+use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\TaskStatus;
 use App\Models\User;
-use App\Notifications\TaskAssignedNotification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class TaskService
 {
+    public function __construct(
+        private readonly TaskRaciChainService $chain,
+    ) {}
+
     public function list(User $user, array $filters = []): LengthAwarePaginator
     {
         $perPage = min((int) ($filters['per_page'] ?? 25), 100);
 
         $query = Task::query()
-            ->with(['status', 'reporter', 'assignments.employee', 'project.client', 'project.projectManager', 'project.managers'])
+            // `assignments.employee.user` (not just `.employee`): the chain
+            // needs to know which holders can actually log in, and the
+            // per-viewer status fields on TaskResource would otherwise go
+            // N+1 across every card on the board.
+            ->with(['status', 'reporter', 'assignments.employee.user', 'project.client', 'project.projectManager', 'project.managers'])
             ->withCount(['attachments', 'comments'])
             ->withSum('timeAllocations as logged_hours', 'hours');
 
@@ -47,6 +56,10 @@ class TaskService
             $query->whereHas('project', fn ($q) => $q->whereIn('client_id', $clientIds));
         }
 
+        // Status filtering stays on the task's REAL status. The per-viewer
+        // status (TaskResource::viewer_status) is a render-time concern only —
+        // making it filterable would mean every list query had to know who is
+        // asking, and "status" would stop meaning one thing server-side.
         if (!empty($filters['status_id'])) {
             $query->where('task_status_id', $filters['status_id']);
         }
@@ -85,11 +98,38 @@ class TaskService
             $query->whereDate('due_date', '<=', $filters['due_to']);
         }
 
-        $allowedSorts = ['title', 'created_at', 'due_date', 'order'];
-        $sort         = in_array($filters['sort'] ?? null, $allowedSorts) ? $filters['sort'] : 'created_at';
-        $direction    = ($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        if (!empty($filters['overdue'])) {
+            $today = now()->toDateString();
 
-        $query->orderBy($sort, $direction);
+            if ($filters['overdue'] === 'only') {
+                $query->whereNotNull('due_date')
+                    ->whereDate('due_date', '<=', $today)
+                    ->whereHas('status', fn ($q) => $q->where('is_terminal', false));
+            } elseif ($filters['overdue'] === 'exclude') {
+                $query->where(function ($q) use ($today): void {
+                    $q->whereNull('due_date')
+                        ->orWhereDate('due_date', '>', $today)
+                        ->orWhereHas('status', fn ($s) => $s->where('is_terminal', true));
+                });
+            }
+        }
+
+        $allowedSorts = ['title', 'created_at', 'due_date', 'order'];
+        $sort         = in_array($filters['sort'] ?? null, $allowedSorts, true) ? $filters['sort'] : 'due_date';
+        $direction    = array_key_exists('direction', $filters)
+            ? (($filters['direction'] ?? 'asc') === 'desc' ? 'desc' : 'asc')
+            : ($sort === 'created_at' ? 'desc' : 'asc');
+
+        if ($sort === 'due_date') {
+            // Soonest first; undated tasks sink to the bottom. `order` is the
+            // kanban drag rank and only breaks ties (same / missing due date).
+            $query->orderByRaw('due_date IS NULL')
+                ->orderBy('due_date', $direction)
+                ->orderBy('order')
+                ->orderBy('id');
+        } else {
+            $query->orderBy($sort, $direction);
+        }
 
         return $query->paginate($perPage, ['*'], 'page', $filters['page'] ?? 1);
     }
@@ -99,6 +139,31 @@ class TaskService
         $filters['project_id'] = $projectId;
 
         return $this->list($user, $filters);
+    }
+
+    /**
+     * Distinct engineers + managers who appear on RACI assignments for
+     * tasks the caller can see — powers the assignee filter for engineers
+     * who cannot reach `/employees/options`.
+     */
+    public function assigneeFilterOptions(User $user): Collection
+    {
+        $visibleTaskIds = Task::query()->forUser($user)->select('tasks.id');
+
+        return Employee::query()
+            ->with('user')
+            ->where('status', 'active')
+            ->whereHas(
+                'user',
+                fn ($q) => $q->whereIn('role', ['user', 'manager']),
+            )
+            ->whereIn('id', function ($sub) use ($visibleTaskIds): void {
+                $sub->select('employee_id')
+                    ->from('task_assignments')
+                    ->whereIn('task_id', $visibleTaskIds);
+            })
+            ->orderBy('full_name_en')
+            ->get();
     }
 
     /**
@@ -132,13 +197,9 @@ class TaskService
                 $data['task_status_id'] = TaskStatus::where('is_default', true)->value('id');
             }
 
-            // Admins are unrestricted. Managers may only create tasks in
-            // projects they lead (now-revoked admin-equivalence grant used
-            // to keep this branch dormant); engineers may only create tasks
-            // on projects they belong to.
-            if (! $reporter->isAdmin() && $reporter->isManager()) {
-                $this->assertManagesProject($reporter, $data['project_id']);
-            } elseif ($reporter->isUser()) {
+            // Admins and managers may create on any project (the task-form
+            // picker is unscoped by client). Engineers stay membership-gated.
+            if ($reporter->isUser()) {
                 $this->assertProjectMembership($reporter, $data['project_id']);
             }
 
@@ -151,32 +212,84 @@ class TaskService
                 $this->syncAssignments($task, $data['assignments'], $reporter);
             }
 
-            $this->notifyAssignees($task);
+            // Start the chain at the first populated RACI role. Only those
+            // holders are told — everybody further down the chain hears about
+            // it when the task actually reaches them.
+            $task->load('assignments.employee.user', 'project');
+            $this->chain->start($task, $reporter);
 
-            return $task->load(['status', 'assignments.employee', 'reporter', 'project.client', 'project.projectManager', 'project.managers']);
+            return $task->load(['status', 'assignments.employee.user', 'reporter', 'project.client', 'project.projectManager', 'project.managers']);
         });
     }
 
     public function updateTask(Task $task, array $data, User $actor): Task
     {
         return DB::transaction(function () use ($task, $data, $actor): Task {
+            if (
+                isset($data['project_id'])
+                && $data['project_id'] !== $task->project_id
+            ) {
+                if ($actor->isAdmin() || $actor->isManager()) {
+                    // unrestricted — picker lists every project for the client
+                } elseif ($actor->isUser()) {
+                    $this->assertProjectMembership($actor, $data['project_id']);
+                }
+            }
+
             $task->update(collect($data)->except(['assignments', 'client_id'])->toArray());
 
             if (array_key_exists('assignments', $data)) {
-                $assignments = $data['assignments'] ?? [];
-                $this->syncAssignments($task, $assignments, $actor);
-                $this->notifyAssignees($task);
+                $diff = $this->syncAssignments($task, $data['assignments'] ?? [], $actor);
+
+                // Re-derive chain state and notify only the people the edit
+                // actually moved. This replaces the old blanket "notify every
+                // assignee on every save", which would have fired a full round
+                // of bells every time somebody fixed a typo in the title.
+                $this->chain->reconcile($task, $diff, $actor);
             }
 
-            return $task->fresh(['status', 'assignments.employee', 'reporter', 'project.client', 'project.projectManager', 'project.managers', 'attachments', 'comments.user']);
+            return $task->fresh(['status', 'assignments.employee.user', 'reporter', 'project.client', 'project.projectManager', 'project.managers', 'attachments', 'comments.user']);
         });
     }
 
-    public function changeStatus(Task $task, string $statusId): Task
+    /**
+     * Move a task to a new status.
+     *
+     * A terminal status means "my part is done", not necessarily "the task is
+     * done": the chain only advances once every holder of the active RACI role
+     * has said so. Anything non-terminal un-marks the actor's completion.
+     * Tasks with no RACI assignments at all are chain-inert and just get the
+     * plain status write they always got.
+     */
+    public function changeStatus(Task $task, string $statusId, User $actor): Task
     {
-        $task->update(['task_status_id' => $statusId]);
+        return DB::transaction(function () use ($task, $statusId, $actor): Task {
+            $task->load('assignments.employee.user', 'project', 'reporter');
 
-        return $task->fresh(['status']);
+            $target = TaskStatus::find($statusId);
+            $active = $this->chain->activeRole($task);
+
+            // Chain-inert task (no RACI at all), or a status we can't resolve:
+            // the plain status write this endpoint has always done.
+            if ($target === null || ($active === null && ! $task->chainIsFinished())) {
+                $task->update(['task_status_id' => $statusId]);
+
+                return $task->fresh(['status', 'assignments.employee.user', 'reporter', 'project.client', 'project.projectManager', 'project.managers']);
+            }
+
+            if ($target->is_terminal && $active !== null) {
+                // Deliberately do NOT write the status first. On a stage with
+                // two holders, the first one to finish must not flip the task
+                // to Completed for the other — completeStage() writes the
+                // status itself, and only once the whole stage is done.
+                $this->chain->completeStage($task, $target, $actor);
+            } else {
+                $task->update(['task_status_id' => $statusId]);
+                $this->chain->reopenStage($task, $actor);
+            }
+
+            return $task->fresh(['status', 'assignments.employee.user', 'reporter', 'project.client', 'project.projectManager', 'project.managers']);
+        });
     }
 
     public function reorder(Task $task, int $order): Task
@@ -208,29 +321,25 @@ class TaskService
     }
 
     /**
-     * Ensure the given manager leads the target project.
+     * Reconcile a task's RACI rows against the submitted set.
+     *
+     * This is an upsert keyed on (employee_id, raci_role) — the natural key
+     * the table already enforces a unique index on — NOT the delete-all /
+     * recreate it used to be. Rows present in both sets are left completely
+     * untouched, which is what lets per-assignment `completed_at` (and stable
+     * assignment ids) survive an unrelated edit to the task.
+     *
+     * @return array{added: list<TaskAssignment>, removed: list<TaskAssignment>}
      */
-    private function assertManagesProject(User $user, string $projectId): void
+    private function syncAssignments(Task $task, array $assignments, User $actor): array
     {
-        $employeeId = $user->employee?->id;
-
-        $manages = $employeeId !== null
-            && Project::query()
-                ->whereKey($projectId)
-                ->managedBy($employeeId)
-                ->exists();
-
-        if (!$manages) {
-            throw ValidationException::withMessages([
-                'project_id' => ['You can only create tasks in projects you manage.'],
-            ]);
+        // Create already passed TaskPolicy::create. editAssignments is
+        // lead-scoped and would 403 a manager creating a task on a
+        // client project they don't lead — the New Task picker lists
+        // every project for the chosen client.
+        if (! $task->wasRecentlyCreated) {
+            Gate::forUser($actor)->authorize('editAssignments', $task);
         }
-    }
-
-    private function syncAssignments(Task $task, array $assignments, User $actor): void
-    {
-        // The actor must be allowed to edit this task's RACI assignments.
-        Gate::forUser($actor)->authorize('editAssignments', $task);
 
         $projectMemberIds = $task->project->employees()->pluck('employees.id')->toArray();
 
@@ -247,26 +356,51 @@ class TaskService
             ]);
         }
 
-        $task->assignments()->delete();
+        // Snapshot which roles the chain has already walked past BEFORE any
+        // rows move — asking mid-mutation would measure a half-written set.
+        $passedRoles = array_values(array_filter(
+            \App\Enums\TaskRaciRole::chain(),
+            fn (\App\Enums\TaskRaciRole $r) => $this->chain->rolePassed($task, $r),
+        ));
 
+        $key = fn (string $employeeId, string $role): string => $employeeId . ':' . $role;
+
+        $desired = [];
         foreach ($assignments as $a) {
-            TaskAssignment::create([
+            $role = $a['raci_role'] instanceof \BackedEnum ? $a['raci_role']->value : (string) $a['raci_role'];
+            $desired[$key($a['employee_id'], $role)] = ['employee_id' => $a['employee_id'], 'raci_role' => $role];
+        }
+
+        $existing = $task->assignments()->get()
+            ->keyBy(fn (TaskAssignment $a) => $key($a->employee_id, $a->raci_role->value));
+
+        $removed = $existing->reject(fn ($a, string $k) => array_key_exists($k, $desired))->values();
+
+        if ($removed->isNotEmpty()) {
+            $task->assignments()->whereIn('id', $removed->pluck('id')->all())->delete();
+        }
+
+        $added = [];
+        foreach ($desired as $k => $row) {
+            if ($existing->has($k)) {
+                continue;
+            }
+
+            $role = \App\Enums\TaskRaciRole::from($row['raci_role']);
+
+            $added[] = TaskAssignment::create([
                 'task_id'     => $task->id,
-                'employee_id' => $a['employee_id'],
-                'raci_role'   => $a['raci_role'],
+                'employee_id' => $row['employee_id'],
+                'raci_role'   => $role,
+                // Someone dropped into a role the chain has ALREADY walked
+                // past is born complete. Otherwise a later reopen would
+                // deadlock waiting on a stage that finished before they existed.
+                'completed_at' => in_array($role, $passedRoles, true) ? now() : null,
             ]);
         }
-    }
 
-    private function notifyAssignees(Task $task): void
-    {
-        $task->load('assignments.employee.user', 'project');
+        $task->unsetRelation('assignments');
 
-        foreach ($task->assignments as $assignment) {
-            $user = $assignment->employee->user ?? null;
-            if ($user) {
-                $user->notify(new TaskAssignedNotification($task, $assignment->raci_role));
-            }
-        }
+        return ['added' => $added, 'removed' => $removed->all()];
     }
 }

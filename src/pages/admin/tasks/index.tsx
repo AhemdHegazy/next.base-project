@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { LayoutList, LayoutGrid, Kanban, Users, Plus } from 'lucide-react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { UserLayout } from '@/components/layout/UserLayout';
@@ -37,9 +38,34 @@ function TasksPageBase({ Layout }: { Layout: LayoutComponent }) {
   const [filters, setFilters]       = useState<TaskListParams>({});
   const [page, setPage]             = useState(1);
   const [perPage, setPerPage]       = useState(25);
-  const [sort, setSort]             = useState('created_at');
-  const [direction, setDirection]   = useState<'asc' | 'desc'>('desc');
+  const [sort, setSort]             = useState('due_date');
+  const [direction, setDirection]   = useState<'asc' | 'desc'>('asc');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+
+  // Notifications deep-link here as /tasks?task=<id>, and comment/mention
+  // notifications add &tab=comments&comment=<id> so the Sheet opens straight
+  // on the conversation. Without this the param was navigated to and silently
+  // ignored, so clicking a notification appeared to do nothing.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const deepLinkedTaskId = searchParams.get('task');
+  const deepLinkedTab    = searchParams.get('tab');
+  const deepLinkedComment = searchParams.get('comment');
+
+  useEffect(() => {
+    if (deepLinkedTaskId) setSelectedTaskId(deepLinkedTaskId);
+  }, [deepLinkedTaskId]);
+
+  function closeDetail() {
+    setSelectedTaskId(null);
+
+    // Drop the deep-link params so re-opening the Sheet later doesn't snap
+    // back to this task, and so Back doesn't re-trigger it.
+    if (searchParams.has('task')) {
+      const next = new URLSearchParams(searchParams);
+      ['task', 'tab', 'comment'].forEach((key) => next.delete(key));
+      setSearchParams(next, { replace: true });
+    }
+  }
   const [editTask, setEditTask]     = useState<Task | undefined>();
   const [formOpen, setFormOpen]     = useState(false);
 
@@ -72,17 +98,22 @@ function TasksPageBase({ Layout }: { Layout: LayoutComponent }) {
     { mode: 'table',       icon: <LayoutList className="h-4 w-4" />, label: 'Table' },
     { mode: 'cards',       icon: <LayoutGrid className="h-4 w-4" />, label: 'Cards' },
     { mode: 'kanban',      icon: <Kanban className="h-4 w-4" />,     label: 'Board' },
-    { mode: 'by-employee', icon: <Users className="h-4 w-4" />,      label: 'By Employee' },
+    // By-employee is a team-management view — admins and managers only.
+    ...(user?.role !== 'user'
+      ? [{ mode: 'by-employee' as const, icon: <Users className="h-4 w-4" />, label: 'By Employee' }]
+      : []),
   ];
 
   return (
     <Layout title="Tasks">
       <div className="space-y-4">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <TaskFilters filters={filters} onChange={handleFilterChange} />
+        {/* Header — filters get full width; view controls stay on the right */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1">
+            <TaskFilters filters={filters} onChange={handleFilterChange} />
+          </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 self-end lg:self-start">
             <div className="flex items-center rounded-md border p-0.5 gap-0.5">
               {viewButtons.map(({ mode, icon, label }) => (
                 <Button
@@ -127,6 +158,8 @@ function TasksPageBase({ Layout }: { Layout: LayoutComponent }) {
             filters={filters}
             page={page}
             perPage={perPage}
+            sort={sort}
+            direction={direction}
             onPageChange={setPage}
             onPerPageChange={(pp) => { setPerPage(pp); setPage(1); }}
             onViewDetail={setSelectedTaskId}
@@ -140,7 +173,12 @@ function TasksPageBase({ Layout }: { Layout: LayoutComponent }) {
         )}
       </div>
 
-      <TaskDetail taskId={selectedTaskId} onClose={() => setSelectedTaskId(null)} />
+      <TaskDetail
+        taskId={selectedTaskId}
+        onClose={closeDetail}
+        initialTab={selectedTaskId === deepLinkedTaskId ? deepLinkedTab : null}
+        highlightCommentId={selectedTaskId === deepLinkedTaskId ? deepLinkedComment : null}
+      />
 
       <TaskForm
         open={formOpen}

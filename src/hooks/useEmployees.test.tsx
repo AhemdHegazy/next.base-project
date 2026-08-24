@@ -135,6 +135,14 @@ describe('useEmployeesList', () => {
     // Old data is still there (placeholderData behaviour).
     expect(result.current.data).toEqual(mockListResponse);
   });
+
+  it('does not fetch when enabled is false', () => {
+    vi.mocked(gateway.getEmployees).mockResolvedValue(mockListResponse);
+    const { wrapper } = setup();
+
+    renderHook(() => useEmployeesList({ page: 1 }, false), { wrapper });
+    expect(gateway.getEmployees).not.toHaveBeenCalled();
+  });
 });
 
 describe('useEmployee', () => {
@@ -160,39 +168,37 @@ describe('useEmployee', () => {
 
 describe('useEmployeeOptions', () => {
   it('sends a roles array — never role — when given multiple roles', async () => {
-    vi.mocked(gateway.getEmployeeOptions).mockResolvedValue(mockOptionsResponse);
+    vi.mocked(gateway.getAllEmployeeOptions).mockResolvedValue(mockOptionsResponse.data);
     const { wrapper } = setup();
 
     const { result } = renderHook(() => useEmployeeOptions(['user', 'manager']), { wrapper });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(gateway.getEmployeeOptions).toHaveBeenCalledWith({
+    expect(gateway.getAllEmployeeOptions).toHaveBeenCalledWith({
       roles: ['user', 'manager'],
       status: 'active',
-      per_page: 200,
     });
 
-    const calledWith = vi.mocked(gateway.getEmployeeOptions).mock.calls[0][0];
+    const calledWith = vi.mocked(gateway.getAllEmployeeOptions).mock.calls[0][0];
     expect(calledWith).not.toHaveProperty('role');
   });
 });
 
 describe('useManagerCandidates', () => {
   it('sends a scalar role — never roles — for the single-role picker', async () => {
-    vi.mocked(gateway.getEmployeeOptions).mockResolvedValue(mockOptionsResponse);
+    vi.mocked(gateway.getAllEmployeeOptions).mockResolvedValue(mockOptionsResponse.data);
     const { wrapper } = setup();
 
     // The real live caller of the scalar branch (ProjectForm's PM dropdown).
     const { result } = renderHook(() => useManagerCandidates(), { wrapper });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(gateway.getEmployeeOptions).toHaveBeenCalledWith({
+    expect(gateway.getAllEmployeeOptions).toHaveBeenCalledWith({
       role: 'manager',
       status: 'active',
-      per_page: 200,
     });
 
-    const calledWith = vi.mocked(gateway.getEmployeeOptions).mock.calls[0][0];
+    const calledWith = vi.mocked(gateway.getAllEmployeeOptions).mock.calls[0][0];
     expect(calledWith).not.toHaveProperty('roles');
   });
 });

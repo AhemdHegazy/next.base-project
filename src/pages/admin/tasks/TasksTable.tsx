@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { format, parseISO } from 'date-fns';
 import { Eye, Pencil, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -39,11 +38,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { TaskStatusBadge } from '@/components/tasks/TaskStatusBadge';
+import { TaskDueDateLine } from '@/components/tasks/TaskDueDateLine';
+import { viewerStatus } from '@/components/tasks/viewerStatus';
 import { hasIncompleteTaskData, isAssignedToMe, myRaciLabel, projectManagerNames, responsibleNames } from '@/components/tasks/raci';
 import { useTasksList, useChangeTaskStatus, useDeleteTask } from '@/hooks/useTasks';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiErrorMessage } from '@/integrations/laravel/client';
+import { unmetTaskStatusRequirements } from '@/utils/taskStatusRequirements';
 import { cn } from '@/lib/utils';
 import type { TaskListParams, Task } from '@/types/task';
 
@@ -112,11 +114,17 @@ export function TasksTable({
   }
 
   async function handleStatusChange(task: Task, statusId: string) {
+    const destStatus = statuses?.find(status => status.id === statusId);
+    const blockers = unmetTaskStatusRequirements(task, destStatus);
+    if (blockers.length > 0) {
+      toast.error(blockers[0]);
+      return;
+    }
     try {
       await changeStatusMutation.mutateAsync({ id: task.id, statusId });
       toast.success('Status updated');
-    } catch {
-      toast.error('Failed to update status');
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update status'));
     }
   }
 
@@ -212,7 +220,10 @@ export function TasksTable({
                     >
                       <SelectTrigger className="h-7 w-[140px] text-xs border-0 bg-transparent p-0 focus:ring-0">
                         <SelectValue>
-                          {task.status ? <TaskStatusBadge status={task.status} size="sm" /> : '—'}
+                          {/* The BADGE shows the viewer status (Completed once your own
+                              stage is signed off); the Select below still drives the
+                              task's real status. */}
+                          {viewerStatus(task) ? <TaskStatusBadge status={viewerStatus(task)!} size="sm" /> : '—'}
                         </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
@@ -222,10 +233,12 @@ export function TasksTable({
                       </SelectContent>
                     </Select>
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {task.due_date
-                      ? format(parseISO(task.due_date), 'MMM d')
-                      : '—'}
+                  <TableCell>
+                    {task.due_date ? (
+                      <TaskDueDateLine dueDate={task.due_date} status={task.status} compact />
+                    ) : (
+                      <span className="text-sm text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
                     {(() => {

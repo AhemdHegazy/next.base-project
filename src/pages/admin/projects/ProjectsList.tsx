@@ -59,6 +59,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select';
 import {
   Select,
   SelectContent,
@@ -83,6 +84,7 @@ import {
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { budgetLabel } from '@/utils/projectBudgetLabels';
+import { formatDuration } from '@/utils/duration';
 
 import {
   useChangeProjectStatus,
@@ -93,7 +95,9 @@ import { useActiveProjectKindsOptions } from '@/hooks/useProjectKinds';
 import { useActiveClientsOptions } from '@/hooks/useClients';
 import { useActiveServicesOptions } from '@/hooks/useServices';
 import { useProjectStatuses } from '@/hooks/useProjectStatuses';
+import { useAuth } from '@/contexts/AuthContext';
 import { useAreaPath } from '@/hooks/useAreaPath';
+import { useManagerCandidates } from '@/hooks/useEmployees';
 import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
 import { exportRowsToCsv } from '@/utils/csv';
 import {
@@ -107,6 +111,8 @@ type SortKey = NonNullable<ProjectListParams['sort']>;
 export default function ProjectsListPage() {
   const navigate = useNavigate();
   const { area } = useAreaPath();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -114,6 +120,7 @@ export default function ProjectsListPage() {
   const [projectKindId, setProjectKindId] = useState<string | 'all'>('all');
   const [clientId, setClientId] = useState<string | 'all'>('all');
   const [serviceId, setServiceId] = useState<string | 'all'>('all');
+  const [projectManagerIds, setProjectManagerIds] = useState<string[]>([]);
   const [sort, setSort] = useState<SortKey>('created_at');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
@@ -128,6 +135,26 @@ export default function ProjectsListPage() {
     return () => clearTimeout(handle);
   }, [searchInput]);
 
+  const hasActiveFilter = Boolean(
+    debouncedSearch ||
+      statusId !== 'all' ||
+      projectKindId !== 'all' ||
+      clientId !== 'all' ||
+      serviceId !== 'all' ||
+      projectManagerIds.length > 0,
+  );
+
+  // Unfiltered list: newest first. Any search/filter: order by project code.
+  useEffect(() => {
+    if (hasActiveFilter) {
+      setSort('code');
+      setDirection('asc');
+    } else {
+      setSort('created_at');
+      setDirection('desc');
+    }
+  }, [hasActiveFilter, debouncedSearch, statusId, projectKindId, clientId, serviceId, projectManagerIds]);
+
   const params = useMemo<ProjectListParams>(
     () => ({
       search: debouncedSearch || undefined,
@@ -135,12 +162,24 @@ export default function ProjectsListPage() {
       project_kind_id: projectKindId === 'all' ? undefined : projectKindId,
       client_id: clientId === 'all' ? undefined : clientId,
       service_id: serviceId === 'all' ? undefined : serviceId,
+      project_manager_ids: projectManagerIds.length > 0 ? projectManagerIds : undefined,
       sort,
       direction,
       page,
       per_page: perPage,
     }),
-    [debouncedSearch, statusId, projectKindId, clientId, serviceId, sort, direction, page, perPage],
+    [
+      debouncedSearch,
+      statusId,
+      projectKindId,
+      clientId,
+      serviceId,
+      projectManagerIds,
+      sort,
+      direction,
+      page,
+      perPage,
+    ],
   );
 
   const { data, isLoading, isError, refetch, isFetching } = useProjectsList(params);
@@ -148,8 +187,20 @@ export default function ProjectsListPage() {
   const clientsQuery = useActiveClientsOptions();
   const servicesQuery = useActiveServicesOptions();
   const statusesQuery = useProjectStatuses();
+  const managerCandidatesQuery = useManagerCandidates(isAdmin);
   const deleteMutation = useDeleteProject();
   const changeStatusMutation = useChangeProjectStatus();
+
+  const managerOptions: MultiSelectOption[] = useMemo(
+    () =>
+      (managerCandidatesQuery.data?.data ?? []).map(employee => ({
+        value: employee.id,
+        label: employee.employee_code
+          ? `${employee.display_name} (${employee.employee_code})`
+          : employee.display_name,
+      })),
+    [managerCandidatesQuery.data],
+  );
 
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
 
@@ -241,7 +292,7 @@ export default function ProjectsListPage() {
 
         {/* Filters */}
         <Card>
-          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="relative xl:col-span-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -338,6 +389,22 @@ export default function ProjectsListPage() {
                 ))}
               </SelectContent>
             </Select>
+
+            {isAdmin && (
+              <MultiSelect
+                options={managerOptions}
+                selected={projectManagerIds}
+                onChange={values => {
+                  setProjectManagerIds(values);
+                  setPage(1);
+                }}
+                placeholder="All project managers"
+                searchPlaceholder="Search project managers…"
+                emptyText="No project managers."
+                disabled={managerCandidatesQuery.isLoading}
+                className="w-full"
+              />
+            )}
           </CardContent>
         </Card>
 
@@ -350,13 +417,7 @@ export default function ProjectsListPage() {
               <ErrorState onRetry={() => refetch()} />
             ) : projects.length === 0 ? (
               <EmptyState
-                filtered={Boolean(
-                  debouncedSearch ||
-                    statusId !== 'all' ||
-                    projectKindId !== 'all' ||
-                    clientId !== 'all' ||
-                    serviceId !== 'all',
-                )}
+                filtered={hasActiveFilter}
               />
             ) : (
               <div className={cn('overflow-x-auto', isFetching && 'opacity-70 transition-opacity')}>
@@ -426,15 +487,12 @@ export default function ProjectsListPage() {
                                       className="flex-shrink-0 gap-1 whitespace-nowrap"
                                     >
                                       <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                      {budgetLabel('overBy')} {(project.over_by ?? 0).toFixed(1)}
-                                      {budgetLabel('hoursShort')}
+                                      {budgetLabel('overBy')} {formatDuration(project.over_by ?? 0)}
                                     </Badge>
                                   </TooltipTrigger>
                                   <TooltipContent>
-                                    {(project.actual_hours_all ?? 0).toFixed(1)}
-                                    {budgetLabel('hoursShort')} {budgetLabel('actual')} ·{' '}
-                                    {(project.estimated_hours ?? 0).toFixed(1)}
-                                    {budgetLabel('hoursShort')} {budgetLabel('estimated')}
+                                    {formatDuration(project.actual_hours_all ?? 0)} {budgetLabel('actual')} ·{' '}
+                                    {formatDuration(project.estimated_hours ?? 0)} {budgetLabel('estimated')}
                                   </TooltipContent>
                                 </Tooltip>
                               </TooltipProvider>
@@ -492,8 +550,7 @@ export default function ProjectsListPage() {
                       {project.is_over_estimate && (
                         <Badge variant="destructive" className="mt-2 gap-1">
                           <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                          {budgetLabel('overBy')} {(project.over_by ?? 0).toFixed(1)}
-                          {budgetLabel('hoursShort')}
+                          {budgetLabel('overBy')} {formatDuration(project.over_by ?? 0)}
                         </Badge>
                       )}
                       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">

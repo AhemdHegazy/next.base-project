@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { parseISO } from 'date-fns';
 import { Search, X } from 'lucide-react';
+import { toLocalDateString } from '@/utils/localDate';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -9,15 +11,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { MultiSelect } from '@/components/ui/multi-select';
+import { MultiSelect, type MultiSelectOption } from '@/components/ui/multi-select';
 import { Button } from '@/components/ui/button';
 import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
-import { useProjectsList } from '@/hooks/useProjects';
 import { useActiveClientsOptions } from '@/hooks/useClients';
-import { useEmployeesList } from '@/hooks/useEmployees';
+import { useEmployeeOptions } from '@/hooks/useEmployees';
+import { useTaskAssigneeOptions } from '@/hooks/useTasks';
 import { useAuth } from '@/contexts/AuthContext';
+import { getAllProjects } from '@/services/projectsGateway';
 import type { TaskListParams } from '@/types/task';
+import type { EmployeeOption } from '@/types/employee';
 
 interface TaskFiltersProps {
   filters: TaskListParams;
@@ -28,25 +32,28 @@ const ALL = '__all__';
 
 /** Date <-> 'YYYY-MM-DD' helpers, matching the TaskForm convention. */
 function toIsoDate(date: Date | undefined): string | undefined {
-  return date ? date.toISOString().slice(0, 10) : undefined;
+  return date ? toLocalDateString(date) : undefined;
+}
+
+function assigneeOptionsFromEmployees(people: EmployeeOption[]): MultiSelectOption[] {
+  return people.map((e) => ({
+    value: e.id,
+    label: e.display_name,
+    keywords: [e.employee_code, e.full_name_en, e.full_name_ar, e.role]
+      .filter(Boolean)
+      .join(' '),
+  }));
 }
 
 /**
  * Role-aware task filter bar, shared by `/admin/tasks` (admin + manager)
- * and `/tasks` (engineer). Every role gets Search (title or description),
- * Status, Client, Project and the Due-date range — Client comes before
- * Project and narrows the Project options to that client's projects.
- * Clients, Projects and Engineers are all multi-select.
+ * and `/tasks` (engineer). Every role gets searchable filters for
+ * title/description, status, client, project, due-date range, and
+ * assignee (managers + engineers). Client narrows the project list.
  *
- * Admins and managers additionally get a multi-select Engineer filter
- * (`assignee_employee_ids`) — a manager can filter to themself manually via
- * that control. (The one-click "Assigned to me" shortcut was removed in
- * FEAT-008.)
- *
- * i18n: this codebase has no i18n runtime wired up (no react-i18next /
- * ar.json / en.json — see AuthContext + the tasks module). We follow that
- * established convention here with hardcoded English copy rather than
- * introducing a one-off translation layer.
+ * Admins/managers load assignees from `/employees/options` (company-wide
+ * managers + engineers). Engineers use `/tasks/assignee-options` scoped
+ * to teammates on tasks they can see.
  */
 export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
   const { user } = useAuth();
@@ -54,18 +61,15 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
 
   const [searchInput, setSearchInput] = useState(filters.search ?? '');
   const { data: statuses } = useTaskStatuses();
-  const { data: projects } = useProjectsList({ per_page: 100 });
+  const { data: projects } = useQuery({
+    queryKey: ['projects', 'filter-options', 'tasks'],
+    queryFn: () => getAllProjects({ sort: 'code', direction: 'asc' }),
+    staleTime: 5 * 60 * 1000,
+  });
   const { data: clients } = useActiveClientsOptions();
-  // Global engineer roster for the assignee filter — independent of the
-  // project selection so the control is never disabled. Privileged-only.
-  const { data: employees } = useEmployeesList(
-    isPrivileged
-      ? { status: 'active', per_page: 100, sort: 'full_name_en', direction: 'asc' }
-      : {},
-  );
+  const { data: teamOptions } = useEmployeeOptions(['user', 'manager'], isPrivileged);
+  const { data: scopedAssignees } = useTaskAssigneeOptions(!isPrivileged);
 
-  // Memoised so their array identity is stable across renders (they feed
-  // the option useMemos below and `onChange` deps).
   const clientIds = useMemo(() => filters.client_ids ?? [], [filters.client_ids]);
   const projectIds = useMemo(() => filters.project_ids ?? [], [filters.project_ids]);
   const assigneeIds = useMemo(
@@ -83,25 +87,32 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
   }, [searchInput]);
 
   const clientOptions = useMemo(
-    () => (clients?.data ?? []).map((c) => ({ value: c.id, label: c.name_en })),
+    () =>
+      (clients?.data ?? []).map((c) => ({
+        value: c.id,
+        label: c.name_en,
+        keywords: [c.name_en, c.name_ar].filter(Boolean).join(' '),
+      })),
     [clients],
   );
 
-  // Project options are scoped to the selected client(s): when one or more
-  // clients are picked, only their projects show; otherwise all projects.
   const projectOptions = useMemo(() => {
-    const list = projects?.data ?? [];
+    const list = projects ?? [];
     const scoped =
       clientIds.length === 0
         ? list
         : list.filter((p) => p.client && clientIds.includes(p.client.id));
-    return scoped.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }));
+    return scoped.map((p) => ({
+      value: p.id,
+      label: `${p.code} — ${p.name}`,
+      keywords: [p.code, p.name, p.client?.name_en].filter(Boolean).join(' '),
+    }));
   }, [projects, clientIds]);
 
-  const engineerOptions = useMemo(
-    () => (employees?.data ?? []).map((e) => ({ value: e.id, label: e.display_name })),
-    [employees],
-  );
+  const assigneeOptions = useMemo(() => {
+    const people = isPrivileged ? (teamOptions?.data ?? []) : (scopedAssignees ?? []);
+    return assigneeOptionsFromEmployees(people);
+  }, [isPrivileged, teamOptions, scopedAssignees]);
 
   const dueFrom = filters.due_from ? parseISO(filters.due_from) : null;
   const dueTo = filters.due_to ? parseISO(filters.due_to) : null;
@@ -113,7 +124,8 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
     projectIds.length > 0 ||
     assigneeIds.length > 0 ||
     !!filters.due_from ||
-    !!filters.due_to;
+    !!filters.due_to ||
+    !!filters.overdue;
 
   function clearAll() {
     setSearchInput('');
@@ -125,14 +137,14 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
       assignee_employee_ids: undefined,
       due_from: undefined,
       due_to: undefined,
+      overdue: undefined,
       page: 1,
     });
   }
 
   function handleClientsChange(values: string[]) {
-    // Drop any selected projects that no longer belong to a selected client.
     const allowed = new Set(
-      (projects?.data ?? [])
+      (projects ?? [])
         .filter((p) => values.length === 0 || (p.client && values.includes(p.client.id)))
         .map((p) => p.id),
     );
@@ -148,106 +160,121 @@ export function TaskFilters({ filters, onChange }: TaskFiltersProps) {
     onChange({ project_ids: values.length ? values : undefined, page: 1 });
   }
 
-  function handleEngineersChange(values: string[]) {
+  function handleAssigneesChange(values: string[]) {
     onChange({ assignee_employee_ids: values.length ? values : undefined, page: 1 });
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {/* Search — title or description (all roles) */}
-      <div className="relative min-w-[180px] flex-1 sm:flex-none">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-        <Input
-          placeholder="Search title or description..."
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          className="pl-8 h-9 text-sm"
+    <div className="flex w-full min-w-0 flex-col gap-2">
+      {/* Row 1 — text + entity pickers */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search title or description..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="h-9 pl-8 text-sm"
+          />
+        </div>
+
+        <Select
+          value={filters.status_id ?? ALL}
+          onValueChange={(v) => onChange({ status_id: v === ALL ? undefined : v, page: 1 })}
+        >
+          <SelectTrigger className="h-9 w-[150px] text-sm">
+            <SelectValue placeholder="All statuses" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All statuses</SelectItem>
+            {statuses?.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                <span className="flex items-center gap-2">
+                  <span
+                    className="h-2 w-2 flex-shrink-0 rounded-full"
+                    style={{ backgroundColor: s.color }}
+                  />
+                  {s.name}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <MultiSelect
+          options={clientOptions}
+          selected={clientIds}
+          onChange={handleClientsChange}
+          placeholder="All clients"
+          searchPlaceholder="Search clients..."
+          emptyText="No clients found."
+          className="w-[170px]"
+        />
+
+        <MultiSelect
+          options={projectOptions}
+          selected={projectIds}
+          onChange={handleProjectsChange}
+          placeholder="All projects"
+          searchPlaceholder="Search projects..."
+          emptyText={clientIds.length ? 'No projects for this client.' : 'No projects found.'}
+          className="w-[190px]"
+        />
+
+        <MultiSelect
+          options={assigneeOptions}
+          selected={assigneeIds}
+          onChange={handleAssigneesChange}
+          placeholder="Any team member"
+          searchPlaceholder="Search team..."
+          emptyText="No team members found."
+          className="w-[190px]"
         />
       </div>
 
-      {/* Status (all roles) */}
-      <Select
-        value={filters.status_id ?? ALL}
-        onValueChange={(v) => onChange({ status_id: v === ALL ? undefined : v, page: 1 })}
-      >
-        <SelectTrigger className="h-9 w-[150px] text-sm">
-          <SelectValue placeholder="All statuses" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>All statuses</SelectItem>
-          {statuses?.map((s) => (
-            <SelectItem key={s.id} value={s.id}>
-              <span className="flex items-center gap-2">
-                <span
-                  className="h-2 w-2 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: s.color }}
-                />
-                {s.name}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      {/* Client (all roles) — comes before Project and scopes its options. */}
-      <MultiSelect
-        options={clientOptions}
-        selected={clientIds}
-        onChange={handleClientsChange}
-        placeholder="All clients"
-        searchPlaceholder="Search clients..."
-        emptyText="No clients found."
-        className="w-[170px]"
-      />
-
-      {/* Project (all roles — already role-scoped server-side) */}
-      <MultiSelect
-        options={projectOptions}
-        selected={projectIds}
-        onChange={handleProjectsChange}
-        placeholder="All projects"
-        searchPlaceholder="Search projects..."
-        emptyText={clientIds.length ? 'No projects for this client.' : 'No projects found.'}
-        className="w-[190px]"
-      />
-
-      {/* Due-date range (all roles) — inclusive, on the engineer due date. */}
-      <DatePickerInput
-        value={dueFrom}
-        onChange={(date) => onChange({ due_from: toIsoDate(date), page: 1 })}
-        placeholder="Due from"
-        maxDate={dueTo ?? undefined}
-        className="h-9 w-[150px] text-sm"
-      />
-      <DatePickerInput
-        value={dueTo}
-        onChange={(date) => onChange({ due_to: toIsoDate(date), page: 1 })}
-        placeholder="Due to"
-        minDate={dueFrom ?? undefined}
-        className="h-9 w-[150px] text-sm"
-      />
-
-      {/* Engineer multi-select — admin/manager only. A manager can filter to
-          themself via this control (the "Assigned to me" shortcut was removed
-          in FEAT-008). */}
-      {isPrivileged && (
-        <MultiSelect
-          options={engineerOptions}
-          selected={assigneeIds}
-          onChange={handleEngineersChange}
-          placeholder="Any engineer"
-          searchPlaceholder="Search engineers..."
-          emptyText="No engineers found."
-          className="w-[180px]"
+      {/* Row 2 — due-date range + urgency + clear */}
+      <div className="flex flex-wrap items-center gap-2">
+        <DatePickerInput
+          value={dueFrom}
+          onChange={(date) => onChange({ due_from: toIsoDate(date), page: 1 })}
+          placeholder="Due from"
+          maxDate={dueTo ?? undefined}
+          className="h-9 w-[150px] text-sm"
         />
-      )}
+        <DatePickerInput
+          value={dueTo}
+          onChange={(date) => onChange({ due_to: toIsoDate(date), page: 1 })}
+          placeholder="Due to"
+          minDate={dueFrom ?? undefined}
+          className="h-9 w-[150px] text-sm"
+        />
 
-      {hasFilters && (
-        <Button variant="ghost" size="sm" onClick={clearAll} className="h-9 px-2">
-          <X className="h-4 w-4 mr-1" />
-          Clear
-        </Button>
-      )}
+        <Select
+          value={filters.overdue ?? ALL}
+          onValueChange={(v) =>
+            onChange({
+              overdue: v === ALL ? undefined : (v as 'only' | 'exclude'),
+              page: 1,
+            })
+          }
+        >
+          <SelectTrigger className="h-9 w-[160px] text-sm">
+            <SelectValue placeholder="Due urgency" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All due dates</SelectItem>
+            <SelectItem value="only">Overdue only</SelectItem>
+            <SelectItem value="exclude">Not overdue</SelectItem>
+          </SelectContent>
+        </Select>
+
+        {hasFilters && (
+          <Button variant="ghost" size="sm" onClick={clearAll} className="h-9 px-2">
+            <X className="mr-1 h-4 w-4" />
+            Clear
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

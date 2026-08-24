@@ -2,6 +2,7 @@ import { Calendar, ExternalLink } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { RACI_ROLE_LABELS, type TaskRaciRole } from '@/types/task';
+import { formatDuration } from '@/utils/duration';
 
 /**
  * Normalised data a ticket renders from. Built by the caller out of
@@ -108,7 +109,7 @@ export function TaskTicket({ data, hours, compact = false, onOpenDetail, classNa
 
         {hours != null && (
           <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary tabular-nums">
-            {hours.toFixed(2).replace(/\.00$/, '')}h
+            {formatDuration(hours)}
           </span>
         )}
 

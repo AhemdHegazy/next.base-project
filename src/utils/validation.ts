@@ -18,22 +18,26 @@ export function extractValidationErrors(error: unknown): Record<string, string> 
     return {};
   }
 
-  // Validation errors are stored in details when status is 422
-  if (error.status === 422 && error.details) {
-    const errors = error.details as Record<string, string[]>;
-    const result: Record<string, string> = {};
-    
-    // Extract first error message per field
-    for (const [field, messages] of Object.entries(errors)) {
-      if (Array.isArray(messages) && messages.length > 0) {
-        result[field] = messages[0];
-      }
-    }
-    
-    return result;
+  if (error.code !== 'VALIDATION_ERROR' && error.status !== 422) {
+    return {};
   }
 
-  return {};
+  if (!error.details || typeof error.details !== 'object') {
+    return {};
+  }
+
+  const errors = error.details as Record<string, unknown>;
+  const result: Record<string, string> = {};
+
+  for (const [field, messages] of Object.entries(errors)) {
+    if (Array.isArray(messages) && typeof messages[0] === 'string' && messages[0].length > 0) {
+      result[field] = messages[0];
+    } else if (typeof messages === 'string' && messages.length > 0) {
+      result[field] = messages;
+    }
+  }
+
+  return result;
 }
 
 /**

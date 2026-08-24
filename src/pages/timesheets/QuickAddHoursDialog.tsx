@@ -6,7 +6,7 @@
  * Flow: createOrGetTimesheet → getTimesheet → merge entry → bulkSaveEntries.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { format, startOfWeek } from 'date-fns';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,9 +22,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import {
   Select,
   SelectContent,
@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { DurationPair } from '@/components/ui/duration-pair';
 
 import { useMyAssignedProjects } from '@/hooks/useTimesheets';
 import { useActiveNonBillableCategories } from '@/hooks/useNonBillableCategories';
@@ -42,6 +43,7 @@ import {
   getTimesheet,
 } from '@/services/timesheetsGateway';
 import type { NonBillableCategory } from '@/types/timesheet';
+import { formatDuration } from '@/utils/duration';
 import { entriesToBulkRows, mergeNewEntry } from './timesheetUtils';
 
 type EntryType = 'project' | 'non_billable';
@@ -69,7 +71,7 @@ export function QuickAddHoursDialog({
   const [entryType, setEntryType] = useState<EntryType>('project');
   const [projectId, setProjectId] = useState('');
   const [nbCategory, setNbCategory] = useState('');
-  const [hours, setHours] = useState('');
+  const [hoursDecimal, setHoursDecimal] = useState(0);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -83,7 +85,7 @@ export function QuickAddHoursDialog({
     setEntryType('project');
     setProjectId('');
     setNbCategory('');
-    setHours('');
+    setHoursDecimal(0);
     setNotes('');
   };
 
@@ -97,11 +99,11 @@ export function QuickAddHoursDialog({
     const selectedProjectId = entryType === 'project' ? projectId : null;
     const selectedCategory = entryType === 'non_billable' ? (nbCategory as NonBillableCategory) : null;
 
-    if ((!selectedProjectId && !selectedCategory) || !hours) return;
+    if ((!selectedProjectId && !selectedCategory) || hoursDecimal <= 0) return;
 
-    const parsedHours = parseFloat(hours);
-    if (isNaN(parsedHours) || parsedHours <= 0 || parsedHours > 24) {
-      toast.error('Hours must be between 0.1 and 24.');
+    const parsedHours = hoursDecimal;
+    if (parsedHours <= 0 || parsedHours > 24) {
+      toast.error('Hours must be between 1 minute and 24 hours.');
       return;
     }
 
@@ -135,7 +137,7 @@ export function QuickAddHoursDialog({
       await queryClient.invalidateQueries({ queryKey: ['timesheets'] });
       queryClient.invalidateQueries({ queryKey: ['my-assigned-projects'] });
 
-      toast.success(`Added ${parsedHours}h on ${format(selectedDate, 'EEE, d MMM')}.`);
+      toast.success(`Added ${formatDuration(parsedHours)} on ${format(selectedDate, 'EEE, d MMM')}.`);
       reset();
       onOpenChange(false);
       onSuccess();
@@ -147,7 +149,17 @@ export function QuickAddHoursDialog({
   };
 
   const hasSelection = entryType === 'project' ? !!projectId : !!nbCategory;
-  const isValid = hasSelection && hours && parseFloat(hours) > 0;
+  const isValid = hasSelection && hoursDecimal > 0;
+
+  const projectOptions = useMemo(
+    () =>
+      assignedProjects.map(project => ({
+        value: project.id,
+        label: `${project.name} — ${project.code}`,
+        keywords: project.code,
+      })),
+    [assignedProjects],
+  );
 
   return (
     <Dialog
@@ -204,24 +216,22 @@ export function QuickAddHoursDialog({
           {entryType === 'project' && (
             <div className="space-y-2">
               <Label htmlFor="quick-add-project">Project</Label>
-              <Select value={projectId} onValueChange={setProjectId}>
-                <SelectTrigger id="quick-add-project">
-                  <SelectValue placeholder="Choose a project" />
-                </SelectTrigger>
-                <SelectContent className="z-[200] max-h-72">
-                  {assignedProjects.length > 0 ? (
-                    assignedProjects.map(p => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name} — {p.code}
-                      </SelectItem>
-                    ))
-                  ) : (
-                    <div className="px-3 py-6 text-center text-sm text-muted-foreground">
-                      No projects assigned to you.
-                    </div>
-                  )}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                id="quick-add-project"
+                options={projectOptions}
+                value={projectId}
+                onChange={setProjectId}
+                placeholder="Choose a project"
+                searchPlaceholder="Search projects…"
+                emptyText={
+                  assignedProjects.length === 0
+                    ? 'No projects assigned to you.'
+                    : 'No projects found.'
+                }
+                aria-label="Project"
+                modal
+                contentClassName="z-[200]"
+              />
             </div>
           )}
 
@@ -244,18 +254,13 @@ export function QuickAddHoursDialog({
             </div>
           )}
 
-          {/* Hours */}
+          {/* Hours + minutes */}
           <div className="space-y-2">
-            <Label htmlFor="quick-add-hours">Hours</Label>
-            <Input
+            <Label htmlFor="quick-add-hours">Duration</Label>
+            <DurationPair
               id="quick-add-hours"
-              type="number"
-              step="0.5"
-              min="0.1"
-              max="24"
-              placeholder="e.g. 4"
-              value={hours}
-              onChange={e => setHours(e.target.value)}
+              value={hoursDecimal}
+              onChange={setHoursDecimal}
             />
           </div>
 

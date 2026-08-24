@@ -27,6 +27,7 @@ import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { TaskStatusBadge } from '@/components/tasks/TaskStatusBadge';
 import { TaskDetail } from '@/pages/admin/tasks/TaskDetail';
 import { useTasksList } from '@/hooks/useTasks';
+import { DEFAULT_TASK_SORT, DEFAULT_TASK_SORT_DIRECTION } from '@/utils/taskDueDateSort';
 
 export function EmployeeTasksTab({ employeeId }: { employeeId: string }) {
   const [page, setPage] = useState(1);
@@ -37,6 +38,8 @@ export function EmployeeTasksTab({ employeeId }: { employeeId: string }) {
     assignee_employee_id: employeeId,
     page,
     per_page: perPage,
+    sort: DEFAULT_TASK_SORT,
+    direction: DEFAULT_TASK_SORT_DIRECTION,
   });
 
   const tasks = data?.data ?? [];

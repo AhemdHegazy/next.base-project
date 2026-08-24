@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Payroll;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class GeneratePayrollRequest extends FormRequest
 {
@@ -15,10 +16,8 @@ class GeneratePayrollRequest extends FormRequest
     {
         return [
             'period_start' => ['required', 'date', 'date_format:Y-m-d'],
-            'period_end' => ['required', 'date', 'date_format:Y-m-d', 'after:period_start'],
+            'period_end' => ['required', 'date', 'date_format:Y-m-d', 'after_or_equal:period_start'],
 
-            // Optional scoping filters — all composable; when none are
-            // supplied generation includes every approved hour in range.
             'employee_ids' => ['sometimes', 'array'],
             'employee_ids.*' => ['uuid', 'exists:employees,id'],
             'project_ids' => ['sometimes', 'array'],
@@ -26,5 +25,28 @@ class GeneratePayrollRequest extends FormRequest
             'client_ids' => ['sometimes', 'array'],
             'client_ids.*' => ['uuid', 'exists:clients,id'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v): void {
+            $start = $this->input('period_start');
+            $end = $this->input('period_end');
+
+            if (! $start || ! $end) {
+                return;
+            }
+
+            $startDate = \Carbon\Carbon::parse($start)->startOfDay();
+            $endDate = \Carbon\Carbon::parse($end)->startOfDay();
+
+            if (! $startDate->isSameDay($startDate->copy()->startOfMonth())) {
+                $v->errors()->add('period_start', 'Payroll period must start on the 1st of a calendar month.');
+            }
+
+            if (! $endDate->isSameDay($startDate->copy()->endOfMonth()->startOfDay())) {
+                $v->errors()->add('period_end', 'Payroll period must end on the last day of the same calendar month.');
+            }
+        });
     }
 }

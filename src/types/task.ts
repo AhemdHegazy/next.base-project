@@ -14,19 +14,42 @@ export interface TaskStatus {
   order: number;
   is_default: boolean;
   is_terminal: boolean;
+  requires_responsible: boolean;
+  requires_accountable: boolean;
+  requires_consulted: boolean;
+  requires_informed: boolean;
+  requires_due_date: boolean;
   created_at?: string;
 }
+
+/** Where a viewer sits relative to a task's currently-active RACI stage. */
+export type TaskStageState = 'pending' | 'active' | 'completed';
 
 export interface TaskAssignment {
   id: string;
   employee_id: string;
   raci_role: TaskRaciRole;
+  /** When this individual holder signed off their part of the stage. */
+  completed_at?: string | null;
+  completed_by_user_id?: string | null;
   employee?: {
     id: string;
     display_name: string;
     employee_code: string;
     avatar_url?: string | null;
   } | null;
+}
+
+/**
+ * A person who can be @mentioned in a task comment. Keyed on `user_id`
+ * because mentions notify users — an assignee with no linked account cannot
+ * be notified and so is never offered.
+ */
+export interface TaskMentionable {
+  user_id: string;
+  employee_id: string | null;
+  name: string;
+  label: string;
 }
 
 export interface TaskEmployeeSummary {
@@ -90,6 +113,28 @@ export interface Task {
   updated_at: string;
   /** Total hours logged against this task across every timesheet day-cell. */
   logged_hours?: number;
+
+  // ---- RACI chain ----------------------------------------------------
+  // `task_status_id` / `status` above stay the task's REAL status and are
+  // what every filter, report and dashboard uses. The fields below are
+  // render-time only — see src/components/tasks/viewerStatus.ts.
+  /** The RACI role currently holding the task; null when inert or finished. */
+  current_raci_role?: TaskRaciRole | null;
+  chain_completed_at?: string | null;
+  /** The current user's own RACI roles on this task, in chain order. */
+  my_raci_roles?: TaskRaciRole[];
+  my_stage_state?: TaskStageState | null;
+  /** Sign-off progress of the active stage, e.g. 1 of 2 holders done. */
+  stage_progress?: { completed: number; total: number } | null;
+  /**
+   * The status to SHOW the current user. Differs from `task_status_id` in
+   * exactly one case: once your own stage is signed off the task reads as
+   * Completed to you while it really sits in the next holder's To Do.
+   */
+  viewer_status_id?: string;
+  viewer_status?: TaskStatus | null;
+  /** Who the comment box may offer for @mention. Keyed on USER id. */
+  mentionables?: TaskMentionable[];
   // Per-record capability flags computed by TaskResource from TaskPolicy for
   // the current user. Drive every action button off these, never off roles.
   can_edit?: boolean;
@@ -140,6 +185,8 @@ export interface TaskListParams {
   due_from?: string;
   /** Inclusive upper bound for the due-date range (YYYY-MM-DD). */
   due_to?: string;
+  /** `only` = due on/before today & not completed; `exclude` = the rest. */
+  overdue?: 'only' | 'exclude';
   sort?: string;
   direction?: 'asc' | 'desc';
   page?: number;
@@ -172,8 +219,12 @@ export interface AppNotification {
   id: string;
   type: string;
   data: {
-    // `kind` discriminates non-task notifications (e.g.
-    // 'project_hours_exceeded'); task notifications omit it.
+    // `kind` discriminates the notification type. Task kinds are
+    // 'task_assigned' | 'task_handed_off' | 'task_chain_completed' |
+    // 'task_commented' | 'task_mentioned'; timesheet kinds are
+    // 'timesheet_submitted' | 'timesheet_approved' | 'timesheet_rejected'.
+    // Rows written before `kind` existed have none — NotificationBell keeps
+    // a title fallback for them.
     kind?: string;
     task_id?: string;
     task_title?: string;
@@ -183,6 +234,21 @@ export interface AppNotification {
     raci_role?: TaskRaciRole;
     due_date?: string | null;
     days_remaining?: number;
+    // task_handed_off / task_chain_completed payloads.
+    from_raci_role?: TaskRaciRole;
+    last_raci_role?: TaskRaciRole;
+    completed_by?: string;
+    // task_commented / task_mentioned payloads.
+    comment_id?: string;
+    comment_excerpt?: string;
+    author_name?: string;
+    // timesheet_* payloads. `total_hours` is decimal hours, as the API
+    // stores them everywhere — format with formatDuration() for display.
+    timesheet_id?: string;
+    week_start_date?: string;
+    week_end_date?: string;
+    total_hours?: number;
+    approver_name?: string;
     // project_hours_exceeded payload.
     estimated_hours?: number;
     actual_hours?: number;

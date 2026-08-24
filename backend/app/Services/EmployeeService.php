@@ -22,6 +22,7 @@ class EmployeeService
 {
     public function __construct(
         private readonly ManagerScopeService $managerScope,
+        private readonly EmployeeTypeSyncService $employeeTypes,
     ) {
     }
 
@@ -40,7 +41,7 @@ class EmployeeService
     public function list(array $filters = [], ?User $actor = null): LengthAwarePaginator
     {
         $query = Employee::query()
-            ->with(['user', 'manager', 'position']);
+            ->with(['user', 'manager', 'position', 'employeeType']);
 
         // Managers are scoped to ManagerScopeService reach (own row + members
         // of projects they lead) — matching EmployeePolicy::view(), so the
@@ -133,6 +134,7 @@ class EmployeeService
     public function createEmployee(array $data, ?array $accountData = null): Employee
     {
         return DB::transaction(function () use ($data, $accountData): Employee {
+            $data = $this->employeeTypes->normalizePayload($data);
             $userId = null;
 
             if ($accountData !== null) {
@@ -147,10 +149,12 @@ class EmployeeService
                 'full_name_ar' => $data['full_name_ar'],
                 'department' => $data['department'],
                 'position_id' => $data['position_id'] ?? null,
+                'employee_type_id' => $data['employee_type_id'],
                 'employment_type' => $data['employment_type'],
                 'hire_date' => $data['hire_date'],
                 'graduation_date' => $data['graduation_date'] ?? null,
-                'basic_salary' => $data['basic_salary'],
+                'basic_salary' => $data['basic_salary'] ?? 0,
+                'hourly_rate_piasters' => $data['hourly_rate_piasters'] ?? 0,
                 'phone' => $data['phone'] ?? null,
                 'address' => $data['address'] ?? null,
                 'national_id' => $data['national_id'] ?? null,
@@ -159,7 +163,7 @@ class EmployeeService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            return $employee->fresh(['user', 'manager', 'position']);
+            return $employee->fresh(['user', 'manager', 'position', 'employeeType']);
         });
     }
 
@@ -174,6 +178,8 @@ class EmployeeService
      */
     public function createForUser(User $user, array $data): Employee
     {
+        $data = $this->employeeTypes->normalizePayload($data);
+
         $employee = Employee::create([
             'user_id' => $user->id,
             'employee_code' => $data['employee_code'] ?? $this->generateEmployeeCode(),
@@ -181,12 +187,12 @@ class EmployeeService
             'full_name_ar' => $data['full_name_ar'],
             'department' => $data['department'],
             'position_id' => $data['position_id'] ?? null,
+            'employee_type_id' => $data['employee_type_id'],
             'employment_type' => $data['employment_type'],
             'hire_date' => $data['hire_date'],
             'graduation_date' => $data['graduation_date'] ?? null,
-            'basic_salary' => $data['basic_salary'],
-            // Fall back to the user's phone so the two records don't drift
-            // when the admin only entered it once.
+            'basic_salary' => $data['basic_salary'] ?? 0,
+            'hourly_rate_piasters' => $data['hourly_rate_piasters'] ?? 0,
             'phone' => $data['phone'] ?? $user->phone,
             'address' => $data['address'] ?? null,
             'national_id' => $data['national_id'] ?? null,
@@ -195,14 +201,18 @@ class EmployeeService
             'notes' => $data['notes'] ?? null,
         ]);
 
-        return $employee->fresh(['user', 'manager', 'position']);
+        return $employee->fresh(['user', 'manager', 'position', 'employeeType']);
     }
 
     public function updateEmployee(Employee $employee, array $data): Employee
     {
+        if (isset($data['employee_type_id'])) {
+            $data = $this->employeeTypes->normalizePayload($data);
+        }
+
         $employee->update($data);
 
-        return $employee->fresh(['user', 'manager', 'position']);
+        return $employee->fresh(['user', 'manager', 'position', 'employeeType']);
     }
 
     public function toggleStatus(Employee $employee): Employee

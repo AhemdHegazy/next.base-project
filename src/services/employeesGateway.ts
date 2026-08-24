@@ -46,6 +46,31 @@ export async function getEmployees(
   );
 }
 
+const EMPLOYEES_MAX_PER_PAGE = 100;
+
+/**
+ * Fetch every employee the caller is allowed to see by paging through
+ * `/employees`. Filter dropdowns (time-tracking report, etc.) need the
+ * full roster — a single `per_page: 100` call plus the list's default
+ * `created_at desc` sort silently hid older staff and managers behind
+ * the newest factory rows.
+ */
+export async function getAllEmployees(params: EmployeeListParams = {}): Promise<Employee[]> {
+  const first = await getEmployees({ ...params, page: 1, per_page: EMPLOYEES_MAX_PER_PAGE });
+  const lastPage = first.meta.last_page ?? 1;
+  if (lastPage <= 1) {
+    return first.data;
+  }
+
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, i) =>
+      getEmployees({ ...params, page: i + 2, per_page: EMPLOYEES_MAX_PER_PAGE }),
+    ),
+  );
+
+  return [first.data, ...rest.map(r => r.data)].flat();
+}
+
 /**
  * GET /api/v1/employees/options — picker list for the project form.
  *
@@ -64,6 +89,38 @@ export async function getEmployeeOptions(
     '/employees/options',
     params as LaravelGetParams,
   );
+}
+
+const EMPLOYEE_OPTIONS_MAX_PER_PAGE = 200;
+
+/**
+ * Page through `/employees/options` so pickers that ask for
+ * engineers + managers are not capped at the first 200 rows.
+ */
+export async function getAllEmployeeOptions(
+  params: EmployeeOptionsParams = {},
+): Promise<EmployeeOption[]> {
+  const first = await getEmployeeOptions({
+    ...params,
+    page: 1,
+    per_page: EMPLOYEE_OPTIONS_MAX_PER_PAGE,
+  });
+  const lastPage = first.meta.last_page ?? 1;
+  if (lastPage <= 1) {
+    return first.data;
+  }
+
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, i) =>
+      getEmployeeOptions({
+        ...params,
+        page: i + 2,
+        per_page: EMPLOYEE_OPTIONS_MAX_PER_PAGE,
+      }),
+    ),
+  );
+
+  return [first.data, ...rest.map(r => r.data)].flat();
 }
 
 /** GET /api/v1/employees/{id} */

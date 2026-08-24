@@ -14,7 +14,7 @@
  *   ≥ 100%   → "breached" (red, destructive Alert)
  */
 
-import { AlertTriangle, Clock, DollarSign, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, DollarSign, Send, Sparkles } from 'lucide-react';
 
 import { AnimatedNumber } from '@/components/common/AnimatedNumber';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -102,7 +102,7 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
         {!hideHours && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Hours worked</CardTitle>
+            <CardTitle className="text-sm font-medium">Hours worked (submitted + approved)</CardTitle>
             <div className="rounded-md bg-blue-50 p-1.5 text-blue-600 dark:bg-blue-950 dark:text-blue-400">
               <Clock className="h-4 w-4" />
             </div>
@@ -141,9 +141,24 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
                 Manager estimate: {formatHours(managerEstimate)}
               </p>
             )}
-            <p className="text-xs text-muted-foreground">
-              Regular {formatHours(data.actual_regular_hours)} · Overtime {formatHours(data.actual_overtime_hours)}
-            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <HoursSplitCard
+                label="Submitted"
+                icon={Send}
+                hours={data.submitted_hours}
+                regular={data.submitted_regular_hours}
+                overtime={data.submitted_overtime_hours}
+                tone="warning"
+              />
+              <HoursSplitCard
+                label="Approved"
+                icon={CheckCircle2}
+                hours={data.approved_hours}
+                regular={data.approved_regular_hours}
+                overtime={data.approved_overtime_hours}
+                tone="success"
+              />
+            </div>
           </CardContent>
         </Card>
         )}
@@ -260,6 +275,52 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
           </Card>
         )}
       </div>
+    </div>
+  );
+}
+
+function HoursSplitCard({
+  label,
+  icon: Icon,
+  hours,
+  regular,
+  overtime,
+  tone,
+}: {
+  label: string;
+  icon: typeof Send;
+  hours: number;
+  regular: number;
+  overtime: number;
+  tone: 'warning' | 'success';
+}) {
+  const palette =
+    tone === 'warning'
+      ? {
+          wrap: 'border-warning/40 bg-warning/10',
+          icon: 'bg-warning/15 text-warning',
+          value: 'text-warning',
+        }
+      : {
+          wrap: 'border-success/40 bg-success/10',
+          icon: 'bg-success/15 text-success',
+          value: 'text-success',
+        };
+
+  return (
+    <div className={cn('rounded-md border p-2', palette.wrap)}>
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+        <span className={cn('rounded p-0.5', palette.icon)}>
+          <Icon className="h-3 w-3" />
+        </span>
+      </div>
+      <p className={cn('mt-1 text-sm font-semibold tabular-nums leading-none', palette.value)}>
+        {formatHours(hours)}
+      </p>
+      <p className="mt-1 text-[10px] leading-snug text-muted-foreground">
+        Regular {formatHours(regular)} · OT {formatHours(overtime)}
+      </p>
     </div>
   );
 }

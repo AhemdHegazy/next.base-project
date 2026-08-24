@@ -31,7 +31,7 @@ class ProjectService
     }
 
     /**
-     * @param  array{search?: string, project_status_id?: string, project_kind_id?: string, client_id?: string, service_id?: string, project_manager_id?: string, accountant_id?: string, for_engineer_employee_id?: string, sort?: string, direction?: string, per_page?: int}  $filters
+     * @param  array{search?: string, project_status_id?: string, project_kind_id?: string, client_id?: string, service_id?: string, project_manager_id?: string, project_manager_ids?: list<string>|string, accountant_id?: string, for_engineer_employee_id?: string, sort?: string, direction?: string, per_page?: int}  $filters
      */
     public function list(array $filters = []): LengthAwarePaginator
     {
@@ -79,10 +79,18 @@ class ProjectService
             ),
         );
 
-        $query->when(
-            $filters['project_manager_id'] ?? null,
-            fn (Builder $q, string $managerEmployeeId) => $q->managedBy($managerEmployeeId),
-        );
+        // Multi-select (OR): any selected employee on the `project_manager`
+        // pivot. Takes precedence over the single `project_manager_id`
+        // (used to force-scope managers to themselves).
+        $managerIds = $this->normalizeIdList($filters['project_manager_ids'] ?? null);
+        if ($managerIds !== []) {
+            $query->managedByAny($managerIds);
+        } else {
+            $query->when(
+                $filters['project_manager_id'] ?? null,
+                fn (Builder $q, string $managerEmployeeId) => $q->managedBy($managerEmployeeId),
+            );
+        }
 
         // Accountant scope — used by the controller to force-narrow the
         // list to projects assigned to the calling accountant. Also
@@ -123,6 +131,40 @@ class ProjectService
         }
 
         $perPage = min(max((int) ($filters['per_page'] ?? 25), 1), 100);
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * Unscoped picker list for the task form — admin and manager see every
+     * project (optionally for one client). The regular `list()` index stays
+     * role-scoped so /manager/projects is unchanged.
+     *
+     * @param  array{client_id?: string, search?: string, per_page?: int}  $filters
+     */
+    public function options(array $filters = []): LengthAwarePaginator
+    {
+        $query = Project::query()->with('client');
+
+        $query->when(
+            $filters['client_id'] ?? null,
+            fn (Builder $q, string $clientId) => $q->where('projects.client_id', $clientId),
+        );
+
+        $query->when(
+            $filters['search'] ?? null,
+            function (Builder $q, string $term): void {
+                $needle = '%' . trim($term) . '%';
+                $q->where(function (Builder $inner) use ($needle): void {
+                    $inner->where('projects.code', 'like', $needle)
+                        ->orWhere('projects.name', 'like', $needle);
+                });
+            },
+        );
+
+        $query->orderBy('projects.code');
+
+        $perPage = min(max((int) ($filters['per_page'] ?? 100), 1), 200);
 
         return $query->paginate($perPage);
     }
@@ -380,6 +422,28 @@ class ProjectService
     private function uniqueManagerIds(array $ids): array
     {
         return array_values(array_unique(array_map('strval', $ids)));
+    }
+
+    /**
+     * Query-string arrays arrive as `string[]`; a single value may arrive
+     * as a bare string. Empty / non-string entries are dropped.
+     *
+     * @return list<string>
+     */
+    private function normalizeIdList(mixed $value): array
+    {
+        if (is_string($value) && $value !== '') {
+            return [$value];
+        }
+
+        if (! is_array($value)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            $value,
+            fn (mixed $id): bool => is_string($id) && $id !== '',
+        )));
     }
 
     /**

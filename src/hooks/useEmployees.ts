@@ -19,7 +19,7 @@ import {
   deleteEmployeeAvatar,
   deleteEmployeeIdImage,
   getEmployee,
-  getEmployeeOptions,
+  getAllEmployeeOptions,
   getEmployeeProjects,
   getEmployeeTimesheets,
   getEmployees,
@@ -43,12 +43,13 @@ const EMPLOYEES_KEY = ['employees'] as const;
 
 const employeeKey = (id: string) => ['employees', id] as const;
 
-export function useEmployeesList(params: EmployeeListParams = {}) {
+export function useEmployeesList(params: EmployeeListParams = {}, enabled = true) {
   return useQuery({
     queryKey: [...EMPLOYEES_KEY, 'list', params],
     queryFn: () => getEmployees(params),
     staleTime: 60 * 1000,
     placeholderData: previous => previous, // smooth pagination
+    enabled,
   });
 }
 
@@ -64,20 +65,31 @@ export function useEmployeesList(params: EmployeeListParams = {}) {
  * Pass an array to get several roles in one request — the project roster
  * picker asks for `['user', 'manager']`.
  *
- * Pagination is exempt here per CLAUDE.md (bounded picker list,
- * hard-capped at per_page=200 server-side).
+ * Pages through every options page so a roster larger than the
+ * server cap (200) still includes managers and later-seeded staff.
  */
 export function useEmployeeOptions(
   role: EmployeeRole | EmployeeRole[],
   enabled = true,
 ) {
   const params: EmployeeOptionsParams = Array.isArray(role)
-    ? { roles: role, status: 'active', per_page: 200 }
-    : { role, status: 'active', per_page: 200 };
+    ? { roles: role, status: 'active' }
+    : { role, status: 'active' };
 
   return useQuery({
-    queryKey: [...EMPLOYEES_KEY, 'options', params],
-    queryFn: () => getEmployeeOptions(params),
+    queryKey: [...EMPLOYEES_KEY, 'options', 'all', params],
+    queryFn: async () => {
+      const data = await getAllEmployeeOptions(params);
+      return {
+        data,
+        meta: {
+          page: 1,
+          per_page: data.length,
+          total: data.length,
+          last_page: 1,
+        },
+      };
+    },
     staleTime: 5 * 60 * 1000,
     enabled,
   });

@@ -20,6 +20,8 @@ export function useCreateInvoice() {
       invoicesGateway.create(projectId, payload),
     onSuccess: (_, variables) => {
       qc.invalidateQueries({ queryKey: [QUERY_KEY, variables.projectId] });
+      qc.invalidateQueries({ queryKey: ['project-payments', variables.projectId] });
+      qc.invalidateQueries({ queryKey: ['project-finance-summary', variables.projectId] });
       toast({ title: 'Invoice created' });
     },
     onError: (e: Error) => toast({ title: 'Create failed', description: e.message, variant: 'destructive' }),
@@ -67,6 +69,8 @@ function makeStatusMutation(
         fn(projectId, invoiceId),
       onSuccess: (_, variables) => {
         qc.invalidateQueries({ queryKey: [QUERY_KEY, variables.projectId] });
+        qc.invalidateQueries({ queryKey: ['project-payments', variables.projectId] });
+        qc.invalidateQueries({ queryKey: ['project-finance-summary', variables.projectId] });
         toast({ title: successTitle });
       },
       onError: (e: Error) => toast({ title: 'Status update failed', description: e.message, variant: 'destructive' }),

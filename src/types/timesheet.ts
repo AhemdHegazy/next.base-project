@@ -101,6 +101,9 @@ export interface Timesheet {
   status: TimesheetStatus;
   total_hours: number;
   total_overtime: number;
+  /** Present on list responses when `project_id` is set — hours on that project only. */
+  filtered_hours?: number | null;
+  filtered_overtime?: number | null;
 
   submitted_at: string | null;
   approved_by: string | null;
@@ -123,10 +126,12 @@ export interface Timesheet {
 
 export interface TimesheetListParams {
   employee_id?: string;
+  /** Force the logged-in user's employee — personal My timesheets only. */
+  mine?: boolean;
   status?: TimesheetStatus;
   year?: number;
   month?: number;
-  /** Only timesheets with an entry on this project. */
+  /** Only timesheets with an entry on this project; list hours then scope to it. */
   project_id?: string;
   /** Inclusive week_start_date lower bound (YYYY-MM-DD). */
   date_from?: string;

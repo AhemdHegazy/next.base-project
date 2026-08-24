@@ -31,12 +31,16 @@ const TIMESHEETS_KEY = ['timesheets'] as const;
 const timesheetKey = (id: string) => ['timesheets', id] as const;
 const timesheetSalaryKey = (id: string) => ['timesheets', id, 'salary'] as const;
 
-export function useTimesheetsList(params: TimesheetListParams = {}) {
+export function useTimesheetsList(
+  params: TimesheetListParams = {},
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: [...TIMESHEETS_KEY, 'list', params],
     queryFn: () => getTimesheets(params),
     staleTime: 60 * 1000,
     placeholderData: previous => previous,
+    enabled: options?.enabled ?? true,
   });
 }
 
@@ -137,13 +141,13 @@ export function useRejectTimesheet() {
  * Projects the authenticated engineer is assigned to. Used by the
  * grid to populate the "add project" dropdown.
  */
-export function useMyAssignedProjects() {
+export function useMyAssignedProjects(enabled = true) {
   const { user } = useAuth();
 
   return useQuery({
     queryKey: ['my-assigned-projects'],
     queryFn: getMyAssignedProjects,
-    enabled: !!user,
+    enabled: !!user && enabled,
     staleTime: 5 * 60 * 1000,
   });
 }

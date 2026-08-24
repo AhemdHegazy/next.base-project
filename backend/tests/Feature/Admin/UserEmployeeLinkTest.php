@@ -40,11 +40,14 @@ class UserEmployeeLinkTest extends TestCase
 
     private function employeeBlock(array $overrides = []): array
     {
+        $this->seed(\Database\Seeders\EmployeeTypeSeeder::class);
+        $fullTime = \App\Models\EmployeeType::where('code', 'full_time')->firstOrFail();
+
         return array_merge([
             'full_name_en' => 'Ahmed Rigid',
             'full_name_ar' => 'أحمد رجد',
             'department' => 'Engineering',
-            'employment_type' => 'full_time',
+            'employee_type_id' => $fullTime->id,
             'hire_date' => '2022-03-15',
             'basic_salary' => 1_800_000, // piasters
         ], $overrides);

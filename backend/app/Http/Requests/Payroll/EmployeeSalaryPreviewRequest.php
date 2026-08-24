@@ -33,4 +33,27 @@ class EmployeeSalaryPreviewRequest extends FormRequest
             'date_to' => ['required_with:date_from', 'nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ];
     }
+
+    public function withValidator(\Illuminate\Validation\Validator $validator): void
+    {
+        $validator->after(function (\Illuminate\Validation\Validator $v): void {
+            if ($this->filled('month')) {
+                return;
+            }
+
+            $from = $this->input('date_from');
+            $to = $this->input('date_to');
+            if (! $from || ! $to) {
+                return;
+            }
+
+            $start = \Carbon\Carbon::parse($from)->startOfDay();
+            $end = \Carbon\Carbon::parse($to)->startOfDay();
+            $expectedEnd = $start->copy()->endOfMonth()->startOfDay();
+
+            if (! $start->isSameDay($start->copy()->startOfMonth()) || ! $end->isSameDay($expectedEnd)) {
+                $v->errors()->add('date_from', 'Salary preview requires a full calendar month (1st through last day).');
+            }
+        });
+    }
 }

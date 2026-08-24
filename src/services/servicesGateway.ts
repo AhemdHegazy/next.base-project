@@ -24,6 +24,29 @@ export async function getServices(params: ServiceListParams = {}): Promise<Servi
   );
 }
 
+const SERVICES_MAX_PER_PAGE = 100;
+
+/**
+ * Fetch every service by paging through `/services`. Report filter
+ * dropdowns need the full catalog — a single `per_page: 100` call
+ * silently drops later pages.
+ */
+export async function getAllServices(params: ServiceListParams = {}): Promise<Service[]> {
+  const first = await getServices({ ...params, page: 1, per_page: SERVICES_MAX_PER_PAGE });
+  const lastPage = first.meta.last_page ?? 1;
+  if (lastPage <= 1) {
+    return first.data;
+  }
+
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, i) =>
+      getServices({ ...params, page: i + 2, per_page: SERVICES_MAX_PER_PAGE }),
+    ),
+  );
+
+  return [first.data, ...rest.map(r => r.data)].flat();
+}
+
 export async function getService(id: string): Promise<Service> {
   return await laravelGet<Service>(`/services/${id}`);
 }

@@ -1,0 +1,997 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\LeaveRequestStatus;
+use App\Enums\PayScheme;
+use App\Models\Employee;
+use App\Models\LeaveRequest;
+use App\Models\PublicHoliday;
+use App\Models\WorkRule;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Single authority for monthly regular/overtime classification and pay.
+ *
+ * Overtime is determined by calendar-month hour commitment (adjusted for
+ * approved paid leave), not by daily 8h caps or weekend rules on entries.
+ */
+class MonthlyCompensationService
+{
+    public function __construct(
+        private readonly WorkRuleService $workRules,
+        private readonly WorkingMonthCalculator $monthCalculator,
+    ) {
+    }
+
+    /**
+     * Aggregate classified hours + pay per (employee, project) for payroll.
+     *
+     * @param  list<string>|null  $employeeIds
+     * @param  list<string>|null  $projectIds
+     * @param  list<string>|null  $clientIds
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function aggregateForPayroll(
+        Carbon $start,
+        Carbon $end,
+        ?array $employeeIds = null,
+        ?array $projectIds = null,
+        ?array $clientIds = null,
+    ): Collection {
+        $this->assertFullCalendarMonth($start, $end);
+
+        $employeeIdList = $this->resolveEmployeeIds($start, $end, $employeeIds, $projectIds, $clientIds);
+        $rows = collect();
+
+        foreach ($employeeIdList as $employeeId) {
+            $employee = Employee::with('employeeType')->find($employeeId);
+            if (! $employee) {
+                continue;
+            }
+
+            $calc = $this->computeForEmployee($employee, $start, $end);
+
+            foreach ($calc['lines'] as $line) {
+                if (! empty($projectIds) && $line['project_id'] && ! in_array($line['project_id'], $projectIds, true)) {
+                    continue;
+                }
+                if (! empty($clientIds)) {
+                    $clientId = $line['client_id'] ?? null;
+                    if ($clientId === null || ! in_array($clientId, $clientIds, true)) {
+                        continue;
+                    }
+                }
+
+                $rows->push([
+                    'employee_id' => $employee->id,
+                    'employee_name_en' => $employee->full_name_en,
+                    'employee_name_ar' => $employee->full_name_ar,
+                    'employee_name' => app()->getLocale() === 'ar' && $employee->full_name_ar
+                        ? $employee->full_name_ar
+                        : $employee->full_name_en,
+                    'project_id' => $line['project_id'],
+                    'project_name' => $line['project_name'],
+                    'project_code' => $line['project_code'],
+                    'client_name' => $line['client_name'],
+                    'client_id' => $line['client_id'] ?? null,
+                    'regular_hours' => $line['regular_hours'],
+                    'overtime_hours' => $line['overtime_hours'],
+                    'regular_pay_piasters' => $line['regular_pay_piasters'],
+                    'overtime_pay_piasters' => $line['overtime_pay_piasters'],
+                    'total_pay_piasters' => $line['total_pay_piasters'],
+                ]);
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function computeForEmployee(Employee $employee, Carbon $start, Carbon $end): array
+    {
+        $year = (int) $start->year;
+        $month = (int) $start->month;
+        $rule = $this->workRules->current();
+        $multiplier = (float) $rule->overtime_multiplier;
+        $scheme = $this->resolvePayScheme($employee);
+
+        $monthHours = $this->monthBaseHours($scheme, $year, $month);
+        $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
+        $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
+        $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+
+        $entries = $this->fetchApprovedEntries($employee->id, $start, $end);
+        $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+
+        $pay = $this->computePay(
+            $employee,
+            $scheme,
+            $classified['regular_hours'],
+            $classified['overtime_hours'],
+            $adjustedBase,
+            $monthHours,
+            $multiplier,
+        );
+
+        $lines = $this->buildProjectLines($classified['entry_splits'], $employee, $scheme, $adjustedBase, $monthHours, $multiplier);
+
+        return array_merge($pay, [
+            'month_base_hours' => $monthHours,
+            'adjusted_base_hours' => $adjustedBase,
+            'paid_leave_days' => $paidLeaveDays,
+            'logged_hours' => $classified['logged_hours'],
+            'lines' => $lines,
+            'pay_scheme' => $scheme->value,
+            'overtime_multiplier' => $multiplier,
+        ]);
+    }
+
+    /**
+     * Classify entries for a calendar month and return splits for entries
+     * whose work_date falls within $filterStart..$filterEnd (for weekly views).
+     *
+     * @return array{regular_hours: float, overtime_hours: float, logged_hours: float}
+     */
+    public function classifyForDateFilter(
+        Employee $employee,
+        int $year,
+        int $month,
+        Carbon $filterStart,
+        Carbon $filterEnd,
+    ): array {
+        $monthStart = $this->monthCalculator->monthStart($year, $month);
+        $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+        $scheme = $this->resolvePayScheme($employee);
+        $rule = $this->workRules->current();
+
+        $monthHours = $this->monthBaseHours($scheme, $year, $month);
+        $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
+        $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
+        $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+
+        $entries = $this->fetchApprovedEntries($employee->id, $monthStart, $monthEnd);
+        $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+
+        $regular = 0.0;
+        $overtime = 0.0;
+        $logged = 0.0;
+
+        foreach ($classified['entry_splits'] as $split) {
+            $date = Carbon::parse($split['work_date']);
+            if ($date->lt($filterStart) || $date->gt($filterEnd)) {
+                continue;
+            }
+
+            $regular += $split['regular_hours'];
+            $overtime += $split['overtime_hours'];
+            $logged += $split['total_hours'];
+        }
+
+        return [
+            'regular_hours' => round($regular, 2),
+            'overtime_hours' => round($overtime, 2),
+            'logged_hours' => round($logged, 2),
+            'adjusted_base_hours' => $adjustedBase,
+        ];
+    }
+
+    /**
+     * Classify regular/overtime for all approved entries in a date range,
+     * applying monthly thresholds per calendar month touched.
+     *
+     * @return array{regular_hours: float, overtime_hours: float, logged_hours: float}
+     */
+    public function classifyForRange(
+        Employee $employee,
+        Carbon $start,
+        Carbon $end,
+    ): array {
+        $regularHours = 0.0;
+        $overtimeHours = 0.0;
+        $loggedHours = 0.0;
+
+        $cursor = $start->copy()->startOfMonth();
+        while ($cursor->lte($end)) {
+            $year = (int) $cursor->year;
+            $month = (int) $cursor->month;
+            $monthStart = $this->monthCalculator->monthStart($year, $month);
+            $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+            $filterStart = $start->greaterThan($monthStart) ? $start->copy() : $monthStart->copy();
+            $filterEnd = $end->lessThan($monthEnd) ? $end->copy() : $monthEnd->copy();
+
+            if ($filterStart->lte($filterEnd)) {
+                $slice = $this->classifyForDateFilter($employee, $year, $month, $filterStart, $filterEnd);
+                $regularHours += $slice['regular_hours'];
+                $overtimeHours += $slice['overtime_hours'];
+                $loggedHours += $slice['logged_hours'];
+            }
+
+            $cursor = $monthEnd->copy()->addDay()->startOfMonth();
+        }
+
+        return [
+            'regular_hours' => round($regularHours, 2),
+            'overtime_hours' => round($overtimeHours, 2),
+            'logged_hours' => round($loggedHours, 2),
+        ];
+    }
+
+    /**
+     * Classified splits for approved entries whose IDs already match report filters.
+     * Applies the monthly OT model per employee/month, then keeps only listed entries.
+     *
+     * @param  list<string>  $entryIds
+     * @return list<array{
+     *     entry_id: string,
+     *     employee_id: string,
+     *     work_date: string,
+     *     month: string,
+     *     project_id: string|null,
+     *     client_id: string|null,
+     *     is_billable: bool,
+     *     regular_hours: float,
+     *     overtime_hours: float,
+     *     total_hours: float
+     * }>
+     */
+    public function classifiedSplitsForEntryIds(Carbon $from, Carbon $to, array $entryIds): array
+    {
+        if ($entryIds === []) {
+            return [];
+        }
+
+        $entryIdSet = array_flip($entryIds);
+
+        $employeeIds = DB::table('timesheet_entries as te')
+            ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
+            ->whereIn('te.id', $entryIds)
+            ->distinct()
+            ->pluck('t.employee_id')
+            ->all();
+
+        $results = [];
+
+        foreach ($employeeIds as $employeeId) {
+            $employee = Employee::with('employeeType')->find($employeeId);
+            if (! $employee) {
+                continue;
+            }
+
+            $cursor = $from->copy()->startOfMonth();
+            while ($cursor->lte($to)) {
+                $year = (int) $cursor->year;
+                $month = (int) $cursor->month;
+                $monthStart = $this->monthCalculator->monthStart($year, $month);
+                $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+                $scheme = $this->resolvePayScheme($employee);
+                $rule = $this->workRules->current();
+                $monthHours = $this->monthBaseHours($scheme, $year, $month);
+                $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
+                $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
+                $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+
+                $entries = $this->fetchApprovedEntries($employee->id, $monthStart, $monthEnd);
+                $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+                $monthKey = sprintf('%04d-%02d', $year, $month);
+
+                foreach ($classified['entry_splits'] as $split) {
+                    if (! isset($entryIdSet[$split['entry_id']])) {
+                        continue;
+                    }
+
+                    $date = Carbon::parse($split['work_date']);
+                    if ($date->lt($from) || $date->gt($to)) {
+                        continue;
+                    }
+
+                    $results[] = [
+                        'entry_id' => $split['entry_id'],
+                        'employee_id' => $employee->id,
+                        'work_date' => $split['work_date'],
+                        'month' => $monthKey,
+                        'project_id' => $split['project_id'],
+                        'client_id' => $split['client_id'],
+                        'is_billable' => $split['is_billable'],
+                        'regular_hours' => $split['regular_hours'],
+                        'overtime_hours' => $split['overtime_hours'],
+                        'total_hours' => $split['total_hours'],
+                    ];
+                }
+
+                $cursor = $monthEnd->copy()->addDay()->startOfMonth();
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Classified hours and pay for approved entries on one project (optional date window).
+     *
+     * @return array{
+     *     regular_hours: float,
+     *     overtime_hours: float,
+     *     total_hours: float,
+     *     cost_piasters: int
+     * }
+     */
+    public function summarizeApprovedProject(
+        string $projectId,
+        ?Carbon $from = null,
+        ?Carbon $to = null,
+    ): array {
+        $boundsQuery = DB::table('timesheet_entries as te')
+            ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
+            ->where('te.project_id', $projectId)
+            ->where('t.status', 'approved');
+
+        if ($from) {
+            $boundsQuery->where('te.work_date', '>=', $from->toDateString());
+        }
+        if ($to) {
+            $boundsQuery->where('te.work_date', '<=', $to->toDateString());
+        }
+
+        $employeeIds = (clone $boundsQuery)->distinct()->pluck('t.employee_id')->all();
+
+        $regular = 0.0;
+        $overtime = 0.0;
+        $cost = 0;
+
+        foreach ($employeeIds as $employeeId) {
+            $employee = Employee::with('employeeType')->find($employeeId);
+            if (! $employee) {
+                continue;
+            }
+
+            $slice = $this->summarizeApprovedProjectForEmployee($employee, $projectId, $from, $to);
+            $regular += $slice['regular_hours'];
+            $overtime += $slice['overtime_hours'];
+            $cost += $slice['cost_piasters'];
+        }
+
+        return [
+            'regular_hours' => round($regular, 2),
+            'overtime_hours' => round($overtime, 2),
+            'total_hours' => round($regular + $overtime, 2),
+            'cost_piasters' => $cost,
+        ];
+    }
+
+    /**
+     * @return array{
+     *     regular_hours: float,
+     *     overtime_hours: float,
+     *     total_hours: float,
+     *     cost_piasters: int
+     * }
+     */
+    public function summarizeApprovedProjectForEmployee(
+        Employee $employee,
+        string $projectId,
+        ?Carbon $from = null,
+        ?Carbon $to = null,
+    ): array {
+        $boundsQuery = DB::table('timesheet_entries as te')
+            ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
+            ->where('te.project_id', $projectId)
+            ->where('t.employee_id', $employee->id)
+            ->where('t.status', 'approved');
+
+        if ($from) {
+            $boundsQuery->where('te.work_date', '>=', $from->toDateString());
+        }
+        if ($to) {
+            $boundsQuery->where('te.work_date', '<=', $to->toDateString());
+        }
+
+        $minDate = (clone $boundsQuery)->min('te.work_date');
+        $maxDate = (clone $boundsQuery)->max('te.work_date');
+
+        if ($minDate === null || $maxDate === null) {
+            return [
+                'regular_hours' => 0.0,
+                'overtime_hours' => 0.0,
+                'total_hours' => 0.0,
+                'cost_piasters' => 0,
+            ];
+        }
+
+        $rangeStart = Carbon::parse($minDate)->startOfDay();
+        $rangeEnd = Carbon::parse($maxDate)->startOfDay();
+
+        $regular = 0.0;
+        $overtime = 0.0;
+        $cost = 0;
+
+        $cursor = $rangeStart->copy()->startOfMonth();
+        while ($cursor->lte($rangeEnd)) {
+            $year = (int) $cursor->year;
+            $month = (int) $cursor->month;
+            $monthStart = $this->monthCalculator->monthStart($year, $month);
+            $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+
+            $calc = $this->computeForEmployee($employee, $monthStart, $monthEnd);
+
+            foreach ($calc['lines'] as $line) {
+                if (($line['project_id'] ?? null) !== $projectId) {
+                    continue;
+                }
+
+                $lineRegular = (float) $line['regular_hours'];
+                $lineOvertime = (float) $line['overtime_hours'];
+
+                if ($from || $to) {
+                    $monthSplits = $this->entrySplitsForProjectMonth(
+                        $employee,
+                        $projectId,
+                        $year,
+                        $month,
+                        $from,
+                        $to,
+                    );
+                    $lineRegular = $monthSplits['regular_hours'];
+                    $lineOvertime = $monthSplits['overtime_hours'];
+                }
+
+                $regular += $lineRegular;
+                $overtime += $lineOvertime;
+
+                if ($from || $to) {
+                    $payShare = $this->allocateLinePayByHours(
+                        $lineRegular,
+                        $lineOvertime,
+                        (float) $line['regular_hours'],
+                        (float) $line['overtime_hours'],
+                        (int) $line['total_pay_piasters'],
+                    );
+                    $cost += $payShare;
+                } else {
+                    $cost += (int) $line['total_pay_piasters'];
+                }
+            }
+
+            $cursor = $monthEnd->copy()->addDay()->startOfMonth();
+        }
+
+        return [
+            'regular_hours' => round($regular, 2),
+            'overtime_hours' => round($overtime, 2),
+            'total_hours' => round($regular + $overtime, 2),
+            'cost_piasters' => $cost,
+        ];
+    }
+
+    /**
+     * @return array{regular_hours: float, overtime_hours: float}
+     */
+    private function entrySplitsForProjectMonth(
+        Employee $employee,
+        string $projectId,
+        int $year,
+        int $month,
+        ?Carbon $from,
+        ?Carbon $to,
+    ): array {
+        $monthStart = $this->monthCalculator->monthStart($year, $month);
+        $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+        $scheme = $this->resolvePayScheme($employee);
+        $rule = $this->workRules->current();
+        $monthHours = $this->monthBaseHours($scheme, $year, $month);
+        $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
+        $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
+        $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+
+        $entries = $this->fetchApprovedEntries($employee->id, $monthStart, $monthEnd);
+        $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+
+        $regular = 0.0;
+        $overtime = 0.0;
+
+        foreach ($classified['entry_splits'] as $split) {
+            if (($split['project_id'] ?? null) !== $projectId) {
+                continue;
+            }
+
+            $date = Carbon::parse($split['work_date']);
+            if ($from && $date->lt($from)) {
+                continue;
+            }
+            if ($to && $date->gt($to)) {
+                continue;
+            }
+
+            $regular += $split['regular_hours'];
+            $overtime += $split['overtime_hours'];
+        }
+
+        return [
+            'regular_hours' => round($regular, 2),
+            'overtime_hours' => round($overtime, 2),
+        ];
+    }
+
+    private function allocateLinePayByHours(
+        float $sliceRegular,
+        float $sliceOvertime,
+        float $lineRegular,
+        float $lineOvertime,
+        int $lineTotalPay,
+    ): int {
+        $lineHours = $lineRegular + $lineOvertime;
+        $sliceHours = $sliceRegular + $sliceOvertime;
+
+        if ($lineTotalPay <= 0 || $lineHours <= 0 || $sliceHours <= 0) {
+            return 0;
+        }
+
+        return (int) round($lineTotalPay * ($sliceHours / $lineHours));
+    }
+
+    public function assertFullCalendarMonth(Carbon $start, Carbon $end): void
+    {
+        $expectedStart = $start->copy()->startOfMonth();
+        $expectedEnd = $start->copy()->endOfMonth()->startOfDay();
+
+        if (! $start->isSameDay($expectedStart) || ! $end->isSameDay($expectedEnd)) {
+            throw new \DomainException('Payroll periods must be a full calendar month (1st through last day).');
+        }
+    }
+
+    private function resolvePayScheme(Employee $employee): PayScheme
+    {
+        $type = $employee->employeeType;
+
+        if ($type && $type->pay_scheme) {
+            return $type->pay_scheme instanceof PayScheme
+                ? $type->pay_scheme
+                : PayScheme::from($type->pay_scheme);
+        }
+
+        return match ($employee->employment_type?->value ?? 'full_time') {
+            'part_time' => PayScheme::PartTime,
+            'contract' => PayScheme::Freelance,
+            default => PayScheme::FullTime,
+        };
+    }
+
+    private function monthBaseHours(PayScheme $scheme, int $year, int $month): float
+    {
+        return match ($scheme) {
+            PayScheme::FullTime => $this->monthCalculator->fullTimeMonthHours($year, $month),
+            PayScheme::PartTime => $this->monthCalculator->partTimeMonthHours($year, $month),
+            PayScheme::Freelance => 0.0,
+        };
+    }
+
+    private function dailyHoursForScheme(PayScheme $scheme, WorkRule $rule): float
+    {
+        return match ($scheme) {
+            PayScheme::FullTime => $this->monthCalculator->dailyHoursForFullTime($rule),
+            PayScheme::PartTime => $this->monthCalculator->dailyHoursForPartTime($rule),
+            PayScheme::Freelance => 0.0,
+        };
+    }
+
+    /**
+     * @return Collection<int, object>
+     */
+    private function fetchApprovedEntries(string $employeeId, Carbon $start, Carbon $end): Collection
+    {
+        return DB::table('timesheet_entries as te')
+            ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
+            ->leftJoin('projects as p', 'p.id', '=', 'te.project_id')
+            ->leftJoin('clients as c', 'c.id', '=', 'p.client_id')
+            ->where('t.employee_id', $employeeId)
+            ->where('t.status', 'approved')
+            ->whereBetween('te.work_date', [$start->toDateString(), $end->toDateString()])
+            ->orderBy('te.work_date')
+            ->orderBy('te.id')
+            ->select([
+                'te.id',
+                'te.work_date',
+                'te.project_id',
+                'te.hours',
+                'te.overtime_hours',
+                'te.is_billable',
+                'p.name as project_name',
+                'p.code as project_code',
+                'c.name_en as client_name',
+                'p.client_id',
+            ])
+            ->get();
+    }
+
+    /**
+     * @param  Collection<int, object>  $entries
+     * @return array{logged_hours: float, regular_hours: float, overtime_hours: float, entry_splits: list<array<string, mixed>>}
+     */
+    private function classifyEntries(Collection $entries, PayScheme $scheme, float $adjustedBase): array
+    {
+        $remainingRegular = $scheme === PayScheme::Freelance ? PHP_FLOAT_MAX : $adjustedBase;
+        $logged = 0.0;
+        $regularTotal = 0.0;
+        $overtimeTotal = 0.0;
+        $splits = [];
+
+        foreach ($entries as $entry) {
+            $total = round((float) $entry->hours + (float) $entry->overtime_hours, 2);
+            $logged += $total;
+
+            if ($scheme === PayScheme::Freelance) {
+                $regular = $total;
+                $overtime = 0.0;
+            } else {
+                $regular = min($total, max(0.0, $remainingRegular));
+                $overtime = max(0.0, $total - $regular);
+                $remainingRegular = max(0.0, $remainingRegular - $regular);
+            }
+
+            $regularTotal += $regular;
+            $overtimeTotal += $overtime;
+
+            $splits[] = [
+                'entry_id' => $entry->id,
+                'work_date' => $entry->work_date,
+                'project_id' => $entry->project_id,
+                'project_name' => $entry->project_name,
+                'project_code' => $entry->project_code,
+                'client_name' => $entry->client_name,
+                'client_id' => $entry->client_id,
+                'is_billable' => (bool) $entry->is_billable,
+                'total_hours' => $total,
+                'regular_hours' => round($regular, 2),
+                'overtime_hours' => round($overtime, 2),
+            ];
+        }
+
+        return [
+            'logged_hours' => round($logged, 2),
+            'regular_hours' => round($regularTotal, 2),
+            'overtime_hours' => round($overtimeTotal, 2),
+            'entry_splits' => $splits,
+        ];
+    }
+
+    /**
+     * @return array{regular_hours: float, overtime_hours: float, regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int, hourly_rate_piasters: int, basic_salary_piasters: int}
+     */
+    private function computePay(
+        Employee $employee,
+        PayScheme $scheme,
+        float $regularHours,
+        float $overtimeHours,
+        float $adjustedBase,
+        float $unadjustedMonthHours,
+        float $multiplier,
+    ): array {
+        $basicSalary = (int) $employee->basic_salary;
+        $hourlyRate = (int) $employee->hourly_rate_piasters;
+
+        return match ($scheme) {
+            PayScheme::FullTime => $this->computeFullTimePay(
+                $basicSalary,
+                $regularHours,
+                $overtimeHours,
+                $adjustedBase,
+                $unadjustedMonthHours,
+                $multiplier,
+            ),
+            PayScheme::PartTime => $this->computeHourlyCommitmentPay(
+                $hourlyRate,
+                $regularHours,
+                $overtimeHours,
+                $multiplier,
+            ),
+            PayScheme::Freelance => $this->computeFreelancePay($hourlyRate, $regularHours),
+        };
+    }
+
+    /**
+     * @return array{regular_hours: float, overtime_hours: float, regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int, hourly_rate_piasters: int, basic_salary_piasters: int}
+     */
+    private function computeFullTimePay(
+        int $basicSalary,
+        float $regularHours,
+        float $overtimeHours,
+        float $adjustedBase,
+        float $unadjustedMonthHours,
+        float $multiplier,
+    ): array {
+        $logged = $regularHours + $overtimeHours;
+
+        if ($adjustedBase <= 0 && $logged <= 0) {
+            return $this->payResult($regularHours, $overtimeHours, $basicSalary, 0, 0, $basicSalary);
+        }
+
+        if ($adjustedBase <= 0) {
+            $hourlyEquivalent = $unadjustedMonthHours > 0
+                ? $basicSalary / $unadjustedMonthHours
+                : 0.0;
+            $overtimePay = (int) round($overtimeHours * $multiplier * $hourlyEquivalent);
+
+            return $this->payResult($regularHours, $overtimeHours, $basicSalary, $overtimePay, 0, $basicSalary + $overtimePay);
+        }
+
+        $hourlyEquivalent = $basicSalary / $adjustedBase;
+
+        if ($logged > $adjustedBase) {
+            $overtimePay = (int) round($overtimeHours * $multiplier * $hourlyEquivalent);
+
+            return $this->payResult($regularHours, $overtimeHours, $basicSalary, $overtimePay, 0, $basicSalary + $overtimePay);
+        }
+
+        if ($logged < $adjustedBase) {
+            $regularPay = (int) round($basicSalary * ($logged / $adjustedBase));
+
+            return $this->payResult($regularHours, $overtimeHours, $regularPay, 0, 0, $regularPay);
+        }
+
+        return $this->payResult($regularHours, $overtimeHours, $basicSalary, 0, 0, $basicSalary);
+    }
+
+    /**
+     * @return array{regular_hours: float, overtime_hours: float, regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int, hourly_rate_piasters: int, basic_salary_piasters: int}
+     */
+    private function computeHourlyCommitmentPay(
+        int $hourlyRate,
+        float $regularHours,
+        float $overtimeHours,
+        float $multiplier,
+    ): array {
+        $regularPay = (int) round($regularHours * $hourlyRate);
+        $overtimePay = (int) round($overtimeHours * $hourlyRate * $multiplier);
+
+        return $this->payResult($regularHours, $overtimeHours, $regularPay, $overtimePay, $hourlyRate, 0);
+    }
+
+    /**
+     * @return array{regular_hours: float, overtime_hours: float, regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int, hourly_rate_piasters: int, basic_salary_piasters: int}
+     */
+    private function computeFreelancePay(int $hourlyRate, float $regularHours): array
+    {
+        $regularPay = (int) round($regularHours * $hourlyRate);
+
+        return $this->payResult($regularHours, 0.0, $regularPay, 0, $hourlyRate, 0);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $entrySplits
+     * @return list<array<string, mixed>>
+     */
+    private function buildProjectLines(
+        array $entrySplits,
+        Employee $employee,
+        PayScheme $scheme,
+        float $adjustedBase,
+        float $unadjustedMonthHours,
+        float $multiplier,
+    ): array {
+        $grouped = [];
+
+        foreach ($entrySplits as $split) {
+            $key = $split['project_id'] ?? '__none__';
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'project_id' => $split['project_id'],
+                    'project_name' => $split['project_name'],
+                    'project_code' => $split['project_code'],
+                    'client_name' => $split['client_name'],
+                    'client_id' => $split['client_id'],
+                    'regular_hours' => 0.0,
+                    'overtime_hours' => 0.0,
+                ];
+            }
+
+            $grouped[$key]['regular_hours'] += $split['regular_hours'];
+            $grouped[$key]['overtime_hours'] += $split['overtime_hours'];
+        }
+
+        $totalRegular = round(array_sum(array_column($grouped, 'regular_hours')), 2);
+        $totalOvertime = round(array_sum(array_column($grouped, 'overtime_hours')), 2);
+
+        $totalPay = $this->computePay(
+            $employee,
+            $scheme,
+            $totalRegular,
+            $totalOvertime,
+            $adjustedBase,
+            $unadjustedMonthHours,
+            $multiplier,
+        );
+
+        $lines = [];
+
+        foreach ($grouped as $row) {
+            $lineRegular = round($row['regular_hours'], 2);
+            $lineOvertime = round($row['overtime_hours'], 2);
+
+            if ($scheme === PayScheme::PartTime || $scheme === PayScheme::Freelance) {
+                $linePay = $this->computePay(
+                    $employee,
+                    $scheme,
+                    $lineRegular,
+                    $lineOvertime,
+                    $adjustedBase,
+                    $unadjustedMonthHours,
+                    $multiplier,
+                );
+            } else {
+                $linePay = $this->allocateFullTimeLinePay(
+                    $lineRegular,
+                    $lineOvertime,
+                    $totalRegular,
+                    $totalOvertime,
+                    $totalPay,
+                );
+            }
+
+            $lines[] = [
+                'project_id' => $row['project_id'],
+                'project_name' => $row['project_name'],
+                'project_code' => $row['project_code'],
+                'client_name' => $row['client_name'],
+                'client_id' => $row['client_id'],
+                'regular_hours' => $lineRegular,
+                'overtime_hours' => $lineOvertime,
+                'regular_pay_piasters' => $linePay['regular_pay_piasters'],
+                'overtime_pay_piasters' => $linePay['overtime_pay_piasters'],
+                'total_pay_piasters' => $linePay['total_pay_piasters'],
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  array{regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int}  $totalPay
+     * @return array{regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int}
+     */
+    private function allocateFullTimeLinePay(
+        float $lineRegular,
+        float $lineOvertime,
+        float $totalRegular,
+        float $totalOvertime,
+        array $totalPay,
+    ): array {
+        $regularPay = $totalRegular > 0
+            ? (int) round($totalPay['regular_pay_piasters'] * ($lineRegular / $totalRegular))
+            : 0;
+        $overtimePay = $totalOvertime > 0
+            ? (int) round($totalPay['overtime_pay_piasters'] * ($lineOvertime / $totalOvertime))
+            : 0;
+
+        return [
+            'regular_pay_piasters' => $regularPay,
+            'overtime_pay_piasters' => $overtimePay,
+            'total_pay_piasters' => $regularPay + $overtimePay,
+        ];
+    }
+
+    private function paidLeaveWorkingDaysInMonth(
+        Employee $employee,
+        int $year,
+        int $month,
+        WorkRule $rule,
+    ): float {
+        $monthStart = $this->monthCalculator->monthStart($year, $month);
+        $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+
+        $requests = LeaveRequest::query()
+            ->with('leaveType')
+            ->where('employee_id', $employee->id)
+            ->whereIn('status', [
+                LeaveRequestStatus::Approved->value,
+                LeaveRequestStatus::CancellationRequested->value,
+            ])
+            ->where('start_date', '<=', $monthEnd->toDateString())
+            ->where('end_date', '>=', $monthStart->toDateString())
+            ->get();
+
+        $holidaySet = PublicHoliday::query()
+            ->between($monthStart->toDateString(), $monthEnd->toDateString())
+            ->pluck('date')
+            ->map(fn ($date) => $date->toDateString())
+            ->flip()
+            ->all();
+
+        $total = 0.0;
+
+        foreach ($requests as $request) {
+            if (! $request->leaveType?->is_paid) {
+                continue;
+            }
+
+            $overlapStart = $request->start_date->greaterThan($monthStart)
+                ? $request->start_date->copy()->startOfDay()
+                : $monthStart->copy();
+            $overlapEnd = $request->end_date->lessThan($monthEnd)
+                ? $request->end_date->copy()->startOfDay()
+                : $monthEnd->copy();
+
+            foreach (CarbonPeriod::create($overlapStart, $overlapEnd) as $day) {
+                if ($rule->isWeekend($day) || isset($holidaySet[$day->toDateString()])) {
+                    continue;
+                }
+
+                $value = 1.0;
+
+                if ($day->isSameDay($request->start_date) && $request->start_half_day) {
+                    $value -= 0.5;
+                }
+
+                if ($day->isSameDay($request->end_date) && $request->end_half_day && ! $request->start_date->isSameDay($request->end_date)) {
+                    $value -= 0.5;
+                }
+
+                $total += max(0.0, $value);
+            }
+        }
+
+        return round($total, 2);
+    }
+
+    /**
+     * @param  list<string>|null  $employeeIds
+     * @param  list<string>|null  $projectIds
+     * @param  list<string>|null  $clientIds
+     * @return list<string>
+     */
+    private function resolveEmployeeIds(
+        Carbon $start,
+        Carbon $end,
+        ?array $employeeIds,
+        ?array $projectIds,
+        ?array $clientIds,
+    ): array {
+        if (! empty($employeeIds)) {
+            return $employeeIds;
+        }
+
+        $query = DB::table('timesheet_entries as te')
+            ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
+            ->leftJoin('projects as p', 'p.id', '=', 'te.project_id')
+            ->whereBetween('te.work_date', [$start->toDateString(), $end->toDateString()])
+            ->where('t.status', 'approved')
+            ->distinct()
+            ->select('t.employee_id');
+
+        if (! empty($projectIds)) {
+            $query->whereIn('te.project_id', $projectIds);
+        }
+
+        if (! empty($clientIds)) {
+            $query->whereIn('p.client_id', $clientIds);
+        }
+
+        return $query->pluck('employee_id')->all();
+    }
+
+    /**
+     * @return array{regular_hours: float, overtime_hours: float, regular_pay_piasters: int, overtime_pay_piasters: int, total_pay_piasters: int, hourly_rate_piasters: int, basic_salary_piasters: int}
+     */
+    private function payResult(
+        float $regularHours,
+        float $overtimeHours,
+        int $regularPay,
+        int $overtimePay,
+        int $hourlyRate,
+        int $basicSalary,
+    ): array {
+        return [
+            'regular_hours' => round($regularHours, 2),
+            'overtime_hours' => round($overtimeHours, 2),
+            'regular_pay_piasters' => $regularPay,
+            'overtime_pay_piasters' => $overtimePay,
+            'total_pay_piasters' => $regularPay + $overtimePay,
+            'hourly_rate_piasters' => $hourlyRate,
+            'basic_salary_piasters' => $basicSalary,
+        ];
+    }
+}

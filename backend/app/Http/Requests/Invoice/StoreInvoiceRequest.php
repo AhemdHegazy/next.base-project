@@ -47,6 +47,7 @@ class StoreInvoiceRequest extends FormRequest
             'footer_html' => ['nullable', 'string', 'max:5000'],
             'logo_path' => ['nullable', 'string', 'max:500'],
             'footer_logo_path' => ['nullable', 'string', 'max:500'],
+            'create_draft_payment' => ['nullable', 'boolean'],
         ];
     }
 

@@ -42,6 +42,8 @@ import {
 } from '@/components/layout/sidebar/SidebarPrimitives';
 import { Feature } from '@/components/common/Feature';
 import { ThemeSwitcher } from '@/components/common/ThemeSwitcher';
+import { NotificationBell } from '@/components/common/NotificationBell';
+import { OverdueTasksBell } from '@/components/common/OverdueTasksBell';
 import { LEAVE_ENABLED } from '@/config/comingSoon';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -278,6 +280,8 @@ export function UserLayout({ children, title }: UserLayoutProps) {
 
             <div className="flex items-center gap-2">
               <ThemeSwitcher />
+              <OverdueTasksBell />
+              <NotificationBell />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button

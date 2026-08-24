@@ -7,6 +7,7 @@ use App\Exports\PayrollBulkExport;
 use App\Exports\PayrollEmployeesSheet;
 use App\Models\Client;
 use App\Models\Employee;
+use App\Models\EmployeeType;
 use App\Models\PayrollPeriod;
 use App\Models\Project;
 use App\Models\ProjectKind;
@@ -16,6 +17,7 @@ use App\Models\TimesheetEntry;
 use App\Models\User;
 use App\Models\WorkRule;
 use App\Services\PayrollService;
+use Database\Seeders\EmployeeTypeSeeder;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -51,6 +53,7 @@ class PayrollGenerationTest extends TestCase
     {
         parent::setUp();
         $this->seed(FeatureFlagSeeder::class);
+        $this->seed(EmployeeTypeSeeder::class);
 
         WorkRule::create([
             'standard_hours_per_day' => 8,
@@ -65,11 +68,16 @@ class PayrollGenerationTest extends TestCase
             'password' => Hash::make('password'), 'role' => 'admin',
         ]);
 
+        $partTime = EmployeeType::where('code', 'part_time')->firstOrFail();
+
         // Employee with NO linked user — the name must still resolve.
         $this->unlinked = Employee::factory()->create([
             'user_id' => null,
             'full_name_en' => 'Jane Unlinked',
             'full_name_ar' => 'جين',
+            'employee_type_id' => $partTime->id,
+            'employment_type' => 'part_time',
+            'basic_salary' => 0,
             'hourly_rate_piasters' => 5_000, // EGP 50/hr
         ]);
 
@@ -80,6 +88,9 @@ class PayrollGenerationTest extends TestCase
         $this->linked = Employee::factory()->create([
             'user_id' => $linkedUser->id,
             'full_name_en' => 'John Linked',
+            'employee_type_id' => $partTime->id,
+            'employment_type' => 'part_time',
+            'basic_salary' => 0,
             'hourly_rate_piasters' => 10_000, // EGP 100/hr
         ]);
 
@@ -230,8 +241,8 @@ class PayrollGenerationTest extends TestCase
             ])->assertStatus(201);
 
         $slip = PayrollPeriod::firstOrFail()->slips()->firstOrFail();
-        $this->assertEquals(8.0, $slip->regular_hours);
-        $this->assertEquals(2.0, $slip->overtime_hours);
+        $this->assertEquals(10.0, $slip->regular_hours);
+        $this->assertEquals(0.0, $slip->overtime_hours);
     }
 
     public function test_client_breakdown_sums_correctly(): void
@@ -273,10 +284,10 @@ class PayrollGenerationTest extends TestCase
         $response->assertStatus(200);
         $row = $response->json('data.0');
 
-        // 10 * 5000 = 50,000 regular ; 2 * 5000 * 1.5 = 15,000 OT ; total 65,000
-        $this->assertSame(50_000, $row['regular_pay_piasters']);
-        $this->assertSame(15_000, $row['overtime_pay_piasters']);
-        $this->assertSame(65_000, $row['total_pay_piasters']);
+        // 12 total hours @ 50/hr — monthly model stores combined total as regular until threshold
+        $this->assertSame(60_000, $row['regular_pay_piasters']);
+        $this->assertSame(0, $row['overtime_pay_piasters']);
+        $this->assertSame(60_000, $row['total_pay_piasters']);
     }
 
     public function test_bulk_export_is_multisheet_workbook(): void

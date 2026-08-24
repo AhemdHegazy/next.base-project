@@ -54,8 +54,18 @@ class TimesheetController extends Controller
         $user = $request->user();
         $query = Timesheet::query()->with(['employee', 'approver', 'entries.project']);
 
-        // Engineers are forced to their own timesheets, full stop.
-        if ($user->isUser()) {
+        // Personal "My timesheets" lists send mine=1 so managers/admins only
+        // see their own weeks — team review keeps the default team scope.
+        if ($request->boolean('mine')) {
+            $employee = $user->employee;
+            if (! $employee) {
+                return $this->success(data: [], meta: [
+                    'page' => 1, 'per_page' => 25, 'total' => 0, 'last_page' => 1,
+                ]);
+            }
+            $query->where('employee_id', $employee->id);
+        } elseif ($user->isUser()) {
+            // Engineers are forced to their own timesheets, full stop.
             $employee = $user->employee;
             if (! $employee) {
                 return $this->success(data: [], meta: [
@@ -90,9 +100,9 @@ class TimesheetController extends Controller
         }
 
         // Only timesheets containing an entry on the given project.
+        // Also expose project-scoped hour sums (see TimesheetResource).
         if ($request->filled('project_id')) {
-            $projectId = $request->string('project_id');
-            $query->whereHas('entries', fn ($q) => $q->where('project_id', $projectId));
+            $query->matchingProject((string) $request->string('project_id'));
         }
 
         // Inclusive week_start_date range, on top of year/month.
@@ -215,12 +225,14 @@ class TimesheetController extends Controller
     /**
      * POST /api/v1/timesheets/{timesheet}/submit
      */
-    public function submit(Timesheet $timesheet): JsonResponse
+    public function submit(Request $request, Timesheet $timesheet): JsonResponse
     {
         $this->authorize('submit', $timesheet);
 
         try {
-            $timesheet = $this->timesheets->submit($timesheet);
+            // The actor is passed so a manager submitting their own week is
+            // left out of the "please review this" fan-out.
+            $timesheet = $this->timesheets->submit($timesheet, $request->user());
         } catch (DomainException $e) {
             return $this->error(code: 'CANNOT_SUBMIT', message: $e->getMessage(), status: 422);
         }

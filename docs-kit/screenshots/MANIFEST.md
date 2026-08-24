@@ -38,6 +38,8 @@ pages reference these paths, so nothing else needs to change.
 | `admin/timesheets-review.png` | Admin | `/admin/timesheets` | Submitted/Approved/Rejected KPIs + filters + rows | مراجعة التايم شيت | Timesheet review queue |
 | `admin/monthly-summary.png` | Admin | `/admin/timesheets/summary` | Year/Month + Excel/PDF/Print | الملخص الشهري | Monthly summary |
 | `admin/tasks-board.png` | Admin | `/admin/tasks` | Kanban columns + New Task + view toggles | لوحة المهام (كانبان) | Tasks board (Kanban) |
+| `admin/tasks-raci-chain.png` | Admin | `/admin/tasks` → task → **RACI** tab | The RACI chain stepper: R → A → C → I, skipped roles struck through, active stage highlighted, ✓ per holder | مخطط سلسلة RACI | RACI chain stepper |
+| `engineer/notification-bell.png` | Engineer | `/tasks` → click the bell | Open notification dropdown with unread items and the mute toggle | جرس الإشعارات | Notification bell |
 | `admin/payroll-periods.png` | Admin | `/admin/payroll` | Periods table + Generate Payroll | فترات الرواتب | Payroll periods |
 | `admin/payroll-period-detail.png` | Admin | `/admin/payroll/:id` | Employees/Projects/Clients/Charts tabs + slips | تفاصيل فترة الراتب | Payroll period detail |
 | `admin/salary-slip.png` | Admin | `/admin/payroll/:id/slips/:slipId` | Rate/OT/Total cards + project breakdown | قسيمة الراتب | Salary slip |

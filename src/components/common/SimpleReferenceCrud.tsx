@@ -134,7 +134,8 @@ export type RefField =
   | { key: string; label: string; type: 'text'; placeholder?: string; required?: boolean; uppercase?: boolean; maxLength?: number; dir?: 'rtl' | 'ltr' }
   | { key: string; label: string; type: 'textarea'; placeholder?: string; required?: boolean; dir?: 'rtl' | 'ltr' }
   | { key: string; label: string; type: 'number'; required?: boolean; min?: number; max?: number }
-  | { key: string; label: string; type: 'switch'; defaultValue?: boolean };
+  | { key: string; label: string; type: 'switch'; defaultValue?: boolean }
+  | { key: string; label: string; type: 'select'; required?: boolean; options: Array<{ value: string; label: string }>; defaultValue?: string };
 
 export interface SimpleReferenceCrudProps {
   /** Page title shown in the admin header. */
@@ -672,6 +673,8 @@ function EntryDialog({
         next[field.key] = editing[field.key];
       } else if (field.type === 'switch') {
         next[field.key] = field.defaultValue ?? true;
+      } else if (field.type === 'select') {
+        next[field.key] = field.defaultValue ?? field.options[0]?.value ?? '';
       } else if (field.type === 'number') {
         next[field.key] = 0;
       } else {
@@ -685,12 +688,17 @@ function EntryDialog({
     setValues(prev => ({ ...prev, [key]: value }));
   };
 
-  const canSubmit = fields
-    .filter(f => (f.type === 'text' || f.type === 'textarea') && f.required)
-    .every(f => {
+  const canSubmit = fields.every(f => {
+    if ((f.type === 'text' || f.type === 'textarea') && f.required) {
       const v = values[f.key];
       return typeof v === 'string' && v.trim().length > 0;
-    });
+    }
+    if (f.type === 'select' && f.required) {
+      const v = values[f.key];
+      return typeof v === 'string' && v.length > 0;
+    }
+    return true;
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -732,6 +740,32 @@ function EntryDialog({
                     value={typeof value === 'number' ? value : 0}
                     onChange={e => setField(field.key, Number(e.target.value))}
                   />
+                </div>
+              );
+            }
+
+            if (field.type === 'select') {
+              return (
+                <div key={field.key} className="space-y-1.5">
+                  <Label className="text-xs font-medium">
+                    {field.label}
+                    {field.required && <span className="text-destructive"> *</span>}
+                  </Label>
+                  <Select
+                    value={typeof value === 'string' ? value : ''}
+                    onValueChange={next => setField(field.key, next)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {field.options.map(option => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               );
             }

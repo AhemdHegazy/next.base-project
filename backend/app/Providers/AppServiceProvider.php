@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\ManagerScopeService;
+use App\Services\TaskRaciChainService;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,6 +22,12 @@ class AppServiceProvider extends ServiceProvider
         // the SAME ManagerScopeService instance instead of a fresh one
         // that would re-run the reach query from scratch.
         $this->app->singleton(ManagerScopeService::class);
+
+        // Same reasoning: TaskResource asks the chain service for the
+        // hand-off / terminal TaskStatus on every row it renders, and the
+        // kanban board renders up to 100 of them. A singleton makes that
+        // two queries per request instead of two hundred.
+        $this->app->singleton(TaskRaciChainService::class);
     }
 
     /**

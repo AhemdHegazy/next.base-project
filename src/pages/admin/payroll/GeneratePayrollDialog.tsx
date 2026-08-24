@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { addDays, format, getDaysInMonth, parseISO } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -36,16 +36,11 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-function computePeriodDates(payday: number) {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth() + 1; // 1-based
-
-  // Clamp payday to the month's last day.
-  const startDate = new Date(year, month - 1, Math.min(payday, getDaysInMonth(new Date(year, month - 1))));
-  const endDate = new Date(startDate);
-  endDate.setMonth(endDate.getMonth() + 1);
-  endDate.setDate(endDate.getDate() - 1);
+function computeCalendarMonth(reference = new Date()) {
+  const year = reference.getFullYear();
+  const month = reference.getMonth();
+  const startDate = new Date(year, month, 1);
+  const endDate = new Date(year, month + 1, 0);
 
   return {
     period_start: format(startDate, 'yyyy-MM-dd'),
@@ -55,28 +50,39 @@ function computePeriodDates(payday: number) {
 
 export function GeneratePayrollDialog({ open, onOpenChange }: Props) {
   const { data: workRules } = useWorkRules();
-  const payday = workRules?.payday ?? 1;
 
-  const defaultDates = useMemo(() => computePeriodDates(payday), [payday]);
+  const defaultDates = useMemo(() => computeCalendarMonth(), []);
 
   const [periodStart, setPeriodStart] = useState(defaultDates.period_start);
   const [periodEnd, setPeriodEnd] = useState(defaultDates.period_end);
 
-  // Optional scoping filters.
   const [employeeIds, setEmployeeIds] = useState<string[]>([]);
   const [projectIds, setProjectIds] = useState<string[]>([]);
   const [clientIds, setClientIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (open) {
-      const dates = computePeriodDates(payday);
+      const dates = computeCalendarMonth();
       setPeriodStart(dates.period_start);
       setPeriodEnd(dates.period_end);
       setEmployeeIds([]);
       setProjectIds([]);
       setClientIds([]);
     }
-  }, [open, payday]);
+  }, [open]);
+
+  const selectedMonth = useMemo(() => {
+    if (!periodStart) return null;
+    return parseISO(periodStart);
+  }, [periodStart]);
+
+  function handleMonthChange(date: Date | null) {
+    if (!date) return;
+    const startDate = new Date(date.getFullYear(), date.getMonth(), 1);
+    const endDate = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+    setPeriodStart(format(startDate, 'yyyy-MM-dd'));
+    setPeriodEnd(format(endDate, 'yyyy-MM-dd'));
+  }
 
   // Filter option sources — searchable inside the combobox.
   const { data: employees } = useEmployeesList({ per_page: 100, sort: 'full_name_en', direction: 'asc' });
@@ -156,9 +162,7 @@ export function GeneratePayrollDialog({ open, onOpenChange }: Props) {
     [employeeSummary],
   );
 
-  const startDate = periodStart ? parseISO(periodStart) : null;
-  const endDate = periodEnd ? parseISO(periodEnd) : null;
-  const endIsValid = !!startDate && !!endDate && endDate > startDate;
+  const endIsValid = Boolean(periodStart && periodEnd);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -166,30 +170,25 @@ export function GeneratePayrollDialog({ open, onOpenChange }: Props) {
         <DialogHeader>
           <DialogTitle>Generate Payroll Period</DialogTitle>
           <DialogDescription>
-            Set the period date range. Only approved timesheets with entries in this range will be included.
+            Pick a calendar month. Only approved timesheets with entries in that month will be included.
+            {workRules?.payday ? ` Salaries are paid on day ${workRules.payday} of the following month.` : null}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Period Start</Label>
+            <Label>Calendar month</Label>
             <DatePickerInput
-              value={startDate}
-              onChange={d => d && setPeriodStart(format(d, 'yyyy-MM-dd'))}
-              placeholder="Pick a start date"
+              value={selectedMonth}
+              onChange={handleMonthChange}
+              placeholder="Pick a month"
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Period End</Label>
-            <DatePickerInput
-              value={endDate}
-              onChange={d => d && setPeriodEnd(format(d, 'yyyy-MM-dd'))}
-              placeholder="Pick an end date"
-              minDate={startDate ? addDays(startDate, 1) : undefined}
-            />
-            {!endIsValid && (
-              <p className="text-xs text-destructive">End date must be after the start date.</p>
-            )}
+            <Label>Period range</Label>
+            <p className="rounded-md border px-3 py-2 text-sm text-muted-foreground">
+              {periodStart && periodEnd ? `${periodStart} → ${periodEnd}` : '—'}
+            </p>
           </div>
         </div>
 

@@ -24,6 +24,29 @@ export async function getClients(params: ClientListParams = {}): Promise<ClientL
   );
 }
 
+const CLIENTS_MAX_PER_PAGE = 100;
+
+/**
+ * Fetch every client by paging through `/clients` at the API's max page
+ * size. Filter dropdowns (invoicing report, etc.) need the full catalog —
+ * a single `per_page: 100` call silently drops older clients.
+ */
+export async function getAllClients(params: ClientListParams = {}): Promise<Client[]> {
+  const first = await getClients({ ...params, page: 1, per_page: CLIENTS_MAX_PER_PAGE });
+  const lastPage = first.meta.last_page ?? 1;
+  if (lastPage <= 1) {
+    return first.data;
+  }
+
+  const rest = await Promise.all(
+    Array.from({ length: lastPage - 1 }, (_, i) =>
+      getClients({ ...params, page: i + 2, per_page: CLIENTS_MAX_PER_PAGE }),
+    ),
+  );
+
+  return [first.data, ...rest.map(r => r.data)].flat();
+}
+
 export async function getClient(id: string): Promise<Client> {
   return await laravelGet<Client>(`/clients/${id}`);
 }

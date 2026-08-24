@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\TimesheetStatus;
+use App\Models\Employee;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -11,14 +12,14 @@ use Illuminate\Support\Facades\DB;
  * Per-project profitability rollup.
  *
  * Pairs the planner inputs stored on `projects` (estimated hours,
- * contract & margin price thresholds) with the time-tracking actuals
- * pulled from approved timesheets. Returns one snapshot the project
- * detail page renders into animated counters and progress bars.
+ * contract & margin price thresholds) with time-tracking actuals.
  *
- * Approved-only filtering matches the rest of the reporting stack —
- * see {@see TimesheetService::monthlySalaries()} and
- * {@see ReportingService::byProject()}. Unapproved hours don't feed
- * payroll, so they shouldn't feed project-cost displays either.
+ * Hours on the project page count **submitted + approved** timesheets
+ * (draft and rejected stay out). Cost stays **approved-only** so
+ * payroll and margin/contract alerts don't move on unapproved time.
+ *
+ * Approved regular/overtime hours and cost use the monthly commitment
+ * classifier ({@see MonthlyCompensationService}), not stored OT columns.
  */
 class ProjectMetricsService
 {
@@ -28,8 +29,10 @@ class ProjectMetricsService
     /** Threshold percentage at which the "breached" alerts trip. */
     private const BREACH_THRESHOLD_PCT = 100.0;
 
-    public function __construct(private readonly WorkRuleService $workRules)
-    {
+    public function __construct(
+        private readonly WorkRuleService $workRules,
+        private readonly MonthlyCompensationService $compensation,
+    ) {
     }
 
     /**
@@ -43,46 +46,56 @@ class ProjectMetricsService
      */
     public function computeForProject(Project $project, ?User $actor = null): array
     {
-        $multiplier = (float) $this->workRules->current()->overtime_multiplier;
-
-        // Per-employee aggregation: each employee's hours multiply by
-        // their own hourly rate. A single grouped query keeps this O(1)
-        // round-trips regardless of team size.
         $rows = DB::table('timesheet_entries as te')
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->join('employees as e', 'e.id', '=', 't.employee_id')
             ->where('te.project_id', $project->id)
-            ->where('t.status', TimesheetStatus::Approved->value)
+            ->whereIn('t.status', [
+                TimesheetStatus::Submitted->value,
+                TimesheetStatus::Approved->value,
+            ])
             ->select([
                 'e.id as employee_id',
-                'e.hourly_rate_piasters',
-                DB::raw('SUM(te.hours) as regular_hours'),
-                DB::raw('SUM(te.overtime_hours) as overtime_hours'),
+                't.status',
+                DB::raw('COALESCE(SUM(te.hours + te.overtime_hours), 0) as total_hours'),
             ])
-            ->groupBy('e.id', 'e.hourly_rate_piasters')
+            ->groupBy('e.id', 't.status')
             ->get();
 
-        $totalRegular = 0.0;
-        $totalOvertime = 0.0;
-        $totalCost = 0;
+        $submittedHours = 0.0;
+        $approvedEmployeeIds = [];
 
         foreach ($rows as $row) {
-            $regular = (float) $row->regular_hours;
-            $overtime = (float) $row->overtime_hours;
-            $rate = (int) ($row->hourly_rate_piasters ?? 0);
-
-            $totalRegular += $regular;
-            $totalOvertime += $overtime;
-            $totalCost += (int) round($regular * $rate);
-            $totalCost += (int) round($overtime * $rate * $multiplier);
+            $total = (float) $row->total_hours;
+            if ($row->status === TimesheetStatus::Approved->value) {
+                $approvedEmployeeIds[] = (string) $row->employee_id;
+            } else {
+                $submittedHours += $total;
+            }
         }
 
-        $actualHours = round($totalRegular + $totalOvertime, 2);
+        $approvedRegular = 0.0;
+        $approvedOvertime = 0.0;
+        $totalCost = 0;
 
-        // Average hourly rate across the assigned roster — used for the
-        // "expected price" projection. Pulled separately because the
-        // assigned roster and the people who actually logged time
-        // aren't necessarily the same set.
+        foreach (array_unique($approvedEmployeeIds) as $employeeId) {
+            $employee = Employee::with('employeeType')->find($employeeId);
+            if (! $employee) {
+                continue;
+            }
+
+            $slice = $this->compensation->summarizeApprovedProjectForEmployee(
+                $employee,
+                $project->id,
+            );
+            $approvedRegular += $slice['regular_hours'];
+            $approvedOvertime += $slice['overtime_hours'];
+            $totalCost += $slice['cost_piasters'];
+        }
+
+        $approvedHours = $approvedRegular + $approvedOvertime;
+        $actualHours = round($submittedHours + $approvedHours, 2);
+
         $avgRate = $project->employees()->avg('employees.hourly_rate_piasters');
         $avgRatePiasters = $avgRate !== null ? (int) round((float) $avgRate) : null;
 
@@ -115,8 +128,14 @@ class ProjectMetricsService
 
         $payload = [
             'actual_hours' => $actualHours,
-            'actual_regular_hours' => round($totalRegular, 2),
-            'actual_overtime_hours' => round($totalOvertime, 2),
+            'actual_regular_hours' => round($submittedHours + $approvedRegular, 2),
+            'actual_overtime_hours' => round($approvedOvertime, 2),
+            'submitted_hours' => round($submittedHours, 2),
+            'submitted_regular_hours' => round($submittedHours, 2),
+            'submitted_overtime_hours' => 0.0,
+            'approved_hours' => round($approvedHours, 2),
+            'approved_regular_hours' => round($approvedRegular, 2),
+            'approved_overtime_hours' => round($approvedOvertime, 2),
             'actual_cost_piasters' => $totalCost,
             'avg_hourly_rate_piasters' => $avgRatePiasters,
             'estimated_hours_admin' => $estimatedHoursAdmin,
@@ -148,9 +167,6 @@ class ProjectMetricsService
             ],
         ];
 
-        // Engineers see hours only — strip every money-flavoured key
-        // before returning. We keep the keys present (set to null) so
-        // the frontend type contract stays stable.
         if ($actor !== null && $actor->isUser()) {
             foreach ([
                 'actual_cost_piasters',

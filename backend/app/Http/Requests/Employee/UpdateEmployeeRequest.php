@@ -3,29 +3,14 @@
 namespace App\Http\Requests\Employee;
 
 use App\Enums\EmployeeStatus;
-use App\Enums\EmploymentType;
+use App\Enums\PayScheme;
 use App\Models\Employee;
+use App\Models\EmployeeType;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
-/**
- * Validates the request body for `PUT /api/v1/employees/{employee}`.
- *
- * Identical to StoreEmployeeRequest except:
- *  - every field is `sometimes` (partial updates allowed)
- *  - unique rules ignore the current row so saving without changing
- *    a unique field doesn't fail validation
- *  - the `account` block is not allowed (use the dedicated
- *    `POST /employees/{id}/create-account` endpoint instead)
- *  - `basic_salary` / `hourly_rate_piasters` are gated to literal admins
- *    (see `adminOnlyFieldRule()`) — `EmployeePolicy::update()` admits a
- *    manager for any employee in their `ManagerScopeService` reach
- *    (including themselves), and compensation must stay admin-only: it's
- *    hidden from a manager's read entirely (`EmployeeResource`) and this
- *    branch's own docs say managers don't get salary fields. Writing your
- *    own pay is the same class of rule as "no self-approval, ever".
- */
 class UpdateEmployeeRequest extends FormRequest
 {
     public function authorize(): bool
@@ -50,10 +35,9 @@ class UpdateEmployeeRequest extends FormRequest
             'full_name_ar' => ['sometimes', 'string', 'max:255'],
 
             'department' => ['sometimes', 'string', 'max:64'],
-            // Position is now a FK to the positions reference table.
             'position_id' => ['sometimes', 'nullable', 'uuid', 'exists:positions,id'],
 
-            'employment_type' => ['sometimes', Rule::enum(EmploymentType::class)],
+            'employee_type_id' => ['sometimes', 'uuid', 'exists:employee_types,id'],
 
             'hire_date' => ['sometimes', 'date'],
             'graduation_date' => ['sometimes', 'nullable', 'date', 'before_or_equal:hire_date'],
@@ -69,24 +53,50 @@ class UpdateEmployeeRequest extends FormRequest
             ],
 
             'status' => ['sometimes', Rule::enum(EmployeeStatus::class)],
-
             'manager_id' => ['sometimes', 'nullable', 'uuid', 'exists:employees,id'],
-
             'notes' => ['sometimes', 'nullable', 'string'],
         ];
     }
 
-    /**
-     * Build a closure rule that rejects the field when a non-admin actor
-     * tries to actually CHANGE it — a change check, not a presence check,
-     * mirroring `UpdateProjectRequest::adminOnlyFieldRule()`. Compensation
-     * is hidden from a manager's read entirely, so unlike the project form
-     * there is no shipped manager edit flow that round-trips these two
-     * fields today — but the same semantics apply for consistency and so
-     * a future manager-facing edit surface that omits/round-trips them
-     * doesn't get a nasty surprise: submitting the field is only rejected
-     * if it actually differs from what's persisted.
-     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v): void {
+            /** @var Employee|null $employee */
+            $employee = $this->route('employee');
+            $typeId = $this->input('employee_type_id') ?? $employee?->employee_type_id;
+
+            if (! $typeId) {
+                return;
+            }
+
+            $type = EmployeeType::query()->find($typeId);
+            if (! $type) {
+                return;
+            }
+
+            $scheme = $type->pay_scheme instanceof PayScheme
+                ? $type->pay_scheme
+                : PayScheme::tryFrom($type->pay_scheme);
+
+            $basicSalary = $this->has('basic_salary')
+                ? $this->input('basic_salary')
+                : $employee?->basic_salary;
+            $hourlyRate = $this->has('hourly_rate_piasters')
+                ? $this->input('hourly_rate_piasters')
+                : $employee?->hourly_rate_piasters;
+
+            if ($scheme === PayScheme::FullTime && ($basicSalary === null || (int) $basicSalary < 0)) {
+                $v->errors()->add('basic_salary', 'Basic salary is required for full-time employment types.');
+            }
+
+            if ($scheme !== PayScheme::FullTime && ($hourlyRate === null || (int) $hourlyRate <= 0)) {
+                if ($this->user()?->isAdmin() || $this->has('hourly_rate_piasters')) {
+                    $v->errors()->add('hourly_rate_piasters', 'Hourly rate is required for this employment type.');
+                }
+            }
+        });
+    }
+
     private function adminOnlyFieldRule(string $field): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail) use ($field): void {

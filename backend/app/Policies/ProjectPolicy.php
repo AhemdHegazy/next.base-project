@@ -77,6 +77,21 @@ class ProjectPolicy
         return $this->isProjectMember($employeeId, $project);
     }
 
+    /**
+     * Roster for the task form RACI picker. Managers can create a task on
+     * any client project, so they need the team list even when they neither
+     * lead nor sit on that project. Write access to the roster still goes
+     * through `update()`.
+     */
+    public function viewMembers(User $user, Project $project): bool
+    {
+        if ($user->hasExactRole('admin') || $user->isManager()) {
+            return true;
+        }
+
+        return $this->view($user, $project);
+    }
+
     public function create(User $user): bool
     {
         return $user->isAdmin() || $user->isManager();

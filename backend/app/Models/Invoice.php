@@ -36,6 +36,7 @@ use Illuminate\Support\Str;
  * @property Currency       $currency
  * @property BankAccount|null $bankAccount
  * @property \Illuminate\Database\Eloquent\Collection<int, InvoiceItem> $items
+ * @property \Illuminate\Database\Eloquent\Collection<int, ProjectPayment> $payments
  */
 class Invoice extends Model
 {
@@ -125,5 +126,10 @@ class Invoice extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(ProjectPayment::class);
     }
 }

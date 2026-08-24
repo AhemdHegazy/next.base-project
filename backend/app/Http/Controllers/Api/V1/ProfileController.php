@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Profile\ChangePasswordRequest;
 use App\Http\Requests\Profile\UpdateProfileRequest;
+use App\Http\Resources\EmployeeResource;
 use App\Http\Resources\UserResource;
 use App\Services\ProfileService;
 use Illuminate\Http\JsonResponse;
@@ -72,6 +73,65 @@ class ProfileController extends Controller
         return $this->success(
             data: ['user' => new UserResource($user)],
             message: 'Avatar removed.',
+        );
+    }
+
+    /**
+     * POST /api/v1/auth/profile/id-image — upload or replace the caller's
+     * own national-ID card image (front or back). Requires a linked employee
+     * record; mirrors EmployeeController::uploadIdImage storage rules.
+     */
+    public function uploadIdImage(Request $request): JsonResponse
+    {
+        $employee = $request->user()?->employee;
+
+        if (! $employee) {
+            return $this->error(
+                code: 'EMPLOYEE_NOT_PROVISIONED',
+                message: 'Your user account is not linked to an employee record. Ask HR to provision one.',
+                status: 404,
+            );
+        }
+
+        $validated = $request->validate([
+            'side' => ['required', 'in:front,back'],
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
+        ]);
+
+        $employee = $this->profiles->updateIdImage(
+            $request->user(),
+            $request->file('image'),
+            $validated['side'],
+        );
+
+        return $this->success(
+            data: ['employee' => new EmployeeResource($employee)],
+            message: 'ID image uploaded successfully.',
+        );
+    }
+
+    /**
+     * DELETE /api/v1/auth/profile/id-image?side=front|back
+     */
+    public function deleteIdImage(Request $request): JsonResponse
+    {
+        $employee = $request->user()?->employee;
+
+        if (! $employee) {
+            return $this->error(
+                code: 'EMPLOYEE_NOT_PROVISIONED',
+                message: 'Your user account is not linked to an employee record. Ask HR to provision one.',
+                status: 404,
+            );
+        }
+
+        $side = $request->validate(['side' => ['required', 'in:front,back']])['side'];
+
+        $employee = $this->profiles->deleteIdImage($request->user(), $side);
+
+        return $this->success(
+            data: ['employee' => new EmployeeResource($employee)],
+            message: 'ID image removed.',
         );
     }
 

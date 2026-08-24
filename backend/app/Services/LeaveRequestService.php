@@ -331,16 +331,9 @@ class LeaveRequestService
      */
     public function reviewersFor(Employee $employee): Collection
     {
-        $reviewers = $this->managerScope->reviewingManagersFor($employee)
-            ->merge(User::query()->where('role', 'admin')->whereNull('suspended_at')->get())
-            ->unique('id')
-            ->values();
-
-        if ($reviewers->isEmpty()) {
-            return User::query()->where('role', 'admin')->get();
-        }
-
-        return $reviewers;
+        // The rule itself lives on ManagerScopeService so timesheet review
+        // notifications resolve the same audience from the same code.
+        return $this->managerScope->reviewersFor($employee);
     }
 
     public function recordAction(

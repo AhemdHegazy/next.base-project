@@ -161,8 +161,8 @@ class EmployeeIdImageTest extends TestCase
             ->assertStatus(403);
     }
 
-    /** The engineer role is still denied — the grant covers managers only. */
-    public function test_engineer_cannot_upload(): void
+    /** Engineers cannot upload via the HR employee endpoint for someone else. */
+    public function test_engineer_cannot_upload_via_employee_endpoint(): void
     {
         $this->as($this->user('user'))
             ->postJson("/api/v1/employees/{$this->employee->id}/id-image", [

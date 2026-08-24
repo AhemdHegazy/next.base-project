@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Trash2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
@@ -7,9 +7,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAddTaskComment, useDeleteTaskComment, useTaskComments } from '@/hooks/useTasks';
 import { useAuth } from '@/contexts/AuthContext';
+import { encodeCommentMentions, mentionDisplayToken } from '@/utils/taskCommentMentions';
 
+/**
+ * Someone who can be @mentioned. `user_id` is what gets written into the
+ * comment token — mentions notify USERS, so the id has to be a user id.
+ */
 export interface MentionUser {
-  id: string;
+  user_id: string;
+  employee_id?: string | null;
   name: string;
   label?: string; // e.g. 'Reporter', 'Responsible'
 }
@@ -17,15 +23,24 @@ export interface MentionUser {
 interface TaskCommentsProps {
   taskId: string;
   mentionableUsers?: MentionUser[];
+  /** Comment to scroll to and briefly highlight, from a notification link. */
+  highlightCommentId?: string | null;
 }
 
-/** Renders comment text with @[Name] mentions highlighted. */
+/**
+ * Renders comment text with mentions highlighted.
+ *
+ * Accepts BOTH token shapes: the stored `@[Name](user-uuid)` and the
+ * legacy `@[Name]`. Only the name is shown — the uuid never surfaces.
+ */
+const MENTION_TOKEN = /(@\[[^\]]+\](?:\([0-9a-fA-F-]{36}\))?)/g;
+
 function CommentText({ text }: { text: string }) {
-  const parts = text.split(/(@\[[^\]]+\])/g);
+  const parts = text.split(MENTION_TOKEN);
   return (
     <>
       {parts.map((part, i) => {
-        const match = part.match(/^@\[([^\]]+)\]$/);
+        const match = part.match(/^@\[([^\]]+)\](?:\([0-9a-fA-F-]{36}\))?$/);
         if (match) {
           return (
             <span key={i} className="text-primary font-semibold">
@@ -39,7 +54,7 @@ function CommentText({ text }: { text: string }) {
   );
 }
 
-export function TaskComments({ taskId, mentionableUsers = [] }: TaskCommentsProps) {
+export function TaskComments({ taskId, mentionableUsers = [], highlightCommentId }: TaskCommentsProps) {
   const { user } = useAuth();
   const [comment, setComment] = useState('');
   const [page, setPage] = useState(1);
@@ -49,8 +64,19 @@ export function TaskComments({ taskId, mentionableUsers = [] }: TaskCommentsProp
   const [mentionQuery, setMentionQuery] = useState('');
   const [mentionHighlight, setMentionHighlight] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  /** Picker choices, keyed by display name, so encode uses the person you picked. */
+  const pickedMentionIds = useRef<Record<string, string>>({});
 
   const { data, isLoading } = useTaskComments(taskId, page);
+
+  // Comment/mention notifications link to one specific comment. Scroll it
+  // into view once it has rendered and flash a ring so it is findable in a
+  // long thread.
+  const highlightRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!highlightCommentId || !highlightRef.current) return;
+    highlightRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [highlightCommentId, data]);
   const addMutation    = useAddTaskComment();
   const deleteMutation = useDeleteTaskComment();
 
@@ -64,11 +90,13 @@ export function TaskComments({ taskId, mentionableUsers = [] }: TaskCommentsProp
     const cursor = e.target.selectionStart ?? val.length;
     setComment(val);
 
-    // Detect @query before cursor (no spaces, no newlines after @)
+    // Detect @query before the cursor. A trailing space means the mention
+    // was just committed (`@Name `), so close the picker instead of treating
+    // the name as a new search.
     const textBeforeCursor = val.slice(0, cursor);
-    const atMatch = textBeforeCursor.match(/@([^@\n\]]*)$/);
+    const atMatch = textBeforeCursor.match(/@([^@\n]*)$/);
 
-    if (atMatch) {
+    if (atMatch && !atMatch[1].endsWith(' ')) {
       setMentionStart(cursor - atMatch[0].length);
       setMentionQuery(atMatch[1]);
       setMentionHighlight(0);
@@ -82,7 +110,9 @@ export function TaskComments({ taskId, mentionableUsers = [] }: TaskCommentsProp
     const cursor = textareaRef.current?.selectionStart ?? comment.length;
     const before = comment.slice(0, mentionStart);
     const after = comment.slice(cursor);
-    const inserted = `@[${u.name}] `;
+    // Composer shows `@Name` only. The uuid is attached on submit.
+    pickedMentionIds.current[u.name] = u.user_id;
+    const inserted = mentionDisplayToken(u.name);
     const newText = `${before}${inserted}${after}`;
     setComment(newText);
     setMentionStart(-1);
@@ -121,8 +151,14 @@ export function TaskComments({ taskId, mentionableUsers = [] }: TaskCommentsProp
     e.preventDefault();
     if (!comment.trim()) return;
     try {
-      await addMutation.mutateAsync({ taskId, comment: comment.trim() });
+      const body = encodeCommentMentions(
+        comment.trim(),
+        mentionableUsers,
+        pickedMentionIds.current,
+      );
+      await addMutation.mutateAsync({ taskId, comment: body });
       setComment('');
+      pickedMentionIds.current = {};
       setMentionStart(-1);
       setMentionQuery('');
       toast.success('Comment added');
@@ -151,7 +187,14 @@ export function TaskComments({ taskId, mentionableUsers = [] }: TaskCommentsProp
       ) : (
         <div className="space-y-3">
           {data?.data.map((c) => (
-            <div key={c.id} className="rounded-md border p-3 text-sm space-y-1 bg-muted/30">
+            <div
+              key={c.id}
+              ref={c.id === highlightCommentId ? highlightRef : undefined}
+              className={
+                'rounded-md border p-3 text-sm space-y-1 bg-muted/30 ' +
+                (c.id === highlightCommentId ? 'ring-2 ring-primary ring-offset-1' : '')
+              }
+            >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-xs">{c.user?.name ?? 'Unknown'}</span>
                 <div className="flex items-center gap-2 text-muted-foreground">
@@ -197,7 +240,7 @@ export function TaskComments({ taskId, mentionableUsers = [] }: TaskCommentsProp
             <div className="absolute bottom-full mb-1 left-0 z-50 w-64 rounded-md border bg-popover shadow-md overflow-hidden">
               {filteredMentions.map((u, i) => (
                 <button
-                  key={u.id}
+                  key={u.user_id}
                   type="button"
                   onMouseDown={(e) => {
                     e.preventDefault(); // keep textarea focused

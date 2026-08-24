@@ -8,6 +8,7 @@ use App\Http\Requests\Project\StoreProjectRequest;
 use App\Http\Requests\Project\SyncProjectMembersRequest;
 use App\Http\Requests\Project\UpdateProjectRequest;
 use App\Http\Resources\EmployeeResource;
+use App\Http\Resources\ProjectOptionResource;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use App\Services\ProjectHoursBreakdownService;
@@ -46,20 +47,25 @@ class ProjectController extends Controller
 
         $filters = $request->only([
             'search', 'project_status_id', 'project_kind_id', 'client_id', 'service_id',
-            'project_manager_id', 'sort', 'direction', 'per_page',
+            'project_manager_id', 'project_manager_ids', 'sort', 'direction', 'per_page',
         ]);
 
         // Role-based list scoping. Admins see everything (and may
-        // optionally filter by `?project_manager_id=`); accountants are
-        // forced to projects they're assigned to via the `accountant_id`
-        // FK; managers are forced to projects they lead; engineers are
-        // forced to projects they're assigned to. The forced filters
-        // override anything the client tried to pass.
+        // optionally filter by `?project_manager_id=` or
+        // `?project_manager_ids[]=`); accountants are forced to projects
+        // they're assigned to via the `accountant_id` FK; managers are
+        // forced to projects they lead; engineers are forced to projects
+        // they're assigned to. The forced filters override anything the
+        // client tried to pass.
         //
         // Accountant scope is checked BEFORE the employee?->id branch
         // because accountants don't have an Employee record at all.
         $user = $request->user();
         if ($user && ! $user->isAdmin()) {
+            // Extra PM multi-select is admin-only — a manager must not
+            // widen (or accidentally empty) their forced self-scope.
+            unset($filters['project_manager_ids']);
+
             if ($user->isAccountant()) {
                 $filters['accountant_id'] = $user->id;
             } else {
@@ -89,6 +95,30 @@ class ProjectController extends Controller
         $this->hoursBudget->hydrate($paginator->getCollection());
 
         return $this->paginated($paginator, ProjectResource::class);
+    }
+
+    /**
+     * GET /api/v1/projects/options — unscoped picker for New/Edit Task.
+     *
+     * Managers' `/projects` index is forced to projects they lead, so the
+     * client dropdown (company-wide) could pick a client whose projects
+     * they don't lead and the Project field went empty. This endpoint is
+     * the employees/options equivalent: name + code + client only.
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', Project::class);
+
+        $filters = $request->validate([
+            'client_id' => ['nullable', 'uuid', 'exists:clients,id'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+        ]);
+
+        return $this->paginated(
+            $this->projects->options($filters),
+            ProjectOptionResource::class,
+        );
     }
 
     public function store(StoreProjectRequest $request): JsonResponse
@@ -174,7 +204,13 @@ class ProjectController extends Controller
      */
     public function members(Request $request, Project $project): JsonResponse
     {
-        $this->authorize('view', $project);
+        // Managers create tasks on any client project and need the roster
+        // for RACI even when they neither lead nor sit on that project.
+        // Engineers still go through ProjectPolicy::view().
+        $user = $request->user();
+        if (! $user?->isAdmin() && ! $user?->isManager()) {
+            $this->authorize('view', $project);
+        }
 
         $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
 
@@ -211,11 +247,10 @@ class ProjectController extends Controller
     /**
      * GET /api/v1/projects/{project}/metrics
      *
-     * Profitability rollup — actual hours and cost from approved
-     * timesheets, paired with the planner inputs (estimated hours,
-     * contract & margin price). Lives on its own endpoint so the
-     * project list/show paths stay cheap and the metrics can be
-     * refreshed independently as timesheets get approved.
+     * Profitability rollup — hours from submitted + approved
+     * timesheets, cost from approved only, paired with the planner
+     * inputs (estimated hours, contract & margin price). Lives on its
+     * own endpoint so the project list/show paths stay cheap.
      */
     public function metrics(Request $request, Project $project): JsonResponse
     {
@@ -230,9 +265,9 @@ class ProjectController extends Controller
      * GET /api/v1/projects/{project}/hours-breakdown?from=YYYY-MM-DD&to=YYYY-MM-DD
      *
      * Hours rollup for the project-detail Hours tab — planner estimate
-     * vs. approved actuals plus a per-engineer breakdown. Both date
-     * params are optional; omitting them returns the project's lifetime
-     * total.
+     * vs. submitted + approved actuals plus a per-engineer / status
+     * breakdown. Both date params are optional; omitting them returns
+     * the project's lifetime total.
      */
     public function hoursBreakdown(Request $request, Project $project): JsonResponse
     {

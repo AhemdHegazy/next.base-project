@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
  * @property string $full_name_ar
  * @property string $department
  * @property string|null $position_id
+ * @property string|null $employee_type_id
  * @property EmploymentType $employment_type
  * @property \Carbon\Carbon $hire_date
  * @property \Carbon\Carbon|null $graduation_date
@@ -57,6 +58,7 @@ class Employee extends Model
         'full_name_ar',
         'department',
         'position_id',
+        'employee_type_id',
         'employment_type',
         'hire_date',
         'graduation_date',
@@ -109,6 +111,11 @@ class Employee extends Model
     public function position(): BelongsTo
     {
         return $this->belongsTo(Position::class);
+    }
+
+    public function employeeType(): BelongsTo
+    {
+        return $this->belongsTo(EmployeeType::class);
     }
 
     public function manager(): BelongsTo

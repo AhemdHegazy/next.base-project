@@ -235,4 +235,28 @@ class Project extends Model
             fn (Builder $manager) => $manager->where('employees.id', $employeeId),
         );
     }
+
+    /**
+     * Projects that list any of the given employees on the `project_manager`
+     * pivot (not the legacy `project_manager_id` column). Empty input is a
+     * no-op so callers can pass a user-supplied list without branching.
+     *
+     * @param  list<string>  $employeeIds
+     */
+    public function scopeManagedByAny(Builder $query, array $employeeIds): Builder
+    {
+        $employeeIds = array_values(array_unique(array_filter(
+            $employeeIds,
+            fn (mixed $id): bool => is_string($id) && $id !== '',
+        )));
+
+        if ($employeeIds === []) {
+            return $query;
+        }
+
+        return $query->whereHas(
+            'managers',
+            fn (Builder $manager) => $manager->whereIn('employees.id', $employeeIds),
+        );
+    }
 }

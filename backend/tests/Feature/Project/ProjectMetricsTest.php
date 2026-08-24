@@ -12,7 +12,9 @@ use App\Models\Timesheet;
 use App\Models\TimesheetEntry;
 use App\Models\User;
 use App\Models\WorkRule;
+use App\Models\EmployeeType;
 use Carbon\Carbon;
+use Database\Seeders\EmployeeTypeSeeder;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -21,8 +23,8 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
  * Asserts the project profitability rollup endpoint:
- *   actual_hours        = SUM(hours + overtime_hours) for approved timesheets
- *   actual_cost         = (reg × rate) + (ot × rate × overtime_multiplier), per employee
+ *   actual_hours        = SUM(hours + overtime_hours) for submitted + approved
+ *   actual_cost         = monthly-classifier pay on approved entries (part-time hourly in fixtures)
  *   estimated_price     = avg(rate across assigned roster) × estimated_hours_admin
  *   alerts.{near|breached}_{margin|contract} fire at 80% / 100% of the threshold
  *
@@ -44,6 +46,8 @@ class ProjectMetricsTest extends TestCase
     {
         parent::setUp();
         $this->seed(FeatureFlagSeeder::class);
+        $this->seed(EmployeeTypeSeeder::class);
+        $partTime = EmployeeType::where('code', 'part_time')->firstOrFail();
 
         WorkRule::create([
             'standard_hours_per_day' => 8,
@@ -64,7 +68,10 @@ class ProjectMetricsTest extends TestCase
         ]);
         $this->managerEmployee = Employee::factory()->create([
             'user_id' => $this->managerUser->id,
+            'employee_type_id' => $partTime->id,
+            'employment_type' => 'part_time',
             'hourly_rate_piasters' => 8_000,
+            'basic_salary' => 0,
         ]);
 
         $this->engineerUser = User::create([
@@ -73,7 +80,10 @@ class ProjectMetricsTest extends TestCase
         ]);
         $this->engineerOnProject = Employee::factory()->create([
             'user_id' => $this->engineerUser->id,
+            'employee_type_id' => $partTime->id,
+            'employment_type' => 'part_time',
             'hourly_rate_piasters' => 4_000, // EGP 40 / hr
+            'basic_salary' => 0,
         ]);
 
         $this->engineerOffProjectUser = User::create([
@@ -208,22 +218,26 @@ class ProjectMetricsTest extends TestCase
         $response->assertStatus(200);
         $data = $response->json('data');
 
-        // 20 + 4 + 10 = 34 total hours
+        // 20 + 4 + 10 = 34 total hours (all approved, monthly OT = 0 at this volume)
         $this->assertEquals(34.0, $data['actual_hours']);
-        $this->assertEquals(30.0, $data['actual_regular_hours']);
-        $this->assertEquals(4.0, $data['actual_overtime_hours']);
-        // 104,000 + 80,000 = 184,000 piasters
-        $this->assertSame(184_000, $data['actual_cost_piasters']);
+        $this->assertEquals(34.0, $data['actual_regular_hours']);
+        $this->assertEquals(0.0, $data['actual_overtime_hours']);
+        $this->assertEquals(0.0, $data['submitted_hours']);
+        $this->assertEquals(34.0, $data['approved_hours']);
+        $this->assertEquals(34.0, $data['approved_regular_hours']);
+        $this->assertEquals(0.0, $data['approved_overtime_hours']);
+        // 24×4000 + 10×8000 = 176,000 piasters
+        $this->assertSame(176_000, $data['actual_cost_piasters']);
         // avg of 8000 and 4000
         $this->assertSame(6_000, $data['avg_hourly_rate_piasters']);
         // 6000 × 100 estimated hours = 600,000 piasters
         $this->assertSame(600_000, $data['estimated_price_piasters']);
         // 34 / 100 = 34%
         $this->assertEquals(34.0, $data['utilisation']['hours_used_pct']);
-        // 184,000 / 800,000 = 23%
-        $this->assertEquals(23.0, $data['utilisation']['cost_vs_margin_pct']);
-        // 184,000 / 1,000,000 = 18.4%
-        $this->assertEquals(18.4, $data['utilisation']['cost_vs_contract_pct']);
+        // 176,000 / 800,000 = 22%
+        $this->assertEquals(22.0, $data['utilisation']['cost_vs_margin_pct']);
+        // 176,000 / 1,000,000 = 17.6%
+        $this->assertEquals(17.6, $data['utilisation']['cost_vs_contract_pct']);
         // No alerts at this utilisation
         $this->assertFalse($data['alerts']['near_margin']);
         $this->assertFalse($data['alerts']['margin_breached']);
@@ -231,14 +245,12 @@ class ProjectMetricsTest extends TestCase
         $this->assertFalse($data['alerts']['contract_breached']);
     }
 
-    public function test_only_approved_timesheets_count(): void
+    public function test_submitted_hours_count_toward_hours_not_cost(): void
     {
-        // Approved — counts (10h × 4000 = 40,000)
+        // Approved — hours + cost (10h × 4000 = 40,000)
         $this->seedApprovedEntry($this->engineerOnProject, 10.0, 0.0);
 
-        // Submitted — does NOT count. Use values that fit decimal(4,2)
-        // per row; exact values don't matter since they should be
-        // excluded from the rollup.
+        // Submitted — hours only. Use values that fit decimal(4,2) per row.
         $weekStart = Carbon::parse('2026-04-26'); // distinct week to dodge unique key
         $submitted = Timesheet::create([
             'employee_id' => $this->engineerOnProject->id,
@@ -246,13 +258,13 @@ class ProjectMetricsTest extends TestCase
             'week_end_date' => $weekStart->copy()->addDays(6)->toDateString(),
             'month' => 4, 'year' => 2026,
             'status' => TimesheetStatus::Submitted->value,
-            'total_hours' => 50, 'total_overtime' => 50,
+            'total_hours' => 8, 'total_overtime' => 2,
         ]);
         TimesheetEntry::create([
             'timesheet_id' => $submitted->id,
             'project_id' => $this->project->id,
             'work_date' => $weekStart->copy()->addDay()->toDateString(),
-            'hours' => 50, 'overtime_hours' => 50, 'is_billable' => true,
+            'hours' => 8, 'overtime_hours' => 2, 'is_billable' => true,
         ]);
 
         // Draft — does NOT count
@@ -278,7 +290,15 @@ class ProjectMetricsTest extends TestCase
         $response->assertStatus(200);
         $data = $response->json('data');
 
-        $this->assertEquals(10.0, $data['actual_hours']);
+        $this->assertEquals(20.0, $data['actual_hours']);
+        $this->assertEquals(20.0, $data['actual_regular_hours']);
+        $this->assertEquals(0.0, $data['actual_overtime_hours']);
+        $this->assertEquals(10.0, $data['submitted_hours']);
+        $this->assertEquals(10.0, $data['submitted_regular_hours']);
+        $this->assertEquals(0.0, $data['submitted_overtime_hours']);
+        $this->assertEquals(10.0, $data['approved_hours']);
+        $this->assertEquals(10.0, $data['approved_regular_hours']);
+        $this->assertEquals(0.0, $data['approved_overtime_hours']);
         $this->assertSame(40_000, $data['actual_cost_piasters']);
     }
 
@@ -306,15 +326,14 @@ class ProjectMetricsTest extends TestCase
 
     public function test_alerts_trigger_at_80_and_100_pct_of_margin(): void
     {
-        // Margin = 800,000 piasters. Engineer A rate = 4000.
-        // 79% of margin = 632,000 → 158 hours regular at 4000/hr.
-        // First seed below 80% threshold.
-        $this->seedApprovedEntry($this->engineerOnProject, 158.0, 0.0);
+        // Margin = 800,000 piasters. Part-time April base ≈ 88h; cost below 80% uses monthly OT split.
+        // 134.67h → ~632,000 piasters (~79% of margin).
+        $this->seedApprovedEntry($this->engineerOnProject, 134.67, 0.0);
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
             ->getJson("/api/v1/projects/{$this->project->id}/metrics");
         $data = $response->json('data');
-        $this->assertSame(632_000, $data['actual_cost_piasters']);
+        $this->assertSame(632_020, $data['actual_cost_piasters']);
         $this->assertEquals(79.0, $data['utilisation']['cost_vs_margin_pct']);
         $this->assertFalse($data['alerts']['near_margin']);
         $this->assertFalse($data['alerts']['margin_breached']);
@@ -322,8 +341,8 @@ class ProjectMetricsTest extends TestCase
 
     public function test_alerts_near_margin_at_80_pct(): void
     {
-        // 80% of 800,000 = 640,000 → 160 hours × 4000.
-        $this->seedApprovedEntry($this->engineerOnProject, 160.0, 0.0);
+        // 136h → 640,000 piasters (80% of margin).
+        $this->seedApprovedEntry($this->engineerOnProject, 136.0, 0.0);
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
             ->getJson("/api/v1/projects/{$this->project->id}/metrics");
@@ -336,8 +355,8 @@ class ProjectMetricsTest extends TestCase
 
     public function test_alerts_breach_margin_and_contract_at_100_pct(): void
     {
-        // 100% of contract = 1,000,000 → 250 hours × 4000.
-        $this->seedApprovedEntry($this->engineerOnProject, 250.0, 0.0);
+        // 196h → 1,000,000 piasters (100% of contract).
+        $this->seedApprovedEntry($this->engineerOnProject, 196.0, 0.0);
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
             ->getJson("/api/v1/projects/{$this->project->id}/metrics");

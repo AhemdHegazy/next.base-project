@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Pencil, Trash2 } from 'lucide-react';
 import {
@@ -28,25 +28,38 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { TaskStatusBadge } from '@/components/tasks/TaskStatusBadge';
+import { TaskDueDateLine } from '@/components/tasks/TaskDueDateLine';
+import { viewerStatus, waitingOnOthers } from '@/components/tasks/viewerStatus';
 import { TaskComments } from '@/components/tasks/TaskComments';
 import { TaskAttachments } from '@/components/tasks/TaskAttachments';
 import { TaskRaciSection } from '@/components/tasks/TaskRaciSection';
+import { RaciChainStepper } from '@/components/tasks/RaciChainStepper';
 import { TaskLoggedHours } from '@/components/tasks/TaskLoggedHours';
 import { useTask, useChangeTaskStatus, useDeleteTask } from '@/hooks/useTasks';
 import { useTaskStatuses } from '@/hooks/useTaskStatuses';
 import { useProjectMembers } from '@/hooks/useProjects';
 import { apiErrorMessage } from '@/integrations/laravel/client';
+import { formatDuration } from '@/utils/duration';
+import { requiredRaciRoles, unmetTaskStatusRequirements } from '@/utils/taskStatusRequirements';
 import { TaskForm } from './TaskForm';
-import { format, parseISO } from 'date-fns';
 
 interface TaskDetailProps {
   taskId: string | null;
   onClose: () => void;
+  /** Tab to open on, when arriving from a notification deep link. */
+  initialTab?: string | null;
+  /** Comment to scroll to and highlight, from a comment/mention notification. */
+  highlightCommentId?: string | null;
 }
 
-export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
+const TABS = ['details', 'raci', 'hours', 'comments', 'attachments'];
+
+export function TaskDetail({ taskId, onClose, initialTab, highlightCommentId }: TaskDetailProps) {
   const [editOpen, setEditOpen]   = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  // A deep link may name a tab; anything unrecognised falls back to Details.
+  const defaultTab = initialTab && TABS.includes(initialTab) ? initialTab : 'details';
 
   const { data: task, isLoading } = useTask(taskId ?? undefined);
   const { data: statuses }        = useTaskStatuses();
@@ -61,38 +74,34 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
   const canDelete       = task?.can_delete ?? false;
   const canChangeStatus = task?.can_change_status ?? false;
 
-  // Build the mentionable users list: reporter + RACI assignees (deduplicated)
-  const mentionableUsers = useMemo(() => {
-    const seen = new Set<string>();
-    const list: { id: string; name: string; label?: string }[] = [];
-
-    if (task?.reporter) {
-      seen.add(task.reporter.id);
-      list.push({ id: task.reporter.id, name: task.reporter.name, label: 'Reporter' });
-    }
-
-    (task?.assignments ?? []).forEach((a) => {
-      const emp = a.employee;
-      if (emp && !seen.has(emp.id)) {
-        seen.add(emp.id);
-        list.push({
-          id: emp.id,
-          name: emp.display_name,
-          label: a.raci_role.charAt(0).toUpperCase() + a.raci_role.slice(1),
-        });
-      }
-    });
-
-    return list;
-  }, [task?.reporter, task?.assignments]);
+  // The mentionable list comes from the API. It used to be built here, mixing
+  // the reporter's USER id with assignees' EMPLOYEE ids in the same field —
+  // which meant a mention token could not be resolved back to a person.
+  // TaskResource now supplies a single user-keyed list, filtered to people who
+  // actually have a login and can therefore be notified.
+  const mentionableUsers = task?.mentionables ?? [];
 
   async function handleStatusChange(statusId: string) {
     if (!task) return;
+    const destStatus = statuses?.find(status => status.id === statusId);
+    const blockers = unmetTaskStatusRequirements(task, destStatus);
+    if (blockers.length > 0) {
+      toast.error(blockers[0]);
+      return;
+    }
     try {
-      await changeStatusMutation.mutateAsync({ id: task.id, statusId });
-      toast.success('Status updated');
-    } catch {
-      toast.error('Failed to update status');
+      const updated = await changeStatusMutation.mutateAsync({ id: task.id, statusId });
+
+      // On a stage held by more than one person, finishing is not the same as
+      // the task moving on — say which one actually happened.
+      const waiting = waitingOnOthers(updated ?? task);
+      toast.success(
+        waiting
+          ? `Marked complete — waiting on ${waiting} other assignee${waiting === 1 ? '' : 's'}`
+          : 'Status updated',
+      );
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Failed to update status'));
     }
   }
 
@@ -141,7 +150,7 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
                 </div>
 
                 <div className="flex items-center gap-3 flex-wrap mt-2">
-                  {task.status && <TaskStatusBadge status={task.status} />}
+                  {viewerStatus(task) && <TaskStatusBadge status={viewerStatus(task)!} />}
 
                   <Select value={task.task_status_id} onValueChange={handleStatusChange} disabled={!canChangeStatus}>
                     <SelectTrigger className="h-7 w-[140px] text-xs">
@@ -169,21 +178,18 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
                     </div>
                   )}
                   {task.due_date && (
-                    <div>
-                      <span className="font-medium text-foreground">Due: </span>
-                      {format(parseISO(task.due_date), 'MMM d, yyyy')}
-                    </div>
+                    <TaskDueDateLine dueDate={task.due_date} status={task.status} className="text-sm" />
                   )}
                 </div>
               </SheetHeader>
 
               <div className="px-6 py-4">
-                <Tabs defaultValue="details">
+                <Tabs defaultValue={defaultTab}>
                   <TabsList className="mb-4">
                     <TabsTrigger value="details">Details</TabsTrigger>
                     <TabsTrigger value="raci">RACI</TabsTrigger>
                     <TabsTrigger value="hours">
-                      Hours {(task.logged_hours ?? 0) > 0 && `(${(task.logged_hours ?? 0).toFixed(2).replace(/\.00$/, '')}h)`}
+                      Hours {(task.logged_hours ?? 0) > 0 && `(${formatDuration(task.logged_hours ?? 0)})`}
                     </TabsTrigger>
                     <TabsTrigger value="comments">
                       Comments {(task.comments_count ?? 0) > 0 && `(${task.comments_count})`}
@@ -201,10 +207,13 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
                     )}
                   </TabsContent>
 
-                  <TabsContent value="raci">
+                  <TabsContent value="raci" className="space-y-5">
+                    <RaciChainStepper task={task} />
+
                     <TaskRaciSection
                       assignments={task.assignments ?? []}
                       projectMembers={projectMembers}
+                      requiredRoles={requiredRaciRoles(task.status)}
                       onChange={() => {}}
                       readOnly
                     />
@@ -215,7 +224,11 @@ export function TaskDetail({ taskId, onClose }: TaskDetailProps) {
                   </TabsContent>
 
                   <TabsContent value="comments">
-                    <TaskComments taskId={task.id} mentionableUsers={mentionableUsers} />
+                    <TaskComments
+                      taskId={task.id}
+                      mentionableUsers={mentionableUsers}
+                      highlightCommentId={highlightCommentId}
+                    />
                   </TabsContent>
 
                   <TabsContent value="attachments">

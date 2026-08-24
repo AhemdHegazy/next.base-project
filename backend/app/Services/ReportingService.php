@@ -19,6 +19,11 @@ use Illuminate\Support\Facades\Schema;
  */
 class ReportingService
 {
+    public function __construct(
+        private readonly MonthlyCompensationService $compensation,
+    ) {
+    }
+
     /**
      * Time-tracking aggregation over a date range with optional filters.
      *
@@ -103,13 +108,26 @@ class ReportingService
                 'from' => $fromDate,
                 'to' => $toDate,
             ],
-            'kpis' => $this->kpis($base),
-            'by_client' => $hasClients ? $this->byClient($base) : [],
-            'by_project' => $this->byProject($base),
+            'kpis' => $this->kpis($base, $from, $to),
+            'active_projects' => $this->activeProjects($base),
+            'active_employees' => $this->activeEmployees($base),
+            'by_client' => $hasClients ? $this->byClient($base, $from, $to) : [],
+            'by_project' => $this->byProject($base, $from, $to),
             'by_sector' => $hasProjectKinds ? $this->bySector($base) : [],
             'by_service' => $hasServices ? $this->byService($base) : [],
-            'overtime_trend' => $this->overtimeTrend($base),
+            'overtime_trend' => $this->overtimeTrend($base, $from, $to),
         ];
+    }
+
+    private function classifiedSplits(callable $base, Carbon $from, Carbon $to): array
+    {
+        $entryIds = $base()->pluck('te.id')->all();
+
+        return $this->compensation->classifiedSplitsForEntryIds(
+            $from->copy()->startOfDay(),
+            $to->copy()->endOfDay(),
+            $entryIds,
+        );
     }
 
     /**
@@ -119,26 +137,37 @@ class ReportingService
      * 100 and floored at 0 so a row with only overtime doesn't render
      * as NaN%.
      */
-    private function kpis(callable $base): array
+    private function kpis(callable $base, Carbon $from, Carbon $to): array
     {
+        $splits = $this->classifiedSplits($base, $from, $to);
+
+        $totalHours = 0.0;
+        $overtimeHours = 0.0;
+        $billable = 0.0;
+        $nonBillable = 0.0;
+
+        foreach ($splits as $split) {
+            $totalHours += $split['total_hours'];
+            $overtimeHours += $split['overtime_hours'];
+            if ($split['is_billable']) {
+                $billable += $split['total_hours'];
+            } else {
+                $nonBillable += $split['total_hours'];
+            }
+        }
+
         $totals = $base()
-            ->selectRaw('COALESCE(SUM(te.hours), 0) as total_hours')
-            ->selectRaw('COALESCE(SUM(te.overtime_hours), 0) as overtime_hours')
-            ->selectRaw('COALESCE(SUM(CASE WHEN te.is_billable = 1 THEN te.hours ELSE 0 END), 0) as billable_hours')
-            ->selectRaw('COALESCE(SUM(CASE WHEN te.is_billable = 0 THEN te.hours ELSE 0 END), 0) as non_billable_hours')
             ->selectRaw('COUNT(DISTINCT te.project_id) as distinct_projects')
             ->selectRaw('COUNT(DISTINCT t.employee_id) as distinct_employees')
             ->first();
 
-        $totalHours = (float) ($totals->total_hours ?? 0);
-        $billable = (float) ($totals->billable_hours ?? 0);
         $billablePct = $totalHours > 0 ? round(($billable / $totalHours) * 100, 1) : 0.0;
 
         return [
             'total_hours' => round($totalHours, 2),
-            'overtime_hours' => round((float) ($totals->overtime_hours ?? 0), 2),
+            'overtime_hours' => round($overtimeHours, 2),
             'billable_hours' => round($billable, 2),
-            'non_billable_hours' => round((float) ($totals->non_billable_hours ?? 0), 2),
+            'non_billable_hours' => round($nonBillable, 2),
             'billable_pct' => $billablePct,
             'distinct_projects' => (int) ($totals->distinct_projects ?? 0),
             'distinct_employees' => (int) ($totals->distinct_employees ?? 0),
@@ -146,52 +175,149 @@ class ReportingService
     }
 
     /**
+     * Projects that contributed approved hours in the current filter
+     * set. Same grain as `kpis.distinct_projects` (null `project_id`
+     * non-billable rows are excluded).
+     *
+     * @return list<array{id: string, label: string}>
+     */
+    private function activeProjects(callable $base): array
+    {
+        $rows = $base()
+            ->whereNotNull('te.project_id')
+            ->select([
+                'p.id as project_id',
+                'p.code as project_code',
+                'p.name as project_name',
+            ])
+            ->groupBy('p.id', 'p.code', 'p.name')
+            ->orderBy('p.name')
+            ->get();
+
+        return $rows->map(fn ($row) => [
+            'id' => $row->project_id,
+            'label' => $row->project_code
+                ? "{$row->project_code} — {$row->project_name}"
+                : (string) $row->project_name,
+        ])->all();
+    }
+
+    /**
+     * Employees who have an approved timesheet entry in the current
+     * filter set. Same grain as `kpis.distinct_employees`.
+     *
+     * @return list<array{id: string, label: string}>
+     */
+    private function activeEmployees(callable $base): array
+    {
+        $rows = $base()
+            ->join('employees as e', 'e.id', '=', 't.employee_id')
+            ->select([
+                'e.id as employee_id',
+                'e.full_name_en as employee_name',
+            ])
+            ->groupBy('e.id', 'e.full_name_en')
+            ->orderBy('e.full_name_en')
+            ->get();
+
+        return $rows->map(fn ($row) => [
+            'id' => $row->employee_id,
+            'label' => (string) $row->employee_name,
+        ])->all();
+    }
+
+    /**
      * Hours grouped by client. `client_id` may be null for entries on
      * projects without a client — we surface those as "Unassigned" so
      * the chart still adds up to the KPI total.
      */
-    private function byClient(callable $base): array
+    private function byClient(callable $base, Carbon $from, Carbon $to): array
     {
-        $rows = $base()
-            ->select([
-                'c.id as client_id',
-                DB::raw("COALESCE(c.name_en, 'Unassigned') as client_name"),
-                DB::raw('COALESCE(SUM(te.hours), 0) as hours'),
-                DB::raw('COALESCE(SUM(te.overtime_hours), 0) as overtime'),
-            ])
-            ->groupBy('c.id', 'c.name_en')
-            ->orderByDesc(DB::raw('SUM(te.hours)'))
-            ->get();
+        $splits = $this->classifiedSplits($base, $from, $to);
+        $grouped = [];
+
+        foreach ($splits as $split) {
+            $key = $split['client_id'] ?? '__none__';
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'client_id' => $split['client_id'],
+                    'client_name' => $split['client_id'] ? null : 'Unassigned',
+                    'hours' => 0.0,
+                    'overtime' => 0.0,
+                ];
+            }
+            $grouped[$key]['hours'] += $split['total_hours'];
+            $grouped[$key]['overtime'] += $split['overtime_hours'];
+        }
+
+        if ($grouped !== []) {
+            $clientIds = array_filter(array_keys($grouped), fn ($k) => $k !== '__none__');
+            if ($clientIds !== []) {
+                $names = DB::table('clients')->whereIn('id', $clientIds)->pluck('name_en', 'id');
+                foreach ($grouped as $key => &$row) {
+                    if ($key !== '__none__' && isset($names[$key])) {
+                        $row['client_name'] = $names[$key];
+                    }
+                }
+                unset($row);
+            }
+        }
+
+        $rows = collect($grouped)
+            ->sortByDesc('hours')
+            ->values();
 
         return $rows->map(fn ($row) => [
-            'client_id' => $row->client_id,
-            'client_name' => $row->client_name,
-            'hours' => round((float) $row->hours, 2),
-            'overtime' => round((float) $row->overtime, 2),
+            'client_id' => $row['client_id'],
+            'client_name' => $row['client_name'] ?? 'Unassigned',
+            'hours' => round((float) $row['hours'], 2),
+            'overtime' => round((float) $row['overtime'], 2),
         ])->all();
     }
 
-    private function byProject(callable $base): array
+    private function byProject(callable $base, Carbon $from, Carbon $to): array
     {
-        $rows = $base()
-            ->select([
-                'p.id as project_id',
-                'p.code as project_code',
-                DB::raw("COALESCE(p.name, 'Non-billable') as project_name"),
-                DB::raw('COALESCE(SUM(te.hours), 0) as hours'),
-                DB::raw('COALESCE(SUM(te.overtime_hours), 0) as overtime'),
-            ])
-            ->groupBy('p.id', 'p.code', 'p.name')
-            ->orderByDesc(DB::raw('SUM(te.hours)'))
-            ->get();
+        $splits = $this->classifiedSplits($base, $from, $to);
+        $grouped = [];
 
-        return $rows->map(fn ($row) => [
-            'project_id' => $row->project_id,
-            'project_code' => $row->project_code,
-            'project_name' => $row->project_name,
-            'hours' => round((float) $row->hours, 2),
-            'overtime' => round((float) $row->overtime, 2),
-        ])->all();
+        foreach ($splits as $split) {
+            $key = $split['project_id'] ?? '__none__';
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'project_id' => $split['project_id'],
+                    'project_code' => null,
+                    'project_name' => $split['project_id'] ? null : 'Non-billable',
+                    'hours' => 0.0,
+                    'overtime' => 0.0,
+                ];
+            }
+            $grouped[$key]['hours'] += $split['total_hours'];
+            $grouped[$key]['overtime'] += $split['overtime_hours'];
+        }
+
+        if ($grouped !== []) {
+            $projectIds = array_filter(array_keys($grouped), fn ($k) => $k !== '__none__');
+            if ($projectIds !== []) {
+                $projects = DB::table('projects')->whereIn('id', $projectIds)->get(['id', 'code', 'name']);
+                foreach ($projects as $project) {
+                    if (isset($grouped[$project->id])) {
+                        $grouped[$project->id]['project_code'] = $project->code;
+                        $grouped[$project->id]['project_name'] = $project->name;
+                    }
+                }
+            }
+        }
+
+        return collect($grouped)
+            ->sortByDesc('hours')
+            ->values()
+            ->map(fn ($row) => [
+                'project_id' => $row['project_id'],
+                'project_code' => $row['project_code'],
+                'project_name' => $row['project_name'] ?? 'Non-billable',
+                'hours' => round((float) $row['hours'], 2),
+                'overtime' => round((float) $row['overtime'], 2),
+            ])->all();
     }
 
     private function bySector(callable $base): array
@@ -367,8 +493,12 @@ class ReportingService
             'projects_value' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false),
             'wip_projects' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, true),
             'wip_clients' => $this->wipClientDetailsQuery($projectIds, $currencyId, $fromDate, $toDate),
-            'total_collected' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false),
-            'total_remaining' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false),
+            'total_collected' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false)
+                ->whereRaw('GREATEST(COALESCE(pay.period_collected, 0), COALESCE(period_paid_inv.paid_invoice_total, 0)) > 0'),
+            'total_remaining' => $this->projectFinancialDetailsQuery($projectIds, $currencyId, $fromDate, $toDate, false)
+                ->whereRaw(
+                    'GREATEST(COALESCE(p.contract_price_piasters, 0) - GREATEST(COALESCE(pay.lifetime_collected, 0), COALESCE(inv.paid_invoice_total, 0)), 0) > 0'
+                ),
             'drafts_not_collected' => $this->invoiceMetricDetailsQuery(
                 $projectIds,
                 $currencyId,
@@ -422,8 +552,15 @@ class ReportingService
                 'i.status',
                 'i.invoice_date',
                 'i.total_minor_units as invoice_amount',
-                DB::raw('COALESCE(paid.paid, 0) as collected_amount'),
-                DB::raw('GREATEST(i.total_minor_units - COALESCE(paid.paid, 0), 0) as remaining_amount'),
+                DB::raw(
+                    "CASE WHEN i.status = '".InvoiceStatus::Paid->value."' ".
+                    'THEN GREATEST(i.total_minor_units, COALESCE(paid.paid, 0)) '.
+                    'ELSE COALESCE(paid.paid, 0) END as collected_amount'
+                ),
+                DB::raw(
+                    "CASE WHEN i.status = '".InvoiceStatus::Paid->value."' THEN 0 ".
+                    'ELSE GREATEST(i.total_minor_units - COALESCE(paid.paid, 0), 0) END as remaining_amount'
+                ),
                 'i.currency_id',
                 'c.id as client_id',
                 'c.name_en as client_name',
@@ -454,7 +591,10 @@ class ReportingService
         bool $wipOnly,
     )
     {
-        $invoiceTotals = $this->invoiceTotalsByProjectSubquery($currencyId, $fromDate, $toDate);
+        // Lifetime invoice totals so the popup shows the project's real
+        // invoiced figure, not only invoices inside the reporting window.
+        $invoiceTotals = $this->invoiceTotalsByProjectSubquery($currencyId, null, null);
+        $periodPaidInvoices = $this->paidInvoiceTotalsByProjectSubquery($currencyId, $fromDate, $toDate);
         $paymentTotals = $this->paymentTotalsByProjectSubquery($fromDate, $toDate);
         $q = $this->projectBaseDetailsQuery($projectIds);
 
@@ -467,6 +607,7 @@ class ReportingService
 
         return $q
             ->leftJoinSub($invoiceTotals, 'inv', 'inv.project_id', '=', 'p.id')
+            ->leftJoinSub($periodPaidInvoices, 'period_paid_inv', 'period_paid_inv.project_id', '=', 'p.id')
             ->leftJoinSub($paymentTotals, 'pay', 'pay.project_id', '=', 'p.id')
             ->select([
             DB::raw("'project' as record_type"),
@@ -476,8 +617,8 @@ class ReportingService
             'ps.name as status',
             DB::raw('NULL as invoice_date'),
             DB::raw('COALESCE(p.contract_price_piasters, 0) as invoice_amount'),
-            DB::raw('COALESCE(pay.period_collected, 0) as collected_amount'),
-            DB::raw('GREATEST(COALESCE(p.contract_price_piasters, 0) - COALESCE(pay.lifetime_collected, 0), 0) as remaining_amount'),
+            DB::raw('GREATEST(COALESCE(pay.lifetime_collected, 0), COALESCE(inv.paid_invoice_total, 0)) as collected_amount'),
+            DB::raw('GREATEST(COALESCE(p.contract_price_piasters, 0) - GREATEST(COALESCE(pay.lifetime_collected, 0), COALESCE(inv.paid_invoice_total, 0)), 0) as remaining_amount'),
             DB::raw('NULL as currency_id'),
             'c.id as client_id',
             'c.name_en as client_name',
@@ -516,27 +657,51 @@ class ReportingService
             ->whereNotNull('p.client_id');
     }
 
-    private function invoiceTotalsByProjectSubquery(?string $currencyId, string $fromDate, string $toDate)
+    private function invoiceTotalsByProjectSubquery(?string $currencyId, ?string $fromDate, ?string $toDate)
     {
         $q = DB::table('invoices')
             ->whereNull('deleted_at')
-            ->whereBetween('invoice_date', [$fromDate, $toDate])
             ->selectRaw(
                 'project_id,
                 COALESCE(SUM(CASE WHEN status IN (?, ?, ?) THEN total_minor_units ELSE 0 END), 0) as total_invoiced,
                 COALESCE(SUM(CASE WHEN status = ? THEN total_minor_units ELSE 0 END), 0) as draft_invoice_total,
+                COALESCE(SUM(CASE WHEN status = ? THEN total_minor_units ELSE 0 END), 0) as paid_invoice_total,
                 COALESCE(SUM(CASE WHEN status IN (?, ?, ?) THEN 1 ELSE 0 END), 0) as invoice_count',
                 [
                     InvoiceStatus::Draft->value,
                     InvoiceStatus::Sent->value,
                     InvoiceStatus::Paid->value,
                     InvoiceStatus::Draft->value,
+                    InvoiceStatus::Paid->value,
                     InvoiceStatus::Draft->value,
                     InvoiceStatus::Sent->value,
                     InvoiceStatus::Paid->value,
                 ],
             )
             ->groupBy('project_id');
+
+        if ($fromDate !== null && $toDate !== null) {
+            $q->whereBetween('invoice_date', [$fromDate, $toDate]);
+        }
+
+        if ($currencyId !== null) {
+            $q->where('currency_id', $currencyId);
+        }
+
+        return $q;
+    }
+
+    private function paidInvoiceTotalsByProjectSubquery(?string $currencyId, ?string $fromDate, ?string $toDate)
+    {
+        $q = DB::table('invoices')
+            ->whereNull('deleted_at')
+            ->where('status', InvoiceStatus::Paid->value)
+            ->selectRaw('project_id, COALESCE(SUM(total_minor_units), 0) as paid_invoice_total')
+            ->groupBy('project_id');
+
+        if ($fromDate !== null && $toDate !== null) {
+            $q->whereBetween('invoice_date', [$fromDate, $toDate]);
+        }
 
         if ($currencyId !== null) {
             $q->where('currency_id', $currencyId);
@@ -604,13 +769,15 @@ class ReportingService
             'client_name' => 'client_name',
             'project_name' => 'project_name',
             'invoice_amount' => 'invoice_amount',
+            'contract_value' => 'contract_value',
             'collected_amount' => 'collected_amount',
             'remaining_amount' => 'remaining_amount',
             'status' => 'status',
         ];
 
         $column = $columns[$sortBy ?? ''] ?? match ($metric) {
-            'projects_value', 'wip_projects', 'wip_clients', 'total_collected', 'total_remaining' => 'project_name',
+            'projects_value' => 'contract_value',
+            'wip_projects', 'wip_clients', 'total_collected', 'total_remaining' => 'project_name',
             default => 'invoice_date',
         };
 
@@ -750,7 +917,7 @@ class ReportingService
             $q->whereIn('project_kind_id', $filters['project_kind_ids']);
         }
 
-        return $q->pluck('id')->all();
+        return array_values(array_unique($q->pluck('id')->all()));
     }
 
     /**
@@ -758,8 +925,10 @@ class ReportingService
      *
      * - Projects value, WIP project + client counts come from `projects`
      *   directly (filter-set scoped).
-     * - Collected / Remaining come from `project_payments` (date-bound
-     *   on `paid_on`) so the math matches `ProjectPaymentService::summarize()`.
+     * - Collected / Remaining use the greater of collected payments and
+     *   paid-invoice totals so marking an invoice Paid is visible even
+     *   when no `project_payments` row was recorded. Payments still win
+     *   when they exceed the paid-invoice total (overpayment).
      * - Total invoicing / Draft come from `invoices` filtered by status
      *   and `invoice_date` within the range, scoped to the selected
      *   currency so amounts stay comparable.
@@ -794,28 +963,51 @@ class ReportingService
             $wipClients = (clone $wipQuery)->whereNotNull('projects.client_id')->distinct()->count('projects.client_id');
         }
 
-        // ---- Collected / Remaining via project_payments (matches FinanceSummaryCard) ----
+        // ---- Collected / Remaining: payments vs paid invoices (no double count) ----
         $totalCollected = 0;
         $totalRemaining = 0;
-        if ($hasPayments && ! empty($projectIds)) {
-            $totalCollected = (int) DB::table('project_payments')
-                ->whereIn('project_id', $projectIds)
-                ->where('collected', true)
-                ->whereBetween('paid_on', [$fromDate, $toDate])
-                ->whereNull('deleted_at')
-                ->sum('amount_piasters');
+        if (! empty($projectIds)) {
+            $periodPayments = ($hasPayments
+                ? DB::table('project_payments')
+                    ->whereIn('project_id', $projectIds)
+                    ->where('collected', true)
+                    ->whereBetween('paid_on', [$fromDate, $toDate])
+                    ->whereNull('deleted_at')
+                    ->selectRaw('project_id, COALESCE(SUM(amount_piasters), 0) as paid')
+                    ->groupBy('project_id')
+                    ->pluck('paid', 'project_id')
+                : collect());
 
-            // Per-project remaining: max(0, contract - lifetime-collected). We use
-            // lifetime collected (no date filter) here because "remaining" is a
-            // cumulative state, not a window — date-bounding it would falsely
-            // inflate remaining for projects collected outside the window.
-            $perProjectCollected = DB::table('project_payments')
-                ->whereIn('project_id', $projectIds)
-                ->where('collected', true)
-                ->whereNull('deleted_at')
-                ->selectRaw('project_id, COALESCE(SUM(amount_piasters), 0) as paid')
-                ->groupBy('project_id')
-                ->pluck('paid', 'project_id');
+            $lifetimePayments = ($hasPayments
+                ? DB::table('project_payments')
+                    ->whereIn('project_id', $projectIds)
+                    ->where('collected', true)
+                    ->whereNull('deleted_at')
+                    ->selectRaw('project_id, COALESCE(SUM(amount_piasters), 0) as paid')
+                    ->groupBy('project_id')
+                    ->pluck('paid', 'project_id')
+                : collect());
+
+            $periodPaidInvoices = collect();
+            $lifetimePaidInvoices = collect();
+            if ($hasInvoices && $currencyId !== null) {
+                $paidInvoiceBase = DB::table('invoices')
+                    ->whereIn('project_id', $projectIds)
+                    ->where('currency_id', $currencyId)
+                    ->where('status', InvoiceStatus::Paid->value)
+                    ->whereNull('deleted_at');
+
+                $periodPaidInvoices = (clone $paidInvoiceBase)
+                    ->whereBetween('invoice_date', [$fromDate, $toDate])
+                    ->selectRaw('project_id, COALESCE(SUM(total_minor_units), 0) as paid')
+                    ->groupBy('project_id')
+                    ->pluck('paid', 'project_id');
+
+                $lifetimePaidInvoices = (clone $paidInvoiceBase)
+                    ->selectRaw('project_id, COALESCE(SUM(total_minor_units), 0) as paid')
+                    ->groupBy('project_id')
+                    ->pluck('paid', 'project_id');
+            }
 
             $contracts = DB::table('projects')
                 ->whereIn('id', $projectIds)
@@ -823,8 +1015,15 @@ class ReportingService
 
             foreach ($contracts as $pid => $contract) {
                 $contract = (int) ($contract ?? 0);
-                $paid = (int) ($perProjectCollected[$pid] ?? 0);
-                $totalRemaining += max(0, $contract - $paid);
+                $totalCollected += max(
+                    (int) ($periodPayments[$pid] ?? 0),
+                    (int) ($periodPaidInvoices[$pid] ?? 0),
+                );
+                $lifetimeCollected = max(
+                    (int) ($lifetimePayments[$pid] ?? 0),
+                    (int) ($lifetimePaidInvoices[$pid] ?? 0),
+                );
+                $totalRemaining += max(0, $contract - $lifetimeCollected);
             }
         }
 
@@ -897,32 +1096,12 @@ class ReportingService
             return [];
         }
 
-        $multiplier = $this->overtimeMultiplier();
-
-        // Per-project actual cost, computed via per-employee aggregation
-        // so each employee's hours hit their own hourly rate. Single
-        // grouped query keeps it O(1) regardless of project count.
-        $rows = DB::table('timesheet_entries as te')
-            ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
-            ->join('employees as e', 'e.id', '=', 't.employee_id')
-            ->whereIn('te.project_id', $projectIds)
-            ->where('t.status', TimesheetStatus::Approved->value)
-            ->select([
-                'te.project_id',
-                'e.id as employee_id',
-                'e.hourly_rate_piasters',
-                DB::raw('COALESCE(SUM(te.hours), 0) as regular_hours'),
-                DB::raw('COALESCE(SUM(te.overtime_hours), 0) as overtime_hours'),
-            ])
-            ->groupBy('te.project_id', 'e.id', 'e.hourly_rate_piasters')
-            ->get();
-
+        $projectIds = array_values(array_unique($projectIds));
         $costs = [];
-        foreach ($rows as $row) {
-            $rate = (int) ($row->hourly_rate_piasters ?? 0);
-            $cost = (int) round((float) $row->regular_hours * $rate);
-            $cost += (int) round((float) $row->overtime_hours * $rate * $multiplier);
-            $costs[$row->project_id] = ($costs[$row->project_id] ?? 0) + $cost;
+
+        foreach ($projectIds as $projectId) {
+            $summary = $this->compensation->summarizeApprovedProject($projectId);
+            $costs[$projectId] = $summary['cost_piasters'];
         }
 
         $projects = DB::table('projects')
@@ -976,22 +1155,26 @@ class ReportingService
      * selected range. Returned in chronological order so the line chart
      * renders left-to-right without further sorting on the client.
      */
-    private function overtimeTrend(callable $base): array
+    private function overtimeTrend(callable $base, Carbon $from, Carbon $to): array
     {
-        $rows = $base()
-            ->select([
-                DB::raw("DATE_FORMAT(te.work_date, '%Y-%m') as month"),
-                DB::raw('COALESCE(SUM(te.hours), 0) as regular'),
-                DB::raw('COALESCE(SUM(te.overtime_hours), 0) as overtime'),
-            ])
-            ->groupBy(DB::raw("DATE_FORMAT(te.work_date, '%Y-%m')"))
-            ->orderBy('month')
-            ->get();
+        $splits = $this->classifiedSplits($base, $from, $to);
+        $grouped = [];
 
-        return $rows->map(fn ($row) => [
-            'month' => $row->month,
-            'regular' => round((float) $row->regular, 2),
-            'overtime' => round((float) $row->overtime, 2),
-        ])->all();
+        foreach ($splits as $split) {
+            $month = $split['month'];
+            if (! isset($grouped[$month])) {
+                $grouped[$month] = ['regular' => 0.0, 'overtime' => 0.0];
+            }
+            $grouped[$month]['regular'] += $split['regular_hours'];
+            $grouped[$month]['overtime'] += $split['overtime_hours'];
+        }
+
+        ksort($grouped);
+
+        return collect($grouped)->map(fn ($row, $month) => [
+            'month' => $month,
+            'regular' => round((float) $row['regular'], 2),
+            'overtime' => round((float) $row['overtime'], 2),
+        ])->values()->all();
     }
 }

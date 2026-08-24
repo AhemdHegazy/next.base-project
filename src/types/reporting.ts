@@ -26,6 +26,11 @@ export interface TimeTrackingKpis {
   distinct_employees: number;
 }
 
+export interface TimeTrackingNamedRow {
+  id: string;
+  label: string;
+}
+
 export interface ByClientRow {
   client_id: string | null;
   client_name: string;
@@ -62,6 +67,8 @@ export interface OvertimeTrendRow {
 export interface TimeTrackingReport {
   range: { from: string; to: string };
   kpis: TimeTrackingKpis;
+  active_projects: TimeTrackingNamedRow[];
+  active_employees: TimeTrackingNamedRow[];
   by_client: ByClientRow[];
   by_project: ByProjectRow[];
   by_sector: BySectorRow[];
@@ -135,6 +142,7 @@ export interface InvoicingReportDetailsFilters extends InvoicingReportFilters {
     | 'client_name'
     | 'project_name'
     | 'invoice_amount'
+    | 'contract_value'
     | 'collected_amount'
     | 'remaining_amount'
     | 'status';

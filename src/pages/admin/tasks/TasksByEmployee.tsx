@@ -40,7 +40,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { TaskCard } from '@/components/tasks/TaskCard';
 import { DraggableTaskCard } from '@/components/tasks/DraggableTaskCard';
 import { useAllTasksList, useUpdateTask } from '@/hooks/useTasks';
-import { apiErrorMessage } from '@/integrations/laravel/client';
+import { sortTasksByDueDate } from '@/utils/taskDueDateSort';
 import { cn } from '@/lib/utils';
 import type { TaskListParams, Task, TaskRaciRole } from '@/types/task';
 
@@ -183,8 +183,10 @@ export function TasksByEmployee({ filters, onViewDetail }: TasksByEmployeeProps)
     }
 
     return {
-      columns: Array.from(byEmployee.values()).sort((a, b) => a.name.localeCompare(b.name)),
-      unassigned: noAssignee,
+      columns: Array.from(byEmployee.values())
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((col) => ({ ...col, tasks: sortTasksByDueDate(col.tasks) })),
+      unassigned: sortTasksByDueDate(noAssignee),
     };
   }, [tasks]);
 
@@ -315,8 +317,8 @@ function EmployeeColumnView({
   droppable?: boolean;
 }) {
   return (
-    <div className="flex w-[290px] flex-shrink-0 flex-col rounded-xl border bg-card shadow-sm">
-      <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
+    <div className="flex w-[290px] flex-shrink-0 flex-col rounded-lg border border-border/60 bg-muted/10 overflow-hidden">
+      <div className="flex items-center justify-between gap-2 border-b border-border/40 bg-card px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           {!muted && (
             <Avatar className="h-7 w-7 flex-shrink-0">

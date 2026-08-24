@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Project;
 
+use App\Models\Client;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\User;
@@ -179,6 +180,93 @@ class ProjectManagerScopingTest extends TestCase
         $response->assertStatus(403);
     }
 
+    public function test_admin_can_filter_projects_by_one_or_many_project_managers(): void
+    {
+        $pmA = $this->managerEmployee;
+        $pmB = Employee::factory()->create([
+            'user_id' => User::create([
+                'name' => 'PM B',
+                'email' => 'pm-b@regd.test',
+                'password' => Hash::make('password'),
+                'role' => 'manager',
+            ])->id,
+        ]);
+        $pmC = Employee::factory()->create([
+            'user_id' => User::create([
+                'name' => 'PM C',
+                'email' => 'pm-c@regd.test',
+                'password' => Hash::make('password'),
+                'role' => 'manager',
+            ])->id,
+        ]);
+
+        $ledByA = Project::factory()->create(['project_manager_id' => $pmA->id]);
+        $ledByA->managers()->attach($pmA->id);
+
+        $ledByB = Project::factory()->create(['project_manager_id' => $pmB->id]);
+        $ledByB->managers()->attach($pmB->id);
+
+        $ledByAAndC = Project::factory()->create(['project_manager_id' => $pmA->id]);
+        $ledByAAndC->managers()->attach([$pmA->id, $pmC->id]);
+
+        $legacyColumnOnly = Project::factory()->create(['project_manager_id' => $pmB->id]);
+
+        $unmanaged = Project::factory()->create();
+
+        $headers = ['Authorization' => $this->tokenFor($this->admin)];
+
+        $one = $this->withHeaders($headers)
+            ->getJson('/api/v1/projects?'.http_build_query([
+                'per_page' => 100,
+                'project_manager_ids' => [$pmB->id],
+            ]));
+        $one->assertStatus(200);
+        $this->assertEqualsCanonicalizing([$ledByB->id], collect($one->json('data'))->pluck('id')->all());
+
+        $many = $this->withHeaders($headers)
+            ->getJson('/api/v1/projects?'.http_build_query([
+                'per_page' => 100,
+                'project_manager_ids' => [$pmA->id, $pmB->id],
+            ]));
+        $many->assertStatus(200);
+        $this->assertEqualsCanonicalizing(
+            [$ledByA->id, $ledByB->id, $ledByAAndC->id],
+            collect($many->json('data'))->pluck('id')->all(),
+        );
+        $this->assertNotContains($unmanaged->id, collect($many->json('data'))->pluck('id')->all());
+        $this->assertNotContains($legacyColumnOnly->id, collect($one->json('data'))->pluck('id')->all());
+        $this->assertNotContains($legacyColumnOnly->id, collect($many->json('data'))->pluck('id')->all());
+    }
+
+    public function test_manager_cannot_widen_list_with_project_manager_ids(): void
+    {
+        $otherPm = Employee::factory()->create([
+            'user_id' => User::create([
+                'name' => 'Other PM',
+                'email' => 'other-pm@regd.test',
+                'password' => Hash::make('password'),
+                'role' => 'manager',
+            ])->id,
+        ]);
+
+        $mine = Project::factory()->create(['project_manager_id' => $this->managerEmployee->id]);
+        $mine->managers()->attach($this->managerEmployee->id);
+
+        $theirs = Project::factory()->create(['project_manager_id' => $otherPm->id]);
+        $theirs->managers()->attach($otherPm->id);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->getJson('/api/v1/projects?'.http_build_query([
+                'per_page' => 100,
+                'project_manager_ids' => [$otherPm->id],
+            ]));
+
+        $response->assertStatus(200);
+        $ids = collect($response->json('data'))->pluck('id')->all();
+        $this->assertContains($mine->id, $ids);
+        $this->assertNotContains($theirs->id, $ids);
+    }
+
     /**
      * Managers fill their own timesheets on projects they're assigned to
      * even when they aren't the PM — view() (and thus the task picker)
@@ -206,5 +294,51 @@ class ProjectManagerScopingTest extends TestCase
             ->getJson("/api/v1/projects/{$other->id}");
 
         $response->assertStatus(403);
+    }
+
+    public function test_manager_project_options_include_all_projects_for_a_client(): void
+    {
+        $client = Client::factory()->create();
+        $mine = Project::factory()->create([
+            'client_id' => $client->id,
+            'project_manager_id' => $this->managerEmployee->id,
+        ]);
+        $mine->managers()->attach($this->managerEmployee->id);
+
+        $theirs = Project::factory()->create(['client_id' => $client->id]);
+        $otherClient = Project::factory()->create();
+
+        $ids = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->getJson('/api/v1/projects/options?client_id='.$client->id.'&per_page=200')
+            ->assertStatus(200)
+            ->json('data');
+
+        $pluck = collect($ids)->pluck('id')->all();
+        $this->assertContains($mine->id, $pluck);
+        $this->assertContains($theirs->id, $pluck);
+        $this->assertNotContains($otherClient->id, $pluck);
+    }
+
+    public function test_engineer_cannot_hit_project_options(): void
+    {
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->engineerUser)])
+            ->getJson('/api/v1/projects/options')
+            ->assertStatus(403);
+    }
+
+    public function test_manager_can_list_members_on_unmanaged_project(): void
+    {
+        $project = Project::factory()->create();
+        $project->employees()->attach($this->engineerEmployee->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $ids = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->getJson("/api/v1/projects/{$project->id}/members")
+            ->assertStatus(200)
+            ->json('data');
+
+        $this->assertContains($this->engineerEmployee->id, collect($ids)->pluck('id')->all());
     }
 }

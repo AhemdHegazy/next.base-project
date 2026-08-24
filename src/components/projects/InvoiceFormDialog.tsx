@@ -40,7 +40,6 @@ import {
   useCreateInvoice,
   useUpdateInvoice,
 } from '@/hooks/useProjectInvoices';
-import { useRecordPayment } from '@/hooks/useProjectPayments';
 import type { Invoice, InvoiceItemPayload, TaxTreatment } from '@/types/invoice';
 
 interface ItemRow {
@@ -80,7 +79,6 @@ export function InvoiceFormDialog({
   const branding = useInvoiceBranding();
   const createMutation = useCreateInvoice();
   const updateMutation = useUpdateInvoice();
-  const recordPaymentMutation = useRecordPayment();
 
   const currencyList = currencies.data?.data ?? [];
   const bankList = bankAccounts.data?.data ?? [];
@@ -211,6 +209,7 @@ export function InvoiceFormDialog({
       items: itemsPayload,
       signature_html: signature,
       footer_html: footer,
+      create_draft_payment: alsoCreatePayment,
     };
 
     if (isEdit && invoice) {
@@ -221,22 +220,7 @@ export function InvoiceFormDialog({
     } else {
       createMutation.mutate(
         { projectId, payload },
-        {
-          onSuccess: (createdInvoice) => {
-            if (alsoCreatePayment) {
-              recordPaymentMutation.mutate({
-                projectId,
-                data: {
-                  amount_piasters: createdInvoice.total_minor_units,
-                  paid_on: createdInvoice.invoice_date,
-                  collected: false,
-                  invoice_id: createdInvoice.id,
-                },
-              });
-            }
-            onOpenChange(false);
-          },
-        },
+        { onSuccess: () => onOpenChange(false) },
       );
     }
   };

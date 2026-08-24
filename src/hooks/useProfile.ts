@@ -16,9 +16,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   changeMyPassword,
   deleteMyAvatar,
+  deleteMyIdImage,
   updateMyProfile,
   uploadMyAvatar,
+  uploadMyIdImage,
   type ChangePasswordPayload,
+  type ProfileIdImageSide,
   type UpdateProfilePayload,
 } from '@/services/profileGateway';
 
@@ -66,5 +69,28 @@ export function useDeleteMyAvatar() {
 export function useChangeMyPassword() {
   return useMutation({
     mutationFn: (payload: ChangePasswordPayload) => changeMyPassword(payload),
+  });
+}
+
+export function useUploadMyIdImage() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ side, file }: { side: ProfileIdImageSide; file: File }) =>
+      uploadMyIdImage(side, file),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: MY_EMPLOYEE_KEY });
+    },
+  });
+}
+
+export function useDeleteMyIdImage() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (side: ProfileIdImageSide) => deleteMyIdImage(side),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: MY_EMPLOYEE_KEY });
+    },
   });
 }

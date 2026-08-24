@@ -33,6 +33,7 @@ import { LEAVE_ENABLED } from '@/config/comingSoon';
 interface ManagerLayoutProps {
   children: ReactNode;
   title?: string;
+  description?: string;
 }
 
 // Manager nav — the subset of management surfaces a manager can reach
@@ -95,13 +96,14 @@ const managerNavItems: MainNavEntry[] = [
   // { kind: 'leaf', icon: BookOpen, label: 'Docs', path: '/docs', section: 'workspace' },
 ];
 
-export function ManagerLayout({ children, title }: ManagerLayoutProps) {
+export function ManagerLayout({ children, title, description }: ManagerLayoutProps) {
   return (
     <ManagementShell
       navItems={managerNavItems}
       brandAlt="Rigid ERP Manager"
       footerText="Rigid ERP Manager"
       title={title}
+      description={description}
     >
       {children}
     </ManagementShell>
