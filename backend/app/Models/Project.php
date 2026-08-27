@@ -54,9 +54,10 @@ class Project extends Model
     protected $keyType = 'string';
 
     protected $hidden = [
-        // Soft-delete-aware unique index helpers (generated columns).
+        // Soft-delete-aware unique index helpers.
         'code_for_unique',
         'client_id_for_unique',
+        'projects_active_for_unique',
     ];
 
     protected $fillable = [
@@ -109,6 +110,12 @@ class Project extends Model
             if (empty($project->id)) {
                 $project->id = (string) Str::uuid();
             }
+        });
+
+        // Physical sentinel for projects_client_kind_version_unique — MariaDB
+        // cannot use a generated column over client_id (FK + nullOnDelete).
+        static::saving(function (Project $project): void {
+            $project->client_id_for_unique = $project->client_id ?? '__NO_CLIENT__';
         });
     }
 

@@ -39,13 +39,13 @@ roles: [admin, manager, user]
 
 ## للمدير/الأدمن: المراجعة والاعتماد
 
-افتح **Timesheets** (طابور المراجعة). فوق فيه بطاقتين: **Total hours** (إجمالي ساعات العمل + الإضافي، مع تفصيل كل واحدة)، و**Review** (إجمالي الشيتات اللي في المراجعة مع عدد Submitted / Approved / Rejected).
+افتح **Timesheets** (طابور المراجعة). فوق فيه ثلاث بطاقات: **Total hours** (إجمالي ساعات العمل + الإضافي)، **Hours by status** (ساعات Draft / Submitted / Approved، شاملة الإضافي داخل كل حالة)، و**Review** (عدد الشيتات Submitted / Approved / Rejected). للمدير البطاقات والجدول بيعرضوا **ساعات مشاريعك بس** — مش إجمالي أسبوع المهندس على مشاريع مديرين تانيين.
 
 ![طابور مراجعة التايم شيت](../../screenshots/admin/timesheets-review.png)
 
-- فلاتر: السنة، الشهر، الحالة، المشروع، المهندس، وفترة الأسبوع. قوائم المشروع والمهندس فيها صندوق بحث. فلتر المشروع بيضيّق الصفوف **وساعات العمود** لمشروع المختار بس (مش إجمالي الأسبوع). باقي الفلاتر تفضل تعرض إجمالي الأسبوع.
-- اضغط أيقونة العين لفتح تايم شيت الأسبوع ثم **Approve** (اعتماد) أو **Reject / Send back** (إرجاع مع سبب).
-- المدير بيشوف تايم شيت **فريقه** والمهندسين اللي على مشاريعه؛ الأدمن بيشوف الكل.
+- فلاتر: السنة، الشهر، الحالة، المشروع، المهندس، وفترة الأسبوع. قوائم المشروع والمهندس فيها صندوق بحث. قائمة المشروع للمدير فيها **المشاريع اللي بيقودها بس**. فلتر المشروع بيضيّق الصفوف **وساعات العمود** لمشروع المختار بس. من غير فلتر مشروع، المدير بيشوف ساعات مشاريعه مجمّعة.
+- اضغط أيقونة العين لفتح تايم شيت الأسبوع ثم **Approve** (اعتماد) أو **Reject / Send back** (إرجاع مع سبب). المدير في شاشة المراجعة بيشوف **صفوف مشاريعه بس**.
+- المدير بيشوف المهندسين المتعيّنين على مشاريع بيقودها، وللأسابيع اللي فيها ساعات على المشاريع دي؛ الأدمن بيشوف الكل.
 
 ## إشعارات التايم شيت
 
@@ -68,7 +68,8 @@ roles: [admin, manager, user]
 ## الملخص الشهري والتصدير
 
 من **Time Tracking → Monthly Summary** اختَر السنة والشهر لعرض ملخص الساعات المعتمدة، مع تصدير
-**Excel / PDF / Print**. الساعات المعتمدة بس هي اللي بتظهر هنا.
+**Excel / PDF / Print**. الساعات المعتمدة بس هي اللي بتظهر هنا. المدير بيشوف **مشاريعه بس** والمهندسين
+المتعيّنين عليها — مش ساعات مشاريع مديرين تانيين.
 
 ![الملخص الشهري](../../screenshots/admin/monthly-summary.png)
 
@@ -109,15 +110,18 @@ Click **Open this week** (or any card) to open the week grid:
 
 ## For the manager/admin: review & approval
 
-Open **Timesheets** (the review queue). **Total hours** is the sum of logged hours for the filtered
-weeks. When a project filter is active, hours narrow to that project. **Overtime** in list KPIs and
-reports uses the **monthly** classifier (not a per-day 8h cap or weekend rule on cells).
+Open **Timesheets** (the review queue). Three KPI cards sit above the filters: **Total hours** (working
++ overtime), **Hours by status** (draft / submitted / approved hours, including overtime in each
+bucket), and **Review** (sheet counts). For a manager those cards and the table count **hours on
+projects they lead**, not the engineer's full week on other PMs' work. When a project filter is
+active, hours narrow to that project. **Overtime** in list KPIs and reports uses the **monthly**
+classifier (not a per-day 8h cap or weekend rule on cells).
 
 ![Timesheet review queue](../../screenshots/admin/timesheets-review.png)
 
-- Filters: year, month, status, project, engineer, and week range. The project and engineer lists have a search box. A project filter narrows the rows **and** the Hours / OT columns to that project only (not the week total). Other filters keep the stored week totals.
-- Click the eye icon to open a week's timesheet, then **Approve** or **Reject / Send back** (with a reason).
-- Managers see their **team's** timesheets and engineers on their projects; admins see everyone.
+- Filters: year, month, status, project, engineer, and week range. The project and engineer lists have a search box. A manager's project list is **only projects they lead**. A project filter narrows the rows **and** the Hours / OT columns to that project only. Without a project filter, a manager still sees hours on their led projects only (not stored week totals).
+- Click the eye icon to open a week's timesheet, then **Approve** or **Reject / Send back** (with a reason). On the review grid a manager sees **only rows for projects they lead**.
+- Managers see engineers staffed on projects they lead, and only weeks that have hours on those projects; admins see everyone.
 
 ## Timesheet notifications
 
@@ -140,7 +144,8 @@ Two things worth knowing:
 ## Monthly summary & export
 
 From **Time Tracking → Monthly Summary**, pick a year and month to see approved‑hours totals, with
-**Excel / PDF / Print** export. Only approved timesheets appear here.
+**Excel / PDF / Print** export. Only approved timesheets appear here. A manager sees **only projects
+they lead** and engineers staffed on those projects — not hours logged on other PMs' work.
 
 ![Monthly summary](../../screenshots/admin/monthly-summary.png)
 

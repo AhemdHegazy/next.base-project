@@ -104,12 +104,12 @@ class TaskService
             if ($filters['overdue'] === 'only') {
                 $query->whereNotNull('due_date')
                     ->whereDate('due_date', '<=', $today)
-                    ->whereHas('status', fn ($q) => $q->where('is_terminal', false));
+                    ->whereHas('status', fn ($q) => $q->where('shows_overdue_badge', true));
             } elseif ($filters['overdue'] === 'exclude') {
                 $query->where(function ($q) use ($today): void {
                     $q->whereNull('due_date')
                         ->orWhereDate('due_date', '>', $today)
-                        ->orWhereHas('status', fn ($s) => $s->where('is_terminal', true));
+                        ->orWhereHas('status', fn ($s) => $s->where('shows_overdue_badge', false));
                 });
             }
         }

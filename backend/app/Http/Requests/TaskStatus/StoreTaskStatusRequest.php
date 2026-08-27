@@ -21,6 +21,7 @@ class StoreTaskStatusRequest extends FormRequest
             'order'                  => ['nullable', 'integer', 'min:0'],
             'is_default'             => ['nullable', 'boolean'],
             'is_terminal'            => ['nullable', 'boolean'],
+            'shows_overdue_badge'    => ['nullable', 'boolean'],
             'requires_responsible'   => ['nullable', 'boolean'],
             'requires_accountable'   => ['nullable', 'boolean'],
             'requires_consulted'     => ['nullable', 'boolean'],

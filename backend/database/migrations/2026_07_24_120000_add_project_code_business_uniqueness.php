@@ -39,14 +39,20 @@ return new class extends Migration
             );
         }
 
+        // Physical sentinel — MariaDB rejects generated columns that reference
+        // FK columns with ON DELETE SET NULL (error 1901 / MDEV-31931).
+        // Project::saving keeps this in sync with client_id.
         Schema::table('projects', function (Blueprint $table): void {
-            // MySQL unique indexes treat NULL values as distinct. This
-            // generated column gives null-client draft projects a stable
-            // sentinel so the business rule is enforced for them too.
             $table->string('client_id_for_unique', 36)
-                ->virtualAs("COALESCE(`client_id`, '__NO_CLIENT__')")
+                ->default('__NO_CLIENT__')
                 ->after('client_id');
+        });
 
+        DB::update(
+            "UPDATE `projects` SET `client_id_for_unique` = COALESCE(`client_id`, '__NO_CLIENT__')",
+        );
+
+        Schema::table('projects', function (Blueprint $table): void {
             $table->unique(
                 ['client_id_for_unique', 'project_kind_id', 'version'],
                 'projects_client_kind_version_unique',

@@ -14,6 +14,7 @@ function status(overrides: Partial<TaskStatus> = {}): TaskStatus {
     order: 2,
     is_default: false,
     is_terminal: false,
+    shows_overdue_badge: true,
     requires_responsible: true,
     requires_accountable: false,
     requires_consulted: false,

@@ -209,8 +209,8 @@ class TimesheetReviewListTest extends TestCase
         $unfilteredRow = collect($unfiltered->json('data'))->firstWhere('id', $ts->id);
         $this->assertSame(40.0, (float) $unfilteredRow['total_hours']);
         $this->assertSame(2.0, (float) $unfilteredRow['total_overtime']);
-        $this->assertNull($unfilteredRow['filtered_hours']);
-        $this->assertNull($unfilteredRow['filtered_overtime']);
+        $this->assertSame(3.0, (float) $unfilteredRow['filtered_hours']);
+        $this->assertSame(0.0, (float) $unfilteredRow['filtered_overtime']);
 
         $filtered = $this->listAs($this->managerUser, [
             'project_id' => $this->managedProject->id,
@@ -231,10 +231,87 @@ class TimesheetReviewListTest extends TestCase
         $byStatus = $this->listAs($this->managerUser, ['status' => 'submitted'])->assertStatus(200);
         $statusRow = collect($byStatus->json('data'))->firstWhere('id', $ts->id);
         $this->assertSame(8.0, (float) $statusRow['total_hours']);
-        $this->assertNull($statusRow['filtered_hours']);
+        $this->assertSame(8.0, (float) $statusRow['filtered_hours']);
 
         $bySearch = $this->listAs($this->managerUser, ['search' => 'Eddie'])->assertStatus(200);
         $searchRow = collect($bySearch->json('data'))->firstWhere('id', $ts->id);
         $this->assertSame(8.0, (float) $searchRow['total_hours']);
+    }
+
+    /**
+     * Roster membership is not enough: a week that only has hours on
+     * someone else's project must not appear in the manager review queue,
+     * even when the engineer is staffed on a led project.
+     */
+    public function test_manager_list_hides_weeks_with_no_hours_on_led_projects(): void
+    {
+        $onManaged = $this->timesheet($this->teamMember, '2026-04-05', $this->managedProject);
+        $onlyOther = $this->timesheet($this->teamMember, '2026-04-12', $this->otherProject);
+
+        $response = $this->listAs($this->managerUser)->assertStatus(200);
+        $ids = collect($response->json('data'))->pluck('id')->all();
+
+        $this->assertContains($onManaged->id, $ids);
+        $this->assertNotContains($onlyOther->id, $ids);
+    }
+
+    /**
+     * Default KPIs (no project filter) must count hours on led projects
+     * only — not the engineer's full week on other PMs' work.
+     */
+    public function test_manager_list_hours_default_to_led_projects(): void
+    {
+        $week = \Carbon\Carbon::parse('2026-08-02');
+        $ts = Timesheet::create([
+            'employee_id' => $this->teamMember->id,
+            'week_start_date' => $week->toDateString(),
+            'week_end_date' => $week->copy()->addDays(6)->toDateString(),
+            'month' => 8,
+            'year' => 2026,
+            'status' => TimesheetStatus::Submitted->value,
+            'total_hours' => 40.0,
+            'total_overtime' => 2.0,
+            'submitted_at' => now(),
+        ]);
+
+        TimesheetEntry::create([
+            'timesheet_id' => $ts->id,
+            'project_id' => $this->managedProject->id,
+            'work_date' => '2026-08-03',
+            'hours' => 3.0,
+            'overtime_hours' => 0.0,
+            'is_billable' => true,
+        ]);
+        TimesheetEntry::create([
+            'timesheet_id' => $ts->id,
+            'project_id' => $this->otherProject->id,
+            'work_date' => '2026-08-04',
+            'hours' => 37.0,
+            'overtime_hours' => 2.0,
+            'is_billable' => true,
+        ]);
+
+        $row = collect(
+            $this->listAs($this->managerUser, ['year' => 2026, 'month' => 8])
+                ->assertStatus(200)
+                ->json('data'),
+        )->firstWhere('id', $ts->id);
+
+        $this->assertNotNull($row);
+        $this->assertSame(40.0, (float) $row['total_hours']);
+        $this->assertSame(3.0, (float) $row['filtered_hours']);
+        $this->assertSame(0.0, (float) $row['filtered_overtime']);
+        $this->assertCount(1, $row['entries']);
+        $this->assertSame($this->managedProject->id, $row['entries'][0]['project_id']);
+    }
+
+    public function test_manager_cannot_filter_review_list_by_a_project_they_do_not_lead(): void
+    {
+        $this->timesheet($this->teamMember, '2026-04-05', $this->managedProject);
+        $this->timesheet($this->teamMember, '2026-04-12', $this->otherProject);
+
+        $this->listAs($this->managerUser, [
+            'project_id' => $this->otherProject->id,
+        ])->assertStatus(200)->assertJsonPath('data', []);
     }
 }

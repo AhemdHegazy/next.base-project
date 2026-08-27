@@ -8,6 +8,7 @@ const activeStatus = {
   order: 1,
   is_default: false,
   is_terminal: false,
+  shows_overdue_badge: true,
   requires_responsible: false,
   requires_accountable: false,
   requires_consulted: false,
@@ -15,16 +16,54 @@ const activeStatus = {
   requires_due_date: false,
 };
 
-const completedStatus = { ...activeStatus, id: 's2', name: 'Completed', is_terminal: true };
+const completedStatus = {
+  ...activeStatus,
+  id: 's2',
+  name: 'Completed',
+  is_terminal: true,
+  shows_overdue_badge: false,
+};
 
 describe('getTaskDueUrgency', () => {
   it('returns none when there is no due date', () => {
     expect(getTaskDueUrgency({ due_date: null, status: activeStatus }, '2026-08-24')).toBe('none');
   });
 
-  it('returns none when the status is terminal', () => {
+  it('returns none when the status hides the overdue badge', () => {
     expect(
       getTaskDueUrgency({ due_date: '2026-08-01', status: completedStatus }, '2026-08-24'),
+    ).toBe('none');
+  });
+
+  it('hides the badge on a non-terminal status when the flag is off', () => {
+    expect(
+      getTaskDueUrgency(
+        {
+          due_date: '2026-08-01',
+          status: { ...activeStatus, shows_overdue_badge: false },
+        },
+        '2026-08-24',
+      ),
+    ).toBe('none');
+  });
+
+  it('shows overdue on a terminal status when the flag is on', () => {
+    expect(
+      getTaskDueUrgency(
+        {
+          due_date: '2026-08-01',
+          status: { ...completedStatus, shows_overdue_badge: true },
+        },
+        '2026-08-24',
+      ),
+    ).toBe('overdue');
+  });
+
+  it('falls back to hiding the badge on terminal statuses when the flag is missing', () => {
+    const legacy = { ...completedStatus, shows_overdue_badge: undefined };
+
+    expect(
+      getTaskDueUrgency({ due_date: '2026-08-01', status: legacy }, '2026-08-24'),
     ).toBe('none');
   });
 

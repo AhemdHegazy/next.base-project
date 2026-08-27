@@ -39,6 +39,7 @@ export async function createTaskStatus(payload: {
   order?: number;
   is_default?: boolean;
   is_terminal?: boolean;
+  shows_overdue_badge?: boolean;
   requires_responsible?: boolean;
   requires_accountable?: boolean;
   requires_consulted?: boolean;
@@ -56,6 +57,7 @@ export async function updateTaskStatus(
     order: number;
     is_default: boolean;
     is_terminal: boolean;
+    shows_overdue_badge: boolean;
     requires_responsible: boolean;
     requires_accountable: boolean;
     requires_consulted: boolean;

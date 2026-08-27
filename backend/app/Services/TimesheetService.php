@@ -506,12 +506,15 @@ class TimesheetService
      *
      * `$employeeIds` narrows the result to the given employees — used
      * by the manager view, which is restricted to the manager's team.
-     * Pass null/empty to mean "no scope" (admin view).
+     * `$projectIds` further restricts rows to those projects (hours on
+     * other PMs' work are dropped). Pass null for either to mean "no
+     * scope" (admin view). An empty array for either is "match nothing".
      *
      * @param  array<int, string>|null  $employeeIds
+     * @param  array<int, string>|null  $projectIds
      * @return Collection<int, array<string, mixed>>
      */
-    public function monthlySummary(int $year, int $month, ?array $employeeIds = null): Collection
+    public function monthlySummary(int $year, int $month, ?array $employeeIds = null, ?array $projectIds = null): Collection
     {
         // `client_name` / `service_name` used to live on the projects
         // table as free-text columns. They're now FKs to dedicated
@@ -573,6 +576,13 @@ class TimesheetService
                 return collect();
             }
             $query->whereIn('e.id', $employeeIds);
+        }
+
+        if ($projectIds !== null) {
+            if (count($projectIds) === 0) {
+                return collect();
+            }
+            $query->whereIn('te.project_id', $projectIds);
         }
 
         $rows = $query

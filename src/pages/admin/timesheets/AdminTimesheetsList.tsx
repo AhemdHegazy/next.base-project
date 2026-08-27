@@ -64,7 +64,7 @@ import {
   useRejectTimesheet,
   useTimesheetsList,
 } from '@/hooks/useTimesheets';
-import { useProjectsList, useProjectMembers } from '@/hooks/useProjects';
+import { useAllProjects, useProjectMembers } from '@/hooks/useProjects';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Timesheet, TimesheetStatus } from '@/types/timesheet';
 import { toLocalDateString } from '@/utils/localDate';
@@ -145,13 +145,15 @@ export default function AdminTimesheetsListPage() {
 
   // Project members power the engineer dropdown — only fetched once a
   // project is selected (the hook self-disables while the id is undefined).
-  const { data: projects } = useProjectsList({ per_page: 100 });
+  // `useAllProjects` is role-scoped server-side: managers only receive
+  // projects they lead.
+  const { data: projects } = useAllProjects({ sort: 'code', direction: 'asc' });
   const { data: members } = useProjectMembers(projectId, { per_page: 100 });
 
   const projectOptions = useMemo(
     () => [
       { value: ALL, label: 'All projects' },
-      ...(projects?.data.map((p) => ({
+      ...(projects?.map((p) => ({
         value: p.id,
         label: `${p.code} — ${p.name}`,
       })) ?? []),
@@ -230,7 +232,8 @@ export default function AdminTimesheetsListPage() {
   };
 
   const stats = useMemo(() => timesheetListStats(timesheets), [timesheets]);
-  const filterHint = projectId ? 'this project' : 'this filter';
+  const hoursAreScoped = Boolean(projectId) || isManager;
+  const filterHint = projectId ? 'this project' : isManager ? 'your projects' : 'this filter';
 
   const handleApprove = () => {
     if (!pendingApprove) return;
@@ -273,7 +276,7 @@ export default function AdminTimesheetsListPage() {
       <div className="space-y-6">
         {isManager && (
           <p className="text-xs text-muted-foreground">
-            Showing timesheets for your direct reports plus engineers on the projects you manage.
+            Showing hours on projects you manage, for engineers staffed on those projects.
           </p>
         )}
 
@@ -284,12 +287,18 @@ export default function AdminTimesheetsListPage() {
           </Button>
         </div>
 
-        {/* Hours first, then the combined review statuses — each tile
-            carries a split bar that reads like a timesheet allocation. */}
-        <div className="grid gap-3 sm:grid-cols-2">
+        {/* Hours first, then hours by workflow status, then sheet counts.
+            Each tile carries a split bar that reads like a timesheet allocation. */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <HoursStatCard
             workingHours={stats.workingHours}
             overtimeHours={stats.overtimeHours}
+            hint={filterHint}
+          />
+          <StatusHoursStatCard
+            draftHours={stats.draftHours}
+            submittedHours={stats.submittedHours}
+            approvedHours={stats.approvedHours}
             hint={filterHint}
           />
           <ReviewStatCard
@@ -480,10 +489,18 @@ export default function AdminTimesheetsListPage() {
                       <TableHead>Employee</TableHead>
                       <TableHead>Week</TableHead>
                       <TableHead className="text-right">
-                        {projectId ? 'Hours (project)' : 'Hours'}
+                        {hoursAreScoped
+                          ? projectId
+                            ? 'Hours (project)'
+                            : 'Hours (your projects)'
+                          : 'Hours'}
                       </TableHead>
                       <TableHead className="text-right">
-                        {projectId ? 'OT (project)' : 'OT'}
+                        {hoursAreScoped
+                          ? projectId
+                            ? 'OT (project)'
+                            : 'OT (your projects)'
+                          : 'OT'}
                       </TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Submitted</TableHead>
@@ -732,6 +749,70 @@ function HoursStatCard({
             <dt className="text-muted-foreground">Overtime hours</dt>
             <dd className="mt-0.5 font-medium tabular-nums text-foreground">
               {formatHours(overtime)}
+            </dd>
+          </div>
+        </dl>
+      </CardContent>
+    </Card>
+  );
+}
+
+function StatusHoursStatCard({
+  draftHours,
+  submittedHours,
+  approvedHours,
+  hint,
+}: {
+  draftHours: number;
+  submittedHours: number;
+  approvedHours: number;
+  hint: string;
+}) {
+  const draft = roundHours(draftHours);
+  const submitted = roundHours(submittedHours);
+  const approved = roundHours(approvedHours);
+  const total = roundHours(draft + submitted + approved);
+
+  return (
+    <Card className="overflow-hidden">
+      <CardContent className="p-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Hours by status
+          </div>
+          <div className="text-[11px] text-muted-foreground">{hint}</div>
+        </div>
+        <AnimatedNumber
+          value={total}
+          format={formatHours}
+          className="mt-1 block font-semibold tabular-nums tracking-tight text-foreground text-[2rem] leading-none"
+        />
+        <div className="mt-3">
+          <SplitBar
+            segments={[
+              { key: 'draft', value: draft, className: 'bg-foreground/20' },
+              { key: 'submitted', value: submitted, className: 'bg-foreground/50' },
+              { key: 'approved', value: approved, className: 'bg-primary' },
+            ]}
+          />
+        </div>
+        <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+          <div>
+            <dt className="text-muted-foreground">Draft</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+              {formatHours(draft)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Submitted</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+              {formatHours(submitted)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Approved</dt>
+            <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+              {formatHours(approved)}
             </dd>
           </div>
         </dl>

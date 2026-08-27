@@ -8,7 +8,6 @@
  * TaskDetail sheet. Role scoping is handled server-side by Task::scopeForUser.
  */
 import { useState } from 'react';
-import { format, parseISO } from 'date-fns';
 import { ClipboardList } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -24,6 +23,7 @@ import {
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
+import { TaskDueDateLine } from '@/components/tasks/TaskDueDateLine';
 import { TaskStatusBadge } from '@/components/tasks/TaskStatusBadge';
 import { TaskDetail } from '@/pages/admin/tasks/TaskDetail';
 import { useTasksList } from '@/hooks/useTasks';
@@ -94,7 +94,11 @@ export function EmployeeTasksTab({ employeeId }: { employeeId: string }) {
                       {task.status ? <TaskStatusBadge status={task.status} size="sm" /> : '—'}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {task.due_date ? format(parseISO(task.due_date), 'MMM d, yyyy') : '—'}
+                      {task.due_date ? (
+                        <TaskDueDateLine dueDate={task.due_date} status={task.status} compact />
+                      ) : (
+                        '—'
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

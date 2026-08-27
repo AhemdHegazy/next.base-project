@@ -90,6 +90,7 @@ class TaskStatusRequirementTest extends TestCase
                     'requires_consulted',
                     'requires_informed',
                     'requires_due_date',
+                    'shows_overdue_badge',
                 ]],
             ]);
     }
@@ -111,7 +112,8 @@ class TaskStatusRequirementTest extends TestCase
             ->assertJsonPath('data.requires_accountable', true)
             ->assertJsonPath('data.requires_consulted', false)
             ->assertJsonPath('data.requires_informed', true)
-            ->assertJsonPath('data.requires_due_date', true);
+            ->assertJsonPath('data.requires_due_date', true)
+            ->assertJsonPath('data.shows_overdue_badge', true);
 
         $this->as($this->admin)
             ->putJson("/api/v1/admin/task-statuses/{$this->todo->id}", [
@@ -121,6 +123,23 @@ class TaskStatusRequirementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.requires_responsible', false)
             ->assertJsonPath('data.requires_due_date', true);
+    }
+
+    public function test_admin_can_toggle_shows_overdue_badge(): void
+    {
+        $this->as($this->admin)
+            ->putJson("/api/v1/admin/task-statuses/{$this->todo->id}", [
+                'shows_overdue_badge' => false,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.shows_overdue_badge', false);
+
+        $this->as($this->admin)
+            ->putJson("/api/v1/admin/task-statuses/{$this->todo->id}", [
+                'shows_overdue_badge' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.shows_overdue_badge', true);
     }
 
     public function test_store_allows_missing_responsible_when_status_does_not_require_it(): void

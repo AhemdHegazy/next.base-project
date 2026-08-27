@@ -38,6 +38,7 @@ interface StatusFormState {
   color: string;
   is_default: boolean;
   is_terminal: boolean;
+  shows_overdue_badge: boolean;
   requires_responsible: boolean;
   requires_accountable: boolean;
   requires_consulted: boolean;
@@ -50,6 +51,7 @@ const EMPTY_FORM: StatusFormState = {
   color: '#6b7280',
   is_default: false,
   is_terminal: false,
+  shows_overdue_badge: true,
   requires_responsible: true,
   requires_accountable: false,
   requires_consulted: false,
@@ -92,6 +94,7 @@ export default function TaskStatusesPage() {
       color: status.color,
       is_default: status.is_default,
       is_terminal: status.is_terminal,
+      shows_overdue_badge: status.shows_overdue_badge ?? !status.is_terminal,
       requires_responsible: status.requires_responsible,
       requires_accountable: status.requires_accountable,
       requires_consulted: status.requires_consulted,
@@ -192,6 +195,9 @@ export default function TaskStatusesPage() {
                           {status.is_terminal && (
                             <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">terminal</span>
                           )}
+                          {status.shows_overdue_badge === false && (
+                            <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">no overdue</span>
+                          )}
                           {status.requires_responsible && (
                             <span className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">R</span>
                           )}
@@ -274,6 +280,18 @@ export default function TaskStatusesPage() {
               <Switch
                 checked={formState.is_terminal}
                 onCheckedChange={(v) => setFormState((p) => ({ ...p, is_terminal: v }))}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <Label>View overdue badge when overdue</Label>
+                <p className="text-xs text-muted-foreground">
+                  Show Overdue / Today on tasks in this status when the due date is today or in the past.
+                </p>
+              </div>
+              <Switch
+                checked={formState.shows_overdue_badge}
+                onCheckedChange={(v) => setFormState((p) => ({ ...p, shows_overdue_badge: v }))}
               />
             </div>
             <div className="space-y-2 rounded-md border p-3">

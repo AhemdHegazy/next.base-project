@@ -16,6 +16,7 @@ class TaskStatusResource extends JsonResource
             'order'                 => $this->order,
             'is_default'            => $this->is_default,
             'is_terminal'           => $this->is_terminal,
+            'shows_overdue_badge'   => (bool) $this->shows_overdue_badge,
             'requires_responsible'  => (bool) $this->requires_responsible,
             'requires_accountable'  => (bool) $this->requires_accountable,
             'requires_consulted'    => (bool) $this->requires_consulted,

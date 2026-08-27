@@ -251,6 +251,74 @@ class TimeTrackingReportTest extends TestCase
     }
 
     /**
+     * Roster reach is not enough: hours the team member logged on a
+     * project this manager does not lead must not appear in the KPIs
+     * or the project breakdown.
+     */
+    public function test_manager_report_counts_hours_on_led_projects_only(): void
+    {
+        $managerUser     = $this->makeUser('manager');
+        $managerEmployee = Employee::factory()->create(['user_id' => $managerUser->id]);
+        $managedProject  = Project::factory()->create([
+            'client_id'          => $this->acme->id,
+            'project_manager_id' => $managerEmployee->id,
+        ]);
+        $managedProject->managers()->attach($managerEmployee->id);
+
+        $teamMember = Employee::factory()->create();
+        $managedProject->employees()->attach($teamMember->id, [
+            'role'        => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $this->approvedTimesheet($teamMember, '2026-04-05', [
+            ['project' => $managedProject, 'date' => '2026-04-06', 'hours' => 5.0, 'overtime' => 0.0],
+            ['project' => $this->alphaProject, 'date' => '2026-04-07', 'hours' => 9.0, 'overtime' => 0.0],
+        ]);
+
+        $response = $this->getReport($managerUser, [
+            'from' => '2026-04-01',
+            'to'   => '2026-04-30',
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertEquals(5.0, $response->json('data.kpis.total_hours'));
+        $this->assertEquals(1, $response->json('data.kpis.distinct_projects'));
+        $projectIds = array_column($response->json('data.active_projects'), 'id');
+        $this->assertContains($managedProject->id, $projectIds);
+        $this->assertNotContains($this->alphaProject->id, $projectIds);
+    }
+
+    public function test_manager_cannot_filter_report_by_a_project_they_do_not_lead(): void
+    {
+        $managerUser     = $this->makeUser('manager');
+        $managerEmployee = Employee::factory()->create(['user_id' => $managerUser->id]);
+        $managedProject  = Project::factory()->create([
+            'project_manager_id' => $managerEmployee->id,
+        ]);
+        $managedProject->managers()->attach($managerEmployee->id);
+        $teamMember = Employee::factory()->create();
+        $managedProject->employees()->attach($teamMember->id, [
+            'role'        => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $this->approvedTimesheet($teamMember, '2026-04-05', [
+            ['project' => $managedProject, 'date' => '2026-04-06', 'hours' => 5.0, 'overtime' => 0.0],
+            ['project' => $this->alphaProject, 'date' => '2026-04-07', 'hours' => 9.0, 'overtime' => 0.0],
+        ]);
+
+        $response = $this->getReport($managerUser, [
+            'from'        => '2026-04-01',
+            'to'          => '2026-04-30',
+            'project_ids' => [$this->alphaProject->id],
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertEquals(0, $response->json('data.kpis.total_hours'));
+    }
+
+    /**
      * An explicit `employee_ids` filter is intersected with the manager's
      * reach, not honoured verbatim — requesting an out-of-scope employee
      * resolves to an empty (never "all employees") result.

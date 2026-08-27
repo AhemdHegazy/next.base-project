@@ -50,6 +50,7 @@ import { type DateRange } from 'react-day-picker';
 import { format } from 'date-fns';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { useAuth } from '@/contexts/AuthContext';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -366,6 +367,8 @@ const tooltipStyle = {
 // ----------------------- the page --------------------------------------
 
 export default function TimeTrackingReportPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === 'manager';
   // Default to "This month" so the page renders something useful on load.
   const initialPreset = PRESETS[0].resolve();
   const [preset, setPreset] = useState<DatePresetKey>('this_month');
@@ -603,6 +606,11 @@ export default function TimeTrackingReportPage() {
       description="Shows approved timesheet hours only. Draft, submitted, and rejected hours are not counted."
     >
       <div className="space-y-6 w-full max-w-full overflow-x-hidden">
+        {isManager && (
+          <p className="text-xs text-muted-foreground">
+            Showing approved hours on projects you manage, for engineers staffed on those projects.
+          </p>
+        )}
         {/* ---------------- Filter bar ---------------- */}
         <Card>
           <CardContent className="p-4 space-y-3">

@@ -61,6 +61,48 @@ describe('timesheetListStats', () => {
       approved: 1,
       rejected: 0,
       reviewTotal: 2,
+      draftHours: 5,
+      submittedHours: 42,
+      approvedHours: 9,
+      rejectedHours: 0,
+    });
+  });
+
+  it('groups hours by status including overtime and rejected sheets', () => {
+    expect(
+      timesheetListStats([
+        sheet({ total_hours: 8, total_overtime: 1, status: 'draft' }),
+        sheet({
+          id: 'ts-2',
+          total_hours: 40,
+          total_overtime: 2,
+          status: 'submitted',
+        }),
+        sheet({
+          id: 'ts-3',
+          total_hours: 32,
+          total_overtime: 0,
+          status: 'approved',
+        }),
+        sheet({
+          id: 'ts-4',
+          total_hours: 10,
+          total_overtime: 1,
+          status: 'rejected',
+        }),
+      ]),
+    ).toEqual({
+      workingHours: 90,
+      overtimeHours: 4,
+      totalHours: 94,
+      submitted: 1,
+      approved: 1,
+      rejected: 1,
+      reviewTotal: 3,
+      draftHours: 9,
+      submittedHours: 42,
+      approvedHours: 32,
+      rejectedHours: 11,
     });
   });
 });

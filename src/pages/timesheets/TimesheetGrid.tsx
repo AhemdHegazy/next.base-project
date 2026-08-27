@@ -194,7 +194,7 @@ function TimesheetGridBase({
   const { area } = useAreaPath();
 
   const { data: timesheet, isLoading, isError, refetch } = useTimesheet(id);
-  const { data: assignedProjects = [] } = useMyAssignedProjects();
+  const { data: assignedProjects = [] } = useMyAssignedProjects(variant === 'user');
   const { data: nbCategoriesData } = useActiveNonBillableCategories();
   const nbCategories = nbCategoriesData?.data ?? [];
   // Work rules drive visual weekend highlighting on the grid.

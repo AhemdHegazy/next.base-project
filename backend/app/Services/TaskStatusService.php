@@ -25,6 +25,10 @@ class TaskStatusService
                 $data['order'] = (TaskStatus::max('order') ?? 0) + 1;
             }
 
+            if (!array_key_exists('shows_overdue_badge', $data) || $data['shows_overdue_badge'] === null) {
+                $data['shows_overdue_badge'] = true;
+            }
+
             return TaskStatus::create($data);
         });
     }

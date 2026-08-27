@@ -46,23 +46,28 @@ class ReportingController extends Controller
         $validated = $request->validated();
         $user      = $request->user();
 
-        // A manager may only ever aggregate over their own team. We
-        // intersect any requested employee_ids with their allowed set
-        // (and fall back to the full set when none were requested), so a
+        // A manager may only ever aggregate over engineers on projects
+        // they lead, and only hours on those projects. Requested
+        // employee_ids / project_ids are intersected with that set so a
         // manager can never read another team's hours. Admins are free.
         $employeeIds = $validated['employee_ids'] ?? [];
+        $projectIds  = $validated['project_ids'] ?? [];
         if ($user->isManager() && ! $user->isAdmin()) {
-            $allowed     = $this->managerScope->scopedEmployeeIds($user);
-            $employeeIds  = empty($employeeIds)
-                ? $allowed
-                : array_values(array_intersect($employeeIds, $allowed));
+            $allowedEmployees = $this->managerScope->scopedEmployeeIds($user);
+            $allowedProjects  = $this->managerScope->managedProjectIds($user);
 
-            // A manager must always resolve to a concrete employee set.
-            // An empty set here (no team, or only out-of-scope ids were
-            // requested) must match nothing — never fall through to the
-            // "no filter = all employees" branch in the service.
+            $employeeIds = empty($employeeIds)
+                ? $allowedEmployees
+                : array_values(array_intersect($employeeIds, $allowedEmployees));
             if (empty($employeeIds)) {
-                $employeeIds = ['00000000-0000-0000-0000-000000000000'];
+                $employeeIds = [self::NONE];
+            }
+
+            $projectIds = empty($projectIds)
+                ? $allowedProjects
+                : array_values(array_intersect($projectIds, $allowedProjects));
+            if (empty($projectIds)) {
+                $projectIds = [self::NONE];
             }
         }
 
@@ -72,7 +77,7 @@ class ReportingController extends Controller
             [
                 'employee_ids' => $employeeIds,
                 'client_ids' => $validated['client_ids'] ?? [],
-                'project_ids' => $validated['project_ids'] ?? [],
+                'project_ids' => $projectIds,
                 'project_kind_ids' => $validated['project_kind_ids'] ?? [],
                 'service_ids' => $validated['service_ids'] ?? [],
             ],

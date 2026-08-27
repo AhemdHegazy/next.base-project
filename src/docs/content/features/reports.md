@@ -22,7 +22,8 @@ roles: [admin, manager, accountant]
 
 اختَر نطاق تاريخ وفلاتر (موظفين، عملاء، مشاريع، قطاعات، خدمات). التقرير بيعرض **ساعات
 التايم شيت المعتمدة فقط** — المسودات والمُرسلة والمرفوضة مش بتتحسب. قوائم الفلاتر بتعرض الكتالوج
-كامل — مهندسين ومديرين وكل العملاء/المشاريع/الخدمات — وفيها بحث جوّه القائمة. اختيار عميل بيضيّق
+كامل للأدمن. **المدير** بيشوف مهندسين مشاريعه ومشاريعه بس، والإحصائيات ساعات المشاريع اللي بيقودها
+مش إجمالي أسبوع المهندس على مشاريع مديرين تانيين. اختيار عميل بيضيّق
 قائمة المشاريع على مشاريع العميل ده بس، والاختيارات بتظهر كوسوم (tags) مع زر X للحذف. بيعرض مؤشرات:
 **Total hours**،
 **Overtime hours**، **Billable %**، **Active projects** (projects that have approved sheets)، **Active employees** (employees that have approved sheets)؛ ورسوم: **Hours by
@@ -43,7 +44,7 @@ cost** و**exceeding contract cost**.
 ## حسب الدور
 
 - **الأدمن**: كل التقارير على مستوى الشركة.
-- **المدير**: تقرير تتبع الوقت في نطاق فريقه ومشاريعه.
+- **المدير**: تقرير تتبع الوقت لمشاريعه والمهندسين المتعيّنين عليها.
 - **المحاسب**: تقارير الفوترة (Invoicing Reporting).
 
 <!-- LANG:EN -->
@@ -60,8 +61,9 @@ remaining, invoice status).
 
 Pick a date range and filters (employees, clients, projects, sectors, services). The report
 **counts approved timesheet hours only** — draft, submitted, and rejected hours are excluded.
-Each filter lists the full catalog — engineers and managers, and every client / project / service —
-with an in-list search. Picking a client narrows the project list to that client’s projects.
+Admins see the full catalog. **A manager** sees only engineers staffed on projects they lead, only
+those projects in the filter, and KPIs count **hours on led projects** — not the engineer’s full
+week on other PMs’ work. Picking a client narrows the project list to that client’s projects.
 Selections appear as color-coded tags with an X to remove. It shows KPIs:
 **Total hours**, **Overtime hours**, **Billable %**, **Active projects** (projects that have
 approved sheets), **Active employees** (employees that have approved sheets); and
@@ -82,5 +84,5 @@ remaining**, **Drafts**, and **Total invoicing** — in the chosen currency (EGP
 ## By role
 
 - **Admin**: all reports, company‑wide.
-- **Manager**: time‑tracking report scoped to their team and projects.
+- **Manager**: time‑tracking report scoped to projects they lead and engineers staffed on those projects.
 - **Accountant**: invoicing reports (Invoicing Reporting).

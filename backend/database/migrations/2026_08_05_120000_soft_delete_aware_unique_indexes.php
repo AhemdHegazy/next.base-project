@@ -8,18 +8,21 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Soft-deleted rows must not reserve unique business keys.
  *
- * MySQL has no partial unique indexes, so each key becomes a generated
- * column that is NULL when `deleted_at` is set (MySQL allows many NULLs
- * in a UNIQUE index). Active rows keep the real value and stay unique.
+ * MySQL/MariaDB have no partial unique indexes. Pattern:
+ *   - Non-FK columns: generated `*_for_unique` = IF(deleted_at IS NULL, col, NULL)
+ *   - FK columns: MariaDB (MDEV-31931) rejects generated expressions that
+ *     reference FK columns with ON DELETE/UPDATE SET NULL. Use a physical
+ *     sentinel column (kept in sync by the model) plus
+ *     `*_active_for_unique` = IF(deleted_at IS NULL, 1, NULL), then
+ *     UNIQUE(key…, active). Soft-deleted rows get active=NULL and do not collide.
  *
- * When restore ships later: restore must re-check these keys and refuse
- * (or require the admin to change them) if an active row already owns them.
- *
- * Steps are guarded so a partially-applied run (MySQL DDL is not
- * transactional) can be resumed cleanly.
+ * Steps are guarded so a partially-applied run (DDL is not transactional)
+ * can be resumed cleanly.
  */
 return new class extends Migration
 {
+    private const NO_CLIENT_SENTINEL = '__NO_CLIENT__';
+
     public function up(): void
     {
         if (! Schema::hasColumn('users', 'email_for_unique')) {
@@ -44,46 +47,7 @@ return new class extends Migration
             });
         }
 
-        // Replace the always-on sentinel with a soft-delete-aware one when
-        // the old formula is still in place (no code_for_unique yet was the
-        // first-run marker; once code_for_unique exists we only recreate
-        // client_id_for_unique if it is missing after a partial failure).
-        if (Schema::hasColumn('projects', 'client_id_for_unique') && ! $this->indexExists('projects', 'projects_client_kind_version_unique')) {
-            Schema::table('projects', function (Blueprint $table): void {
-                $table->dropColumn('client_id_for_unique');
-            });
-        }
-
-        // Detect the pre-soft-delete formula by checking whether an active
-        // soft-deleted row would still occupy the index. Safer approach:
-        // if code_for_unique already exists AND client_id_for_unique exists,
-        // assume client formula was already replaced on the same successful
-        // projects block. Only rebuild client_id_for_unique when missing.
-        if (! Schema::hasColumn('projects', 'client_id_for_unique')) {
-            Schema::table('projects', function (Blueprint $table): void {
-                $table->string('client_id_for_unique', 36)
-                    ->virtualAs("IF(`deleted_at` IS NULL, COALESCE(`client_id`, '__NO_CLIENT__'), NULL)")
-                    ->after('client_id');
-                $table->unique(
-                    ['client_id_for_unique', 'project_kind_id', 'version'],
-                    'projects_client_kind_version_unique',
-                );
-            });
-        } elseif ($this->projectsClientUniqueNeedsSoftDeleteFix()) {
-            $this->dropIndexIfExists('projects', 'projects_client_kind_version_unique');
-            Schema::table('projects', function (Blueprint $table): void {
-                $table->dropColumn('client_id_for_unique');
-            });
-            Schema::table('projects', function (Blueprint $table): void {
-                $table->string('client_id_for_unique', 36)
-                    ->virtualAs("IF(`deleted_at` IS NULL, COALESCE(`client_id`, '__NO_CLIENT__'), NULL)")
-                    ->after('client_id');
-                $table->unique(
-                    ['client_id_for_unique', 'project_kind_id', 'version'],
-                    'projects_client_kind_version_unique',
-                );
-            });
-        }
+        $this->ensureProjectsClientKindVersionUnique();
 
         if (! Schema::hasColumn('employees', 'employee_code_for_unique')) {
             $this->dropIndexIfExists('employees', 'employees_employee_code_unique');
@@ -108,26 +72,7 @@ return new class extends Migration
             });
         }
 
-        if (! Schema::hasColumn('employees', 'user_id_for_unique')) {
-            // The FK on user_id uses the unique index; drop FK → unique → rebuild.
-            Schema::table('employees', function (Blueprint $table): void {
-                $table->dropForeign(['user_id']);
-            });
-
-            $this->dropIndexIfExists('employees', 'employees_user_id_unique');
-
-            Schema::table('employees', function (Blueprint $table): void {
-                $table->char('user_id_for_unique', 36)
-                    ->nullable()
-                    ->virtualAs('IF(`deleted_at` IS NULL, `user_id`, NULL)')
-                    ->after('user_id');
-                $table->unique('user_id_for_unique', 'employees_user_id_unique');
-
-                $table->foreign('user_id')
-                    ->references('id')->on('users')
-                    ->nullOnDelete();
-            });
-        }
+        $this->ensureEmployeesUserIdUnique();
 
         if (! Schema::hasColumn('leave_types', 'code_for_unique')) {
             $this->dropIndexIfExists('leave_types', 'leave_types_code_unique');
@@ -151,13 +96,19 @@ return new class extends Migration
             });
         }
 
-        if (Schema::hasColumn('employees', 'user_id_for_unique')) {
+        if (Schema::hasColumn('employees', 'user_id_active_for_unique')
+            || Schema::hasColumn('employees', 'user_id_for_unique')) {
             Schema::table('employees', function (Blueprint $table): void {
                 $table->dropForeign(['user_id']);
             });
             $this->dropIndexIfExists('employees', 'employees_user_id_unique');
             Schema::table('employees', function (Blueprint $table): void {
-                $table->dropColumn('user_id_for_unique');
+                if (Schema::hasColumn('employees', 'user_id_for_unique')) {
+                    $table->dropColumn('user_id_for_unique');
+                }
+                if (Schema::hasColumn('employees', 'user_id_active_for_unique')) {
+                    $table->dropColumn('user_id_active_for_unique');
+                }
                 $table->unique('user_id', 'employees_user_id_unique');
                 $table->foreign('user_id')
                     ->references('id')->on('users')
@@ -189,20 +140,28 @@ return new class extends Migration
             });
         }
 
-        if (Schema::hasColumn('projects', 'client_id_for_unique')) {
+        // Restore pre-soft-delete uniqueness: physical sentinel + 3-col unique
+        // (virtual COALESCE on client_id FK is rejected by modern MariaDB).
+        if (Schema::hasColumn('projects', 'projects_active_for_unique')
+            || Schema::hasColumn('projects', 'client_id_for_unique')) {
             $this->dropIndexIfExists('projects', 'projects_client_kind_version_unique');
-            Schema::table('projects', function (Blueprint $table): void {
-                $table->dropColumn('client_id_for_unique');
-            });
-            Schema::table('projects', function (Blueprint $table): void {
-                $table->string('client_id_for_unique', 36)
-                    ->virtualAs("COALESCE(`client_id`, '__NO_CLIENT__')")
-                    ->after('client_id');
-                $table->unique(
-                    ['client_id_for_unique', 'project_kind_id', 'version'],
-                    'projects_client_kind_version_unique',
-                );
-            });
+
+            if (Schema::hasColumn('projects', 'projects_active_for_unique')) {
+                Schema::table('projects', function (Blueprint $table): void {
+                    $table->dropColumn('projects_active_for_unique');
+                });
+            }
+
+            $this->ensurePhysicalClientIdForUniqueColumn();
+
+            if (! $this->indexExists('projects', 'projects_client_kind_version_unique')) {
+                Schema::table('projects', function (Blueprint $table): void {
+                    $table->unique(
+                        ['client_id_for_unique', 'project_kind_id', 'version'],
+                        'projects_client_kind_version_unique',
+                    );
+                });
+            }
         }
 
         if (Schema::hasColumn('users', 'email_for_unique')) {
@@ -212,6 +171,140 @@ return new class extends Migration
                 $table->unique('email', 'users_email_unique');
             });
         }
+    }
+
+    /**
+     * Soft-delete-aware uniqueness for (client, sector, version).
+     *
+     * Uses a physical client_id_for_unique sentinel — MariaDB rejects generated
+     * columns that reference FK columns with ON DELETE SET NULL (error 1901).
+     */
+    private function ensureProjectsClientKindVersionUnique(): void
+    {
+        $hasActive = Schema::hasColumn('projects', 'projects_active_for_unique');
+        $hasClient = Schema::hasColumn('projects', 'client_id_for_unique');
+        $hasIndex = $this->indexExists('projects', 'projects_client_kind_version_unique');
+        $clientIsGenerated = $hasClient && $this->isGeneratedColumn('projects', 'client_id_for_unique');
+
+        if ($hasClient && ! $clientIsGenerated && $hasActive && $hasIndex) {
+            return;
+        }
+
+        $this->dropIndexIfExists('projects', 'projects_client_kind_version_unique');
+
+        if ($clientIsGenerated) {
+            Schema::table('projects', function (Blueprint $table): void {
+                $table->dropColumn('client_id_for_unique');
+            });
+        }
+
+        $this->ensurePhysicalClientIdForUniqueColumn();
+
+        if (! Schema::hasColumn('projects', 'projects_active_for_unique')) {
+            Schema::table('projects', function (Blueprint $table): void {
+                $table->unsignedTinyInteger('projects_active_for_unique')
+                    ->nullable()
+                    ->virtualAs('IF(`deleted_at` IS NULL, 1, NULL)')
+                    ->after('client_id_for_unique');
+            });
+        }
+
+        if (! $this->indexExists('projects', 'projects_client_kind_version_unique')) {
+            Schema::table('projects', function (Blueprint $table): void {
+                $table->unique(
+                    ['client_id_for_unique', 'project_kind_id', 'version', 'projects_active_for_unique'],
+                    'projects_client_kind_version_unique',
+                );
+            });
+        }
+    }
+
+    private function ensurePhysicalClientIdForUniqueColumn(): void
+    {
+        if (Schema::hasColumn('projects', 'client_id_for_unique')
+            && $this->isGeneratedColumn('projects', 'client_id_for_unique')) {
+            Schema::table('projects', function (Blueprint $table): void {
+                $table->dropColumn('client_id_for_unique');
+            });
+        }
+
+        if (! Schema::hasColumn('projects', 'client_id_for_unique')) {
+            Schema::table('projects', function (Blueprint $table): void {
+                $table->string('client_id_for_unique', 36)
+                    ->default(self::NO_CLIENT_SENTINEL)
+                    ->after('client_id');
+            });
+        }
+
+        DB::update(
+            'UPDATE `projects` SET `client_id_for_unique` = COALESCE(`client_id`, ?)',
+            [self::NO_CLIENT_SENTINEL],
+        );
+    }
+
+    /**
+     * Soft-delete-aware uniqueness for employees.user_id (FK → users).
+     * Same MariaDB restriction: do not put the FK inside a generated expression.
+     */
+    private function ensureEmployeesUserIdUnique(): void
+    {
+        $hasActive = Schema::hasColumn('employees', 'user_id_active_for_unique');
+        $hasLegacy = Schema::hasColumn('employees', 'user_id_for_unique');
+        $hasIndex = $this->indexExists('employees', 'employees_user_id_unique');
+
+        if ($hasActive && $hasIndex && ! $hasLegacy) {
+            return;
+        }
+
+        Schema::table('employees', function (Blueprint $table): void {
+            $table->dropForeign(['user_id']);
+        });
+
+        $this->dropIndexIfExists('employees', 'employees_user_id_unique');
+
+        if ($hasLegacy) {
+            Schema::table('employees', function (Blueprint $table): void {
+                $table->dropColumn('user_id_for_unique');
+            });
+        }
+
+        if (! Schema::hasColumn('employees', 'user_id_active_for_unique')) {
+            Schema::table('employees', function (Blueprint $table): void {
+                $table->unsignedTinyInteger('user_id_active_for_unique')
+                    ->nullable()
+                    ->virtualAs('IF(`deleted_at` IS NULL, 1, NULL)')
+                    ->after('user_id');
+            });
+        }
+
+        Schema::table('employees', function (Blueprint $table): void {
+            $table->unique(
+                ['user_id', 'user_id_active_for_unique'],
+                'employees_user_id_unique',
+            );
+            $table->foreign('user_id')
+                ->references('id')->on('users')
+                ->nullOnDelete();
+        });
+    }
+
+    private function isGeneratedColumn(string $table, string $column): bool
+    {
+        $row = DB::selectOne('
+            SELECT GENERATION_EXPRESSION AS expr
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = ?
+              AND TABLE_NAME = ?
+              AND COLUMN_NAME = ?
+        ', [Schema::getConnection()->getDatabaseName(), $table, $column]);
+
+        if ($row === null) {
+            return false;
+        }
+
+        $expr = $row->expr ?? null;
+
+        return is_string($expr) && $expr !== '';
     }
 
     private function indexExists(string $table, string $index): bool
@@ -234,26 +327,5 @@ return new class extends Migration
         Schema::table($table, function (Blueprint $blueprint) use ($index): void {
             $blueprint->dropUnique($index);
         });
-    }
-
-    /**
-     * True when client_id_for_unique still uses the old COALESCE-only formula
-     * (soft-deleted rows still get a non-NULL sentinel).
-     */
-    private function projectsClientUniqueNeedsSoftDeleteFix(): bool
-    {
-        $row = DB::selectOne("
-            SELECT GENERATION_EXPRESSION AS expr
-            FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = ?
-              AND TABLE_NAME = 'projects'
-              AND COLUMN_NAME = 'client_id_for_unique'
-        ", [Schema::getConnection()->getDatabaseName()]);
-
-        if ($row === null || ! isset($row->expr)) {
-            return false;
-        }
-
-        return ! str_contains(strtolower((string) $row->expr), 'deleted_at');
     }
 };

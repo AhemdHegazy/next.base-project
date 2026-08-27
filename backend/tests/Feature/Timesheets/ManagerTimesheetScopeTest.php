@@ -157,11 +157,12 @@ class ManagerTimesheetScopeTest extends TestCase
     public function test_list_shows_only_engineers_on_led_projects(): void
     {
         $engineer = Employee::factory()->create();
-        $this->staffLedProject($engineer);
-        $this->makeTimesheet($engineer);
+        $project = $this->staffLedProject($engineer);
+        $this->makeTimesheet($engineer, TimesheetStatus::Submitted, $project);
 
         $outsider = Employee::factory()->create();
-        $this->makeTimesheet($outsider);
+        $outsiderProject = Project::factory()->create();
+        $this->makeTimesheet($outsider, TimesheetStatus::Submitted, $outsiderProject);
 
         $token = JWTAuth::fromUser($this->managerUser);
         $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
@@ -172,6 +173,58 @@ class ManagerTimesheetScopeTest extends TestCase
 
         $this->assertContains($engineer->id, $employeeIds);
         $this->assertNotContains($outsider->id, $employeeIds);
+    }
+
+    public function test_show_returns_only_entries_on_led_projects_for_another_engineer(): void
+    {
+        $engineer = Employee::factory()->create();
+        $led = $this->staffLedProject($engineer);
+        $other = Project::factory()->create();
+
+        $timesheet = $this->makeTimesheet($engineer, TimesheetStatus::Submitted, $led);
+        TimesheetEntry::create([
+            'timesheet_id' => $timesheet->id,
+            'project_id' => $other->id,
+            'work_date' => '2026-04-06',
+            'hours' => 5,
+            'overtime_hours' => 0,
+            'is_billable' => true,
+        ]);
+
+        $token = JWTAuth::fromUser($this->managerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}")
+            ->assertStatus(200);
+
+        $projectIds = collect($response->json('data.entries'))->pluck('project_id')->all();
+        $this->assertSame([$led->id], $projectIds);
+    }
+
+    public function test_show_returns_every_entry_on_the_managers_own_timesheet(): void
+    {
+        $led = $this->staffLedProject($this->manager);
+        $other = Project::factory()->create();
+        $other->employees()->attach($this->manager->id, [
+            'role' => 'member', 'assigned_at' => now()->toDateString(),
+        ]);
+
+        $timesheet = $this->makeTimesheet($this->manager, TimesheetStatus::Draft, $led);
+        TimesheetEntry::create([
+            'timesheet_id' => $timesheet->id,
+            'project_id' => $other->id,
+            'work_date' => '2026-04-06',
+            'hours' => 5,
+            'overtime_hours' => 0,
+            'is_billable' => true,
+        ]);
+
+        $token = JWTAuth::fromUser($this->managerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson("/api/v1/timesheets/{$timesheet->id}")
+            ->assertStatus(200);
+
+        $projectIds = collect($response->json('data.entries'))->pluck('project_id')->all();
+        $this->assertEqualsCanonicalizing([$led->id, $other->id], $projectIds);
     }
 
     public function test_monthly_summary_is_scoped_to_led_projects(): void
@@ -207,6 +260,53 @@ class ManagerTimesheetScopeTest extends TestCase
 
         $this->assertContains($engineer->full_name_en, $names);
         $this->assertNotContains($outsider->full_name_en, $names);
+    }
+
+    /**
+     * Roster reach is not enough: hours on a project this manager does
+     * not lead must not appear in the monthly summary (or its exports,
+     * which share monthlySummary()).
+     */
+    public function test_monthly_summary_hides_hours_on_projects_the_manager_does_not_lead(): void
+    {
+        $engineer = Employee::factory()->create();
+        $led = $this->staffLedProject($engineer);
+        $other = Project::factory()->create();
+
+        $timesheet = $this->makeTimesheet($engineer, TimesheetStatus::Approved, $led);
+        TimesheetEntry::create([
+            'timesheet_id' => $timesheet->id,
+            'project_id' => $other->id,
+            'work_date' => '2026-04-07',
+            'hours' => 5,
+            'overtime_hours' => 0,
+            'is_billable' => true,
+        ]);
+
+        $token = JWTAuth::fromUser($this->managerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/timesheets/summary/2026/4')
+            ->assertStatus(200);
+
+        $rows = collect($response->json('data'));
+        $this->assertSame([$led->id], $rows->pluck('project_id')->unique()->values()->all());
+        $this->assertSame(8.0, (float) $rows->first()['total_hours']);
+        $this->assertNotContains($other->id, $rows->pluck('project_id')->all());
+    }
+
+    public function test_monthly_summary_hides_in_reach_engineers_with_no_hours_on_led_projects(): void
+    {
+        $engineer = Employee::factory()->create();
+        $this->staffLedProject($engineer);
+        $other = Project::factory()->create();
+        $this->makeTimesheet($engineer, TimesheetStatus::Approved, $other);
+
+        $token = JWTAuth::fromUser($this->managerUser);
+        $response = $this->withHeaders(['Authorization' => "Bearer {$token}"])
+            ->getJson('/api/v1/timesheets/summary/2026/4')
+            ->assertStatus(200);
+
+        $this->assertSame([], $response->json('data'));
     }
 
     /**
@@ -252,8 +352,9 @@ class ManagerTimesheetScopeTest extends TestCase
     private function makeTimesheet(
         Employee $employee,
         TimesheetStatus $status = TimesheetStatus::Submitted,
+        ?Project $project = null,
     ): Timesheet {
-        return Timesheet::create([
+        $timesheet = Timesheet::create([
             'employee_id' => $employee->id,
             'week_start_date' => '2026-04-05',
             'week_end_date' => '2026-04-11',
@@ -261,5 +362,18 @@ class ManagerTimesheetScopeTest extends TestCase
             'status' => $status->value,
             'total_hours' => 8, 'total_overtime' => 0,
         ]);
+
+        if ($project) {
+            TimesheetEntry::create([
+                'timesheet_id' => $timesheet->id,
+                'project_id' => $project->id,
+                'work_date' => '2026-04-06',
+                'hours' => 8,
+                'overtime_hours' => 0,
+                'is_billable' => true,
+            ]);
+        }
+
+        return $timesheet;
     }
 }

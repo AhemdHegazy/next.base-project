@@ -16,6 +16,7 @@ import {
   deleteProject,
   deleteProjectImage,
   getAllProjectOptions,
+  getAllProjects,
   getProject,
   getProjectMembers,
   getProjectMetrics,
@@ -50,6 +51,20 @@ export function useProjectsList(params: ProjectListParams = {}, enabled = true) 
     staleTime: 0,
     refetchOnMount: 'always',
     placeholderData: previous => previous, // smooth pagination
+    enabled,
+  });
+}
+
+/**
+ * Full project catalog for filter dropdowns. Pages through `/projects` at
+ * the API max so older led projects are not dropped. Still role-scoped
+ * server-side (managers only see projects they lead).
+ */
+export function useAllProjects(params: ProjectListParams = {}, enabled = true) {
+  return useQuery({
+    queryKey: [...PROJECTS_KEY, 'all', params],
+    queryFn: () => getAllProjects(params),
+    staleTime: 60 * 1000,
     enabled,
   });
 }

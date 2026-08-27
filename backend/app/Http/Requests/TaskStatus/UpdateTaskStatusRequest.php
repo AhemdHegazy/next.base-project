@@ -20,6 +20,7 @@ class UpdateTaskStatusRequest extends FormRequest
             'order'                  => ['sometimes', 'nullable', 'integer', 'min:0'],
             'is_default'             => ['sometimes', 'nullable', 'boolean'],
             'is_terminal'            => ['sometimes', 'nullable', 'boolean'],
+            'shows_overdue_badge'    => ['sometimes', 'nullable', 'boolean'],
             'requires_responsible'   => ['sometimes', 'nullable', 'boolean'],
             'requires_accountable'   => ['sometimes', 'nullable', 'boolean'],
             'requires_consulted'     => ['sometimes', 'nullable', 'boolean'],

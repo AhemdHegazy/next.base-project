@@ -14,6 +14,8 @@ export interface TaskStatus {
   order: number;
   is_default: boolean;
   is_terminal: boolean;
+  /** When false, Overdue / Today badges stay hidden even if due date is today or past. */
+  shows_overdue_badge: boolean;
   requires_responsible: boolean;
   requires_accountable: boolean;
   requires_consulted: boolean;

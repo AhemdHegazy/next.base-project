@@ -27,6 +27,10 @@ roles: [admin, manager, user]
 (Responsible / Accountable / Consulted / Informed) وتاريخ الاستحقاق. لو الحالة محتاجة Responsible
 مثلاً، إنشاء المهمة أو نقلها للحالة دي مش هينفع من غير تعيين Responsible.
 
+ومن نفس الصفحة يقدر يشغّل أو يطفّي **عرض شارة المتأخر** لكل حالة. لو الشارة مطفّية
+(زي Completed افتراضيًا)، المهام في العمود ده مش هتظهر عليها Overdue / Today حتى لو تاريخ
+الاستحقاق عدّى أو هو النهارده — في الكانبان والقائمة وتفاصيل المهمة وجرس التذكير لكل الأدوار.
+
 ## سلسلة RACI (تسليم المهمة بالترتيب)
 
 المهمة بتتنقّل بين أدوار RACI بالترتيب ده:
@@ -158,6 +162,11 @@ From **Task Statuses**, an admin sets what each status requires before a task ca
 roles (Responsible / Accountable / Consulted / Informed) and a due date. If a status needs a
 Responsible, you cannot create a task in that status — or move one into it — until a Responsible is
 assigned.
+
+From the same page they can turn **View overdue badge when overdue** on or off per status. When it
+is off (Completed starts this way), tasks in that column never show Overdue / Today — even if the
+due date is today or already past — on the board, list, task detail, and reminder bell, for every
+role.
 
 ## The RACI chain (sequential hand-off)
 

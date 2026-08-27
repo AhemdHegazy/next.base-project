@@ -43,6 +43,13 @@ class ManagerScopeService
     private array $scopedEmployeeIdsMemo = [];
 
     /**
+     * Per-request memo of led project ids, keyed by user id.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private array $managedProjectIdsMemo = [];
+
+    /**
      * Employee IDs the given manager may see. Returns an empty array if
      * the user has no employee record (e.g. an accountant).
      *
@@ -66,14 +73,12 @@ class ManagerScopeService
             return $this->scopedEmployeeIdsMemo[$user->id] = [];
         }
 
-        $managedProjectIds = Project::query()
-            ->managedBy($employee->id)
-            ->pluck('id');
+        $managedProjectIds = $this->managedProjectIds($user);
 
-        $memberIds = $managedProjectIds->isEmpty()
+        $memberIds = $managedProjectIds === []
             ? collect()
             : DB::table('project_employee')
-                ->whereIn('project_id', $managedProjectIds->all())
+                ->whereIn('project_id', $managedProjectIds)
                 ->pluck('employee_id');
 
         return $this->scopedEmployeeIdsMemo[$user->id] = $memberIds
@@ -81,6 +86,30 @@ class ManagerScopeService
             ->filter()
             ->unique()
             ->values()
+            ->all();
+    }
+
+    /**
+     * Project IDs this manager leads (`project_manager` pivot via
+     * `Project::scopeManagedBy`). Empty when the user has no employee
+     * record or leads no projects.
+     *
+     * @return array<int, string>
+     */
+    public function managedProjectIds(User $user): array
+    {
+        if (array_key_exists($user->id, $this->managedProjectIdsMemo)) {
+            return $this->managedProjectIdsMemo[$user->id];
+        }
+
+        $employee = $user->employee;
+        if (! $employee) {
+            return $this->managedProjectIdsMemo[$user->id] = [];
+        }
+
+        return $this->managedProjectIdsMemo[$user->id] = Project::query()
+            ->managedBy($employee->id)
+            ->pluck('id')
             ->all();
     }
 

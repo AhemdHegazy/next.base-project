@@ -45,14 +45,17 @@ class TimesheetController extends Controller
      *
      * Engineers see only their own timesheets — even if they hit the
      * endpoint with `?employee_id=` for someone else, the policy
-     * enforces it. Admins/managers can filter freely.
+     * enforces it. Admins see every sheet. Managers see only weeks that
+     * have hours on a project they lead, with list hours scoped to those
+     * projects (not the engineer's full week).
      */
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Timesheet::class);
 
         $user = $request->user();
-        $query = Timesheet::query()->with(['employee', 'approver', 'entries.project']);
+        $query = Timesheet::query();
+        $entryProjectIds = null;
 
         // Personal "My timesheets" lists send mine=1 so managers/admins only
         // see their own weeks — team review keeps the default team scope.
@@ -86,6 +89,24 @@ class TimesheetController extends Controller
             if ($user->isManager()) {
                 $allowed = $this->managerScopedEmployeeIds($user);
                 $query->whereIn('employee_id', $allowed);
+
+                $managedProjectIds = $this->managerScope->managedProjectIds($user);
+                $requestedProjectId = $request->filled('project_id')
+                    ? (string) $request->string('project_id')
+                    : null;
+
+                if ($requestedProjectId !== null) {
+                    if (! in_array($requestedProjectId, $managedProjectIds, true)) {
+                        $query->whereRaw('0 = 1');
+                        $entryProjectIds = [];
+                    } else {
+                        $query->matchingProject($requestedProjectId);
+                        $entryProjectIds = [$requestedProjectId];
+                    }
+                } else {
+                    $query->matchingProjects($managedProjectIds);
+                    $entryProjectIds = $managedProjectIds;
+                }
             }
         }
 
@@ -101,7 +122,9 @@ class TimesheetController extends Controller
 
         // Only timesheets containing an entry on the given project.
         // Also expose project-scoped hour sums (see TimesheetResource).
-        if ($request->filled('project_id')) {
+        // Managers already applied this above — and reject project ids
+        // they do not lead — so skip the unscoped matching here.
+        if ($entryProjectIds === null && $request->filled('project_id')) {
             $query->matchingProject((string) $request->string('project_id'));
         }
 
@@ -123,6 +146,21 @@ class TimesheetController extends Controller
                     ->orWhere('employee_code', 'like', $term);
             });
         }
+
+        $query->with([
+            'employee',
+            'approver',
+            'entries' => function ($q) use ($entryProjectIds): void {
+                if (is_array($entryProjectIds)) {
+                    if ($entryProjectIds === []) {
+                        $q->whereRaw('0 = 1');
+                    } else {
+                        $q->whereIn('project_id', $entryProjectIds);
+                    }
+                }
+                $q->with('project');
+            },
+        ]);
 
         $query->orderByDesc('week_start_date');
 
@@ -189,7 +227,7 @@ class TimesheetController extends Controller
      * Loads the timesheet with its entries grouped by project. The
      * frontend grid uses this for both view and edit.
      */
-    public function show(Timesheet $timesheet): JsonResponse
+    public function show(Request $request, Timesheet $timesheet): JsonResponse
     {
         $this->authorize('view', $timesheet);
 
@@ -202,6 +240,8 @@ class TimesheetController extends Controller
             'entries.taskAllocations.task.status',
             'entries.taskAllocations.task.project',
         ]);
+
+        $this->hideUnledEntriesForManager($request->user(), $timesheet);
 
         return $this->success(
             data: new TimesheetResource($timesheet),
@@ -287,8 +327,9 @@ class TimesheetController extends Controller
      * GET /api/v1/timesheets/summary/{year}/{month}
      *
      * Aggregated rows for the monthly summary report. Admins see every
-     * employee; managers see only engineers on projects they lead plus
-     * themselves. Engineers are forbidden.
+     * approved (project, employee) row; managers see only hours on
+     * projects they lead, for engineers staffed on those projects.
+     * Engineers are forbidden.
      */
     public function summary(int $year, int $month): JsonResponse
     {
@@ -303,11 +344,9 @@ class TimesheetController extends Controller
             );
         }
 
-        $employeeIds = $user->isManager()
-            ? $this->managerScopedEmployeeIds($user)
-            : null;
+        [$employeeIds, $projectIds] = $this->managerMonthlySummaryScope($user);
 
-        $rows = $this->timesheets->monthlySummary($year, $month, $employeeIds);
+        $rows = $this->timesheets->monthlySummary($year, $month, $employeeIds, $projectIds);
 
         return $this->success(data: $rows);
     }
@@ -323,6 +362,50 @@ class TimesheetController extends Controller
     private function managerScopedEmployeeIds(User $user): array
     {
         return $this->managerScope->scopedEmployeeIds($user);
+    }
+
+    /**
+     * Employee + project filters for the monthly summary and its Excel/PDF
+     * exports. Admins get `[null, null]` (unscoped). Managers get roster
+     * reach plus the projects they lead so hours on other PMs' work never
+     * leak into the report. The three call sites must stay identical.
+     *
+     * @return array{0: array<int, string>|null, 1: array<int, string>|null}
+     */
+    private function managerMonthlySummaryScope(User $user): array
+    {
+        if (! $user->isManager()) {
+            return [null, null];
+        }
+
+        return [
+            $this->managerScopedEmployeeIds($user),
+            $this->managerScope->managedProjectIds($user),
+        ];
+    }
+
+    /**
+     * On the review grid a manager only sees rows for projects they lead.
+     * Their own timesheet (My timesheets / opening their week) keeps every
+     * entry — they log time on projects they belong to as well as lead.
+     */
+    private function hideUnledEntriesForManager(?User $user, Timesheet $timesheet): void
+    {
+        if (! $user?->isManager()) {
+            return;
+        }
+        if ($user->employee?->id === $timesheet->employee_id) {
+            return;
+        }
+
+        $managedProjectIds = $this->managerScope->managedProjectIds($user);
+        $timesheet->setRelation(
+            'entries',
+            $timesheet->entries
+                ->filter(fn ($entry) => is_string($entry->project_id)
+                    && in_array($entry->project_id, $managedProjectIds, true))
+                ->values(),
+        );
     }
 
     /**
@@ -411,14 +494,12 @@ class TimesheetController extends Controller
             abort(403, 'Engineers cannot export the cross-employee summary.');
         }
 
-        $employeeIds = $user->isManager()
-            ? $this->managerScopedEmployeeIds($user)
-            : null;
+        [$employeeIds, $projectIds] = $this->managerMonthlySummaryScope($user);
 
         $filename = sprintf('timesheets-%04d-%02d.xlsx', $year, $month);
 
         return Excel::download(
-            new MonthlyTimesheetExport($year, $month, $this->timesheets, $employeeIds),
+            new MonthlyTimesheetExport($year, $month, $this->timesheets, $employeeIds, $projectIds),
             $filename,
         );
     }
@@ -438,11 +519,9 @@ class TimesheetController extends Controller
             abort(403, 'Engineers cannot export the cross-employee summary.');
         }
 
-        $employeeIds = $user->isManager()
-            ? $this->managerScopedEmployeeIds($user)
-            : null;
+        [$employeeIds, $projectIds] = $this->managerMonthlySummaryScope($user);
 
-        $rows = $this->timesheets->monthlySummary($year, $month, $employeeIds);
+        $rows = $this->timesheets->monthlySummary($year, $month, $employeeIds, $projectIds);
         $rowsByProject = $rows->groupBy('project_id');
         $employees = $rows->pluck('employee_name')->unique()->sort()->values()->all();
 

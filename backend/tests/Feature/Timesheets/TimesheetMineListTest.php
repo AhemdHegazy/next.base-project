@@ -6,6 +6,7 @@ use App\Enums\TimesheetStatus;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\Timesheet;
+use App\Models\TimesheetEntry;
 use App\Models\User;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,8 +62,8 @@ class TimesheetMineListTest extends TestCase
 
     public function test_manager_default_list_includes_team_timesheets(): void
     {
-        $mine = $this->makeTimesheet($this->managerEmployee, '2026-08-23');
-        $theirs = $this->makeTimesheet($this->teamMember, '2026-08-23');
+        $mine = $this->makeTimesheet($this->managerEmployee, '2026-08-23', $this->managedProject);
+        $theirs = $this->makeTimesheet($this->teamMember, '2026-08-23', $this->managedProject);
 
         $response = $this->listAs($this->managerUser);
 
@@ -87,8 +88,8 @@ class TimesheetMineListTest extends TestCase
 
     public function test_manager_employee_id_filter_returns_only_that_employee(): void
     {
-        $mine = $this->makeTimesheet($this->managerEmployee, '2026-08-23');
-        $theirs = $this->makeTimesheet($this->teamMember, '2026-08-23');
+        $mine = $this->makeTimesheet($this->managerEmployee, '2026-08-23', $this->managedProject);
+        $theirs = $this->makeTimesheet($this->teamMember, '2026-08-23', $this->managedProject);
 
         $response = $this->listAs($this->managerUser, [
             'employee_id' => $this->managerEmployee->id,
@@ -119,20 +120,33 @@ class TimesheetMineListTest extends TestCase
         $this->assertDatabaseCount('timesheets', 1);
     }
 
-    private function makeTimesheet(Employee $employee, string $weekStart): Timesheet
+    private function makeTimesheet(Employee $employee, string $weekStart, ?Project $project = null): Timesheet
     {
         $week = \Carbon\Carbon::parse($weekStart)->startOfWeek(\Carbon\Carbon::SUNDAY);
 
-        return Timesheet::create([
+        $timesheet = Timesheet::create([
             'employee_id' => $employee->id,
             'week_start_date' => $week->toDateString(),
             'week_end_date' => $week->copy()->addDays(6)->toDateString(),
             'month' => (int) $week->format('n'),
             'year' => (int) $week->format('Y'),
             'status' => TimesheetStatus::Draft->value,
-            'total_hours' => 0,
+            'total_hours' => $project ? 8 : 0,
             'total_overtime' => 0,
         ]);
+
+        if ($project) {
+            TimesheetEntry::create([
+                'timesheet_id' => $timesheet->id,
+                'project_id' => $project->id,
+                'work_date' => $week->copy()->addDay()->toDateString(),
+                'hours' => 8,
+                'overtime_hours' => 0,
+                'is_billable' => true,
+            ]);
+        }
+
+        return $timesheet;
     }
 
     private function listAs(User $user, array $params = [])

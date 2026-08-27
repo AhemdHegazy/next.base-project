@@ -884,6 +884,58 @@ class TaskControllerTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_overdue_only_omits_tasks_whose_status_hides_the_badge(): void
+    {
+        $this->travelTo('2026-08-24');
+
+        $onHold = TaskStatus::factory()->create([
+            'name' => 'On Hold',
+            'is_terminal' => false,
+            'shows_overdue_badge' => false,
+        ]);
+
+        $visible = $this->task($this->admin, null, ['due_date' => '2026-08-20']);
+        $hidden = $this->task($this->admin, null, [
+            'due_date' => '2026-08-20',
+            'task_status_id' => $onHold->id,
+        ]);
+
+        $ids = collect(
+            $this->as($this->admin)
+                ->getJson('/api/v1/tasks?overdue=only')
+                ->assertStatus(200)
+                ->json('data'),
+        )->pluck('id')->all();
+
+        $this->assertContains($visible->id, $ids);
+        $this->assertNotContains($hidden->id, $ids);
+
+        $this->travelBack();
+    }
+
+    public function test_overdue_only_includes_terminal_tasks_when_the_status_shows_the_badge(): void
+    {
+        $this->travelTo('2026-08-24');
+
+        $this->done->forceFill(['shows_overdue_badge' => true])->save();
+
+        $completed = $this->task($this->admin, null, [
+            'due_date' => '2026-08-01',
+            'task_status_id' => $this->done->id,
+        ]);
+
+        $ids = collect(
+            $this->as($this->admin)
+                ->getJson('/api/v1/tasks?overdue=only')
+                ->assertStatus(200)
+                ->json('data'),
+        )->pluck('id')->all();
+
+        $this->assertContains($completed->id, $ids);
+
+        $this->travelBack();
+    }
+
     public function test_overdue_exclude_omits_past_due_and_due_today_open_tasks(): void
     {
         $this->travelTo('2026-08-24');

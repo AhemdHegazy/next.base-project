@@ -51,18 +51,19 @@ class TimesheetResource extends JsonResource
     }
 
     /**
-     * Hours on the filtered project only. Null when the list is not
-     * scoped by `project_id` so the UI keeps the stored week totals.
+     * Hours on the filtered project set. Present when the list query
+     * attached `filtered_hours` (a single `project_id` or a manager's
+     * led-project scope). Null otherwise so the UI keeps week totals.
      */
     private function filteredHoursFor(Request $request): ?float
     {
+        if (array_key_exists('filtered_hours', $this->resource->getAttributes())) {
+            return round((float) $this->resource->getAttribute('filtered_hours'), 2);
+        }
+
         $projectId = $this->projectFilterId($request);
         if ($projectId === null) {
             return null;
-        }
-
-        if (array_key_exists('filtered_hours', $this->resource->getAttributes())) {
-            return round((float) $this->resource->getAttribute('filtered_hours'), 2);
         }
 
         if ($this->relationLoaded('entries')) {
@@ -74,13 +75,13 @@ class TimesheetResource extends JsonResource
 
     private function filteredOvertimeFor(Request $request): ?float
     {
+        if (array_key_exists('filtered_overtime', $this->resource->getAttributes())) {
+            return round((float) $this->resource->getAttribute('filtered_overtime'), 2);
+        }
+
         $projectId = $this->projectFilterId($request);
         if ($projectId === null) {
             return null;
-        }
-
-        if (array_key_exists('filtered_overtime', $this->resource->getAttributes())) {
-            return round((float) $this->resource->getAttribute('filtered_overtime'), 2);
         }
 
         if ($this->relationLoaded('entries')) {

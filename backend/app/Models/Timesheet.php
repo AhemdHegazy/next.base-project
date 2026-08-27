@@ -127,14 +127,35 @@ class Timesheet extends Model
      */
     public function scopeMatchingProject(Builder $query, string $projectId): Builder
     {
+        return $query->matchingProjects([$projectId]);
+    }
+
+    /**
+     * Timesheets that have hours on any of `$projectIds`, plus
+     * `filtered_hours` / `filtered_overtime` summed across those
+     * projects only (not the week total). Empty input matches nothing.
+     *
+     * @param  list<string>  $projectIds
+     */
+    public function scopeMatchingProjects(Builder $query, array $projectIds): Builder
+    {
+        $projectIds = array_values(array_unique(array_filter(
+            $projectIds,
+            fn (mixed $id): bool => is_string($id) && $id !== '',
+        )));
+
+        if ($projectIds === []) {
+            return $query->whereRaw('0 = 1');
+        }
+
         return $query
-            ->whereHas('entries', fn (Builder $q) => $q->where('project_id', $projectId))
+            ->whereHas('entries', fn (Builder $q) => $q->whereIn('project_id', $projectIds))
             ->withSum(
-                ['entries as filtered_hours' => fn (Builder $q) => $q->where('project_id', $projectId)],
+                ['entries as filtered_hours' => fn (Builder $q) => $q->whereIn('project_id', $projectIds)],
                 'hours',
             )
             ->withSum(
-                ['entries as filtered_overtime' => fn (Builder $q) => $q->where('project_id', $projectId)],
+                ['entries as filtered_overtime' => fn (Builder $q) => $q->whereIn('project_id', $projectIds)],
                 'overtime_hours',
             );
     }

@@ -20,6 +20,7 @@ class TaskStatusFactory extends Factory
             'order'                 => fake()->numberBetween(1, 10),
             'is_default'            => false,
             'is_terminal'           => false,
+            'shows_overdue_badge'   => true,
             'requires_responsible'  => true,
             'requires_accountable'  => false,
             'requires_consulted'    => false,
@@ -35,6 +36,9 @@ class TaskStatusFactory extends Factory
 
     public function terminal(): static
     {
-        return $this->state(['is_terminal' => true]);
+        return $this->state([
+            'is_terminal'         => true,
+            'shows_overdue_badge' => false,
+        ]);
     }
 }

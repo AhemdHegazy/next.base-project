@@ -46,7 +46,7 @@ export function useAllTasksList(params: TaskListParams = {}) {
   });
 }
 
-/** Badge count — unfiltered overdue + due-today tasks (non-terminal). */
+/** Badge count — unfiltered overdue + due-today tasks whose status shows the badge. */
 export function useOverdueTasksCount(enabled = true) {
   return useQuery({
     queryKey: [...TASKS_KEY, 'overdue', 'count'],

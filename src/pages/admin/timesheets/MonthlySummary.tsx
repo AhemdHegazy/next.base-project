@@ -102,6 +102,8 @@ const MONTHS = [
 ];
 
 export default function MonthlySummaryPage() {
+  const { user } = useAuth();
+  const isManager = user?.role === 'manager';
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -139,6 +141,11 @@ export default function MonthlySummaryPage() {
   return (
     <AdminLayout title="Monthly summary">
       <div className="space-y-6">
+        {isManager && (
+          <p className="text-xs text-muted-foreground">
+            Showing approved hours on projects you manage, for engineers staffed on those projects.
+          </p>
+        )}
         {/* Header — month/year picker + export buttons */}
         <Card>
           <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-end sm:justify-between">

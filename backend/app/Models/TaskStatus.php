@@ -20,6 +20,7 @@ class TaskStatus extends Model
         'order',
         'is_default',
         'is_terminal',
+        'shows_overdue_badge',
         'requires_responsible',
         'requires_accountable',
         'requires_consulted',
@@ -27,9 +28,14 @@ class TaskStatus extends Model
         'requires_due_date',
     ];
 
+    protected $attributes = [
+        'shows_overdue_badge' => true,
+    ];
+
     protected $casts = [
         'is_default'            => 'boolean',
         'is_terminal'           => 'boolean',
+        'shows_overdue_badge'   => 'boolean',
         'requires_responsible'  => 'boolean',
         'requires_accountable'  => 'boolean',
         'requires_consulted'    => 'boolean',
