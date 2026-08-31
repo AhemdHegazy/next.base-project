@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\AccessController;
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController;
 use App\Http\Controllers\Api\V1\Accountant\AnalyticsController as AccountantAnalyticsController;
 use App\Http\Controllers\Api\V1\Admin\PayrollController;
@@ -217,6 +218,7 @@ Route::prefix('v1')->group(function () {
             Route::get   ('projects/{project}/attachments',                    [ProjectAttachmentController::class, 'index']);
             Route::post  ('projects/{project}/attachments',                    [ProjectAttachmentController::class, 'store']);
             Route::get   ('projects/{project}/attachments/{attachment}',       [ProjectAttachmentController::class, 'show']);
+            Route::patch ('projects/{project}/attachments/{attachment}',       [ProjectAttachmentController::class, 'update']);
             Route::delete('projects/{project}/attachments/{attachment}',       [ProjectAttachmentController::class, 'destroy']);
             Route::post  ('projects/{project}/attachments/{attachment}/deletion-request',
                                                                                    [ProjectAttachmentController::class, 'requestDeletion']);
@@ -281,6 +283,7 @@ Route::prefix('v1')->group(function () {
             // resource so they don't collide with `{timesheet}`.
             Route::get('timesheets/my-projects', [TimesheetController::class, 'myProjects']);
             Route::get('timesheets/summary/{year}/{month}', [TimesheetController::class, 'summary'])
+                ->middleware('permission:monthly_summary.view')
                 ->whereNumber(['year', 'month']);
             Route::get('timesheets/summary/{year}/{month}/salaries', [TimesheetController::class, 'monthlySalaries'])
                 ->whereNumber(['year', 'month']);
@@ -302,7 +305,7 @@ Route::prefix('v1')->group(function () {
         // Gated by BOTH `time_tracking` (the data source) AND `reports`
         // (the surface). Disabling `reports` from Settings → Modules
         // hides this report without breaking the rest of Time Tracking.
-        Route::middleware(['feature:time_tracking', 'feature:reports'])->group(function () {
+        Route::middleware(['feature:time_tracking', 'feature:reports', 'permission:monthly_summary.view'])->group(function () {
             Route::get('timesheets/export/excel/{year}/{month}', [TimesheetController::class, 'exportExcel'])
                 ->whereNumber(['year', 'month']);
             Route::get('timesheets/export/pdf/{year}/{month}', [TimesheetController::class, 'exportPdf'])
@@ -394,7 +397,7 @@ Route::prefix('v1')->group(function () {
 
         // ---------- Accountant finance dashboard ----------
         // Scoped server-side to projects the accountant manages
-        // (`projects.accountant_id`). `role:admin,accountant` — admins are
+        // (`project_accountant` pivot). `role:admin,accountant` — admins are
         // allowed for testing but only see projects where they are the
         // assigned accountant. `feature:projects` gates the whole module;
         // payment / invoice sub-sections are gated inside the service by
@@ -414,13 +417,13 @@ Route::prefix('v1')->group(function () {
             ->prefix('reports')
             ->group(function () {
                 // Time-tracking reporting — admin + manager (engineers excluded).
-                Route::middleware('role:admin,manager')->group(function () {
+                Route::middleware(['role:admin,manager', 'permission:time_tracking_reporting.view'])->group(function () {
                     Route::get('time-tracking', [ReportingController::class, 'timeTracking']);
                 });
                 // Invoicing reporting — admin + accountant (FEAT-011, scoped to
                 // the accountant's own projects in the controller). Managers are
                 // excluded (FEAT-007).
-                Route::middleware('role:admin,accountant')->group(function () {
+                Route::middleware(['role:admin,accountant', 'permission:invoicing_reporting.view'])->group(function () {
                     Route::get('invoicing/details', [ReportingController::class, 'invoicingDetails']);
                     Route::get('invoicing', [ReportingController::class, 'invoicing']);
                 });
@@ -445,6 +448,10 @@ Route::prefix('v1')->group(function () {
             // Module feature flags — admin-only management.
             Route::get('feature-flags', [AdminFeatureFlagController::class, 'index']);
             Route::put('feature-flags/{key}', [AdminFeatureFlagController::class, 'update']);
+
+            // Access grants — primary admin only (controller enforces is_primary).
+            Route::get('access', [AccessController::class, 'index']);
+            Route::put('access/{permission}', [AccessController::class, 'update']);
 
             // Company-wide work rules (singleton row). Reads live on the
             // non-admin GET /work-rules above (every authenticated user
@@ -499,7 +506,7 @@ Route::prefix('v1')->group(function () {
             // Read-only — admin + accountant (FEAT-010). Accountant results are
             // force-scoped to their own projects in the controller; listing
             // periods is not project-scoped.
-            Route::middleware('role:admin,accountant')->group(function () {
+            Route::middleware(['role:admin,accountant', 'permission:payroll.view'])->group(function () {
                 Route::get('payroll/periods', [PayrollController::class, 'index']);
                 Route::get('payroll/periods/{period}', [PayrollController::class, 'show']);
                 Route::get('payroll/periods/{period}/slips', [PayrollController::class, 'slips']);
@@ -508,12 +515,17 @@ Route::prefix('v1')->group(function () {
                 Route::get('payroll/periods/{period}/breakdown/clients', [PayrollController::class, 'clientBreakdown']);
             });
 
-            // Admin only — generation, mutations, exports, and the
-            // pre-generation + per-employee (FEAT-003) previews.
-            Route::middleware('role:admin')->group(function () {
+            // Generate / preview — admin + accountant; policy distinguishes
+            // full-month create vs single-employee add.
+            Route::middleware('role:admin,accountant')->group(function () {
                 Route::get('payroll/preview', [PayrollController::class, 'preview']);
-                Route::get('payroll/employees/{employee}/salary-preview', [PayrollController::class, 'employeeSalaryPreview']);
+                Route::get('payroll/employees/{employee}/salary-preview', [PayrollController::class, 'employeeSalaryPreview'])
+                    ->middleware('permission:payroll.view_employee');
                 Route::post('payroll/periods', [PayrollController::class, 'store']);
+            });
+
+            // Mark paid / delete / export remain admin-only (company-wide close).
+            Route::middleware(['role:admin', 'permission:payroll.create'])->group(function () {
                 Route::delete('payroll/periods/{period}', [PayrollController::class, 'destroy']);
                 Route::post('payroll/periods/{period}/mark-paid', [PayrollController::class, 'markPaid']);
                 Route::post('payroll/periods/{period}/slips/{slip}/mark-paid', [PayrollController::class, 'markSlipPaid']);

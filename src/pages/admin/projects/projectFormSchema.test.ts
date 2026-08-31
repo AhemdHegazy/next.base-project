@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formValuesToCreatePayload, type ProjectFormValues } from './projectFormSchema';
+import { formValuesToCreatePayload, formValuesToUpdatePayload, type ProjectFormValues } from './projectFormSchema';
 
 const baseValues: ProjectFormValues = {
   code: '26-TOP01-Test',
@@ -12,7 +12,7 @@ const baseValues: ProjectFormValues = {
   country_id: '',
   project_manager_id: '',
   manager_ids: [],
-  accountant_id: '',
+  accountant_ids: [],
   assigned_employee_ids: [],
   description: '',
   address: '',
@@ -43,5 +43,37 @@ describe('formValuesToCreatePayload manager assignments', () => {
       '44444444-4444-4444-8444-444444444444',
     ]);
     expect(payload.project_manager_id).toBe('33333333-3333-4333-8333-333333333333');
+  });
+});
+
+describe('formValuesToCreatePayload accountant assignments', () => {
+  it('sends accountant_ids and mirrors the first accountant for legacy compatibility', () => {
+    const payload = formValuesToCreatePayload({
+      ...baseValues,
+      accountant_ids: [
+        '55555555-5555-4555-8555-555555555555',
+        '66666666-6666-4666-8666-666666666666',
+      ],
+    });
+
+    expect(payload.accountant_ids).toEqual([
+      '55555555-5555-4555-8555-555555555555',
+      '66666666-6666-4666-8666-666666666666',
+    ]);
+    expect(payload.accountant_id).toBe('55555555-5555-4555-8555-555555555555');
+  });
+
+  it('omits accountant keys on create when none are selected so the backend default applies', () => {
+    const payload = formValuesToCreatePayload(baseValues);
+
+    expect(payload.accountant_ids).toBeUndefined();
+    expect(payload.accountant_id).toBeUndefined();
+  });
+
+  it('sends an empty accountant_ids list on update to clear the assignment', () => {
+    const payload = formValuesToUpdatePayload(baseValues);
+
+    expect(payload.accountant_ids).toEqual([]);
+    expect(payload.accountant_id).toBeNull();
   });
 });

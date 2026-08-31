@@ -42,6 +42,7 @@ class TimesheetService
         private readonly ManagerScopeService $managerScope,
         private readonly MonthlyCompensationService $compensation,
         private readonly WorkingMonthCalculator $monthCalculator,
+        private readonly TimesheetDailyOvertime $dailyOvertime,
     ) {
     }
 
@@ -94,9 +95,10 @@ class TimesheetService
      *
      * The incoming `hours` is the TOTAL hours worked that day on that
      * row. The server splits it into regular + overtime based on the
-     * current `work_rules` row:
+     * current `work_rules` row (see TimesheetDailyOvertime):
      *   - weekend day → all hours overtime
-     *   - weekday → first `standard_hours_per_day` regular, rest overtime
+     *   - other days → first `standard_hours_per_day` across every row
+     *     that day are regular; the rest are overtime (FIFO by row order)
      * Any inbound `overtime_hours` is silently ignored.
      *
      * @param  array<int, array{
@@ -153,21 +155,27 @@ class TimesheetService
             // would require.
             $timesheet->entries()->delete();
 
-            $totalHours = 0.0;
-            $totalOvertime = 0.0;
-
+            $persistable = [];
             foreach ($rows as $row) {
                 $total = (float) ($row['hours'] ?? 0);
-
-                // Skip empty rows — no point persisting zeros.
                 if ($total <= 0) {
                     continue;
                 }
+                $persistable[] = $row;
+            }
 
-                // Monthly commitment model: store the cell total on `hours`;
-                // overtime is computed at month/payroll time, not per day.
-                $regular = round($total, 2);
-                $overtime = 0.0;
+            $splits = $this->dailyOvertime->splitRows(
+                $persistable,
+                (float) $rule->standard_hours_per_day,
+                $this->dailyOvertime->weekendDays($rule),
+            );
+
+            $totalHours = 0.0;
+            $totalOvertime = 0.0;
+
+            foreach ($persistable as $index => $row) {
+                $regular = $splits[$index]['hours'];
+                $overtime = $splits[$index]['overtime_hours'];
 
                 $projectId = $row['project_id'] ?? null;
                 $category = $row['non_billable_category'] ?? null;
@@ -244,6 +252,53 @@ class TimesheetService
         $saved->setAttribute('budget_warnings', $warnings);
 
         return $saved;
+    }
+
+    /**
+     * Re-apply the daily/weekend split to stored entries (hours + overtime
+     * combined as the cell total). Used to backfill sheets saved under the
+     * old "store everything as regular" model without a re-save.
+     */
+    public function recomputeStoredSplit(Timesheet $timesheet): Timesheet
+    {
+        $rule = $this->workRules->current();
+        $entries = $timesheet->entries()
+            ->orderBy('work_date')
+            ->orderBy('id')
+            ->get();
+
+        $rows = $entries->map(fn (TimesheetEntry $entry): array => [
+            'work_date' => $entry->work_date->toDateString(),
+            'hours' => (float) $entry->hours,
+            'overtime_hours' => (float) $entry->overtime_hours,
+        ])->all();
+
+        $splits = $this->dailyOvertime->splitRows(
+            $rows,
+            (float) $rule->standard_hours_per_day,
+            $this->dailyOvertime->weekendDays($rule),
+        );
+
+        $totalHours = 0.0;
+        $totalOvertime = 0.0;
+
+        foreach ($entries as $index => $entry) {
+            $regular = $splits[$index]['hours'];
+            $overtime = $splits[$index]['overtime_hours'];
+            $entry->update([
+                'hours' => $regular,
+                'overtime_hours' => $overtime,
+            ]);
+            $totalHours += $regular;
+            $totalOvertime += $overtime;
+        }
+
+        $timesheet->update([
+            'total_hours' => round($totalHours, 2),
+            'total_overtime' => round($totalOvertime, 2),
+        ]);
+
+        return $timesheet->fresh(['entries']);
     }
 
     /**

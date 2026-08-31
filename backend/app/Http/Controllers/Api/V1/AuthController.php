@@ -251,10 +251,11 @@ class AuthController extends Controller
             }
 
             $refreshToken = $this->generateRefreshToken($user);
+            $user->loadMissing('employee');
 
             return $this->success(
                 data: [
-                    'user' => $user,
+                    'user' => new UserResource($user),
                     'access_token' => $token,
                     'refresh_token' => $refreshToken,
                     'token_type' => 'bearer',

@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\DB;
  * Finance analytics for the accountant dashboard.
  *
  * Every figure is scoped to the projects the accountant manages
- * (`projects.accountant_id = $accountant->id`) — the same server-enforced
- * rule {@see \App\Http\Controllers\Api\V1\ProjectController::index()}
- * applies to the project list. Nothing here trusts a client-supplied scope.
+ * (the `project_accountant` pivot — the same server-enforced rule
+ * {@see \App\Http\Controllers\Api\V1\ProjectController::index()}
+ * applies to the project list). Nothing here trusts a client-supplied
+ * scope.
  *
  * The whole payload is composed from a handful of GROUPED queries — one
  * pass for payments, one for the monthly series, one per invoice rollup,
@@ -63,7 +64,7 @@ class AccountantAnalyticsService
 
         // One query for the project set + the columns every section reads.
         $projects = Project::query()
-            ->where('accountant_id', $accountant->id)
+            ->accountedBy($accountant->id)
             ->get([
                 'id', 'code', 'name',
                 'contract_price_piasters', 'margin_price_piasters',

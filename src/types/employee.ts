@@ -60,17 +60,18 @@ export interface Employee {
   hire_date: string; // ISO date (YYYY-MM-DD)
   graduation_date: string | null; // ISO date (YYYY-MM-DD)
 
-  basic_salary_piasters: number;
-  basic_salary_egp: number;
+  basic_salary_piasters?: number;
+  basic_salary_egp?: number;
 
   /**
    * Per-employee hourly rate. Option B — stored directly, not derived
    * from basic salary. 0 means "not set yet". The employee form has a
    * helper button to calculate a suggested value from basic salary
-   * using the current work rules.
+   * using the current work rules. Omitted when the requester cannot
+   * see compensation.
    */
-  hourly_rate_piasters: number;
-  hourly_rate_egp: number;
+  hourly_rate_piasters?: number;
+  hourly_rate_egp?: number;
 
   /** Raw storage path (null = no upload). Used for delete/replace. */
   avatar_path: string | null;

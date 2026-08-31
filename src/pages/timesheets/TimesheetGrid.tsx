@@ -114,9 +114,11 @@ import {
   formatDuration,
   formatDurationForEdit,
   isValidDurationInput,
+  roundHours,
 } from '@/utils/duration';
 import { formatHours } from '@/utils/money';
 import { allocationSum, cellValueFromAllocations, parseCellHours } from '@/utils/timesheetAllocations';
+import { splitDayRowHours } from '@/utils/timesheetOvertime';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -402,6 +404,25 @@ function TimesheetGridBase({
     [weekDates, dayTotal],
   );
 
+  const hoursPerDay = workRules?.standard_hours_per_day ?? 8;
+
+  const overtimeByRow = useMemo(() => {
+    const perRow = rows.map(() => 0);
+    for (const date of weekDates) {
+      const totals = rows.map(row => parseCellHours(cells[cellKey(row.key, date)]));
+      const splits = splitDayRowHours(totals, date, weekendDays, hoursPerDay);
+      splits.forEach((split, i) => {
+        perRow[i] += split.overtime;
+      });
+    }
+    return perRow.map(roundHours);
+  }, [rows, weekDates, cells, weekendDays, hoursPerDay]);
+
+  const weekOvertime = useMemo(
+    () => roundHours(overtimeByRow.reduce((sum, value) => sum + value, 0)),
+    [overtimeByRow],
+  );
+
   // ----------------------------------------------------------------
   // Auto-save (debounced 2s after last edit, only if there are unsaved changes)
   // ----------------------------------------------------------------
@@ -463,8 +484,8 @@ function TimesheetGridBase({
 
         // Emit entry if it has hours or a note worth preserving. The
         // server splits `hours` into regular + OT on save based on
-        // weekend_days + standard_hours_per_day; the frontend only
-        // sends total hours.
+        // weekend_days + standard_hours_per_day across that day's rows;
+        // the frontend only sends total hours.
         if (hours > 0 || note) {
           payload.push({
             ...rowIdentity,
@@ -806,6 +827,7 @@ function TimesheetGridBase({
         onSaveDraft={() => persist(true)}
         onSubmit={() => setConfirmSubmit(true)}
         grandTotal={grandTotal}
+        overtimeTotal={weekOvertime}
         variant={variant}
         canReview={canReview}
         isApproving={approveMutation.isPending}
@@ -887,6 +909,12 @@ function TimesheetGridBase({
                     title="Row total hours"
                   >
                     Total
+                  </th>
+                  <th
+                    className="min-w-[68px] bg-amber-500/10 px-2 py-3 text-center font-semibold text-amber-800 dark:text-amber-400"
+                    title="Hours above the daily cap, plus all weekend hours"
+                  >
+                    OT
                   </th>
                   {!isReadOnly && <th className="w-10" />}
                 </tr>
@@ -1133,6 +1161,9 @@ function TimesheetGridBase({
                     <td className="bg-muted/30 px-2 py-2 text-center font-mono text-sm font-semibold">
                       {formatDuration(total)}
                     </td>
+                    <td className="bg-amber-500/5 px-2 py-2 text-center font-mono text-sm tabular-nums text-amber-800 dark:text-amber-400">
+                      {formatDuration(overtimeByRow[rowIndex] ?? 0)}
+                    </td>
 
                     {!isReadOnly && (
                       <td className="px-1 py-2 text-right">
@@ -1158,7 +1189,7 @@ function TimesheetGridBase({
                 {rows.length === 0 && (
                   <tr>
                     <td
-                      colSpan={isReadOnly ? 10 : 11}
+                      colSpan={isReadOnly ? 11 : 12}
                       className="px-3 py-8 text-center text-sm text-muted-foreground"
                     >
                       No rows yet. Use the buttons below to add a project or a non-billable category.
@@ -1190,6 +1221,9 @@ function TimesheetGridBase({
                   })}
                   <td className="bg-primary/10 px-2 py-2 text-center text-base">
                     {formatDuration(grandTotal)}
+                  </td>
+                  <td className="bg-amber-500/10 px-2 py-2 text-center text-base tabular-nums text-amber-800 dark:text-amber-400">
+                    {formatDuration(weekOvertime)}
                   </td>
                   {!isReadOnly && <td />}
                 </tr>
@@ -1339,6 +1373,7 @@ function GridHeader({
   onSaveDraft,
   onSubmit,
   grandTotal,
+  overtimeTotal,
   variant,
   canReview,
   isApproving,
@@ -1356,6 +1391,7 @@ function GridHeader({
   onSaveDraft: () => void;
   onSubmit: () => void;
   grandTotal: number;
+  overtimeTotal: number;
   variant: GridVariant;
   canReview: boolean;
   isApproving: boolean;
@@ -1390,6 +1426,7 @@ function GridHeader({
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <HoursChip label="Total" value={grandTotal} variant="total" />
+          <HoursChip label="OT" value={overtimeTotal} variant="overtime" />
         </div>
         <p className="text-xs text-muted-foreground">
           {dirty ? (

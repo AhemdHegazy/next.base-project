@@ -68,25 +68,37 @@ class UpdateProjectRequest extends FormRequest
             ],
             'manager_ids.*' => ['required', 'uuid', 'distinct', 'exists:employees,id', $this->managerEmployeeRule()],
 
-            // Reassigning the accountant is admin-only — the assigned
+            // Reassigning accountants is admin-only — the assigned
             // PM (only non-admin who can update a project) must not be
-            // able to silently swap the finance owner.
+            // able to silently swap the finance owners. Empty array
+            // clears the assignment (same as today's nullable FK).
             'accountant_id' => [
                 'sometimes',
                 'nullable',
                 'uuid',
                 'exists:users,id',
                 $this->adminOnlyFieldRule('accountant_id'),
-                function (string $attribute, mixed $value, Closure $fail): void {
-                    if ($value === null) {
-                        return;
-                    }
-                    $target = User::find($value);
-                    if (! $target || $target->role !== 'accountant') {
-                        $fail('The selected user must have the accountant role.');
-                    }
-                },
+                $this->accountantUserRule(),
             ],
+            'accountant_ids' => [
+                'sometimes',
+                'array',
+                $this->adminOnlyFieldRule('accountant_ids'),
+            ],
+            'accountant_ids.*' => ['required', 'uuid', 'distinct', 'exists:users,id', $this->accountantUserRule()],
+
+            'file_uploader_manager_ids' => [
+                'sometimes',
+                'array',
+                $this->adminOnlyFieldRule('file_uploader_manager_ids'),
+            ],
+            'file_uploader_manager_ids.*' => ['required', 'uuid', 'distinct', 'exists:employees,id', $this->managerEmployeeRule()],
+            'file_uploader_accountant_ids' => [
+                'sometimes',
+                'array',
+                $this->adminOnlyFieldRule('file_uploader_accountant_ids'),
+            ],
+            'file_uploader_accountant_ids.*' => ['required', 'uuid', 'distinct', 'exists:users,id', $this->accountantUserRule()],
 
             'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
 
@@ -181,6 +193,7 @@ class UpdateProjectRequest extends FormRequest
 
                 $this->validateGeneratedProjectCode($validator, $project, $next);
                 $this->validateClientSectorVersion($validator, $project, $next);
+                $this->validateFileUploaderSubsets($validator, $project, $data);
             },
         ];
     }
@@ -198,7 +211,7 @@ class UpdateProjectRequest extends FormRequest
      * *render*, not its state. A non-admin PM saving the form they can see
      * (e.g. renaming their own project) would otherwise 422 on the mere
      * presence of `manager_ids` / `project_manager_id` / `accountant_id`
-     * even though the submitted value is byte-for-byte what's already
+     * / `accountant_ids` even though the submitted value is byte-for-byte what's already
      * persisted. So: submitting the field is fine as long as it matches
      * the current row; only an actual modification is rejected. A literal
      * admin is exempt entirely, same as before.
@@ -220,11 +233,11 @@ class UpdateProjectRequest extends FormRequest
 
     /**
      * Whether `$value` (the submitted value for `$field`) matches what is
-     * currently persisted on the route-bound project. `manager_ids` is
-     * compared as a set (order-insensitive) against the project's current
-     * managers; everything else is a scalar compare with type-aware
-     * normalisation so JSON string/number/null quirks don't produce a
-     * false "changed" positive.
+     * currently persisted on the route-bound project. `manager_ids` /
+     * `accountant_ids` are compared as a set (order-insensitive) against
+     * the project's current pivot membership; everything else is a scalar
+     * compare with type-aware normalisation so JSON string/number/null
+     * quirks don't produce a false "changed" positive.
      */
     private function adminOnlyFieldUnchanged(string $field, mixed $value): bool
     {
@@ -249,6 +262,37 @@ class UpdateProjectRequest extends FormRequest
                 ->all();
 
             return $current === $submitted;
+        }
+
+        if ($field === 'accountant_ids') {
+            $current = $project->accountants()
+                ->allRelatedIds()
+                ->map(fn ($id) => (string) $id)
+                ->sort()
+                ->values()
+                ->all();
+
+            $submitted = collect(is_array($value) ? $value : [])
+                ->map(fn ($id) => (string) $id)
+                ->sort()
+                ->values()
+                ->all();
+
+            return $current === $submitted;
+        }
+
+        if ($field === 'file_uploader_manager_ids') {
+            return $this->uploaderIdsUnchanged(
+                $project->managers()->where('project_manager.can_add_files', true)->pluck('employees.id')->all(),
+                $value,
+            );
+        }
+
+        if ($field === 'file_uploader_accountant_ids') {
+            return $this->uploaderIdsUnchanged(
+                $project->accountants()->where('project_accountant.can_add_files', true)->pluck('users.id')->all(),
+                $value,
+            );
         }
 
         $current = $project->getAttribute($field);
@@ -286,6 +330,19 @@ class UpdateProjectRequest extends FormRequest
 
             if ($employee->status?->value !== 'active' || $employee->user->suspended_at !== null) {
                 $fail('Inactive managers cannot be assigned to a project.');
+            }
+        };
+    }
+
+    private function accountantUserRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            $target = User::find($value);
+            if (! $target || $target->role !== 'accountant') {
+                $fail('The selected user must have the accountant role.');
             }
         };
     }
@@ -338,6 +395,58 @@ class UpdateProjectRequest extends FormRequest
 
         if (Project::query()->whereKeyNot($project->id)->where('code', $code)->exists()) {
             $validator->errors()->add('code', 'This project code is already in use.');
+        }
+    }
+
+    /**
+     * @param  array<int, mixed>  $current
+     */
+    private function uploaderIdsUnchanged(array $current, mixed $value): bool
+    {
+        $currentNormalized = collect($current)
+            ->map(fn ($id) => (string) $id)
+            ->sort()
+            ->values()
+            ->all();
+
+        $submitted = collect(is_array($value) ? $value : [])
+            ->map(fn ($id) => (string) $id)
+            ->sort()
+            ->values()
+            ->all();
+
+        return $currentNormalized === $submitted;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function validateFileUploaderSubsets(Validator $validator, Project $project, array $data): void
+    {
+        $managerIds = array_key_exists('manager_ids', $data)
+            ? array_map('strval', $data['manager_ids'] ?? [])
+            : $project->managers()->pluck('employees.id')->map(fn ($id) => (string) $id)->all();
+
+        foreach ($data['file_uploader_manager_ids'] ?? [] as $index => $id) {
+            if (! in_array((string) $id, $managerIds, true)) {
+                $validator->errors()->add(
+                    "file_uploader_manager_ids.{$index}",
+                    'Each file uploader manager must be one of the selected project managers.',
+                );
+            }
+        }
+
+        $accountantIds = array_key_exists('accountant_ids', $data)
+            ? array_map('strval', $data['accountant_ids'] ?? [])
+            : $project->accountants()->pluck('users.id')->map(fn ($id) => (string) $id)->all();
+
+        foreach ($data['file_uploader_accountant_ids'] ?? [] as $index => $id) {
+            if (! in_array((string) $id, $accountantIds, true)) {
+                $validator->errors()->add(
+                    "file_uploader_accountant_ids.{$index}",
+                    'Each file uploader accountant must be one of the selected accountants.',
+                );
+            }
         }
     }
 }

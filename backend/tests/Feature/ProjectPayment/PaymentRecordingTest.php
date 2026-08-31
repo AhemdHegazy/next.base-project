@@ -105,6 +105,19 @@ class PaymentRecordingTest extends TestCase
         $response->assertStatus(201);
     }
 
+    public function test_second_assigned_accountant_can_record_payment(): void
+    {
+        $this->project->accountants()->syncWithoutDetaching([$this->otherAccountant->id]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->otherAccountant)])
+            ->postJson("/api/v1/projects/{$this->project->id}/payments", [
+                'amount_piasters' => 100_000_00,
+                'paid_on' => today()->toDateString(),
+            ]);
+
+        $response->assertStatus(201);
+    }
+
     public function test_non_assigned_accountant_cannot_record_payment(): void
     {
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->otherAccountant)])

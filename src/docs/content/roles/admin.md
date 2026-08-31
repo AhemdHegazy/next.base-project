@@ -25,11 +25,14 @@ roles: [admin]
 - **المهام**: متابعة كل المهام عبر المشاريع. → [إدارة المهام](../features/tasks.md)
 - **الرواتب**: توليد الفترات الشهرية، الاعتماد، وتعليم المدفوع. → [الرواتب](../features/payroll.md)
 - **التقارير**: تقارير تتبع الوقت والفوترة على مستوى الشركة. → [التقارير](../features/reports.md)
-- **الإعدادات**: تشغيل/إيقاف الموديولات وقواعد العمل. → [الإعدادات](../features/admin-settings.md)
+- **الإعدادات**: تشغيل/إيقاف الموديولات وقواعد العمل، ومن **Settings → Access** (للأدمن الأساسي)
+  تحديد مين يفتح الرواتب والمراجعة والتقارير. → [الإعدادات](../features/admin-settings.md)
 
 ## نصائح
 
 - استخدم **Settings → Modules** لإخفاء أي موديول لسه مش جاهز للاستخدام — من غير ما تفقد بيانات.
+- بعد الترقية، افتح **Settings → Access** ومنح الناس قبل ما يسجّلوا — غير كده الأدمن الأساسي بس
+  هيشوف الرواتب ومراجعة التايم شيت والتقارير ودليل الموظفين.
 - **Work Rules** بتتحكم في حساب الأوفر تايم؛ ظبّطها قبل أول تشغيل رواتب.
 
 <!-- LANG:EN -->
@@ -49,9 +52,12 @@ The admin (owner / HR) has full access to every module and record. You sign in a
 - **Tasks**: track all tasks across projects. → [Task Management](../features/tasks.md)
 - **Payroll**: generate monthly periods, approve, mark paid. → [Payroll](../features/payroll.md)
 - **Reports**: company‑wide time‑tracking and invoicing reports. → [Reports](../features/reports.md)
-- **Settings**: module on/off and work rules. → [Settings](../features/admin-settings.md)
+- **Settings**: module on/off and work rules, and **Settings → Access** (primary admin only) to
+  choose who can open payroll, review, and reports. → [Settings](../features/admin-settings.md)
 
 ## Tips
 
 - Use **Settings → Modules** to hide any module that isn't ready for use — without losing data.
+- After deploy, open **Settings → Access** and grant people before they sign in — otherwise only the
+  primary admin sees payroll, timesheet review, reports, and the employee directory.
 - **Work Rules** drive overtime maths; set them before your first payroll run.

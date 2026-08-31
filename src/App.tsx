@@ -40,6 +40,7 @@ import AdminNewUser from "./pages/admin/NewUser";
 import AdminUsersPage from "./pages/admin/AdminUsers";
 import NewAdminUser from "./pages/admin/NewAdminUser";
 import ModulesSettingsPage from "./pages/admin/settings/Modules";
+import AccessSettingsPage from "./pages/admin/settings/Access";
 import WorkRulesSettingsPage, { AccountantWorkRulesPage } from "./pages/admin/settings/WorkRules";
 import CurrenciesSettingsPage from "./pages/admin/settings/Currencies";
 import BankAccountsSettingsPage from "./pages/admin/settings/BankAccounts";
@@ -66,7 +67,7 @@ import MonthlySummaryPage from "./pages/admin/timesheets/MonthlySummary";
 
 // Reporting module
 import TimeTrackingReportPage from "./pages/admin/reports/TimeTrackingReport";
-import InvoicingReportPage from "./pages/admin/reports/InvoicingReport";
+import InvoicingReportPage, { AccountantInvoicingReportPage } from "./pages/admin/reports/InvoicingReport";
 
 // Phase 8 — Tasks
 import TasksPage, { UserTasksPage } from "./pages/admin/tasks/index";
@@ -94,6 +95,7 @@ import PayrollBreakdownPage from "./pages/admin/payroll/PayrollBreakdownView";
 import { AdminRouteGuard } from "@/components/admin/AdminRouteGuard";
 import { AccountantRouteGuard } from "@/components/AccountantRouteGuard";
 import { FeatureRoute } from "@/components/common/FeatureRoute";
+import { PermissionRoute } from "@/components/common/PermissionRoute";
 
 // Accountant shell
 import AccountantDashboard from "./pages/accountant/Dashboard";
@@ -170,7 +172,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin', 'manager']}>
                   <FeatureRoute flag="employees">
-                    <EmployeesListPage />
+                    <PermissionRoute permission="employees.view" skipRoles={['manager']}>
+                      <EmployeesListPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -183,7 +187,9 @@ const App = () => (
                 // scope a not-yet-created record against). Admin-only.
                 <AdminRouteGuard allowedRoles={['admin']}>
                   <FeatureRoute flag="employees">
-                    <EmployeeFormPage />
+                    <PermissionRoute permission="employees.view">
+                      <EmployeeFormPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -193,7 +199,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin', 'manager']}>
                   <FeatureRoute flag="employees">
-                    <EmployeeDetailPage />
+                    <PermissionRoute permission="employees.view" skipRoles={['manager']}>
+                      <EmployeeDetailPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -203,7 +211,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin', 'manager']}>
                   <FeatureRoute flag="employees">
-                    <EmployeeFormPage />
+                    <PermissionRoute permission="employees.view" skipRoles={['manager']}>
+                      <EmployeeFormPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -387,6 +397,10 @@ const App = () => (
               path="/admin/settings/modules"
               element={<AdminRouteGuard><ModulesSettingsPage /></AdminRouteGuard>}
             />
+            <Route
+              path="/admin/settings/access"
+              element={<AdminRouteGuard><AccessSettingsPage /></AdminRouteGuard>}
+            />
 
             {/* Admin → Settings → Work Rules (hours/day, days/month, OT multiplier) */}
             <Route
@@ -491,7 +505,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin', 'manager']}>
                   <FeatureRoute flag="time_tracking">
-                    <AdminTimesheetsListPage />
+                    <PermissionRoute permission="timesheets.view">
+                      <AdminTimesheetsListPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -504,7 +520,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin', 'manager']}>
                   <FeatureRoute flag="time_tracking">
-                    <AdminTimesheetGridPage />
+                    <PermissionRoute permission="timesheets.view">
+                      <AdminTimesheetGridPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -519,7 +537,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin', 'manager']}>
                   <FeatureRoute flag="reports">
-                    <MonthlySummaryPage />
+                    <PermissionRoute permission="monthly_summary.view">
+                      <MonthlySummaryPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -535,7 +555,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin', 'manager']}>
                   <FeatureRoute flag="reports">
-                    <TimeTrackingReportPage />
+                    <PermissionRoute permission="time_tracking_reporting.view">
+                      <TimeTrackingReportPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -543,9 +565,14 @@ const App = () => (
             <Route
               path="/admin/reports/invoicing"
               element={
+                // Accountants still pass this guard so old bookmarks
+                // redirect to /accountant/reports/invoicing (see
+                // InvoicingReportPage). Admins stay here with AdminLayout.
                 <AdminRouteGuard allowedRoles={['admin', 'accountant']}>
                   <FeatureRoute flag="reports">
-                    <InvoicingReportPage />
+                    <PermissionRoute permission="invoicing_reporting.view">
+                      <InvoicingReportPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -735,7 +762,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin']}>
                   <FeatureRoute flag="payroll">
-                    <PayrollPeriodsListPage />
+                    <PermissionRoute permission="payroll.view">
+                      <PayrollPeriodsListPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -745,7 +774,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin']}>
                   <FeatureRoute flag="payroll">
-                    <PayrollPeriodDetailPage />
+                    <PermissionRoute permission="payroll.view">
+                      <PayrollPeriodDetailPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -755,7 +786,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin']}>
                   <FeatureRoute flag="payroll">
-                    <SalarySlipDetailPage />
+                    <PermissionRoute permission="payroll.view">
+                      <SalarySlipDetailPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -765,7 +798,9 @@ const App = () => (
               element={
                 <AdminRouteGuard allowedRoles={['admin']}>
                   <FeatureRoute flag="payroll">
-                    <PayrollBreakdownPage />
+                    <PermissionRoute permission="payroll.view">
+                      <PayrollBreakdownPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AdminRouteGuard>
               }
@@ -897,7 +932,11 @@ const App = () => (
               path="/manager/timesheets"
               element={
                 <AdminRouteGuard allowedRoles={['manager']}>
-                  <FeatureRoute flag="time_tracking"><AdminTimesheetsListPage /></FeatureRoute>
+                  <FeatureRoute flag="time_tracking">
+                    <PermissionRoute permission="timesheets.view">
+                      <AdminTimesheetsListPage />
+                    </PermissionRoute>
+                  </FeatureRoute>
                 </AdminRouteGuard>
               }
             />
@@ -905,7 +944,11 @@ const App = () => (
               path="/manager/timesheets/:id/edit"
               element={
                 <AdminRouteGuard allowedRoles={['manager']}>
-                  <FeatureRoute flag="time_tracking"><AdminTimesheetGridPage /></FeatureRoute>
+                  <FeatureRoute flag="time_tracking">
+                    <PermissionRoute permission="timesheets.view">
+                      <AdminTimesheetGridPage />
+                    </PermissionRoute>
+                  </FeatureRoute>
                 </AdminRouteGuard>
               }
             />
@@ -913,7 +956,11 @@ const App = () => (
               path="/manager/timesheets/summary"
               element={
                 <AdminRouteGuard allowedRoles={['manager']}>
-                  <FeatureRoute flag="reports"><MonthlySummaryPage /></FeatureRoute>
+                  <FeatureRoute flag="reports">
+                    <PermissionRoute permission="monthly_summary.view">
+                      <MonthlySummaryPage />
+                    </PermissionRoute>
+                  </FeatureRoute>
                 </AdminRouteGuard>
               }
             />
@@ -937,7 +984,11 @@ const App = () => (
               path="/manager/reports/time-tracking"
               element={
                 <AdminRouteGuard allowedRoles={['manager']}>
-                  <FeatureRoute flag="reports"><TimeTrackingReportPage /></FeatureRoute>
+                  <FeatureRoute flag="reports">
+                    <PermissionRoute permission="time_tracking_reporting.view">
+                      <TimeTrackingReportPage />
+                    </PermissionRoute>
+                  </FeatureRoute>
                 </AdminRouteGuard>
               }
             />
@@ -1026,14 +1077,40 @@ const App = () => (
               }
             />
 
-            {/* Accountant payroll — read-only, project-scoped (FEAT-010).
-                Reuses the admin payroll pages via usePayrollArea. */}
+            <Route
+              path="/accountant/employees"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="employees">
+                    <PermissionRoute permission="employees.view">
+                      <EmployeesListPage />
+                    </PermissionRoute>
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+            <Route
+              path="/accountant/employees/:id"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="employees">
+                    <PermissionRoute permission="employees.view">
+                      <EmployeeDetailPage />
+                    </PermissionRoute>
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+
+            {/* Accountant payroll — project-scoped. Generate is grant-gated. */}
             <Route
               path="/accountant/payroll"
               element={
                 <AccountantRouteGuard>
                   <FeatureRoute flag="payroll">
-                    <PayrollPeriodsListPage />
+                    <PermissionRoute permission="payroll.view">
+                      <PayrollPeriodsListPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AccountantRouteGuard>
               }
@@ -1043,7 +1120,9 @@ const App = () => (
               element={
                 <AccountantRouteGuard>
                   <FeatureRoute flag="payroll">
-                    <PayrollPeriodDetailPage />
+                    <PermissionRoute permission="payroll.view">
+                      <PayrollPeriodDetailPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AccountantRouteGuard>
               }
@@ -1053,7 +1132,9 @@ const App = () => (
               element={
                 <AccountantRouteGuard>
                   <FeatureRoute flag="payroll">
-                    <SalarySlipDetailPage />
+                    <PermissionRoute permission="payroll.view">
+                      <SalarySlipDetailPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AccountantRouteGuard>
               }
@@ -1063,7 +1144,9 @@ const App = () => (
               element={
                 <AccountantRouteGuard>
                   <FeatureRoute flag="payroll">
-                    <PayrollBreakdownPage />
+                    <PermissionRoute permission="payroll.view">
+                      <PayrollBreakdownPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AccountantRouteGuard>
               }
@@ -1075,6 +1158,18 @@ const App = () => (
                 <AccountantRouteGuard>
                   <FeatureRoute flag="time_tracking">
                     <AccountantWorkRulesPage />
+                  </FeatureRoute>
+                </AccountantRouteGuard>
+              }
+            />
+            <Route
+              path="/accountant/reports/invoicing"
+              element={
+                <AccountantRouteGuard>
+                  <FeatureRoute flag="reports">
+                    <PermissionRoute permission="invoicing_reporting.view">
+                      <AccountantInvoicingReportPage />
+                    </PermissionRoute>
                   </FeatureRoute>
                 </AccountantRouteGuard>
               }

@@ -2,11 +2,11 @@
  * Accountant projects list (FEAT-009).
  *
  * Read-only list of the projects assigned to the logged-in accountant. The
- * backend already force-narrows GET /projects to `accountant_id = caller`
- * (ProjectController::index), so this calls useProjectsList with no extra
- * scope param. No create/edit/delete actions — accountants have no
- * project-mutation rights (ProjectPolicy). Rows link to the finance-only
- * detail page.
+ * backend already force-narrows GET /projects to the `project_accountant`
+ * pivot for the caller (`ProjectController::index`), so this calls
+ * useProjectsList with no extra scope param. No create/edit/delete
+ * actions — accountants have no project-mutation rights (ProjectPolicy).
+ * Rows link to the finance-only detail page.
  *
  * Pagination is mandatory (CLAUDE.md) — uses the shared DataTablePagination.
  */

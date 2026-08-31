@@ -61,6 +61,8 @@ export interface User {
   email: string;
   name?: string;
   role?: 'user' | 'manager' | 'admin' | 'accountant';
+  is_primary?: boolean;
+  permissions?: string[];
   phone?: string | null;
   avatar_url?: string | null;
   /**

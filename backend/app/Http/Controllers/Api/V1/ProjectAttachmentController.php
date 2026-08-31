@@ -6,14 +6,18 @@ use App\Enums\ProjectAttachmentType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ProjectAttachment\RequestAttachmentDeletionRequest;
 use App\Http\Requests\ProjectAttachment\StoreProjectAttachmentRequest;
+use App\Http\Requests\ProjectAttachment\UpdateAttachmentViewersRequest;
 use App\Http\Resources\ProjectAttachmentResource;
 use App\Models\Project;
 use App\Models\ProjectAttachment;
 use App\Services\ProjectAttachmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Tymon\JWTAuth\Exceptions\JWTException;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
  * Project attachments — upload, list, download, delete.
@@ -36,7 +40,7 @@ class ProjectAttachmentController extends Controller
         $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
         $filters = $request->only(['file_type']);
 
-        $paginator = $this->attachments->list($project, $filters, $perPage);
+        $paginator = $this->attachments->list($project, $filters, $perPage, $request->user());
 
         return $this->paginated($paginator, ProjectAttachmentResource::class);
     }
@@ -45,18 +49,33 @@ class ProjectAttachmentController extends Controller
     {
         $this->authorize('create', [ProjectAttachment::class, $project]);
 
+        $validated = $request->validated();
         $file = $request->file('file');
-        $fileType = ProjectAttachmentType::from($request->validated('file_type'));
+        if (! $file instanceof \Illuminate\Http\UploadedFile) {
+            return $this->error(
+                code: 'VALIDATION_FAILED',
+                message: 'A file is required.',
+                status: 422
+            );
+        }
+
+        $user = $request->user();
+        if ($user === null) {
+            abort(401);
+        }
+
+        $fileType = ProjectAttachmentType::from($validated['file_type']);
 
         $attachment = $this->attachments->upload(
             $project,
             $file,
             $fileType,
-            $request->user()
+            $user,
+            $validated['visible_to_user_ids'] ?? [],
         );
 
         return $this->created(
-            data: new ProjectAttachmentResource($attachment->load('uploadedBy')),
+            data: new ProjectAttachmentResource($attachment->load(['uploadedBy', 'viewers'])),
             message: 'File uploaded successfully.',
         );
     }
@@ -74,14 +93,53 @@ class ProjectAttachmentController extends Controller
         }
 
         return $this->success(
-            data: new ProjectAttachmentResource($attachment->load('uploadedBy')),
+            data: new ProjectAttachmentResource($attachment->load(['uploadedBy', 'viewers'])),
         );
     }
 
-    public function download(Project $project, ProjectAttachment $attachment): BinaryFileResponse
+    public function update(
+        UpdateAttachmentViewersRequest $request,
+        Project $project,
+        ProjectAttachment $attachment,
+    ): JsonResponse {
+        $this->authorize('update', $attachment);
+
+        if ($attachment->project_id !== $project->id) {
+            return $this->error(
+                code: 'NOT_FOUND',
+                message: 'Attachment not found for this project.',
+                status: 404
+            );
+        }
+
+        $updated = $this->attachments->updateViewers(
+            $attachment,
+            $request->validated('visible_to_user_ids') ?? [],
+        );
+
+        return $this->success(
+            data: new ProjectAttachmentResource($updated->load(['uploadedBy', 'viewers'])),
+            message: 'Visibility updated.',
+        );
+    }
+
+    public function download(Request $request, Project $project, ProjectAttachment $attachment): BinaryFileResponse
     {
         if ($attachment->project_id !== $project->id) {
             abort(404, 'Attachment not found for this project.');
+        }
+
+        $user = $request->user();
+        if ($user === null) {
+            try {
+                $user = JWTAuth::parseToken()->authenticate() ?: null;
+            } catch (JWTException) {
+                $user = null;
+            }
+        }
+
+        if ($user !== null && Gate::forUser($user)->denies('view', $attachment)) {
+            abort(403, 'This action is unauthorized.');
         }
 
         if (! Storage::disk('local')->exists($attachment->file_path)) {

@@ -25,6 +25,24 @@ class User extends Authenticatable implements JWTSubject
                 $user->id = (string) Str::uuid();
             }
         });
+
+        // The first admin in an empty database (fresh migrate, tests)
+        // becomes primary so they can open Settings → Access. Production
+        // migrate already stamps the oldest existing admin.
+        static::created(function (User $user): void {
+            if ($user->role !== 'admin' || $user->is_primary) {
+                return;
+            }
+
+            $already = static::query()
+                ->where('is_primary', true)
+                ->where('id', '!=', $user->id)
+                ->exists();
+
+            if (! $already) {
+                $user->forceFill(['is_primary' => true])->saveQuietly();
+            }
+        });
     }
 
     /**
@@ -75,6 +93,8 @@ class User extends Authenticatable implements JWTSubject
         'remember_token',
         // Soft-delete-aware unique index helper (generated column).
         'email_for_unique',
+        // At-most-one-primary unique index helper (generated column).
+        'primary_slot',
     ];
 
     /**
@@ -92,6 +112,7 @@ class User extends Authenticatable implements JWTSubject
                 'suspended_at' => 'datetime',
                 'otp_expires_at' => 'datetime',
                 'otp_verified_at' => 'datetime',
+                'is_primary' => 'boolean',
             ];
         }
 
@@ -197,6 +218,16 @@ class User extends Authenticatable implements JWTSubject
     public function employee()
     {
         return $this->hasOne(Employee::class);
+    }
+
+    public function accessGrants()
+    {
+        return $this->hasMany(AccessGrant::class);
+    }
+
+    public function isPrimary(): bool
+    {
+        return (bool) $this->is_primary && $this->isAdmin();
     }
 
     /**

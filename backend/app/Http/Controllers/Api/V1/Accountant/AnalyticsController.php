@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
  *
  * Thin by design: it hands the authenticated user to
  * {@see AccountantAnalyticsService}, which scopes every figure to the
- * projects that user manages (`projects.accountant_id`). The route is
+ * projects that user manages (the `project_accountant` pivot). The route is
  * gated by `role:admin,accountant` — admins are allowed so the endpoint
  * can be exercised in tests, but they only ever see projects where THEY
  * are the assigned accountant (usually none), so it never leaks.

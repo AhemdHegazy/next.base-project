@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Payroll;
 
+use App\Enums\AccessPermission;
+use App\Services\AccessService;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -19,7 +21,11 @@ class EmployeeSalaryPreviewRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin') ?? false;
+        $user = $this->user();
+
+        return $user
+            ? app(AccessService::class)->can($user, AccessPermission::PayrollViewEmployee)
+            : false;
     }
 
     /**

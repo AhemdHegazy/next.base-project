@@ -63,6 +63,11 @@ class DemoProjectsSeeder extends Seeder
                 );
 
                 $this->assignEmployees($project, $spec['assignments']);
+
+                $accountantUserId = ($spec['accountant'] === 'accountant' ? $accountant : $admin)?->id;
+                if ($accountantUserId) {
+                    $project->accountants()->syncWithoutDetaching([$accountantUserId]);
+                }
             }
         });
     }

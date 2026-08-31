@@ -57,7 +57,7 @@ class ProjectPolicy
         // they're user-only. Falling through would deny them access to
         // every project they're actually assigned to.
         if ($user->isAccountant()) {
-            return $project->accountant_id === $user->id;
+            return $project->hasAccountantUser($user->id);
         }
 
         $employeeId = $user->employee?->id;
@@ -140,7 +140,7 @@ class ProjectPolicy
         }
 
         if ($user->isAccountant()) {
-            return $project->accountant_id === $user->id;
+            return $project->hasAccountantUser($user->id);
         }
 
         return false;

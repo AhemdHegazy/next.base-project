@@ -52,6 +52,33 @@ export function useDeleteAttachment() {
   });
 }
 
+export function useUpdateAttachmentViewers() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      projectId,
+      attachmentId,
+      visibleToUserIds,
+    }: {
+      projectId: string;
+      attachmentId: string;
+      visibleToUserIds: string[];
+    }) => projectAttachmentsGateway.updateViewers(projectId, attachmentId, visibleToUserIds),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: [QUERY_KEY, variables.projectId] });
+      toast({ title: 'Visibility updated' });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Could not update visibility',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+}
+
 export function useRequestDeletion() {
   const queryClient = useQueryClient();
 

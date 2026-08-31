@@ -768,12 +768,17 @@ class InvoicingReportTest extends TestCase
 
     private function makeUser(string $role): User
     {
-        return User::create([
+        $user = User::create([
             'name' => ucfirst($role).' User',
             'email' => $role.'-'.uniqid().'@example.com',
             'password' => Hash::make('password'),
             'role' => $role,
         ]);
+        if ($role === 'accountant') {
+            $this->grantAccess($user, \App\Enums\AccessPermission::InvoicingReportingView);
+        }
+
+        return $user;
     }
 
     private function approvedTimesheet(Employee $employee, string $weekStart, array $entries): Timesheet

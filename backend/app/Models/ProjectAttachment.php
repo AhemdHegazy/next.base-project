@@ -6,6 +6,7 @@ use App\Enums\ProjectAttachmentType;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
@@ -68,6 +69,27 @@ class ProjectAttachment extends Model
     public function uploadedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by_user_id');
+    }
+
+    /**
+     * Named people (managers / accountants on the project) who may see
+     * this file. Admin and the uploader always can, even if absent here.
+     */
+    public function viewers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_attachment_viewers', 'attachment_id', 'user_id')
+            ->withTimestamps();
+    }
+
+    public function hasViewer(string $userId): bool
+    {
+        if ($this->relationLoaded('viewers')) {
+            return $this->viewers->contains(
+                fn (User $viewer): bool => $viewer->id === $userId,
+            );
+        }
+
+        return $this->viewers()->where('users.id', $userId)->exists();
     }
 
     public function deletionRequest(): HasOne

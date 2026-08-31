@@ -44,7 +44,7 @@ cost** و**exceeding contract cost**.
 
 - **الأدمن**: كل التقارير على مستوى الشركة.
 - **المدير**: تقرير تتبع الوقت في نطاق فريقه ومشاريعه.
-- **المحاسب**: تقارير الفوترة (Invoicing Reporting).
+- **المحاسب**: تقارير الفوترة من **`/accountant/reports/invoicing`** (نفس الشاشة للأدمن على `/admin/reports/invoicing`).
 
 <!-- LANG:EN -->
 
@@ -83,4 +83,4 @@ remaining**, **Drafts**, and **Total invoicing** — in the chosen currency (EGP
 
 - **Admin**: all reports, company‑wide.
 - **Manager**: time‑tracking report scoped to their team and projects.
-- **Accountant**: invoicing reports (Invoicing Reporting).
+- **Accountant**: invoicing reports at **`/accountant/reports/invoicing`** (admins use `/admin/reports/invoicing`).

@@ -349,6 +349,86 @@ class ProjectUpdateTest extends TestCase
         $this->assertSame($original->id, $project->refresh()->accountant_id);
     }
 
+    public function test_manager_cannot_reassign_accountant_ids(): void
+    {
+        $managerUser = User::create([
+            'name' => 'Manager ids',
+            'email' => 'pm-acc-ids@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'manager',
+        ]);
+        $managerEmployee = \App\Models\Employee::factory()->create([
+            'user_id' => $managerUser->id,
+        ]);
+
+        $original = User::create([
+            'name' => 'Accountant keep',
+            'email' => 'acc-keep@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $replacement = User::create([
+            'name' => 'Accountant swap',
+            'email' => 'acc-swap@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $project = $this->project([
+            'project_manager_id' => $managerEmployee->id,
+            'accountant_id' => $original->id,
+        ]);
+        $project->managers()->sync([$managerEmployee->id]);
+        $project->accountants()->sync([$original->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($managerUser)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'accountant_ids' => [$replacement->id],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('accountant_ids');
+
+        $this->assertEquals([$original->id], $project->refresh()->accountants()->pluck('users.id')->all());
+    }
+
+    public function test_admin_can_add_and_remove_accountants(): void
+    {
+        $one = User::create([
+            'name' => 'Acc one',
+            'email' => 'acc-one@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $two = User::create([
+            'name' => 'Acc two',
+            'email' => 'acc-two@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $three = User::create([
+            'name' => 'Acc three',
+            'email' => 'acc-three@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $project = $this->project(['accountant_id' => $one->id]);
+        $project->accountants()->sync([$one->id, $two->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'accountant_ids' => [$two->id, $three->id],
+            ])
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data.accountants')
+            ->assertJsonPath('data.accountant_id', $two->id);
+
+        $this->assertEqualsCanonicalizing(
+            [$two->id, $three->id],
+            $project->refresh()->accountants()->pluck('users.id')->all(),
+        );
+    }
+
     public function test_admin_can_add_and_remove_project_managers(): void
     {
         $managerOne = $this->managerEmployee('pm1@regd.test');
@@ -433,7 +513,7 @@ class ProjectUpdateTest extends TestCase
     /**
      * The real edit form (`formValuesToUpdatePayload` in
      * `projectFormSchema.ts`) always sends `manager_ids`,
-     * `project_manager_id`, and `accountant_id` — populated from the
+     * `project_manager_id`, `accountant_ids`, and `accountant_id` — populated from the
      * loaded project — regardless of the actor's role; the admin-only
      * gating on those fields lives in the form's *render*, not its state.
      * A PM saving their own project (e.g. renaming it) must not 422 on the
@@ -462,6 +542,7 @@ class ProjectUpdateTest extends TestCase
             'project_status_id' => $status->id,
         ]);
         $project->managers()->sync([$manager->id]);
+        $project->accountants()->sync([$accountant->id]);
 
         // Mirrors formValuesToUpdatePayload: every field the form knows
         // about is present, admin-only fields carry back exactly what's
@@ -478,6 +559,7 @@ class ProjectUpdateTest extends TestCase
                 'country_id' => null,
                 'manager_ids' => [$manager->id],
                 'project_manager_id' => $manager->id,
+                'accountant_ids' => [$accountant->id],
                 'accountant_id' => $accountant->id,
                 'description' => null,
                 'address' => null,
@@ -498,7 +580,62 @@ class ProjectUpdateTest extends TestCase
         $project->refresh();
         $this->assertSame('Renamed by the PM', $project->name);
         $this->assertSame($accountant->id, $project->accountant_id);
+        $this->assertEquals([$accountant->id], $project->accountants()->pluck('users.id')->all());
         $this->assertEquals([$manager->id], $project->managers()->pluck('employees.id')->all());
+    }
+
+    public function test_manager_cannot_change_file_uploader_lists(): void
+    {
+        $managerUser = User::create([
+            'name' => 'PM uploaders',
+            'email' => 'pm-uploaders@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'manager',
+        ]);
+        $managerEmployee = \App\Models\Employee::factory()->create([
+            'user_id' => $managerUser->id,
+        ]);
+
+        $project = $this->project(['project_manager_id' => $managerEmployee->id]);
+        $project->managers()->sync([$managerEmployee->id => ['can_add_files' => true]]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($managerUser)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'file_uploader_manager_ids' => [],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('file_uploader_manager_ids');
+
+        $this->assertTrue((bool) $project->managers()->first()?->pivot->can_add_files);
+    }
+
+    public function test_admin_can_restrict_file_uploaders_on_update(): void
+    {
+        $manager = $this->managerEmployee('pm-restrict@regd.test');
+        $accountant = User::create([
+            'name' => 'Acc restrict',
+            'email' => 'acc-restrict@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $project = $this->project([
+            'project_manager_id' => $manager->id,
+            'accountant_id' => $accountant->id,
+        ]);
+        $project->managers()->sync([$manager->id => ['can_add_files' => true]]);
+        $project->accountants()->sync([$accountant->id => ['can_add_files' => true]]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'manager_ids' => [$manager->id],
+                'accountant_ids' => [$accountant->id],
+                'file_uploader_manager_ids' => [],
+                'file_uploader_accountant_ids' => [$accountant->id],
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.managers.0.can_add_files', false)
+            ->assertJsonPath('data.accountants.0.can_add_files', true);
     }
 
     private function managerEmployee(string $email): \App\Models\Employee

@@ -30,6 +30,7 @@ import { useWorkRules } from '@/hooks/useWorkRules';
 import { useEmployeesList } from '@/hooks/useEmployees';
 import { useProjectsList } from '@/hooks/useProjects';
 import { useClientsList } from '@/hooks/useClients';
+import { usePermission } from '@/hooks/usePermission';
 
 interface Props {
   open: boolean;
@@ -50,6 +51,7 @@ function computeCalendarMonth(reference = new Date()) {
 
 export function GeneratePayrollDialog({ open, onOpenChange }: Props) {
   const { data: workRules } = useWorkRules();
+  const canCreateFull = usePermission('payroll.create');
 
   const defaultDates = useMemo(() => computeCalendarMonth(), []);
 
@@ -122,6 +124,9 @@ export function GeneratePayrollDialog({ open, onOpenChange }: Props) {
   const generateMutation = useGeneratePayroll();
 
   function handleGenerate() {
+    if (!canCreateFull && employeeIds.length === 0) {
+      return;
+    }
     generateMutation.mutate(
       { period_start: periodStart, period_end: periodEnd, ...filters },
       { onSuccess: () => onOpenChange(false) },
@@ -195,7 +200,12 @@ export function GeneratePayrollDialog({ open, onOpenChange }: Props) {
         {/* Optional scoping filters */}
         <div className="space-y-2">
           <p className="text-sm font-medium text-foreground">
-            Scope <span className="font-normal text-muted-foreground">(optional — leave empty for everyone)</span>
+            Scope{' '}
+            <span className="font-normal text-muted-foreground">
+              {canCreateFull
+                ? '(optional — leave empty for everyone)'
+                : '(select at least one engineer)'}
+            </span>
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
@@ -286,7 +296,13 @@ export function GeneratePayrollDialog({ open, onOpenChange }: Props) {
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             onClick={handleGenerate}
-            disabled={generateMutation.isPending || !periodStart || !periodEnd || !endIsValid}
+            disabled={
+              generateMutation.isPending
+              || !periodStart
+              || !periodEnd
+              || !endIsValid
+              || (!canCreateFull && employeeIds.length === 0)
+            }
           >
             {generateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Generate

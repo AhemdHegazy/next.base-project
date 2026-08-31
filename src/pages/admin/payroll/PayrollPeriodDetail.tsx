@@ -101,7 +101,7 @@ function toPiasters(value: string): number | undefined {
 export default function PayrollPeriodDetail() {
   const { periodId } = useParams<{ periodId: string }>();
   const navigate = useNavigate();
-  const { isAdmin, basePath, Layout } = usePayrollArea();
+  const { canManage, basePath, Layout } = usePayrollArea();
   const [confirmMarkPaid, setConfirmMarkPaid] = useState(false);
 
   // ---- Employees-tab filter state ----
@@ -325,7 +325,7 @@ export default function PayrollPeriodDetail() {
           </div>
           {/* Mutating controls are admin-only (FEAT-010); accountants get a
               read-only, project-scoped view. */}
-          {isAdmin && (
+          {canManage && (
             <div className="flex flex-wrap gap-2">
               {period.status !== 'paid' && (
                 <Button variant="outline" onClick={() => setConfirmMarkPaid(true)}>
@@ -385,7 +385,7 @@ export default function PayrollPeriodDetail() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-base">Salary Slips</CardTitle>
-                {isAdmin && (
+                {canManage && (
                   <Button
                     size="sm"
                     disabled={downloadEmployees.isPending || filteredCount === 0}
@@ -463,7 +463,7 @@ export default function PayrollPeriodDetail() {
                                   >
                                     <Eye className="h-4 w-4" />
                                   </Button>
-                                  {isAdmin && (
+                                  {canManage && (
                                     <Button
                                       variant="ghost"
                                       size="icon"
@@ -476,7 +476,7 @@ export default function PayrollPeriodDetail() {
                                       <Download className="h-4 w-4" />
                                     </Button>
                                   )}
-                                  {isAdmin && slip.status !== 'paid' && (
+                                  {canManage && slip.status !== 'paid' && (
                                     <Button
                                       variant="ghost"
                                       size="sm"
@@ -549,7 +549,7 @@ export default function PayrollPeriodDetail() {
                     <BarChart3 className="me-2 h-4 w-4" />
                     Detailed view
                   </Button>
-                  {isAdmin && (
+                  {canManage && (
                     <Button
                       size="sm"
                       disabled={downloadProjects.isPending || !projectRows?.length}
@@ -654,7 +654,7 @@ export default function PayrollPeriodDetail() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-base">Cost by Client</CardTitle>
-                {isAdmin && (
+                {canManage && (
                   <Button
                     size="sm"
                     disabled={downloadClients.isPending || !clientRows?.length}

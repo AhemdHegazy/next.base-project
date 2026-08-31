@@ -16,7 +16,7 @@ const num = (v: unknown): number => Number(v) || 0;
  * GET /api/v1/accountant/analytics
  *
  * Finance overview scoped server-side to the projects the accountant
- * manages (`projects.accountant_id`). One request feeds every section of
+ * manages (`project_accountant` pivot). One request feeds every section of
  * the dashboard — no per-project finance-summary calls.
  */
 export async function getAccountantAnalytics(): Promise<AccountantAnalytics> {

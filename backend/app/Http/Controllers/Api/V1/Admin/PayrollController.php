@@ -70,19 +70,43 @@ class PayrollController extends Controller
      */
     public function store(GeneratePayrollRequest $request): JsonResponse
     {
-        $this->authorize('generate', PayrollPeriod::class);
+        $employeeIds = $request->input('employee_ids');
+        $projectIds = $request->input('project_ids');
+        $clientIds = $request->input('client_ids');
+
+        $this->authorize('generateForScope', [PayrollPeriod::class, $employeeIds]);
+
+        $user = $request->user();
+        if ($user?->isAccountant()) {
+            $scopedEmployees = $this->accountantScope->scopedEmployeeIds($user);
+            $scopedProjects = $this->accountantScope->scopedProjectIds($user);
+
+            if (is_array($employeeIds) && $employeeIds !== []) {
+                $employeeIds = array_values(array_intersect($employeeIds, $scopedEmployees));
+            } else {
+                $employeeIds = $scopedEmployees;
+            }
+
+            if (is_array($projectIds) && $projectIds !== []) {
+                $projectIds = array_values(array_intersect($projectIds, $scopedProjects));
+            }
+        }
 
         try {
             $period = $this->payroll->generatePeriod(
                 Carbon::parse($request->input('period_start')),
                 Carbon::parse($request->input('period_end')),
-                $request->user(),
-                $request->input('employee_ids'),
-                $request->input('project_ids'),
-                $request->input('client_ids'),
+                $user,
+                $employeeIds,
+                $projectIds,
+                $clientIds,
             );
         } catch (DomainException $e) {
-            return $this->error('DUPLICATE_PERIOD', $e->getMessage(), status: 409);
+            $code = str_contains(strtolower($e->getMessage()), 'paid')
+                ? 'PERIOD_PAID'
+                : 'DUPLICATE_PERIOD';
+
+            return $this->error($code, $e->getMessage(), status: $code === 'PERIOD_PAID' ? 422 : 409);
         }
 
         return $this->created(new PayrollPeriodResource($period));
@@ -249,13 +273,12 @@ class PayrollController extends Controller
      * Read-only "mini payroll" for one employee over a chosen month or a
      * custom date range — the data behind the employee profile Salary tab
      * (FEAT-003). Computes the same breakdown a real payroll run would but
-     * persists nothing. Admin-only via the `generate` ability so it stays
-     * locked even if the surrounding payroll group later opens read access
-     * to other roles.
+     * persists nothing. Gated by payroll.view_employee.
      */
     public function employeeSalaryPreview(Employee $employee, EmployeeSalaryPreviewRequest $request): JsonResponse
     {
-        $this->authorize('generate', PayrollPeriod::class);
+        $this->authorize('view', $employee);
+        $this->authorize('viewEmployee', PayrollPeriod::class);
 
         $v = $request->validated();
 

@@ -19,7 +19,7 @@ class SendNextPaymentAlerts extends Command
     {
         $today = Carbon::today()->toDateString();
 
-        $projects = Project::with('accountant')
+        $projects = Project::with('accountants')
             ->whereDate('next_payment_date', $today)
             ->whereNull('next_payment_alert_sent_at')
             ->get();
@@ -37,8 +37,10 @@ class SendNextPaymentAlerts extends Command
         foreach ($projects as $project) {
             $recipients = $adminEmails;
 
-            if ($project->accountant?->email) {
-                $recipients[] = $project->accountant->email;
+            foreach ($project->accountants as $accountant) {
+                if ($accountant->email) {
+                    $recipients[] = $accountant->email;
+                }
             }
 
             $recipients = array_unique(array_values(array_filter($recipients)));

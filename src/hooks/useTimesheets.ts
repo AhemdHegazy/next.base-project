@@ -11,6 +11,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCanSeeCompensation } from '@/hooks/usePermission';
 import {
   approveTimesheet,
   bulkSaveEntries,
@@ -171,24 +172,24 @@ export function useMonthlySummary(year: number, month: number) {
  * from firing a request that would 403.
  */
 export function useTimesheetSalary(id: string | undefined) {
-  const { user } = useAuth();
+  const canSee = useCanSeeCompensation();
 
   return useQuery({
     queryKey: id ? timesheetSalaryKey(id) : ['timesheets', 'undefined', 'salary'],
     queryFn: () => getTimesheetSalary(id!),
-    enabled: !!id && user?.role === 'admin',
+    enabled: !!id && canSee,
     staleTime: 30 * 1000,
   });
 }
 
-/** Per-employee monthly salaries — literal admins only, as above. */
+/** Per-employee monthly salaries — payroll.view or employees.view_salary. */
 export function useMonthlySalaries(year: number, month: number) {
-  const { user } = useAuth();
+  const canSee = useCanSeeCompensation();
 
   return useQuery({
     queryKey: ['timesheets', 'summary', year, month, 'salaries'],
     queryFn: () => getMonthlySalaries(year, month),
-    enabled: user?.role === 'admin',
+    enabled: canSee,
     staleTime: 60 * 1000,
   });
 }

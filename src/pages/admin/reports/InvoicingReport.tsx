@@ -1,5 +1,10 @@
 /**
- * Invoicing Reporting (/admin/reports/invoicing).
+ * Invoicing Reporting.
+ *
+ * Admin: `/admin/reports/invoicing` (AdminLayout).
+ * Accountant: `/accountant/reports/invoicing` (AccountantLayout). An
+ * accountant who still hits the admin URL is redirected to the accountant
+ * shell so the sidebar stays populated.
  *
  * Aggregates project contract value, work-in-progress activity, and
  * invoice collection over a date range. Surfaces two risk lists:
@@ -13,7 +18,7 @@
  * Aggregation report — exempt from pagination per CLAUDE.md.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -39,9 +44,11 @@ import {
 import { type DateRange } from 'react-day-picker';
 import { format } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { AccountantLayout } from '@/components/layout/AccountantLayout';
+import { useAuth } from '@/contexts/AuthContext';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -104,6 +111,15 @@ import {
   projectClientId,
   type InvoicingFacet,
 } from '@/utils/invoicingFilterFacets';
+
+type LayoutComponent = ComponentType<{ children: ReactNode; title?: string }>;
+
+const ProjectAreaContext = createContext('/admin/projects');
+
+function useProjectInvoicesHref(uuid: string): string {
+  const base = useContext(ProjectAreaContext);
+  return `${base}/${uuid}?tab=invoices`;
+}
 
 // ----------------------- date range presets ---------------------------
 
@@ -487,7 +503,13 @@ function FilterStamp({
 
 // ----------------------- the page --------------------------------------
 
-export default function InvoicingReportPage() {
+function InvoicingReportPageBase({
+  Layout,
+  projectBase,
+}: {
+  Layout: LayoutComponent;
+  projectBase: string;
+}) {
   // Default to "This month" so the page renders something useful on load.
   const initialPreset = PRESETS[0].resolve();
   const [preset, setPreset] = useState<DatePresetKey>('this_month');
@@ -778,7 +800,8 @@ export default function InvoicingReportPage() {
   const formatMoney = (minor: number | null | undefined) => formatMinorUnits(minor, currency);
 
   return (
-    <AdminLayout title="Invoicing Reporting">
+    <ProjectAreaContext.Provider value={projectBase}>
+    <Layout title="Invoicing Reporting">
       <div className="space-y-6 w-full max-w-full overflow-x-hidden">
         {/* ---------------- Filter bar ---------------- */}
         <Card>
@@ -1082,8 +1105,21 @@ export default function InvoicingReportPage() {
           formatMoney={formatMoney}
         />
       </div>
-    </AdminLayout>
+    </Layout>
+    </ProjectAreaContext.Provider>
   );
+}
+
+export default function InvoicingReportPage() {
+  const { user } = useAuth();
+  if (user?.role === 'accountant') {
+    return <Navigate to="/accountant/reports/invoicing" replace />;
+  }
+  return <InvoicingReportPageBase Layout={AdminLayout} projectBase="/admin/projects" />;
+}
+
+export function AccountantInvoicingReportPage() {
+  return <InvoicingReportPageBase Layout={AccountantLayout} projectBase="/accountant/projects" />;
 }
 
 // ----------------------- helpers ---------------------------------------
@@ -1456,6 +1492,7 @@ function InvoicingDetailsRow({
   const invoice = record.invoice;
   const project = record.project;
   const status = invoice?.status ? STATUS_BADGE[invoice.status] : null;
+  const projectHref = useProjectInvoicesHref(project?.uuid ?? '');
 
   return (
     <TableRow>
@@ -1491,7 +1528,7 @@ function InvoicingDetailsRow({
         <div className="flex justify-end gap-1">
           {project && (
             <Button asChild variant="ghost" size="sm" title="View project">
-              <Link to={`/admin/projects/${project.uuid}?tab=invoices`}>
+              <Link to={projectHref}>
                 <ExternalLink className="h-4 w-4" />
               </Link>
             </Button>
@@ -1525,6 +1562,7 @@ function InvoicingDetailsRow({
 function ProjectIdentity({ record }: { record: InvoicingReportDetailRecord }) {
   const project = record.project;
   const sector = record.sector?.name;
+  const projectHref = useProjectInvoicesHref(project?.uuid ?? '');
 
   if (!project) {
     return <span>—</span>;
@@ -1533,7 +1571,7 @@ function ProjectIdentity({ record }: { record: InvoicingReportDetailRecord }) {
   return (
     <div className="min-w-0">
       <Link
-        to={`/admin/projects/${project.uuid}?tab=invoices`}
+        to={projectHref}
         className="block truncate font-medium text-primary underline-offset-2 hover:underline"
         title={project.name}
       >
@@ -1557,6 +1595,7 @@ function ProjectFinancialDetailsRow({
   highlightColumn?: 'contract' | 'collected' | 'remaining' | 'invoice' | null;
 }) {
   const project = record.project;
+  const projectHref = useProjectInvoicesHref(project?.uuid ?? '');
   const invoiceState = record.invoice_state === 'no_invoices'
     ? { label: 'No invoices', className: 'bg-slate-100 text-slate-700 hover:bg-slate-100' }
     : { label: 'Has invoices', className: 'bg-blue-100 text-blue-800 hover:bg-blue-100' };
@@ -1602,7 +1641,7 @@ function ProjectFinancialDetailsRow({
         <div className="flex justify-end">
           {project && (
             <Button asChild variant="ghost" size="sm" title="View project">
-              <Link to={`/admin/projects/${project.uuid}?tab=invoices`}>
+              <Link to={projectHref}>
                 <ExternalLink className="h-4 w-4" />
               </Link>
             </Button>

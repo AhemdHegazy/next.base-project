@@ -77,4 +77,17 @@ class ProjectFactory extends Factory
             )->id,
         ]);
     }
+
+    /**
+     * Mirror `accountant_id` onto the `project_accountant` pivot so tests
+     * that only set the legacy FK still pass once scoping reads the pivot.
+     */
+    public function configure(): static
+    {
+        return $this->afterCreating(function (Project $project): void {
+            if ($project->accountant_id) {
+                $project->accountants()->syncWithoutDetaching([$project->accountant_id]);
+            }
+        });
+    }
 }

@@ -324,6 +324,23 @@ class AccountantAnalyticsTest extends TestCase
         $this->assertSame(5_000_000, $data['totals']['total_paid_piasters']);
     }
 
+    public function test_pivot_membership_without_mirror_fk_is_enough(): void
+    {
+        $project = $this->makeProject([
+            'accountant_id' => $this->otherAccountant->id,
+            'contract_price_piasters' => 100_000,
+        ]);
+        $project->accountants()->syncWithoutDetaching([$this->accountant->id]);
+
+        $data = $this->withHeaders(['Authorization' => $this->tokenFor($this->accountant)])
+            ->getJson('/api/v1/accountant/analytics')
+            ->assertStatus(200)
+            ->json('data');
+
+        $this->assertSame(1, $data['totals']['project_count']);
+        $this->assertSame(100_000, $data['totals']['contract_value_piasters']);
+    }
+
     public function test_engineer_is_forbidden(): void
     {
         $this->withHeaders(['Authorization' => $this->tokenFor($this->engineerUser)])

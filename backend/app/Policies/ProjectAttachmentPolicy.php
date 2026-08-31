@@ -9,12 +9,17 @@ use App\Models\User;
 /**
  * Authorization for project attachments.
  *
- *               | viewAny | create              | delete              | requestDeletion
- *  -------------|---------|---------------------|----------------------|----------------
- *  admin        | ✅      | ✅                  | ✅                   | ❌ (use delete)
- *  manager      | ✅      | ✅ if they lead it  | ✅ if they lead it   | ❌
- *  accountant   | ✅      | ✅ if assigned      | ❌                   | ✅ if assigned
- *  user (eng.)  | ✅      | ❌                  | ❌                   | ❌
+ *               | viewAny | create                                    | update viewers                 | delete                         | requestDeletion
+ *  -------------|---------|-------------------------------------------|--------------------------------|--------------------------------|----------------
+ *  admin        | ✅      | ✅                                        | ✅ (any admin)                 | ✅                             | ❌ (use delete)
+ *  manager      | ✅*     | ✅ if they lead it AND can_add_files      | ✅ only on files they uploaded | ✅ if they lead AND can view    | ❌
+ *  accountant   | ✅*     | ✅ if assigned AND can_add_files          | ✅ only on files they uploaded | ❌                             | ✅ if assigned AND can view
+ *  user (eng.)  | ✅      | ❌                                        | ❌                             | ❌                             | ❌
+ *
+ * *List/show further filter by the per-file viewer list (named managers
+ * and accountants). Admin always sees every file. The uploader always
+ * sees their own file. Engineers never see restricted files. Viewer
+ * names are returned only to admins and the uploader.
  *
  * `viewAny` delegates to `ProjectPolicy::view` — you can only see attachments
  * for projects you're allowed to view.
@@ -35,7 +40,20 @@ class ProjectAttachmentPolicy
 
     public function view(User $user, ProjectAttachment $attachment): bool
     {
-        return $user->can('view', $attachment->project);
+        $project = $attachment->project;
+        if ($project === null || ! $user->can('view', $project)) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        if ($attachment->uploaded_by_user_id === $user->id) {
+            return true;
+        }
+
+        return $attachment->hasViewer($user->id);
     }
 
     public function create(User $user, Project $project): bool
@@ -45,14 +63,28 @@ class ProjectAttachmentPolicy
         }
 
         if ($user->isManager()) {
-            return $this->leadsProject($user, $project);
+            $employeeId = $user->employee?->id;
+
+            return $employeeId !== null
+                && $this->leadsProject($user, $project)
+                && $project->managerCanAddFiles($employeeId);
         }
 
         if ($user->isAccountant()) {
-            return $project->accountant_id === $user->id;
+            return $project->accountantCanAddFiles($user->id);
         }
 
         return false;
+    }
+
+    public function update(User $user, ProjectAttachment $attachment): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return $attachment->uploaded_by_user_id === $user->id
+            && $this->view($user, $attachment);
     }
 
     public function delete(User $user, ProjectAttachment $attachment): bool
@@ -62,7 +94,8 @@ class ProjectAttachmentPolicy
         }
 
         if ($user->isManager()) {
-            return $this->leadsProject($user, $attachment->project);
+            return $this->leadsProject($user, $attachment->project)
+                && $this->view($user, $attachment);
         }
 
         return false;
@@ -74,7 +107,8 @@ class ProjectAttachmentPolicy
             return false;
         }
 
-        return $attachment->project->accountant_id === $user->id;
+        return $attachment->project->hasAccountantUser($user->id)
+            && $this->view($user, $attachment);
     }
 
     /**

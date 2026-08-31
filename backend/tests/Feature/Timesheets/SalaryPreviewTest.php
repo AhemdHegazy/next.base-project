@@ -285,6 +285,7 @@ class SalaryPreviewTest extends TestCase
             'name' => 'PM4', 'email' => 'pm4@regd.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
+        $this->grantAccess($managerUser, \App\Enums\AccessPermission::MonthlySummaryView);
         Employee::factory()->create(['user_id' => $managerUser->id]);
 
         $token = JWTAuth::fromUser($managerUser);

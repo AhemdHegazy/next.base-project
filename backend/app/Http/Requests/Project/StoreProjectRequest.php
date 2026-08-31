@@ -61,26 +61,25 @@ class StoreProjectRequest extends FormRequest
             'manager_ids' => [$this->user()?->hasExactRole('admin') ? 'required' : 'nullable', 'array', $this->user()?->hasExactRole('admin') ? 'min:1' : 'nullable'],
             'manager_ids.*' => ['required', 'uuid', 'distinct', 'exists:employees,id', $this->managerEmployeeRule()],
 
-            // Single accountant per project. Defaults to the oldest
-            // accountant user when omitted (handled by ProjectService).
-            // The closure asserts the chosen user actually has the
-            // accountant role — a stale uuid pointing at a deleted or
-            // role-changed user is rejected with 422 instead of being
-            // silently saved.
+            // Accountants per project. Defaults to the oldest accountant
+            // user when both `accountant_ids` and `accountant_id` are
+            // omitted (handled by ProjectService). The closure asserts
+            // each chosen user actually has the accountant role.
             'accountant_id' => [
                 'nullable',
                 'uuid',
                 'exists:users,id',
-                function (string $attribute, mixed $value, Closure $fail): void {
-                    if ($value === null) {
-                        return;
-                    }
-                    $target = User::find($value);
-                    if (! $target || $target->role !== 'accountant') {
-                        $fail('The selected user must have the accountant role.');
-                    }
-                },
+                $this->accountantUserRule(),
             ],
+            'accountant_ids' => ['nullable', 'array'],
+            'accountant_ids.*' => ['required', 'uuid', 'distinct', 'exists:users,id', $this->accountantUserRule()],
+
+            // Subset of manager_ids / accountant_ids who may upload files.
+            // Omitted → everyone assigned can upload. Empty → only admin.
+            'file_uploader_manager_ids' => ['nullable', 'array'],
+            'file_uploader_manager_ids.*' => ['required', 'uuid', 'distinct', 'exists:employees,id', $this->managerEmployeeRule()],
+            'file_uploader_accountant_ids' => ['nullable', 'array'],
+            'file_uploader_accountant_ids.*' => ['required', 'uuid', 'distinct', 'exists:users,id', $this->accountantUserRule()],
 
             // Free-form description shown on the project detail page.
             'description' => ['nullable', 'string', 'max:10000'],
@@ -134,6 +133,19 @@ class StoreProjectRequest extends FormRequest
         };
     }
 
+    private function accountantUserRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            $target = User::find($value);
+            if (! $target || $target->role !== 'accountant') {
+                $fail('The selected user must have the accountant role.');
+            }
+        };
+    }
+
     public function after(): array
     {
         return [
@@ -149,6 +161,7 @@ class StoreProjectRequest extends FormRequest
                 }
                 $this->validateGeneratedProjectCode($validator, $data);
                 $this->validateClientSectorVersion($validator, $data);
+                $this->validateFileUploaderSubsets($validator, $data);
             },
         ];
     }
@@ -196,6 +209,34 @@ class StoreProjectRequest extends FormRequest
 
         if (Project::query()->where('code', $code)->exists()) {
             $validator->errors()->add('code', 'This project code is already in use.');
+        }
+    }
+
+    /**
+     * Uploader lists must be a subset of the people assigned on this request.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function validateFileUploaderSubsets(Validator $validator, array $data): void
+    {
+        $managerIds = array_map('strval', $data['manager_ids'] ?? []);
+        foreach ($data['file_uploader_manager_ids'] ?? [] as $index => $id) {
+            if (! in_array((string) $id, $managerIds, true)) {
+                $validator->errors()->add(
+                    "file_uploader_manager_ids.{$index}",
+                    'Each file uploader manager must be one of the selected project managers.',
+                );
+            }
+        }
+
+        $accountantIds = array_map('strval', $data['accountant_ids'] ?? []);
+        foreach ($data['file_uploader_accountant_ids'] ?? [] as $index => $id) {
+            if (! in_array((string) $id, $accountantIds, true)) {
+                $validator->errors()->add(
+                    "file_uploader_accountant_ids.{$index}",
+                    'Each file uploader accountant must be one of the selected accountants.',
+                );
+            }
         }
     }
 }

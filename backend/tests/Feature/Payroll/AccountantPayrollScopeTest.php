@@ -54,6 +54,8 @@ class AccountantPayrollScopeTest extends TestCase
         $this->admin = $this->user('admin');
         $this->accountant = $this->user('accountant');
         $this->emptyAccountant = $this->user('accountant');
+        $this->grantAccess($this->accountant, \App\Enums\AccessPermission::PayrollView);
+        $this->grantAccess($this->emptyAccountant, \App\Enums\AccessPermission::PayrollView);
 
         $this->empA = Employee::factory()->create(['hourly_rate_piasters' => 5_000]);
         $this->empB = Employee::factory()->create(['hourly_rate_piasters' => 10_000]);

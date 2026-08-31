@@ -33,8 +33,9 @@ roles: [admin, manager, accountant, user]
 | التقارير | الكل | نطاق مشاريعه المقودة | الفوترة | — |
 | الإعدادات | تحكم كامل | — | بعض إعدادات الفوترة | — |
 
-> ملاحظة: القائمة الجانبية والصفحات بتظهر أو تختفي تلقائيًا حسب دورك وحسب الموديولات المفعّلة.
-> لو موديول متقفل، صفحاته بتختفي والـ API بيرجّع `503 FEATURE_DISABLED` — من غير ما تتمسح أي بيانات.
+> ملاحظة: القائمة الجانبية والصفحات بتظهر أو تختفي تلقائيًا حسب دورك، **منح Access** (Settings → Access)،
+> والموديولات المفعّلة. الأدمن الأساسي بس يقدر يغيّر المنح. لو موديول متقفل، صفحاته بتختفي والـ API بيرجّع
+> `503 FEATURE_DISABLED` — من غير ما تتمسح أي بيانات.
 
 > نطاق المدير بيتبع **قيادة المشروع مش الهيكل التنظيمي**: بياناته هو + المهندسين على المشاريع
 > اللي هو مديرها (`ManagerScopeService`) — مش موظفيه اللي تابعينله في الموارد البشرية. وبرة النطاق
@@ -42,6 +43,12 @@ roles: [admin, manager, accountant, user]
 >
 > الفلوس: **الأجور** استثناء مقصود جوه نطاقه — مفيش أي مبالغ بتظهر للمدير ولا للمهندس في تتبع
 > الوقت. راجع [التايم شيت](../features/timesheets.md).
+
+## منح الوصول (Access)
+
+الدور بيحدد **الأهلية**. الأدمن الأساسي من **Settings → Access** بيختار مين من الأدمن / المحاسبين /
+المديرين يفتح كل صلاحية (رواتب، تقارير فوترة، مراجعة تايم شيت، ملخص شهري، تقرير تتبع الوقت،
+الموظفين، حقول الأجر). من غير صف منح، الصفحة بتختفي حتى لو الدور كان يفتحها زمان.
 
 <!-- LANG:EN -->
 
@@ -68,9 +75,10 @@ The system has **four roles**. Each user has exactly one role that defines what 
 | Reports | All | Led-projects scope | Invoicing | — |
 | Settings | Full | — | Some invoicing settings | — |
 
-> Note: the sidebar and pages appear/disappear automatically based on your role and which modules
-> are enabled. If a module is turned off, its pages disappear and the API returns
-> `503 FEATURE_DISABLED` — without deleting any data.
+> Note: the sidebar and pages appear/disappear automatically based on your role, **Access grants**
+> (Settings → Access), and which modules are enabled. Only the primary admin can change grants. If a
+> module is turned off, its pages disappear and the API returns `503 FEATURE_DISABLED` — without
+> deleting any data.
 
 > A manager's reach follows **project leadership, not the org chart**: their own data plus
 > engineers on the projects they lead (`ManagerScopeService`) — not the employees who report to
@@ -78,3 +86,10 @@ The system has **four roles**. Each user has exactly one role that defines what 
 >
 > On money: pay is a deliberate exception even inside that reach — no amounts are shown to a
 > manager or an engineer anywhere in Time Tracking. See [Timesheets](../features/timesheets.md).
+
+## Access grants
+
+Role is the **eligibility floor**. The primary admin picks people on **Settings → Access** for each
+capability (payroll, invoicing reporting, timesheet review, monthly summary, time-tracking
+reporting, employees, salary fields). Without a grant row, the page is hidden even if that role
+used to see it.

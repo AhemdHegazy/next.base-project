@@ -55,8 +55,8 @@ const managerNavItems: MainNavEntry[] = [
     section: 'projects',
     flags: ['time_tracking'],
     children: [
-      { kind: 'leaf', icon: Clock, label: 'Timesheets', path: '/manager/timesheets', section: 'projects', flags: ['time_tracking'] },
-      { kind: 'leaf', icon: FileBarChart, label: 'Monthly Summary', path: '/manager/timesheets/summary', section: 'projects', flags: ['time_tracking', 'reports'] },
+      { kind: 'leaf', icon: Clock, label: 'Timesheets', path: '/manager/timesheets', section: 'projects', flags: ['time_tracking'], permission: 'timesheets.view' },
+      { kind: 'leaf', icon: FileBarChart, label: 'Monthly Summary', path: '/manager/timesheets/summary', section: 'projects', flags: ['time_tracking', 'reports'], permission: 'monthly_summary.view' },
     ],
   },
 
@@ -80,7 +80,7 @@ const managerNavItems: MainNavEntry[] = [
 
   // Managers don't see invoicing data (FEAT-007), so the Reporting group
   // collapses to a single top-level Time Tracking Reporting leaf.
-  { kind: 'leaf', icon: Clock, label: 'Time Tracking Reporting', path: '/manager/reports/time-tracking', section: 'finance', flags: ['reports'] },
+  { kind: 'leaf', icon: Clock, label: 'Time Tracking Reporting', path: '/manager/reports/time-tracking', section: 'finance', flags: ['reports'], permission: 'time_tracking_reporting.view' },
 
   { kind: 'leaf', icon: ClipboardList, label: 'Tasks', path: '/manager/tasks', section: 'operations', flags: ['tasks'] },
 

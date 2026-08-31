@@ -63,7 +63,7 @@ import {
   useUploadProjectImage,
 } from '@/hooks/useProjects';
 import { useEmployeeOptions, useManagerCandidates } from '@/hooks/useEmployees';
-import { useAccountantUsers } from '@/hooks/useAccountantUsers';
+import { useAccountantUsers, type AccountantOption } from '@/hooks/useAccountantUsers';
 import { useActiveClientsOptions } from '@/hooks/useClients';
 import { useActiveServicesOptions } from '@/hooks/useServices';
 import { useActiveProjectKindsOptions } from '@/hooks/useProjectKinds';
@@ -108,9 +108,9 @@ export default function ProjectFormPage() {
   const isAdmin = user?.role === 'admin';
   const isManager = user?.role === 'manager';
 
-  // Managers choose the accountant when they create a project, but
-  // reassigning one afterwards stays admin-only — UpdateProjectRequest
-  // rejects `accountant_id` from a non-admin, so showing an editable
+  // Managers choose accountants when they create a project, but
+  // reassigning them afterwards stays admin-only — UpdateProjectRequest
+  // rejects `accountant_ids` from a non-admin, so showing an editable
   // picker on the edit screen would just produce a 422 on save.
   const canPickAccountant = isAdmin || (isManager && !isEditMode);
 
@@ -132,7 +132,7 @@ export default function ProjectFormPage() {
   // the query is skipped entirely for managers. Exempt from pagination
   // per CLAUDE.md (bounded picker list).
   const managerCandidatesQuery = useManagerCandidates(isAdmin);
-  // Accountant dropdown (users with role=accountant) — same exemption.
+  // Accountant multi-select (users with role=accountant) — same exemption.
   // Only fetched when the picker is actually rendered (see
   // `canPickAccountant`); empty value → backend defaults to the oldest
   // accountant on create.
@@ -171,6 +171,20 @@ export default function ProjectFormPage() {
 
     return [...candidates, ...assignedButNotCandidates];
   }, [managerCandidatesQuery.data, existing]);
+
+  const accountantOptions = useMemo<AccountantOption[]>(() => {
+    const candidates = accountantUsersQuery.data ?? [];
+    const candidateIds = new Set(candidates.map(accountant => accountant.id));
+    const assignedButNotCandidates = (existing?.accountants ?? [])
+      .filter(accountant => !candidateIds.has(accountant.id))
+      .map(accountant => ({
+        id: accountant.id,
+        name: accountant.name,
+        email: accountant.email,
+      }));
+
+    return [...candidates, ...assignedButNotCandidates];
+  }, [accountantUsersQuery.data, existing]);
 
   // Rosters saved before this picker existed can hold people the options
   // call doesn't return (an admin marked as lead, say). Merge those rows
@@ -213,7 +227,9 @@ export default function ProjectFormPage() {
       country_id: '',
       project_manager_id: '',
       manager_ids: [],
-      accountant_id: '',
+      accountant_ids: [],
+      file_uploader_manager_ids: [],
+      file_uploader_accountant_ids: [],
       assigned_employee_ids: [],
       description: '',
       address: '',
@@ -263,7 +279,13 @@ export default function ProjectFormPage() {
       country_id: existing.country_id ?? '',
       project_manager_id: existing.project_manager_id ?? '',
       manager_ids: existing.managers?.map(manager => manager.id) ?? (existing.project_manager_id ? [existing.project_manager_id] : []),
-      accountant_id: existing.accountant_id ?? '',
+      accountant_ids: existing.accountants?.map(accountant => accountant.id) ?? (existing.accountant_id ? [existing.accountant_id] : []),
+      file_uploader_manager_ids: (existing.managers ?? [])
+        .filter(manager => manager.can_add_files !== false)
+        .map(manager => manager.id),
+      file_uploader_accountant_ids: (existing.accountants ?? [])
+        .filter(accountant => accountant.can_add_files !== false)
+        .map(accountant => accountant.id),
       assigned_employee_ids:
         existingMembers?.data.map(m => m.id) ?? [],
       description: existing.description ?? '',
@@ -389,12 +411,12 @@ export default function ProjectFormPage() {
       let savedCode: string;
 
       if (isEditMode && id) {
-        const payload = formValuesToUpdatePayload(values);
+        const payload = formValuesToUpdatePayload(values, isAdmin);
         const updated = await updateMutation.mutateAsync({ id, payload });
         savedId = id;
         savedCode = updated.code;
       } else {
-        const payload = formValuesToCreatePayload(values);
+        const payload = formValuesToCreatePayload(values, isAdmin);
         const created = await createMutation.mutateAsync(payload);
         savedId = created.id;
         savedCode = created.code;
@@ -732,7 +754,16 @@ export default function ProjectFormPage() {
                   render={({ field }) => (
                     <ManagerMultiSelect
                       value={field.value}
-                      onChange={field.onChange}
+                      onChange={ids => {
+                        const previous = field.value;
+                        field.onChange(ids);
+                        const currentUploaders = form.getValues('file_uploader_manager_ids');
+                        const pruned = currentUploaders.filter(id => ids.includes(id));
+                        const added = ids.filter(id => !previous.includes(id));
+                        form.setValue('file_uploader_manager_ids', [...pruned, ...added], {
+                          shouldDirty: true,
+                        });
+                      }}
                       options={managerOptions}
                       loading={managerCandidatesQuery.isLoading}
                     />
@@ -780,45 +811,102 @@ export default function ProjectFormPage() {
         )}
 
 
-        {/* Accountant — admins always; managers on create only. Drives
+        {/* Accountants — admins always; managers on create only. Drives
             the accountant dashboard scope and the finance views. Defaults
             to the oldest accountant user on create when left blank; only
-            an admin can reassign it afterwards. */}
+            an admin can reassign afterwards. */}
         {canPickAccountant && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Accountant</CardTitle>
+              <CardTitle className="text-base">Accountants</CardTitle>
               <CardDescription>
-                The accountant assigned to this project sees its files,
+                The accountants assigned to this project see its files,
                 payments, and finance summary. Leave blank on create to default
                 to the oldest accountant in the system.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <FormField label="Accountant" error={errors.accountant_id?.message}>
+              <FormField label="Accountants" error={errors.accountant_ids?.message}>
                 <Controller
                   control={control}
-                  name="accountant_id"
+                  name="accountant_ids"
                   render={({ field }) => (
-                    <Select
-                      value={field.value || NONE_VALUE}
-                      onValueChange={value =>
-                        field.onChange(value === NONE_VALUE ? '' : value)
-                      }
-                      disabled={accountantUsersQuery.isLoading}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="No accountant" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE_VALUE}>— No accountant —</SelectItem>
-                        {accountantUsersQuery.data?.map(option => (
-                          <SelectItem key={option.id} value={option.id}>
-                            {option.name} ({option.email})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <AccountantMultiSelect
+                      value={field.value}
+                      onChange={ids => {
+                        const previous = field.value;
+                        field.onChange(ids);
+                        const currentUploaders = form.getValues('file_uploader_accountant_ids');
+                        const pruned = currentUploaders.filter(id => ids.includes(id));
+                        const added = ids.filter(id => !previous.includes(id));
+                        form.setValue('file_uploader_accountant_ids', [...pruned, ...added], {
+                          shouldDirty: true,
+                        });
+                      }}
+                      options={accountantOptions}
+                      loading={accountantUsersQuery.isLoading}
+                    />
+                  )}
+                />
+              </FormField>
+            </CardContent>
+          </Card>
+        )}
+
+        {isAdmin && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Who can add files</CardTitle>
+              <CardDescription>
+                Choose who may upload files on this project. The lists include
+                every manager and accountant — picking someone also assigns
+                them to the project if they are not already. Admin always can.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <FormField label="Managers" error={errors.file_uploader_manager_ids?.message}>
+                <Controller
+                  control={control}
+                  name="file_uploader_manager_ids"
+                  render={({ field }) => (
+                    <ManagerMultiSelect
+                      value={field.value}
+                      onChange={ids => {
+                        field.onChange(ids);
+                        const currentManagers = form.getValues('manager_ids');
+                        const missing = ids.filter(id => !currentManagers.includes(id));
+                        if (missing.length > 0) {
+                          form.setValue('manager_ids', [...currentManagers, ...missing], {
+                            shouldDirty: true,
+                          });
+                        }
+                      }}
+                      options={managerOptions}
+                      loading={managerCandidatesQuery.isLoading}
+                    />
+                  )}
+                />
+              </FormField>
+              <FormField label="Accountants" error={errors.file_uploader_accountant_ids?.message}>
+                <Controller
+                  control={control}
+                  name="file_uploader_accountant_ids"
+                  render={({ field }) => (
+                    <AccountantMultiSelect
+                      value={field.value}
+                      onChange={ids => {
+                        field.onChange(ids);
+                        const currentAccountants = form.getValues('accountant_ids');
+                        const missing = ids.filter(id => !currentAccountants.includes(id));
+                        if (missing.length > 0) {
+                          form.setValue('accountant_ids', [...currentAccountants, ...missing], {
+                            shouldDirty: true,
+                          });
+                        }
+                      }}
+                      options={accountantOptions}
+                      loading={accountantUsersQuery.isLoading}
+                    />
                   )}
                 />
               </FormField>
@@ -1206,6 +1294,101 @@ function ManagerMultiSelect({
               <button
                 type="button"
                 aria-label={`Remove ${option.display_name}`}
+                onClick={() => remove(option.id)}
+                className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AccountantMultiSelect({
+  value,
+  onChange,
+  options,
+  loading,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  options: AccountantOption[];
+  loading: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const selectedSet = new Set(value);
+  const selectedOptions = options.filter(option => selectedSet.has(option.id));
+
+  const toggle = (id: string) => {
+    onChange(selectedSet.has(id) ? value.filter(v => v !== id) : [...value, id]);
+  };
+
+  const remove = (id: string) => {
+    onChange(value.filter(v => v !== id));
+  };
+
+  return (
+    <div className="space-y-3">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="w-full justify-between"
+            disabled={loading}
+          >
+            {value.length === 0
+              ? 'No accountants selected'
+              : `${value.length} accountant${value.length === 1 ? '' : 's'} selected`}
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+          <Command>
+            <CommandInput placeholder="Search accountants..." />
+            <CommandList>
+              <CommandEmpty>No accountants found.</CommandEmpty>
+              <CommandGroup>
+                {options.map(option => {
+                  const isSelected = selectedSet.has(option.id);
+                  return (
+                    <CommandItem
+                      key={option.id}
+                      value={`${option.name} ${option.email}`}
+                      onSelect={() => toggle(option.id)}
+                    >
+                      <Check
+                        className={cn(
+                          'mr-2 h-4 w-4',
+                          isSelected ? 'opacity-100' : 'opacity-0',
+                        )}
+                      />
+                      <span className="flex-1">{option.name}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        {option.email}
+                      </span>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+
+      {selectedOptions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selectedOptions.map(option => (
+            <Badge key={option.id} variant="secondary" className="gap-1 pr-1">
+              {option.name}
+              <button
+                type="button"
+                aria-label={`Remove ${option.name}`}
                 onClick={() => remove(option.id)}
                 className="ml-1 rounded-sm p-0.5 hover:bg-muted-foreground/20"
               >

@@ -47,19 +47,12 @@ class UserPolicy
      */
     public function delete(User $user, User $model): bool
     {
-        // Only admins can delete users
-        // Cannot delete self
-        return $user->isAdmin() && $user->id !== $model->id;
+        return $user->isAdmin() && $user->id !== $model->id && ! $model->is_primary;
     }
 
-    /**
-     * Determine if the user can suspend the user.
-     */
     public function suspend(User $user, User $model): bool
     {
-        // Only admins can suspend users
-        // Cannot suspend self
-        return $user->isAdmin() && $user->id !== $model->id;
+        return $user->isAdmin() && $user->id !== $model->id && ! $model->is_primary;
     }
 
     /**

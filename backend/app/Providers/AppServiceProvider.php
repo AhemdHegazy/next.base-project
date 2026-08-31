@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\AccessService;
 use App\Services\ManagerScopeService;
 use App\Services\TaskRaciChainService;
 use Illuminate\Support\Facades\Gate;
@@ -22,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
         // the SAME ManagerScopeService instance instead of a fresh one
         // that would re-run the reach query from scratch.
         $this->app->singleton(ManagerScopeService::class);
+        $this->app->singleton(AccessService::class);
 
         // Same reasoning: TaskResource asks the chain service for the
         // hand-off / terminal TaskStatus on every row it renders, and the

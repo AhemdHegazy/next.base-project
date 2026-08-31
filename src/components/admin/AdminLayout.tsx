@@ -42,6 +42,7 @@ import {
   UsersRound,
   FolderCog,
   Banknote,
+  KeyRound,
 } from 'lucide-react';
 import { ManagementShell, type MainNavEntry } from '@/components/layout/ManagementShell';
 import { ManagerLayout } from '@/components/layout/ManagerLayout';
@@ -84,7 +85,7 @@ const mainNavItems: MainNavEntry[] = [
     section: 'people',
     flags: ['employees'],
     children: [
-      { kind: 'leaf', icon: UserCog, label: 'Employees', path: '/admin/employees', section: 'people', flags: ['employees'] },
+      { kind: 'leaf', icon: UserCog, label: 'Employees', path: '/admin/employees', section: 'people', flags: ['employees'], permission: 'employees.view' },
       { kind: 'leaf', icon: Briefcase, label: 'Departments', path: '/admin/departments', section: 'people', flags: ['employees'], roles: ['admin'] },
       { kind: 'leaf', icon: IdCard, label: 'Positions', path: '/admin/positions', section: 'people', flags: ['employees'], roles: ['admin'] },
       { kind: 'leaf', icon: BadgeCheck, label: 'Employment types', path: '/admin/employee-types', section: 'people', flags: ['employees'], roles: ['admin'] },
@@ -125,8 +126,8 @@ const mainNavItems: MainNavEntry[] = [
     section: 'projects',
     flags: ['time_tracking'],
     children: [
-      { kind: 'leaf', icon: Clock, label: 'Timesheets', path: '/admin/timesheets', section: 'projects', flags: ['time_tracking'] },
-      { kind: 'leaf', icon: FileBarChart, label: 'Monthly Summary', path: '/admin/timesheets/summary', section: 'projects', flags: ['time_tracking', 'reports'] },
+      { kind: 'leaf', icon: Clock, label: 'Timesheets', path: '/admin/timesheets', section: 'projects', flags: ['time_tracking'], permission: 'timesheets.view' },
+      { kind: 'leaf', icon: FileBarChart, label: 'Monthly Summary', path: '/admin/timesheets/summary', section: 'projects', flags: ['time_tracking', 'reports'], permission: 'monthly_summary.view' },
       { kind: 'leaf', icon: Timer, label: 'Work rules', path: '/admin/settings/work-rules', section: 'projects', flags: ['time_tracking'], roles: ['admin'] },
       { kind: 'leaf', icon: ListChecks, label: 'Non-billable categories', path: '/admin/non-billable-categories', section: 'projects', flags: ['time_tracking'], roles: ['admin'] },
     ],
@@ -163,6 +164,7 @@ const mainNavItems: MainNavEntry[] = [
     section: 'finance',
     flags: ['payroll'],
     roles: ['admin'],
+    permission: 'payroll.view',
   },
 
   // Reporting — server already gates these to `role:admin,manager` and
@@ -175,8 +177,8 @@ const mainNavItems: MainNavEntry[] = [
     section: 'finance',
     flags: ['reports'],
     children: [
-      { kind: 'leaf', icon: Clock, label: 'Time Tracking Reporting', path: '/admin/reports/time-tracking', section: 'finance', flags: ['reports'] },
-      { kind: 'leaf', icon: Receipt, label: 'Invoicing Reporting', path: '/admin/reports/invoicing', section: 'finance', flags: ['reports'] },
+      { kind: 'leaf', icon: Clock, label: 'Time Tracking Reporting', path: '/admin/reports/time-tracking', section: 'finance', flags: ['reports'], permission: 'time_tracking_reporting.view' },
+      { kind: 'leaf', icon: Receipt, label: 'Invoicing Reporting', path: '/admin/reports/invoicing', section: 'finance', flags: ['reports'], permission: 'invoicing_reporting.view' },
     ],
   },
 
@@ -215,6 +217,7 @@ const mainNavItems: MainNavEntry[] = [
   // System-level — admin only.
   { kind: 'leaf', icon: Shield, label: 'Admins', path: '/admin/admin-users', section: 'system', roles: ['admin'] },
   { kind: 'leaf', icon: ToggleLeft, label: 'Modules', path: '/admin/settings/modules', section: 'system', roles: ['admin'] },
+  { kind: 'leaf', icon: KeyRound, label: 'Access', path: '/admin/settings/access', section: 'system', roles: ['admin'], primaryOnly: true },
   // In-app docs — hidden from the sidebar for now (routes stay live).
   // { kind: 'leaf', icon: BookOpen, label: 'Docs', path: '/docs', section: 'system' },
 ];

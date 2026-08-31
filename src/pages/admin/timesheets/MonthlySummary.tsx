@@ -69,6 +69,7 @@ import {
 } from '@/components/ui/tabs';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useCanSeeCompensation } from '@/hooks/usePermission';
 import { useMonthlySalaries, useMonthlySummary } from '@/hooks/useTimesheets';
 import {
   downloadMonthlySummaryExcel,
@@ -255,12 +256,7 @@ export default function MonthlySummaryPage() {
 // ----------------------------------------------------------------
 
 function SummaryTabs({ rows, year, month }: { rows: MonthlySummaryRow[]; year: number; month: number }) {
-  const { user } = useAuth();
-  // Literal role on purpose: managers reach this report at
-  // /manager/timesheets/summary and are admin-equivalent elsewhere, but no
-  // pay figures are shown anywhere in Time Tracking. The backing endpoint
-  // (`viewAnySalary`) enforces the same rule.
-  const canSeePayroll = user?.role === 'admin';
+  const canSeePayroll = useCanSeeCompensation();
 
   return (
     <Tabs defaultValue="timesheet-summary" className="space-y-4">

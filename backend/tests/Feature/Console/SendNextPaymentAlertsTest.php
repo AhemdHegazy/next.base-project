@@ -84,6 +84,42 @@ class SendNextPaymentAlertsTest extends TestCase
         $this->assertNotNull($project->fresh()->next_payment_alert_sent_at);
     }
 
+    public function test_sends_to_every_assigned_accountant(): void
+    {
+        Mail::fake();
+
+        $second = User::create([
+            'name' => 'Second Accountant',
+            'email' => 'accountant2@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $project = Project::factory()->create([
+            'accountant_id' => $this->accountant->id,
+            'next_payment_date' => today(),
+            'next_payment_value_piasters' => 250_000_00,
+            'next_payment_alert_sent_at' => null,
+        ]);
+        $project->accountants()->syncWithoutDetaching([$second->id]);
+
+        $this->artisan('payments:send-next-payment-alerts')
+            ->expectsOutput('Sent 1 payment alert(s).')
+            ->assertSuccessful();
+
+        Mail::assertSent(\App\Mail\NextPaymentDueMail::class, 4);
+
+        Mail::assertSent(\App\Mail\NextPaymentDueMail::class, function ($mail) use ($project) {
+            return $mail->hasTo($this->accountant->email)
+                && $mail->project->is($project);
+        });
+
+        Mail::assertSent(\App\Mail\NextPaymentDueMail::class, function ($mail) use ($project, $second) {
+            return $mail->hasTo($second->email)
+                && $mail->project->is($project);
+        });
+    }
+
     public function test_does_not_resend_already_alerted_project(): void
     {
         Mail::fake();

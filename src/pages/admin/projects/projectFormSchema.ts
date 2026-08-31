@@ -118,10 +118,49 @@ export const projectFormSchema = z.object({
       message: 'The same manager cannot be selected more than once.',
     }),
 
-  // Single optional Accountant (FK → users.id, role=accountant). Empty
-  // string means "use the backend default" (oldest accountant) on create
-  // or "no accountant" on update.
-  accountant_id: uuidOrEmpty,
+  // Optional accountants (FK → users.id, role=accountant). Empty array
+  // means "use the backend default" (oldest accountant) on create, or
+  // "no accountants" on update.
+  accountant_ids: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+          'Invalid selection.',
+        ),
+    )
+    .default([])
+    .refine(values => new Set(values).size === values.length, {
+      message: 'The same accountant cannot be selected more than once.',
+    }),
+
+  file_uploader_manager_ids: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+          'Invalid selection.',
+        ),
+    )
+    .default([])
+    .refine(values => new Set(values).size === values.length, {
+      message: 'The same manager cannot be selected more than once.',
+    }),
+  file_uploader_accountant_ids: z
+    .array(
+      z
+        .string()
+        .regex(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+          'Invalid selection.',
+        ),
+    )
+    .default([])
+    .refine(values => new Set(values).size === values.length, {
+      message: 'The same accountant cannot be selected more than once.',
+    }),
 
   // Team roster (engineers and managers). Saved separately via
   // PUT /projects/{id}/members after the project itself is created/updated;
@@ -235,8 +274,9 @@ function egpToPiasters(value: string | undefined): number | null {
 
 export function formValuesToCreatePayload(
   values: ProjectFormValues,
+  includeFileUploaders = false,
 ): ProjectCreatePayload {
-  return {
+  const payload: ProjectCreatePayload = {
     code: values.code.trim(),
     year: values.year.trim(),
     version: Number.parseInt(values.version, 10),
@@ -247,7 +287,6 @@ export function formValuesToCreatePayload(
     country_id: values.country_id || null,
     manager_ids: values.manager_ids,
     project_manager_id: (values.manager_ids[0] ?? values.project_manager_id) || null,
-    accountant_id: values.accountant_id || null,
     description: values.description?.trim() ? values.description.trim() : null,
     address: values.address?.trim() ? values.address.trim() : null,
     contact_person_name: values.contact_person_name?.trim() || null,
@@ -261,12 +300,35 @@ export function formValuesToCreatePayload(
     next_payment_value_piasters: egpToPiasters(values.next_payment_value_egp),
     project_status_id: values.project_status_id,
   };
+  if (includeFileUploaders && values.manager_ids.length > 0) {
+    payload.file_uploader_manager_ids = values.file_uploader_manager_ids;
+  }
+  // Empty on create: omit both keys so the backend defaults to the
+  // oldest accountant. An explicit empty list on update is a clear.
+  if (values.accountant_ids.length > 0) {
+    payload.accountant_ids = values.accountant_ids;
+    payload.accountant_id = values.accountant_ids[0];
+    if (includeFileUploaders) {
+      payload.file_uploader_accountant_ids = values.file_uploader_accountant_ids;
+    }
+  }
+  return payload;
   // Note: `assigned_employee_ids` is intentionally NOT included here —
   // the team roster is saved separately via the members endpoint.
 }
 
 export function formValuesToUpdatePayload(
   values: ProjectFormValues,
+  includeFileUploaders = false,
 ): ProjectUpdatePayload {
-  return formValuesToCreatePayload(values);
+  const payload: ProjectUpdatePayload = {
+    ...formValuesToCreatePayload(values, includeFileUploaders),
+    accountant_ids: values.accountant_ids,
+    accountant_id: values.accountant_ids[0] ?? null,
+  };
+  if (includeFileUploaders) {
+    payload.file_uploader_manager_ids = values.file_uploader_manager_ids;
+    payload.file_uploader_accountant_ids = values.file_uploader_accountant_ids;
+  }
+  return payload;
 }

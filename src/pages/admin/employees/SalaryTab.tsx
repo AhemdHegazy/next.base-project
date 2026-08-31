@@ -7,19 +7,21 @@
  * (PayrollService::computeEmployeeSalary). Viewing it creates NO
  * PayrollPeriod / SalarySlip rows.
  *
- * Admin-only — the tab itself is gated to the admin role in EmployeeDetail
- * (BUG-002) and the backend endpoint is admin-only too.
+ * Gated in EmployeeDetail by `payroll.view_employee`. Adding a slip for
+ * this employee requires `payroll.create` or `payroll.create_single`.
  *
  * Pagination: intentionally none. This is an aggregation report (one
  * employee's per-project salary breakdown, bounded by their project count),
  * which CLAUDE.md exempts from the DataTablePagination rule.
  */
 import { useMemo, useState } from 'react';
-import { CalendarRange, Wallet } from 'lucide-react';
+import { CalendarRange, Plus, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useGeneratePayroll, useEmployeeSalaryPreview } from '@/hooks/usePayroll';
+import { usePermission } from '@/hooks/usePermission';
 import {
   Table,
   TableBody,
@@ -29,7 +31,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { useEmployeeSalaryPreview } from '@/hooks/usePayroll';
 import { formatEgpFromPiasters, formatHours } from '@/utils/money';
 import type { EmployeeSalaryPreviewParams } from '@/types/payroll';
 
@@ -40,11 +41,26 @@ function currentMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
+function monthBounds(ym: string): { start: string; end: string } | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(ym);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const last = new Date(year, month, 0).getDate();
+  return {
+    start: `${ym}-01`,
+    end: `${ym}-${String(last).padStart(2, '0')}`,
+  };
+}
+
 export function SalaryTab({ employeeId }: { employeeId: string }) {
   const [mode, setMode] = useState<Mode>('month');
   const [month, setMonth] = useState(currentMonth());
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const canCreateSlip =
+    usePermission('payroll.create') || usePermission('payroll.create_single');
+  const generateMutation = useGeneratePayroll();
 
   const params = useMemo<EmployeeSalaryPreviewParams>(
     () =>
@@ -133,9 +149,30 @@ export function SalaryTab({ employeeId }: { employeeId: string }) {
             )}
           </div>
 
-          <p className="text-xs text-muted-foreground">
-            Read-only preview — does not create a payroll slip.
-          </p>
+          <div className="flex flex-col items-start gap-2 sm:items-end">
+            <p className="text-xs text-muted-foreground">
+              Read-only preview — does not create a payroll slip.
+            </p>
+            {canCreateSlip && mode === 'month' && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={generateMutation.isPending || !monthBounds(month)}
+                onClick={() => {
+                  const bounds = monthBounds(month);
+                  if (!bounds) return;
+                  generateMutation.mutate({
+                    period_start: bounds.start,
+                    period_end: bounds.end,
+                    employee_ids: [employeeId],
+                  });
+                }}
+              >
+                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                {generateMutation.isPending ? 'Adding slip…' : 'Add salary slip for this month'}
+              </Button>
+            )}
+          </div>
         </CardContent>
       </Card>
 

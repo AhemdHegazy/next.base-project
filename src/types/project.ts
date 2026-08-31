@@ -67,6 +67,9 @@ export interface ProjectManagerSummary {
   id: string;
   employee_code: string;
   display_name: string;
+  /** Login user id when the manager has an account; used for file viewers. */
+  user_id?: string | null;
+  can_add_files?: boolean;
 }
 
 /** Lightweight user summary emitted by ProjectResource for the assigned accountant. */
@@ -74,6 +77,7 @@ export interface ProjectAccountantSummary {
   id: string;
   name: string;
   email: string;
+  can_add_files?: boolean;
 }
 
 export interface ProjectAssignedEmployee {
@@ -99,7 +103,7 @@ export interface Project {
   country_id: string | null;
   project_manager_id: string | null;
   manager_ids?: string[];
-  /** Single nullable accountant user. Defaults to the oldest accountant at project create time. */
+  /** Legacy mirror of the first accountant. Source of truth is `accountants`. */
   accountant_id: string | null;
 
   client: ProjectClientSummary | null;
@@ -111,8 +115,12 @@ export interface Project {
   project_manager?: ProjectManagerSummary | null;
   /** Project managers assigned through the many-to-many manager pivot. */
   managers?: ProjectManagerSummary[];
-  /** Assigned accountant (single User). Present once `accountant` is eager-loaded. */
+  /** Assigned accountant (legacy mirror of the first). Present once `accountant` is eager-loaded. */
   accountant?: ProjectAccountantSummary | null;
+  /** Accountants assigned through the `project_accountant` pivot. */
+  accountants?: ProjectAccountantSummary[];
+  /** Whether the current user may upload files on this project. */
+  can_add_files?: boolean;
   /** Engineers on the `project_employee` pivot. Present once `employees` is eager-loaded (show/store/update/syncMembers). */
   assigned_employees?: ProjectAssignedEmployee[];
 
@@ -191,7 +199,7 @@ export interface ProjectListParams {
    * `project_manager` pivot (OR). Admins only — managers are auto-scoped.
    */
   project_manager_ids?: string[];
-  /** Filter to projects assigned to a specific accountant user. Admins only — accountants are auto-scoped server-side. */
+  /** Filter to projects assigned to a specific accountant user (pivot). Admins only — accountants are auto-scoped server-side. */
   accountant_id?: string;
   sort?: 'code' | 'name' | 'status' | 'created_at';
   direction?: 'asc' | 'desc';
@@ -241,8 +249,14 @@ export interface ProjectCreatePayload {
   /** New multi-manager assignment. Admin-only; managers are assigned server-side on create. */
   manager_ids?: string[];
   project_manager_id?: string | null;
-  /** Assigned accountant user. Omit to default to the oldest accountant at create time. Admin-only on update. */
+  /** Assigned accountant users. Omit on create to default to the oldest accountant. Admin-only on update. */
+  accountant_ids?: string[];
+  /** Legacy mirror of the first accountant id. Admin-only on update. */
   accountant_id?: string | null;
+  /** Subset of manager_ids who may upload files. Omitted → all assigned. Empty → admin only. Admin-only on update. */
+  file_uploader_manager_ids?: string[];
+  /** Subset of accountant_ids who may upload files. Omitted → all assigned. Empty → admin only. Admin-only on update. */
+  file_uploader_accountant_ids?: string[];
   description?: string | null;
   address?: string | null;
   contact_person_name?: string | null;

@@ -29,7 +29,7 @@ roles: [admin, manager, user]
 
 1. اضغط **Add project row** لإضافة صف لمشروع، أو **Add non‑billable** لبند غير محسوب على عميل
    (اجتماعات، تدريب…).
-2. اكتب **إجمالي الساعات** في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30`. عمود **Total** و**Day total** بيتحسبوا تلقائيًا. **الأوفر تايم** مش بيتقسم يوميًا في الشبكة — بيتحسب شهريًا وقت الرواتب والتقارير.
+2. اكتب **إجمالي الساعات** في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30`. عمود **Total** و**Day total** بيتحسبوا تلقائيًا، وعمود **OT** بيعرض الإضافي: أي ساعات فوق **ساعات اليوم** في Work Rules على نفس اليوم (مجموع كل الصفوف)، وكل ساعات **نهاية الأسبوع**. حساب **الرواتب** يفضل شهريًا (التزام الشهر × ساعات اليوم).
 3. من **Add hours** أو عند تقسيم الساعات على مهام، استخدم خانتي **س** و**د** (ساعات ودقائق).
 4. التنقّل بالكيبورد زي الإكسل: **Tab** يمين، **Enter** تحت، **Shift+Enter** فوق.
 5. الحفظ تلقائي بعد ثانيتين من التوقف عن الكتابة (**All changes saved**)، أو اضغط **Save draft**.
@@ -39,7 +39,7 @@ roles: [admin, manager, user]
 
 ## للمدير/الأدمن: المراجعة والاعتماد
 
-افتح **Timesheets** (طابور المراجعة). فوق فيه ثلاث بطاقات: **Total hours** (إجمالي ساعات العمل + الإضافي)، **Hours by status** (ساعات Draft / Submitted / Approved، شاملة الإضافي داخل كل حالة)، و**Review** (عدد الشيتات Submitted / Approved / Rejected). للمدير البطاقات والجدول بيعرضوا **ساعات مشاريعك بس** — مش إجمالي أسبوع المهندس على مشاريع مديرين تانيين.
+افتح **Timesheets** (طابور المراجعة) — يظهر لمن اتمنح **timesheets.view**. فوق فيه ثلاث بطاقات: **Total hours** (إجمالي ساعات العمل + الإضافي)، **Hours by status** (ساعات Draft / Submitted / Approved، شاملة الإضافي داخل كل حالة)، و**Review** (عدد الشيتات Submitted / Approved / Rejected). للمدير البطاقات والجدول بيعرضوا **ساعات مشاريعك بس** — مش إجمالي أسبوع المهندس على مشاريع مديرين تانيين. أعمدة **Hours / OT** في الجدول بتعكس التقسيم اليومي (سقف ساعات اليوم + كل ساعات الويكند)، مش التزام الشهر في الرواتب.
 
 ![طابور مراجعة التايم شيت](../../screenshots/admin/timesheets-review.png)
 
@@ -76,8 +76,12 @@ roles: [admin, manager, user]
 ## الأجور مش بتظهر في التايم شيت
 
 تتبع الوقت موديول **ساعات**، مش فلوس. مفيش أي مبالغ بتظهر للمهندس ولا للمدير في أي شاشة من شاشاته —
-لا في شبكة الأسبوع ولا في الملخص الشهري. تبويب **Payroll preview** في الملخص الشهري بيظهر
-**للأدمن بس**، وتفاصيل الأجر الكاملة مكانها موديول [الرواتب](../features/payroll.md).
+لا في شبكة الأسبوع ولا في الملخص الشهري. تبويب **Payroll preview** في الملخص الشهري بيظهر لمن عنده
+**payroll.view** أو **employees.view_salary** (المديرين مش بيتمنحوا مفاتيح رواتب، فمش هيشوفوا أرقام
+EGP). تفاصيل الأجر الكاملة مكانها موديول [الرواتب](../features/payroll.md).
+
+مراجعة الفريق والملخص الشهري وتقرير تتبع الوقت بتظهر بعد المنح من **Settings → Access**. شبكة **My timesheets**
+بتفضل متاحة لأي حد له سجل موظف وموديول التايم شيت شغال.
 
 <!-- LANG:EN -->
 
@@ -99,7 +103,7 @@ Click **Open this week** (or any card) to open the week grid:
 
 1. Click **Add project row** for a project, or **Add non‑billable** for a category not billed to a
    client (meetings, training…).
-2. Type **total hours** into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30`. The **Total** column and **Day total** row compute automatically. **Overtime** is not split per cell — it is calculated monthly at payroll and report time.
+2. Type **total hours** into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30`. The **Total** column and **Day total** row compute automatically. The **OT** column is hours above **Hours per day** (Work Rules) across every row that day, plus **all weekend hours**. **Payroll** still uses the monthly hour commitment, not this daily split.
 3. From **Add hours** or when splitting time across tasks, use the **h** and **m** fields (whole hours and minutes).
 4. Excel‑style keyboard nav: **Tab** moves right, **Enter** down, **Shift+Enter** up.
 5. It auto‑saves ~2s after you stop typing (**All changes saved**), or click **Save draft**.
@@ -110,12 +114,13 @@ Click **Open this week** (or any card) to open the week grid:
 
 ## For the manager/admin: review & approval
 
-Open **Timesheets** (the review queue). Three KPI cards sit above the filters: **Total hours** (working
+Open **Timesheets** (the review queue) — it shows for people granted **timesheets.view**. Three KPI cards sit above the filters: **Total hours** (working
 + overtime), **Hours by status** (draft / submitted / approved hours, including overtime in each
 bucket), and **Review** (sheet counts). For a manager those cards and the table count **hours on
 projects they lead**, not the engineer's full week on other PMs' work. When a project filter is
-active, hours narrow to that project. **Overtime** in list KPIs and reports uses the **monthly**
-classifier (not a per-day 8h cap or weekend rule on cells).
+active, hours narrow to that project. **Hours / OT** on the list and week grid use the **daily**
+split (hours-per-day cap + all weekend hours). **Payroll** still classifies overtime by the
+**monthly** hour commitment.
 
 ![Timesheet review queue](../../screenshots/admin/timesheets-review.png)
 
@@ -153,5 +158,10 @@ they lead** and engineers staffed on those projects — not hours logged on othe
 
 Time Tracking is an **hours** module, not a money one. No amounts appear for an engineer or a
 manager on any of its screens — not on the week grid, not in the monthly summary. The
-**Payroll preview** tab in the monthly summary is **admin‑only**, and full pay detail lives in the
-[Payroll](../features/payroll.md) module.
+**Payroll preview** tab in the monthly summary shows for people with **payroll.view** or
+**employees.view_salary** (managers never receive payroll keys, so they still never see EGP here).
+Full pay detail lives in the [Payroll](../features/payroll.md) module.
+
+Team review, monthly summary, and time-tracking reporting appear after a grant on **Settings →
+Access**. **My timesheets** stays available to anyone with an employee record while the module flag
+is on.

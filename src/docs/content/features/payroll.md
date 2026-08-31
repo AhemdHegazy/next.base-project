@@ -15,13 +15,14 @@ roles: [admin, accountant]
 
 الرواتب بتتولّد شهريًا (من أول الشهر لآخره) من **التايم شيت المعتمد**. كل موظف له **التزام ساعات شهري**
 (أيام العمل في الشهر × ساعات اليوم، مع خصم الإجازات المدفوعة المعتمدة). الساعات بعد هذا الالتزام
-تُحسب **أوفر تايم** بمضاعف من **Work Rules**. أنواع التوظيف (Full time / Part time / Freelance)
+تُحسب **أوفر تايم** بمضاعف من **Work Rules**. (قائمة التايم شيت وشبكة الأسبوع بتعرض أوفر تايم **يومي**: سقف ساعات اليوم + ساعات الويكند — حساب الصرف هنا شهري حسب التزام الشهر.) أنواع التوظيف (Full time / Part time / Freelance)
 تحدد الراتب الأساسي أو الأجر بالساعة. كل المبالغ بالجنيه المصري.
 
 ## فترات الرواتب
 
 افتح **Payroll** لعرض الفترات الشهرية (بداية/نهاية الفترة، يوم الصرف، عدد الموظفين، إجمالي الصرف،
-الحالة). الأدمن بيضغط **Generate Payroll** لتوليد فترة جديدة.
+الحالة). اللي عنده صلاحية **Create payroll** بيضغط **Generate Payroll** لتوليد فترة (أو إضافة قسائم
+لموظفين ناقصين على فترة موجودة مش مدفوعة). المحاسب بيتولد/يضيف بس للموظفين على مشاريعه.
 
 ![فترات الرواتب](../../screenshots/admin/payroll-periods.png)
 
@@ -63,8 +64,12 @@ roles: [admin, accountant]
 
 ## حسب الدور
 
-- **الأدمن**: توليد الفترات، اعتماد، تعليم مدفوع، وتصدير.
-- **المحاسب**: عرض الرواتب (للمطابقة مع الفوترة والصرف).
+- **الأدمن** (بعد المنح، والأدمن الأساسي دائمًا): توليد الفترات، إضافة قسيمة لموظف، الاعتماد، تعليم
+  المدفوع، والتصدير. تعليم المدفوع / الحذف / التصدير للأدمن بس حتى لو المحاسب عنده إنشاء.
+- **المحاسب** (بعد المنح): عرض الرواتب في نطاق مشاريعه؛ وتوليد/إضافة قسائم لو اتمنحت له صلاحية
+  الإنشاء. مفيش تعليم مدفوع ولا تصدير.
+
+الصفحات دي بتظهر بعد ما الأدمن الأساسي يختار الناس من **Settings → Access**.
 
 <!-- LANG:EN -->
 
@@ -73,13 +78,17 @@ roles: [admin, accountant]
 Payroll is generated for each **full calendar month** (1st through last day) from **approved
 timesheets**. Each employee has a **monthly hour commitment** (working days in that month × standard
 hours per day, reduced by approved paid leave). Hours beyond that commitment are **overtime** at the
-multiplier from **Work Rules**. Employment types (Full time / Part time / Freelance) control whether
+multiplier from **Work Rules**. The timesheet list and week grid show a separate **daily** OT split
+(hours-per-day cap + weekend hours) for tracking; pay still uses this monthly commitment.
+Employment types (Full time / Part time / Freelance) control whether
 pay is a monthly salary or hourly. All amounts are in EGP.
 
 ## Payroll periods
 
 Open **Payroll** to see monthly periods (period start/end, pay day, employee count, total pay,
-status). Admins click **Generate Payroll** to create a new period.
+status). Anyone with **Create payroll** clicks **Generate Payroll** to create a period (or add
+missing slips to an existing unpaid period). Accountants only generate/add slips for employees on
+their assigned projects.
 
 ![Payroll periods](../../screenshots/admin/payroll-periods.png)
 
@@ -122,5 +131,10 @@ Project** chart.
 
 ## By role
 
-- **Admin**: generate periods, approve, mark paid, and export.
-- **Accountant**: view payroll (to reconcile against invoicing and disbursement).
+- **Admin** (after a grant; the primary admin always has it): generate periods, add a slip for one
+  employee, approve, mark paid, and export. Mark paid / delete / export stay admin-only even when an
+  accountant can generate.
+- **Accountant** (after a grant): view payroll in assigned-project scope; generate/add slips if they
+  also have create. They cannot mark paid, delete, or export.
+
+These pages appear after the primary admin picks people on **Settings → Access**.

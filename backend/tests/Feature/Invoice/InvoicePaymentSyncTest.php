@@ -124,6 +124,46 @@ class InvoicePaymentSyncTest extends TestCase
         $this->assertNotNull($invoice->paid_at);
     }
 
+    public function test_second_assigned_accountant_can_create_and_view_invoice(): void
+    {
+        $first = $this->makeAccountant('first-acc@regd.test');
+        $second = $this->makeAccountant('second-acc@regd.test');
+        $this->project->update(['accountant_id' => $first->id]);
+        $this->project->accountants()->sync([$first->id, $second->id]);
+
+        $invoiceId = $this->asUser($second)
+            ->postJson("/api/v1/projects/{$this->project->id}/invoices", $this->invoicePayload([
+                'invoice_number' => 'INV-SECOND-ACC',
+            ]))
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->asUser($second)
+            ->getJson("/api/v1/projects/{$this->project->id}/invoices/{$invoiceId}")
+            ->assertOk()
+            ->assertJsonPath('data.invoice_number', 'INV-SECOND-ACC');
+    }
+
+    public function test_unassigned_accountant_cannot_create_or_view_invoice(): void
+    {
+        $assigned = $this->makeAccountant('assigned-acc@regd.test');
+        $outsider = $this->makeAccountant('outsider-acc@regd.test');
+        $this->project->update(['accountant_id' => $assigned->id]);
+        $this->project->accountants()->sync([$assigned->id]);
+
+        $this->asUser($outsider)
+            ->postJson("/api/v1/projects/{$this->project->id}/invoices", $this->invoicePayload([
+                'invoice_number' => 'INV-OUTSIDER',
+            ]))
+            ->assertForbidden();
+
+        $invoice = $this->createInvoiceViaApi();
+
+        $this->asUser($outsider)
+            ->getJson("/api/v1/projects/{$this->project->id}/invoices/{$invoice->id}")
+            ->assertForbidden();
+    }
+
     public function test_recording_payment_as_draft_does_not_mark_invoice_paid(): void
     {
         $invoice = Invoice::create([
@@ -190,8 +230,26 @@ class InvoicePaymentSyncTest extends TestCase
 
     private function asAdmin(): self
     {
+        return $this->asUser($this->admin);
+    }
+
+    private function asUser(User $user): self
+    {
+        auth()->forgetGuards();
+        app('tymon.jwt')->unsetToken();
+
         return $this->withHeaders([
-            'Authorization' => 'Bearer '.JWTAuth::fromUser($this->admin),
+            'Authorization' => 'Bearer '.JWTAuth::fromUser($user),
+        ]);
+    }
+
+    private function makeAccountant(string $email): User
+    {
+        return User::create([
+            'name' => $email,
+            'email' => $email,
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
         ]);
     }
 }

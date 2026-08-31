@@ -335,7 +335,7 @@ class PayrollService
      * @param  list<string>|null  $projectIds
      * @param  list<string>|null  $clientIds
      *
-     * @throws DomainException  When a period for the same date range already exists.
+     * @throws DomainException  When the existing period is already paid.
      */
     public function generatePeriod(
         Carbon $start,
@@ -347,19 +347,21 @@ class PayrollService
     ): PayrollPeriod {
         $this->compensation->assertFullCalendarMonth($start, $end);
 
-        if (PayrollPeriod::where('period_start', $start->toDateString())
+        $existing = PayrollPeriod::query()
+            ->where('period_start', $start->toDateString())
             ->where('period_end', $end->toDateString())
-            ->exists()
-        ) {
-            throw new DomainException('A payroll period for this date range already exists.');
+            ->first();
+
+        if ($existing?->isPaid()) {
+            throw new DomainException('This payroll period is marked as paid and cannot accept new slips.');
         }
 
         $workRule = $this->workRules->current();
         $flatRows = $this->compensation->aggregateForPayroll($start, $end, $employeeIds, $projectIds, $clientIds);
         $employeeIdsInScope = $flatRows->pluck('employee_id')->unique()->values();
 
-        return DB::transaction(function () use ($start, $end, $generatedBy, $workRule, $employeeIdsInScope, $projectIds, $clientIds): PayrollPeriod {
-            $period = PayrollPeriod::create([
+        return DB::transaction(function () use ($start, $end, $generatedBy, $workRule, $employeeIdsInScope, $projectIds, $clientIds, $existing): PayrollPeriod {
+            $period = $existing ?? PayrollPeriod::create([
                 'period_start' => $start->toDateString(),
                 'period_end' => $end->toDateString(),
                 'payday' => $workRule->payday,
@@ -367,66 +369,87 @@ class PayrollService
                 'generated_by' => $generatedBy->id,
             ]);
 
+            $already = $period->slips()->pluck('employee_id')->all();
+
             foreach ($employeeIdsInScope as $employeeId) {
-                $employee = Employee::with('employeeType')->find($employeeId);
-                if (! $employee) {
+                if (in_array($employeeId, $already, true)) {
                     continue;
                 }
 
-                $calc = $this->compensation->computeForEmployee($employee, $start, $end);
-                $lines = collect($calc['lines']);
-
-                if (! empty($projectIds)) {
-                    $lines = $lines->filter(fn (array $line) => $line['project_id'] && in_array($line['project_id'], $projectIds, true));
-                }
-
-                if (! empty($clientIds)) {
-                    $lines = $lines->filter(fn (array $line) => isset($line['client_id']) && in_array($line['client_id'], $clientIds, true));
-                }
-
-                $lines = $lines->values();
-
-                if ($lines->isEmpty()) {
-                    continue;
-                }
-
-                $useCalcTotals = empty($projectIds) && empty($clientIds);
-                $regularHours = $useCalcTotals ? $calc['regular_hours'] : (float) $lines->sum('regular_hours');
-                $overtimeHours = $useCalcTotals ? $calc['overtime_hours'] : (float) $lines->sum('overtime_hours');
-                $regularPay = $useCalcTotals ? $calc['regular_pay_piasters'] : (int) $lines->sum('regular_pay_piasters');
-                $overtimePay = $useCalcTotals ? $calc['overtime_pay_piasters'] : (int) $lines->sum('overtime_pay_piasters');
-
-                $slip = SalarySlip::create([
-                    'payroll_period_id' => $period->id,
-                    'employee_id' => $employeeId,
-                    'hourly_rate_piasters' => $calc['hourly_rate_piasters'],
-                    'overtime_multiplier' => $calc['overtime_multiplier'],
-                    'regular_hours' => $regularHours,
-                    'overtime_hours' => $overtimeHours,
-                    'regular_pay_piasters' => $regularPay,
-                    'overtime_pay_piasters' => $overtimePay,
-                    'total_pay_piasters' => $regularPay + $overtimePay,
-                    'status' => SalarySlipStatus::Pending,
-                ]);
-
-                foreach ($lines as $line) {
-                    SalarySlipLine::create([
-                        'salary_slip_id' => $slip->id,
-                        'project_id' => $line['project_id'],
-                        'project_name' => $line['project_name'],
-                        'project_code' => $line['project_code'],
-                        'client_name' => $line['client_name'],
-                        'regular_hours' => $line['regular_hours'],
-                        'overtime_hours' => $line['overtime_hours'],
-                        'regular_pay_piasters' => $line['regular_pay_piasters'],
-                        'overtime_pay_piasters' => $line['overtime_pay_piasters'],
-                        'total_pay_piasters' => $line['total_pay_piasters'],
-                    ]);
-                }
+                $this->createSlipForEmployee($period, $employeeId, $start, $end, $projectIds, $clientIds);
             }
 
             return $period->load('slips.lines');
         });
+    }
+
+    /**
+     * @param  list<string>|null  $projectIds
+     * @param  list<string>|null  $clientIds
+     */
+    private function createSlipForEmployee(
+        PayrollPeriod $period,
+        string $employeeId,
+        Carbon $start,
+        Carbon $end,
+        ?array $projectIds,
+        ?array $clientIds,
+    ): void {
+        $employee = Employee::with('employeeType')->find($employeeId);
+        if (! $employee) {
+            return;
+        }
+
+        $calc = $this->compensation->computeForEmployee($employee, $start, $end);
+        $lines = collect($calc['lines']);
+
+        if (! empty($projectIds)) {
+            $lines = $lines->filter(fn (array $line) => $line['project_id'] && in_array($line['project_id'], $projectIds, true));
+        }
+
+        if (! empty($clientIds)) {
+            $lines = $lines->filter(fn (array $line) => isset($line['client_id']) && in_array($line['client_id'], $clientIds, true));
+        }
+
+        $lines = $lines->values();
+
+        if ($lines->isEmpty()) {
+            return;
+        }
+
+        $useCalcTotals = empty($projectIds) && empty($clientIds);
+        $regularHours = $useCalcTotals ? $calc['regular_hours'] : (float) $lines->sum('regular_hours');
+        $overtimeHours = $useCalcTotals ? $calc['overtime_hours'] : (float) $lines->sum('overtime_hours');
+        $regularPay = $useCalcTotals ? $calc['regular_pay_piasters'] : (int) $lines->sum('regular_pay_piasters');
+        $overtimePay = $useCalcTotals ? $calc['overtime_pay_piasters'] : (int) $lines->sum('overtime_pay_piasters');
+
+        $slip = SalarySlip::create([
+            'payroll_period_id' => $period->id,
+            'employee_id' => $employeeId,
+            'hourly_rate_piasters' => $calc['hourly_rate_piasters'],
+            'overtime_multiplier' => $calc['overtime_multiplier'],
+            'regular_hours' => $regularHours,
+            'overtime_hours' => $overtimeHours,
+            'regular_pay_piasters' => $regularPay,
+            'overtime_pay_piasters' => $overtimePay,
+            'total_pay_piasters' => $regularPay + $overtimePay,
+            'status' => SalarySlipStatus::Pending,
+        ]);
+
+        foreach ($lines as $line) {
+            SalarySlipLine::create([
+                'salary_slip_id' => $slip->id,
+                'project_id' => $line['project_id'],
+                'project_name' => $line['project_name'],
+                'project_code' => $line['project_code'],
+                'client_name' => $line['client_name'],
+                'regular_hours' => $line['regular_hours'],
+                'overtime_hours' => $line['overtime_hours'],
+                'regular_pay_piasters' => $line['regular_pay_piasters'],
+                'overtime_pay_piasters' => $line['overtime_pay_piasters'],
+                'total_pay_piasters' => $line['total_pay_piasters'],
+            ]);
+        }
     }
 
     /**

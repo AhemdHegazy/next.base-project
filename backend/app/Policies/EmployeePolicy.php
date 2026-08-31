@@ -2,8 +2,11 @@
 
 namespace App\Policies;
 
+use App\Enums\AccessPermission;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\AccessService;
+use App\Services\AccountantScopeService;
 use App\Services\ManagerScopeService;
 
 /**
@@ -57,29 +60,41 @@ class EmployeePolicy
 {
     public function __construct(
         private readonly ManagerScopeService $managerScope,
+        private readonly AccountantScopeService $accountantScope,
+        private readonly AccessService $access,
     ) {
     }
 
     public function viewAny(User $user): bool
     {
-        return $user->hasExactRole('admin') || $user->isManager();
+        if ($user->isManager()) {
+            return true;
+        }
+
+        return $this->access->can($user, AccessPermission::EmployeesView);
     }
 
     public function view(User $user, Employee $employee): bool
     {
-        if ($user->hasExactRole('admin')) {
+        // Own record is always visible (profile /employees/me).
+        if ($employee->user_id === $user->id) {
             return true;
         }
 
-        // Engineers can only see their own profile.
-        if ($user->isUser()) {
-            return $employee->user_id === $user->id;
+        if ($this->access->can($user, AccessPermission::EmployeesView) && $user->isAdmin()) {
+            return true;
         }
 
-        // Managers see exactly the employees in their scope — identical to
-        // the list endpoint's scoping, so deep-linking can't bypass it.
+        if ($user->isUser()) {
+            return false;
+        }
+
         if ($user->isManager()) {
-            return $this->inReach($user, $employee);
+            return $this->inManagerReach($user, $employee);
+        }
+
+        if ($user->isAccountant() && $this->access->can($user, AccessPermission::EmployeesView)) {
+            return $this->inAccountantReach($user, $employee);
         }
 
         return false;
@@ -87,53 +102,60 @@ class EmployeePolicy
 
     public function create(User $user): bool
     {
-        return $user->hasExactRole('admin');
+        return $user->hasExactRole('admin')
+            && $this->access->can($user, AccessPermission::EmployeesView);
     }
 
     public function update(User $user, Employee $employee): bool
     {
-        if ($user->hasExactRole('admin')) {
+        if ($user->hasExactRole('admin') && $this->access->can($user, AccessPermission::EmployeesView)) {
             return true;
         }
 
-        return $user->isManager() && $this->inReach($user, $employee);
+        return $user->isManager() && $this->inManagerReach($user, $employee);
     }
 
     public function delete(User $user, Employee $employee): bool
     {
-        return $user->hasExactRole('admin');
+        return $user->hasExactRole('admin')
+            && $this->access->can($user, AccessPermission::EmployeesView);
     }
 
     public function restore(User $user, Employee $employee): bool
     {
-        return $user->hasExactRole('admin');
+        return $user->hasExactRole('admin')
+            && $this->access->can($user, AccessPermission::EmployeesView);
     }
 
     public function toggleStatus(User $user, Employee $employee): bool
     {
-        if ($user->hasExactRole('admin')) {
+        if ($user->hasExactRole('admin') && $this->access->can($user, AccessPermission::EmployeesView)) {
             return true;
         }
 
-        return $user->isManager() && $this->inReach($user, $employee);
+        return $user->isManager() && $this->inManagerReach($user, $employee);
     }
 
     public function createAccount(User $user, Employee $employee): bool
     {
-        return $user->hasExactRole('admin');
+        return $user->hasExactRole('admin')
+            && $this->access->can($user, AccessPermission::EmployeesView);
     }
 
-    /**
-     * The employee is within the manager's `ManagerScopeService` reach
-     * (engineers on projects the manager leads, plus themselves). Shared by
-     * `view()`, `update()`, and `toggleStatus()` so the predicate lives in
-     * one place.
-     */
-    private function inReach(User $user, Employee $employee): bool
+    private function inManagerReach(User $user, Employee $employee): bool
     {
         return in_array(
             $employee->id,
             $this->managerScope->scopedEmployeeIds($user),
+            true,
+        );
+    }
+
+    private function inAccountantReach(User $user, Employee $employee): bool
+    {
+        return in_array(
+            $employee->id,
+            $this->accountantScope->scopedEmployeeIds($user),
             true,
         );
     }

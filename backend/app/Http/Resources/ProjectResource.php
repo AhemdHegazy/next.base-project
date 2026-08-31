@@ -4,6 +4,8 @@ namespace App\Http\Resources;
 
 use App\Models\Employee;
 use App\Models\Project;
+use App\Models\ProjectAttachment;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Storage;
@@ -81,18 +83,27 @@ class ProjectResource extends JsonResource
                 'id' => $manager->id,
                 'employee_code' => $manager->employee_code,
                 'display_name' => $manager->display_name,
+                'user_id' => $manager->user_id,
+                'can_add_files' => (bool) ($manager->pivot->can_add_files ?? true),
             ])->values()->all()),
 
-            // Accountant — finance role assigned to this project. One per
-            // project; defaulted to the oldest accountant user at create
-            // time. Used by the role-scoped list filter and the finance
-            // views.
+            // Accountants — finance role assigned to this project. The
+            // pivot is the source of truth; `accountant_id` / `accountant`
+            // remain as a legacy mirror of the first id so older clients
+            // keep working. Defaulted to the oldest accountant user at
+            // create time when omitted.
             'accountant_id' => $this->accountant_id,
             'accountant' => $this->whenLoaded('accountant', fn () => $this->accountant ? [
                 'id' => $this->accountant->id,
                 'name' => $this->accountant->name,
                 'email' => $this->accountant->email,
             ] : null),
+            'accountants' => $this->whenLoaded('accountants', fn () => $this->accountants->map(fn (User $accountant) => [
+                'id' => $accountant->id,
+                'name' => $accountant->name,
+                'email' => $accountant->email,
+                'can_add_files' => (bool) ($accountant->pivot->can_add_files ?? true),
+            ])->values()->all()),
 
             'assigned_employees' => $this->whenLoaded('employees', fn () => $this->employees->map(fn (Employee $e) => [
                 'id' => $e->id,
@@ -170,6 +181,9 @@ class ProjectResource extends JsonResource
 
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
+
+            // Whether the authenticated user may upload files on this project.
+            'can_add_files' => $request->user()?->can('create', [ProjectAttachment::class, $this->resource]) ?? false,
         ];
     }
 

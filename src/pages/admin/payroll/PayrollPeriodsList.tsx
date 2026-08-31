@@ -55,7 +55,7 @@ function statusBadge(status: PayrollPeriod['status']) {
 
 export default function PayrollPeriodsList() {
   const navigate = useNavigate();
-  const { isAdmin, basePath, Layout } = usePayrollArea();
+  const { canGenerate, canManage, basePath, Layout } = usePayrollArea();
   const currentYear = new Date().getFullYear();
   const [year, setYear] = useState(currentYear);
   const [page, setPage] = useState(1);
@@ -97,7 +97,7 @@ export default function PayrollPeriodsList() {
                 ))}
               </SelectContent>
             </Select>
-            {isAdmin && (
+            {canGenerate && (
               <Button onClick={() => setGenerateOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" />
                 Generate Payroll
@@ -130,7 +130,11 @@ export default function PayrollPeriodsList() {
               <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
                 <CalendarDays className="mb-3 h-10 w-10 opacity-30" />
                 <p className="font-medium">No payroll periods for {year}</p>
-                <p className="text-sm">Click "Generate Payroll" to create one.</p>
+                <p className="text-sm">
+                  {canGenerate
+                    ? 'Click "Generate Payroll" to create one.'
+                    : 'No periods have been generated yet.'}
+                </p>
               </div>
             ) : (
               <>
@@ -144,7 +148,7 @@ export default function PayrollPeriodsList() {
                         <TableHead className="text-right">Employees</TableHead>
                         <TableHead className="text-right">Total Pay</TableHead>
                         <TableHead>Status</TableHead>
-                        {isAdmin && <TableHead className="text-right">Actions</TableHead>}
+                        {canManage && <TableHead className="text-right">Actions</TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -168,7 +172,7 @@ export default function PayrollPeriodsList() {
                             {formatEgpFromPiasters(period.slips_sum_total_pay_piasters ?? null)}
                           </TableCell>
                           <TableCell>{statusBadge(period.status)}</TableCell>
-                          {isAdmin && (
+                          {canManage && (
                             <TableCell className="text-right">
                               <div
                                 className="flex justify-end gap-1"

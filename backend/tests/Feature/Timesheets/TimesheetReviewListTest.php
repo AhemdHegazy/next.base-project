@@ -64,12 +64,17 @@ class TimesheetReviewListTest extends TestCase
 
     private function makeUser(string $role): User
     {
-        return User::create([
+        $user = User::create([
             'name'     => ucfirst($role).' User',
             'email'    => $role.'-'.uniqid().'@example.com',
             'password' => Hash::make('password'),
             'role'     => $role,
         ]);
+        if ($role === 'manager') {
+            $this->grantAccess($user, \App\Enums\AccessPermission::TimesheetsView);
+        }
+
+        return $user;
     }
 
     private function timesheet(Employee $employee, string $weekStart, Project $project): Timesheet

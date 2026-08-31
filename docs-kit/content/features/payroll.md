@@ -13,7 +13,7 @@ roles: [admin, accountant]
 
 # الرواتب (Payroll)
 
-الرواتب بتتولّد شهريًا من **التايم شيت المعتمد**: أساسي + أوفر تايم. كل المبالغ بالجنيه المصري.
+الرواتب بتتولّد شهريًا من **التايم شيت المعتمد**: أساسي + أوفر تايم حسب التزام الشهر (أيام العمل × ساعات اليوم). قائمة التايم شيت بتعرض أوفر تايم يومي منفصل. كل المبالغ بالجنيه المصري.
 
 ## فترات الرواتب
 
@@ -70,8 +70,9 @@ roles: [admin, accountant]
 Payroll is generated for each **full calendar month** (1st through last day) from **approved
 timesheets**. Each employee has a **monthly hour commitment** (working days in that month × standard
 hours per day, reduced by approved paid leave). Hours beyond that commitment are **overtime** at the
-multiplier from **Work Rules**. Employment types (Full time / Part time / Freelance) control whether
-pay is a monthly salary or hourly. All amounts are in EGP.
+multiplier from **Work Rules**. The timesheet list and week grid show a separate **daily** OT split
+for tracking; pay still uses this monthly commitment. Employment types (Full time / Part time /
+Freelance) control whether pay is a monthly salary or hourly. All amounts are in EGP.
 
 ## Payroll periods
 

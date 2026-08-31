@@ -43,14 +43,15 @@ export function useAreaPath(): AreaPath {
   return useMemo(() => {
     const isManager = role === 'manager';
     const isAdmin = role === 'admin';
-    const base = isManager ? '/manager' : '/admin';
+    const isAccountant = role === 'accountant';
+    const base = isManager ? '/manager' : isAccountant ? '/accountant' : '/admin';
 
     return {
       base,
       area: (suffix: string) =>
         `${base}${suffix.startsWith('/') ? '' : '/'}${suffix}`,
-      dashboardPath: isManager ? '/manager/dashboard' : '/admin',
-      profilePath: isManager ? '/manager' : isAdmin ? '/admin/me' : '/me',
+      dashboardPath: isManager ? '/manager/dashboard' : isAccountant ? '/accountant' : '/admin',
+      profilePath: isManager ? '/manager' : isAdmin ? '/admin/me' : isAccountant ? '/accountant/profile' : '/me',
       myTimesheetsBase: isManager ? '/manager/my-timesheets' : '/timesheets',
       tasksPath: role === 'user' ? '/tasks' : `${base}/tasks`,
     };

@@ -28,7 +28,7 @@ class ProjectPaymentPolicy
         }
 
         if ($user->isAccountant()) {
-            return $project->accountant_id === $user->id;
+            return $project->hasAccountantUser($user->id);
         }
 
         if ($user->isManager()) {
@@ -50,7 +50,7 @@ class ProjectPaymentPolicy
         }
 
         if ($user->isAccountant()) {
-            return $project->accountant_id === $user->id;
+            return $project->hasAccountantUser($user->id);
         }
 
         return false;
@@ -73,7 +73,7 @@ class ProjectPaymentPolicy
         }
 
         if ($user->isAccountant()) {
-            return $payment->project?->accountant_id === $user->id;
+            return $payment->project?->hasAccountantUser($user->id) ?? false;
         }
 
         return false;

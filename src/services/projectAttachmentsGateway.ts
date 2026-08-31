@@ -1,4 +1,10 @@
-import { laravelGetPaginated, laravelPost, laravelUpload, laravelDelete, type LaravelPaginated } from '@/integrations/laravel/client';
+import { laravelGetPaginated, laravelPost, laravelPatch, laravelUpload, laravelDelete, type LaravelPaginated } from '@/integrations/laravel/client';
+
+export interface ProjectAttachmentViewer {
+  id: string;
+  name: string;
+  role?: string;
+}
 
 export interface ProjectAttachment {
   id: string;
@@ -7,6 +13,7 @@ export interface ProjectAttachment {
   mime_type: string;
   file_size_bytes: number;
   uploaded_by?: { id: string; name: string } | null;
+  visible_to_users?: ProjectAttachmentViewer[];
   download_url: string;
   created_at: string;
 }
@@ -24,6 +31,16 @@ export const projectAttachmentsGateway = {
 
   async upload(projectId: string, data: FormData): Promise<ProjectAttachment> {
     return laravelUpload<ProjectAttachment>(`/projects/${projectId}/attachments`, data);
+  },
+
+  async updateViewers(
+    projectId: string,
+    attachmentId: string,
+    visibleToUserIds: string[],
+  ): Promise<ProjectAttachment> {
+    return laravelPatch<ProjectAttachment>(`/projects/${projectId}/attachments/${attachmentId}`, {
+      visible_to_user_ids: visibleToUserIds,
+    });
   },
 
   async delete(projectId: string, attachmentId: string): Promise<void> {

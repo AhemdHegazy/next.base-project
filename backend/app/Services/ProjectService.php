@@ -36,7 +36,7 @@ class ProjectService
     public function list(array $filters = []): LengthAwarePaginator
     {
         $query = Project::query()
-            ->with(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'projectStatus']);
+            ->with(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'projectStatus']);
 
         // Cross-table search: match on project fields AND the joined
         // client/service name. Uses subquery whereHas so it survives
@@ -93,12 +93,14 @@ class ProjectService
         }
 
         // Accountant scope — used by the controller to force-narrow the
-        // list to projects assigned to the calling accountant. Also
-        // available as an admin-side filter (e.g. "show me everything
-        // owned by accountant X").
+        // list to projects assigned to the calling accountant. Reads the
+        // `project_accountant` pivot (not the legacy `accountant_id`
+        // mirror) so a second accountant is not invisible. Also available
+        // as an admin-side filter (e.g. "show me everything owned by
+        // accountant X").
         $query->when(
             $filters['accountant_id'] ?? null,
-            fn (Builder $q, string $accountantUserId) => $q->where('projects.accountant_id', $accountantUserId),
+            fn (Builder $q, string $accountantUserId) => $q->accountedBy($accountantUserId),
         );
 
         // Engineer-scoped list: only projects this employee is
@@ -171,15 +173,7 @@ class ProjectService
 
     public function createProject(array $data): Project
     {
-        // Default the accountant to the oldest accountant user when the
-        // admin doesn't pick one explicitly. Returns null when no
-        // accountant exists yet — admin can reassign later from the
-        // project form.
-        $accountantId = array_key_exists('accountant_id', $data)
-            ? $data['accountant_id']
-            : User::where('role', 'accountant')
-                ->orderBy('created_at')
-                ->value('id');
+        $accountantIds = $this->accountantIdsForCreate($data);
 
         $kind = ProjectKind::query()->findOrFail($data['project_kind_id']);
         $data['code'] = $this->codeGenerator->build(
@@ -198,7 +192,7 @@ class ProjectService
             ]);
         }
 
-        $project = $this->withDuplicateKeyHandling(fn () => DB::transaction(function () use ($data, $accountantId, $serviceIds, $managerIds): Project {
+        $project = $this->withDuplicateKeyHandling(fn () => DB::transaction(function () use ($data, $accountantIds, $serviceIds, $managerIds): Project {
             $project = Project::create([
                 'code' => $data['code'],
                 'year' => $data['year'] ?? null,
@@ -213,7 +207,9 @@ class ProjectService
                 // Temporary compatibility mirror. The project_manager
                 // pivot is the source of truth for all new code.
                 'project_manager_id' => $managerIds[0] ?? null,
-                'accountant_id' => $accountantId,
+                // Temporary compatibility mirror. The project_accountant
+                // pivot is the source of truth for all new code.
+                'accountant_id' => $accountantIds[0] ?? null,
                 'description' => $data['description'] ?? null,
                 'address' => $data['address'] ?? null,
                 'contact_person_name' => $data['contact_person_name'] ?? null,
@@ -225,12 +221,13 @@ class ProjectService
             ]);
 
             $project->services()->sync($serviceIds);
-            $project->managers()->sync($managerIds);
+            $project->managers()->sync($this->managerSyncPayload($managerIds, $data, null, true));
+            $project->accountants()->sync($this->accountantSyncPayload($accountantIds, $data, null, true));
 
             return $project;
         }));
 
-        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
     }
 
     public function updateProject(Project $project, array $data): Project
@@ -279,7 +276,23 @@ class ProjectService
             $data['project_manager_id'] = $managerIds[0] ?? null;
         }
 
-        $this->withDuplicateKeyHandling(fn () => DB::transaction(function () use ($project, $data, $serviceIds, $managerIds): void {
+        $shouldSyncAccountants = array_key_exists('accountant_ids', $data) || array_key_exists('accountant_id', $data);
+        $accountantIds = $shouldSyncAccountants ? $this->accountantIdsForUpdate($data) : null;
+        unset($data['accountant_ids']);
+
+        if ($shouldSyncAccountants) {
+            $data['accountant_id'] = $accountantIds[0] ?? null;
+        }
+
+        $fileUploaderManagerIds = array_key_exists('file_uploader_manager_ids', $data)
+            ? $data['file_uploader_manager_ids']
+            : null;
+        $fileUploaderAccountantIds = array_key_exists('file_uploader_accountant_ids', $data)
+            ? $data['file_uploader_accountant_ids']
+            : null;
+        unset($data['file_uploader_manager_ids'], $data['file_uploader_accountant_ids']);
+
+        $this->withDuplicateKeyHandling(fn () => DB::transaction(function () use ($project, $data, $serviceIds, $managerIds, $accountantIds, $fileUploaderManagerIds, $fileUploaderAccountantIds): void {
             $project->update($data);
 
             if ($serviceIds !== null) {
@@ -287,11 +300,33 @@ class ProjectService
             }
 
             if ($managerIds !== null) {
-                $project->managers()->sync($managerIds);
+                $syncData = [];
+                if ($fileUploaderManagerIds !== null) {
+                    $syncData['file_uploader_manager_ids'] = $fileUploaderManagerIds;
+                }
+                $project->managers()->sync($this->managerSyncPayload($managerIds, $syncData, $project, false));
+            } elseif ($fileUploaderManagerIds !== null) {
+                $this->applyFileUploaderFlags(
+                    $project->managers(),
+                    $this->uniqueManagerIds(is_array($fileUploaderManagerIds) ? $fileUploaderManagerIds : []),
+                );
+            }
+
+            if ($accountantIds !== null) {
+                $syncData = [];
+                if ($fileUploaderAccountantIds !== null) {
+                    $syncData['file_uploader_accountant_ids'] = $fileUploaderAccountantIds;
+                }
+                $project->accountants()->sync($this->accountantSyncPayload($accountantIds, $syncData, $project, false));
+            } elseif ($fileUploaderAccountantIds !== null) {
+                $this->applyFileUploaderFlags(
+                    $project->accountants(),
+                    $this->uniqueAccountantIds(is_array($fileUploaderAccountantIds) ? $fileUploaderAccountantIds : []),
+                );
             }
         }));
 
-        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
     }
 
     /**
@@ -320,7 +355,7 @@ class ProjectService
 
             $project->employees()->sync($payload);
 
-            return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+            return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
         });
     }
 
@@ -332,7 +367,7 @@ class ProjectService
     {
         $project->update(['project_status_id' => $projectStatusId]);
 
-        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
     }
 
     /**
@@ -359,7 +394,7 @@ class ProjectService
             $project->update(['project_status_id' => $targetId]);
         }
 
-        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+        return $project->fresh(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
     }
 
     /**
@@ -422,6 +457,149 @@ class ProjectService
     private function uniqueManagerIds(array $ids): array
     {
         return array_values(array_unique(array_map('strval', $ids)));
+    }
+
+    /**
+     * Resolve the accountant user ids for create. `accountant_ids` wins
+     * over the legacy scalar. Omitting both keys defaults to the oldest
+     * accountant user (null when none exist yet). Sending an explicit
+     * empty list / null `accountant_id` means "no accountant".
+     *
+     * @return array<int, string>
+     */
+    private function accountantIdsForCreate(array $data): array
+    {
+        if (array_key_exists('accountant_ids', $data)) {
+            return $this->uniqueAccountantIds($data['accountant_ids'] ?? []);
+        }
+
+        if (array_key_exists('accountant_id', $data)) {
+            return empty($data['accountant_id']) ? [] : [(string) $data['accountant_id']];
+        }
+
+        $default = User::where('role', 'accountant')
+            ->orderBy('created_at')
+            ->value('id');
+
+        return $default ? [(string) $default] : [];
+    }
+
+    /**
+     * Resolve accountant user ids for update. Empty list is allowed and
+     * clears the assignment (same as today's nullable FK).
+     *
+     * @return array<int, string>
+     */
+    private function accountantIdsForUpdate(array $data): array
+    {
+        if (array_key_exists('accountant_ids', $data)) {
+            return $this->uniqueAccountantIds($data['accountant_ids'] ?? []);
+        }
+
+        return empty($data['accountant_id']) ? [] : [(string) $data['accountant_id']];
+    }
+
+    /** @return array<int, string> */
+    private function uniqueAccountantIds(array $ids): array
+    {
+        return array_values(array_unique(array_filter(
+            array_map('strval', $ids),
+            fn (string $id): bool => $id !== '',
+        )));
+    }
+
+    /**
+     * Pivot payload for `project_manager.can_add_files`. Omitted uploader
+     * ids mean everyone on create, and preserve existing flags (new people
+     * default true) on update.
+     *
+     * @param  list<string>  $managerIds
+     * @param  array<string, mixed>  $data
+     * @return array<string, array{can_add_files: bool}>
+     */
+    private function managerSyncPayload(array $managerIds, array $data, ?Project $project, bool $creating): array
+    {
+        return $this->fileAccessSyncPayload(
+            $managerIds,
+            $data,
+            'file_uploader_manager_ids',
+            $creating ? [] : $this->existingFileAccessFlags($project?->managers()),
+        );
+    }
+
+    /**
+     * @param  list<string>  $accountantIds
+     * @param  array<string, mixed>  $data
+     * @return array<string, array{can_add_files: bool}>
+     */
+    private function accountantSyncPayload(array $accountantIds, array $data, ?Project $project, bool $creating): array
+    {
+        return $this->fileAccessSyncPayload(
+            $accountantIds,
+            $data,
+            'file_uploader_accountant_ids',
+            $creating ? [] : $this->existingFileAccessFlags($project?->accountants()),
+        );
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @param  array<string, mixed>  $data
+     * @param  array<string, bool>  $existingFlags
+     * @return array<string, array{can_add_files: bool}>
+     */
+    private function fileAccessSyncPayload(array $ids, array $data, string $uploaderKey, array $existingFlags): array
+    {
+        $explicit = array_key_exists($uploaderKey, $data);
+        $uploaderSet = $explicit
+            ? array_flip($this->uniqueManagerIds(is_array($data[$uploaderKey] ?? []) ? $data[$uploaderKey] : []))
+            : null;
+
+        $payload = [];
+        foreach ($ids as $id) {
+            if ($explicit) {
+                $payload[$id] = ['can_add_files' => isset($uploaderSet[$id])];
+            } else {
+                $payload[$id] = ['can_add_files' => $existingFlags[$id] ?? true];
+            }
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Relations\BelongsToMany<\Illuminate\Database\Eloquent\Model, Project>|null  $relation
+     * @return array<string, bool>
+     */
+    private function existingFileAccessFlags($relation): array
+    {
+        if ($relation === null) {
+            return [];
+        }
+
+        $flags = [];
+        foreach ($relation->get() as $related) {
+            $flags[(string) $related->getKey()] = (bool) ($related->pivot->can_add_files ?? true);
+        }
+
+        return $flags;
+    }
+
+    /**
+     * Update `can_add_files` on the current pivot rows without changing membership.
+     *
+     * @param  \Illuminate\Database\Eloquent\Relations\BelongsToMany<\Illuminate\Database\Eloquent\Model, Project>  $relation
+     * @param  list<string>  $uploaderIds
+     */
+    private function applyFileUploaderFlags($relation, array $uploaderIds): void
+    {
+        $uploaderSet = array_flip($uploaderIds);
+
+        foreach ($relation->get() as $related) {
+            $relation->updateExistingPivot($related->getKey(), [
+                'can_add_files' => isset($uploaderSet[(string) $related->getKey()]),
+            ]);
+        }
     }
 
     /**

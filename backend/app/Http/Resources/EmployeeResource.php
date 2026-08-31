@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Employee;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use App\Services\AccessService;
 
 /**
  * @mixin Employee
@@ -18,7 +19,10 @@ class EmployeeResource extends JsonResource
         // accountants, and engineers get a response with these keys omitted
         // entirely — including on their own `/employees/me` record. Fail
         // closed: a missing user hides them too.
-        $canSeeSalary = $request->user()?->hasRole('admin') ?? false;
+        $actor = $request->user();
+        $canSeeSalary = $actor
+            ? app(AccessService::class)->canSeeCompensation($actor)
+            : false;
 
         return [
             'id' => $this->id,

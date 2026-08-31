@@ -56,7 +56,7 @@ pages reference these paths, so nothing else needs to change.
 | `accountant/dashboard.png` | Accountant | `/accountant` | Contract value / paid / remaining + invoice charts | لوحة تحكم المحاسب | Accountant dashboard |
 | `accountant/payroll.png` | Accountant | `/accountant/payroll` | Read view of salary periods | الرواتب (عرض) | Payroll (view) |
 | `accountant/projects.png` | Accountant | `/accountant/projects` | Projects linked to invoicing | مشاريع المحاسب | Accountant projects |
-| `accountant/invoicing-reporting.png` | Accountant | `/accountant` → Invoicing Reporting | Invoicing KPIs from the accountant shell | تقرير الفوترة (المحاسب) | Invoicing reporting |
+| `accountant/invoicing-reporting.png` | Accountant | `/accountant/reports/invoicing` | Invoicing KPIs from the accountant shell | تقرير الفوترة (المحاسب) | Invoicing reporting |
 | `engineer/profile.png` | Engineer | `/me` | Profile tabs (info/security/timesheets…) | ملف المهندس الشخصي | Engineer profile |
 | `engineer/timesheets-list.png` | Engineer | `/timesheets` | Week cards, Draft/Submitted/Approved tabs | تايم شيت المهندس | My timesheets |
 | `engineer/timesheet-grid.png` | Engineer | `/timesheets/:id/edit` | The weekly grid (Sun–Sat, add rows) | شبكة إدخال الساعات | Weekly timesheet grid |

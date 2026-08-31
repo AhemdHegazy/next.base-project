@@ -60,7 +60,7 @@ class InvoicePolicy
         }
 
         if ($user->isAccountant() && $project !== null) {
-            return $project->accountant_id === $user->id;
+            return $project->hasAccountantUser($user->id);
         }
 
         return false;
@@ -73,7 +73,7 @@ class InvoicePolicy
         }
 
         if ($user->isAccountant() && $project !== null) {
-            return $project->accountant_id === $user->id;
+            return $project->hasAccountantUser($user->id);
         }
 
         return false;

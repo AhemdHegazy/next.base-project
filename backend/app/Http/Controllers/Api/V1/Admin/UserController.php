@@ -673,6 +673,15 @@ class UserController extends Controller
         ];
 
         $validated = $request->validated();
+
+        if ($user->is_primary && array_key_exists('role', $validated) && $validated['role'] !== 'admin') {
+            return $this->error(
+                code: 'PRIMARY_ADMIN_LOCKED',
+                message: 'The primary admin cannot have their role changed.',
+                status: 422,
+            );
+        }
+
         $user->update($validated);
 
         // Sync linked employee name/phone when those fields change.

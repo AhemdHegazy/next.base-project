@@ -19,16 +19,18 @@ roles: [accountant]
 
 ## مهامك اليومية
 
-- **المشاريع**: راجِع المشاريع المرتبطة بالفوترة من **My projects**. → [إدارة المشاريع](../features/projects.md)
+- **المشاريع**: راجِع المشاريع المخصصة لك من **My projects** (المشروع ممكن يكون عليه أكثر من محاسب)، بما فيها تبويب **Files** للملفات الظاهرة لك بالاسم. على الملفات اللي رفعتها تقدر تدي وصول لناس وتشيله عنهم (مش نفسك). ملفات غيرك بتنزّلها من غير ما تشوف مين كمان شايفها. → [إدارة المشاريع](../features/projects.md)
 
 ![مشاريع المحاسب](../../screenshots/accountant/projects.png)
 
-- **الرواتب**: اعرض فترات الرواتب الشهرية للمطابقة مع الصرف. → [الرواتب](../features/payroll.md)
+- **الموظفون** (لو اتمنح **employees.view**): دليل الموظفين على مشاريعك، للعرض فقط. → [إدارة الموظفين](../features/employees.md)
+- **الرواتب** (لو اتمنح **payroll.view**): اعرض فترات الرواتب الشهرية للمطابقة مع الصرف. لو اتمنح
+  الإنشاء، تقدر تولّد الفترة أو تضيف قسائم لموظفين نطاقك. → [الرواتب](../features/payroll.md)
 
 ![رواتب المحاسب](../../screenshots/accountant/payroll.png)
 
-- **تقارير الفوترة**: من **Invoicing Reporting** تابِع قيمة المشاريع، المحصّل، والمتبقي، والمشاريع
-  اللي تخطّت التكلفة. → [التقارير](../features/reports.md)
+- **تقارير الفوترة**: من **Invoicing Reporting** (`/accountant/reports/invoicing`) لو اتمنح العرض —
+  تابِع قيمة المشاريع، المحصّل، والمتبقي، والمشاريع اللي تخطّت التكلفة. → [التقارير](../features/reports.md)
 
 ## ملاحظات
 
@@ -46,16 +48,17 @@ dashboard: contract value, collected, remaining, % paid, and invoice status.
 
 ## Your day‑to‑day
 
-- **Projects**: review projects linked to invoicing from **My projects**. → [Project Management](../features/projects.md)
+- **Projects**: review projects assigned to you from **My projects** (a project can have more than one accountant), including the **Files** tab for files named as visible to you. On files you uploaded you can grant or revoke others' access (not your own). Files others uploaded do not show who else can see them. → [Project Management](../features/projects.md)
 
 ![Accountant projects](../../screenshots/accountant/projects.png)
 
-- **Payroll**: view monthly payroll periods to reconcile against disbursement. → [Payroll](../features/payroll.md)
+- **Employees** (if granted **employees.view**): directory of people on your projects, read-only. → [Employee Management](../features/employees.md)
+- **Payroll** (if granted **payroll.view**): view monthly payroll periods to reconcile against disbursement. If you also have create, you can generate the period or add slips for people in your scope. → [Payroll](../features/payroll.md)
 
 ![Accountant payroll](../../screenshots/accountant/payroll.png)
 
-- **Invoicing reports**: from **Invoicing Reporting**, track projects value, collected, remaining, and
-  projects that exceeded cost. → [Reports](../features/reports.md)
+- **Invoicing reports**: from **Invoicing Reporting** (`/accountant/reports/invoicing`) if granted view,
+  track projects value, collected, remaining, and projects that exceeded cost. → [Reports](../features/reports.md)
 
 ## Notes
 

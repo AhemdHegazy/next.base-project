@@ -11,10 +11,12 @@ use Illuminate\Support\Facades\DB;
  * allowed to see data for.
  *
  * An accountant's reach is project-based: the projects whose
- * `accountant_id` is their user id, plus the employees who worked on those
- * projects (via the `project_employee` pivot). This is the accountant
- * counterpart to ManagerScopeService — which is deliberately employee/
- * reporting-tree based and returns an empty set for accountants.
+ * `project_accountant` pivot lists their user id, plus the employees
+ * who worked on those projects (via the `project_employee` pivot).
+ * `projects.accountant_id` is a legacy mirror of the first accountant
+ * and is not used here. This is the accountant counterpart to
+ * ManagerScopeService — which is deliberately employee/reporting-tree
+ * based and returns an empty set for accountants.
  *
  * Centralised so payroll (FEAT-010), the projects list (FEAT-009) and the
  * invoicing report (FEAT-011) all scope an accountant identically. An empty
@@ -24,14 +26,14 @@ use Illuminate\Support\Facades\DB;
 class AccountantScopeService
 {
     /**
-     * Project IDs assigned to this accountant.
+     * Project IDs assigned to this accountant via the pivot.
      *
      * @return array<int, string>
      */
     public function scopedProjectIds(User $user): array
     {
         return Project::query()
-            ->where('accountant_id', $user->id)
+            ->accountedBy($user->id)
             ->pluck('id')
             ->all();
     }

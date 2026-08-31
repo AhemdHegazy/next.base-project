@@ -25,26 +25,49 @@ use Illuminate\Support\Str;
  */
 class ProjectAttachmentService
 {
-    public function list(Project $project, array $filters = [], int $perPage = 25): LengthAwarePaginator
+    public function list(Project $project, array $filters = [], int $perPage = 25, ?User $viewer = null): LengthAwarePaginator
     {
-        $query = $project->attachments()->with('uploadedBy');
+        $query = $project->attachments()->with(['uploadedBy', 'viewers']);
 
         $query->when(
             $filters['file_type'] ?? null,
             fn (Builder $q, string $type) => $q->where('file_type', $type),
         );
 
+        if ($viewer !== null && ! $viewer->isAdmin()) {
+            $query->where(function (Builder $q) use ($viewer): void {
+                $q->where('project_attachments.uploaded_by_user_id', $viewer->id)
+                    ->orWhereExists(function ($sub) use ($viewer): void {
+                        $sub->selectRaw('1')
+                            ->from('project_attachment_viewers')
+                            ->whereColumn(
+                                'project_attachment_viewers.attachment_id',
+                                'project_attachments.id',
+                            )
+                            ->where('project_attachment_viewers.user_id', $viewer->id);
+                    });
+            });
+        }
+
         $query->orderBy('created_at', 'desc');
 
         return $query->paginate($perPage);
     }
 
-    public function upload(Project $project, UploadedFile $file, ProjectAttachmentType $fileType, User $uploadedBy): ProjectAttachment
-    {
+    /**
+     * @param  list<string>  $visibleToUserIds
+     */
+    public function upload(
+        Project $project,
+        UploadedFile $file,
+        ProjectAttachmentType $fileType,
+        User $uploadedBy,
+        array $visibleToUserIds = [],
+    ): ProjectAttachment {
         $extension = $file->getClientOriginalExtension();
         $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
         $slug = Str::slug(substr($originalName, 0, 100));
-        $filename = sprintf('%s-%s.%s', Str::uuid(), $slug, $extension);
+        $filename = sprintf('%s-%s.%s', (string) Str::uuid(), $slug, $extension);
         $relativePath = sprintf('project-attachments/%s/%s', $project->id, $filename);
 
         $file->storeAs(
@@ -53,15 +76,62 @@ class ProjectAttachmentService
             'local'
         );
 
-        return ProjectAttachment::create([
-            'project_id' => $project->id,
-            'file_path' => $relativePath,
-            'file_name' => $file->getClientOriginalName(),
-            'file_type' => $fileType->value,
-            'mime_type' => $file->getMimeType(),
-            'file_size_bytes' => $file->getSize(),
-            'uploaded_by_user_id' => $uploadedBy->id,
-        ]);
+        return DB::transaction(function () use ($project, $relativePath, $file, $fileType, $uploadedBy, $visibleToUserIds): ProjectAttachment {
+            $attachment = ProjectAttachment::create([
+                'project_id' => $project->id,
+                'file_path' => $relativePath,
+                'file_name' => $file->getClientOriginalName(),
+                'file_type' => $fileType->value,
+                'mime_type' => $file->getMimeType(),
+                'file_size_bytes' => $file->getSize(),
+                'uploaded_by_user_id' => $uploadedBy->id,
+            ]);
+
+            $attachment->viewers()->sync(
+                $this->viewerIdsIncludingUploader($project, $uploadedBy, $visibleToUserIds),
+            );
+
+            return $attachment;
+        });
+    }
+
+    /**
+     * @param  list<string>  $visibleToUserIds
+     */
+    public function updateViewers(ProjectAttachment $attachment, array $visibleToUserIds): ProjectAttachment
+    {
+        $attachment->loadMissing(['project', 'uploadedBy']);
+        $project = $attachment->project;
+        $uploader = $attachment->uploadedBy;
+
+        $ids = $project !== null && $uploader !== null
+            ? $this->viewerIdsIncludingUploader($project, $uploader, $visibleToUserIds)
+            : array_values(array_unique($visibleToUserIds));
+
+        $attachment->viewers()->sync($ids);
+
+        return $attachment->refresh();
+    }
+
+    /**
+     * Keep the uploader on the named-viewer list when they are an eligible
+     * manager or accountant on the project. Admins are usually not in that
+     * set — they keep access via role, not the pivot.
+     *
+     * @param  list<string>  $visibleToUserIds
+     * @return list<string>
+     */
+    private function viewerIdsIncludingUploader(Project $project, User $uploader, array $visibleToUserIds): array
+    {
+        $ids = array_values(array_unique($visibleToUserIds));
+        $eligible = $project->eligibleFileViewerUserIds();
+
+        if (in_array($uploader->id, $eligible, true)) {
+            $ids[] = $uploader->id;
+            $ids = array_values(array_unique($ids));
+        }
+
+        return $ids;
     }
 
     public function delete(ProjectAttachment $attachment): void

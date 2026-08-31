@@ -185,6 +185,17 @@ export default function ProjectDetailPage() {
     );
   }
 
+  const assignedAccountants = project.accountants && project.accountants.length > 0
+    ? project.accountants
+    : project.accountant
+      ? [project.accountant]
+      : [];
+  const assignedManagers = project.managers && project.managers.length > 0
+    ? project.managers
+    : project.project_manager
+      ? [project.project_manager]
+      : [];
+
   return (
     <AdminLayout title={project.code}>
       <div className="mx-auto max-w-5xl space-y-6">
@@ -260,12 +271,18 @@ export default function ProjectDetailPage() {
                     {project.project_kind?.name ?? '—'}
                   </Badge>
                   <ProjectStatusBadge status={project.project_status} />
-                  {project.accountant && (
-                    <>
-                      <span>·</span>
-                      <span>Accountant: {project.accountant.name}</span>
-                    </>
-                  )}
+                  {(() => {
+                    if (assignedAccountants.length === 0) return null;
+                    return (
+                      <>
+                        <span>·</span>
+                        <span>
+                          {assignedAccountants.length === 1 ? 'Accountant' : 'Accountants'}:{' '}
+                          {assignedAccountants.map(accountant => accountant.name).join(', ')}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -364,19 +381,9 @@ export default function ProjectDetailPage() {
               <CardContent>
                 <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm">
                   <DetailRow label="Project managers">
-                    {(project.managers && project.managers.length > 0
-                      ? project.managers
-                      : project.project_manager
-                        ? [project.project_manager]
-                        : []
-                    ).length > 0 ? (
+                    {assignedManagers.length > 0 ? (
                       <div className="flex flex-wrap gap-2">
-                        {(project.managers && project.managers.length > 0
-                          ? project.managers
-                          : project.project_manager
-                            ? [project.project_manager]
-                            : []
-                        ).map(manager => (
+                        {assignedManagers.map(manager => (
                           <Link key={manager.id} to={`/admin/employees/${manager.id}`}>
                             <Badge variant="secondary" className="cursor-pointer">
                               {manager.display_name} ({manager.employee_code})
@@ -385,6 +392,20 @@ export default function ProjectDetailPage() {
                         ))}
                       </div>
                     ) : '—'}
+                  </DetailRow>
+                  <DetailRow label={`Accountants (${assignedAccountants.length})`}>
+                    {assignedAccountants.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {assignedAccountants.map(accountant => (
+                          <Badge key={accountant.id} variant="secondary">
+                            {accountant.name}
+                            {accountant.email ? ` (${accountant.email})` : ''}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">No accountants assigned yet.</span>
+                    )}
                   </DetailRow>
                   <DetailRow label={`Assigned team (${project.assigned_employees?.length ?? 0})`}>
                     {project.assigned_employees && project.assigned_employees.length > 0 ? (

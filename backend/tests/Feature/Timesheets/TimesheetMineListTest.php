@@ -42,6 +42,7 @@ class TimesheetMineListTest extends TestCase
             'password' => Hash::make('password'),
             'role' => 'manager',
         ]);
+        $this->grantAccess($this->managerUser, \App\Enums\AccessPermission::TimesheetsView);
 
         $this->managerEmployee = Employee::factory()->create([
             'user_id' => $this->managerUser->id,

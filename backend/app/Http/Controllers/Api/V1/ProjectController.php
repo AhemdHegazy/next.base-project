@@ -53,10 +53,10 @@ class ProjectController extends Controller
         // Role-based list scoping. Admins see everything (and may
         // optionally filter by `?project_manager_id=` or
         // `?project_manager_ids[]=`); accountants are forced to projects
-        // they're assigned to via the `accountant_id` FK; managers are
-        // forced to projects they lead; engineers are forced to projects
-        // they're assigned to. The forced filters override anything the
-        // client tried to pass.
+        // they're assigned to via the `project_accountant` pivot;
+        // managers are forced to projects they lead; engineers are
+        // forced to projects they're assigned to. The forced filters
+        // override anything the client tried to pass.
         //
         // Accountant scope is checked BEFORE the employee?->id branch
         // because accountants don't have an Employee record at all.
@@ -129,11 +129,11 @@ class ProjectController extends Controller
         // Managers always become the PM on projects they create — strip
         // admin-only finance fields they must not set via the API.
         //
-        // `accountant_id` is NOT stripped: a manager picks the accountant
-        // when they create the project (the value is role-checked in
-        // StoreProjectRequest). Reassigning it afterwards stays admin-only
-        // — UpdateProjectRequest still rejects the field for non-admins,
-        // so a PM can't quietly swap the finance owner later.
+        // `accountant_id` / `accountant_ids` are NOT stripped: a manager
+        // picks the accountants when they create the project (the values
+        // are role-checked in StoreProjectRequest). Reassigning afterwards
+        // stays admin-only — UpdateProjectRequest still rejects the fields
+        // for non-admins, so a PM can't quietly swap the finance owners.
         if ($user->isManager()) {
             $employeeId = $user->employee?->id;
             abort_if(
@@ -162,7 +162,7 @@ class ProjectController extends Controller
     {
         $this->authorize('view', $project);
 
-        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
         $this->hoursBudget->hydrate([$project]);
 
         return $this->success(
@@ -363,7 +363,7 @@ class ProjectController extends Controller
             Storage::disk('public')->delete($oldPath);
         }
 
-        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
 
         return $this->success(
             data: new ProjectResource($project),
@@ -386,7 +386,7 @@ class ProjectController extends Controller
             $project->update(['image_path' => null]);
         }
 
-        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'employees', 'projectStatus']);
+        $project->load(['client', 'service', 'services', 'projectKind', 'country', 'projectManager', 'managers', 'accountant', 'accountants', 'employees', 'projectStatus']);
 
         return $this->success(
             data: new ProjectResource($project),

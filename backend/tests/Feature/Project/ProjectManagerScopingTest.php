@@ -142,6 +142,59 @@ class ProjectManagerScopingTest extends TestCase
         $this->assertSame([$mine->id], $ids);
     }
 
+    public function test_second_accountant_on_the_pivot_sees_the_project(): void
+    {
+        $first = User::create([
+            'name' => 'Accountant one',
+            'email' => 'acc1@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $second = User::create([
+            'name' => 'Accountant two',
+            'email' => 'acc2@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $third = User::create([
+            'name' => 'Accountant three',
+            'email' => 'acc3@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $project = Project::factory()->create(['accountant_id' => $first->id]);
+        $project->accountants()->sync([$first->id, $second->id]);
+
+        $idsFor = function (User $user) {
+            app('auth')->forgetGuards();
+            app('tymon.jwt')->unsetToken();
+
+            $response = $this->withHeaders(['Authorization' => $this->tokenFor($user)])
+                ->getJson('/api/v1/projects');
+            $response->assertStatus(200);
+
+            return collect($response->json('data'))->pluck('id')->all();
+        };
+
+        $this->assertSame([$project->id], $idsFor($first));
+        $this->assertSame([$project->id], $idsFor($second));
+
+        $this->assertEqualsCanonicalizing(
+            [$first->id, $second->id],
+            $project->accountants()->allRelatedIds()->map(fn ($id) => (string) $id)->all(),
+            'Pivot should only list the two assigned accountants',
+        );
+
+        $thirdIds = $idsFor($third);
+        $this->assertNotContains(
+            $project->id,
+            $thirdIds,
+            'Unassigned accountant must not see the project; saw: '.json_encode($thirdIds),
+        );
+        $this->assertSame([], $thirdIds);
+    }
+
     public function test_manager_view_endpoint_includes_team_metadata(): void
     {
         $project = Project::factory()->create([

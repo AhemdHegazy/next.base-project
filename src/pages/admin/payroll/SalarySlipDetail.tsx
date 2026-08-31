@@ -24,7 +24,7 @@ import { usePayrollArea } from './usePayrollArea';
 
 export default function SalarySlipDetail() {
   const { periodId, slipId } = useParams<{ periodId: string; slipId: string }>();
-  const { isAdmin, basePath, Layout } = usePayrollArea();
+  const { canManage, basePath, Layout } = usePayrollArea();
 
   const { data: slip, isLoading, isError } = usePayrollSlip(periodId, slipId);
   // Period is needed only to label the `:periodId` breadcrumb crumb —
@@ -98,7 +98,7 @@ export default function SalarySlipDetail() {
               <p className="text-sm text-muted-foreground">{slip.employee.employee_code}</p>
             )}
           </div>
-          {isAdmin && (
+          {canManage && (
             <Button
               onClick={() => downloadMutation.mutate({ periodId: periodId!, slipId: slipId! })}
               disabled={downloadMutation.isPending}

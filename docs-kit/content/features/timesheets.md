@@ -29,7 +29,7 @@ roles: [admin, manager, user]
 
 1. اضغط **Add project row** لإضافة صف لمشروع، أو **Add non‑billable** لبند غير محسوب على عميل
    (اجتماعات، تدريب…).
-2. اكتب الساعات في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30` (ست ساعات وثلاثون دقيقة). عمود **TOTAL** و**Day total** بيتحسبوا تلقائيًا ويظهروا كـ **6س 30د**.
+2. اكتب الساعات في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30` (ست ساعات وثلاثون دقيقة). عمود **TOTAL** و**Day total** بيتحسبوا تلقائيًا ويظهروا كـ **6س 30د**. عمود **OT** بيعرض الساعات فوق سقف اليوم في Work Rules، وكل ساعات نهاية الأسبوع. صرف الرواتب يفضل حسب التزام الشهر.
 3. من **Add hours** أو عند تقسيم الساعات على مهام، استخدم خانتي **س** و**د** (ساعات ودقائق).
 4. التنقّل بالكيبورد زي الإكسل: **Tab** يمين، **Enter** تحت، **Shift+Enter** فوق.
 5. الحفظ تلقائي بعد ثانيتين من التوقف عن الكتابة (**All changes saved**)، أو اضغط **Save draft**.
@@ -98,7 +98,7 @@ Click **Open this week** (or any card) to open the week grid:
 
 1. Click **Add project row** for a project, or **Add non‑billable** for a category not billed to a
    client (meetings, training…).
-2. Type hours into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30` for six hours thirty minutes. The **TOTAL** column and **Day total** row compute automatically and display as **6h 30m**.
+2. Type hours into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30` for six hours thirty minutes. The **TOTAL** column and **Day total** row compute automatically and display as **6h 30m**. The **OT** column is hours above the Work Rules daily cap, plus all weekend hours. Payroll still uses the monthly hour commitment.
 3. From **Add hours** or when splitting time across tasks, use the **h** and **m** fields (whole hours and minutes).
 4. Excel‑style keyboard nav: **Tab** moves right, **Enter** down, **Shift+Enter** up.
 5. It auto‑saves ~2s after you stop typing (**All changes saved**), or click **Save draft**.

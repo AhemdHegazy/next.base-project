@@ -35,6 +35,16 @@ roles: [admin]
 
 > التغيير بيسري على تشغيل الرواتب الجديد فقط — **مش بأثر رجعي** على الشهور المعتمدة.
 
+## الصلاحيات (Access)
+
+من **Settings → Access** الأدمن الأساسي (أول حساب أدمن في النظام) بيحدد مين يفتح الرواتب، تقارير
+الفوترة، مراجعة التايم شيت، الملخص الشهري، تقرير تتبع الوقت، ودليل الموظفين. بعد الترقية مباشرة،
+**هو بس** اللي بيشوف الصفحات دي — لازم تختار الناس من هنا قبل ما الباقي يسجّل دخول.
+
+- الأدمن الأساسي عنده كل الصلاحيات ومينفعش يتشال.
+- المدير والمحاسب بعد المنح لسه مقيدين بنطاقهم (مشاريع المدير / مشاريع المحاسب).
+- مفاتيح الموديولات (Modules) لسه بتخفي الموديول كله عن الكل.
+
 ## جداول مرجعية أخرى
 
 الأدمن كمان بيدير: العملات، الحسابات البنكية، وهوية الفاتورة (Invoicing)، بالإضافة للأقسام والمناصب
@@ -66,6 +76,17 @@ From **Settings → Work Rules**, set the numbers that feed payroll:
 - **Overtime multiplier** — the OT multiplier (e.g. 1.5).
 
 > Changes apply to new payroll runs only — **not retroactively** to approved months.
+
+## Access
+
+From **Settings → Access**, the primary admin (the oldest admin account) chooses who may open
+payroll, invoicing reporting, timesheet review, monthly summary, time-tracking reporting, and the
+employee directory. Right after deploy, **only that account** sees those pages — grant people here
+before others sign in.
+
+- The primary admin always has every capability and cannot be removed.
+- A granted manager or accountant is still scoped (led projects / assigned projects).
+- Module feature flags still hide a whole module for everyone.
 
 ## Other reference tables
 

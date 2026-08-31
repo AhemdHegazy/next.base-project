@@ -53,6 +53,7 @@ import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/lib/utils';
 import type { FeatureKey } from '@/types/featureFlags';
+import type { AccessPermissionKey } from '@/types/access';
 
 /* ------------------------------------------------------------------ */
 /* Nav data model (shared by AdminLayout + ManagerLayout)              */
@@ -94,6 +95,9 @@ export type MainNavLeaf = {
   section: NavSection;
   flags?: FeatureKey[];
   roles?: NavRole[];
+  permission?: AccessPermissionKey;
+  /** Visible only to the primary admin (Settings → Access). */
+  primaryOnly?: boolean;
   /** Render greyed-out with a "Soon" badge, bypassing flag gating. */
   soon?: boolean;
 };
@@ -107,6 +111,8 @@ export type MainNavGroup = {
   key: string;
   flags?: FeatureKey[];
   roles?: NavRole[];
+  permission?: AccessPermissionKey;
+  primaryOnly?: boolean;
   children: MainNavLeaf[];
   /**
    * Render the group as a single greyed-out header with a "Soon" badge
@@ -203,20 +209,31 @@ function SidebarNav({
   const resolvedNav = useMemo<MainNavEntry[]>(() => {
     const flagsOk = (flags?: FeatureKey[]) =>
       !flags || flags.length === 0 || flags.every(flag => enabledFlags.has(flag));
+    const permissionOk = (key?: AccessPermissionKey) =>
+      !key || !!user?.is_primary || (user?.permissions?.includes(key) ?? false);
+    const primaryOk = (primaryOnly?: boolean) => !primaryOnly || !!user?.is_primary;
 
     return visibleNav.flatMap<MainNavEntry>(entry => {
       // "Coming soon" entries render disabled regardless of the backend
       // module flag — keep them as-is (children are ignored at render).
       if (entry.soon) return [entry];
-      if (entry.kind === 'leaf') return flagsOk(entry.flags) ? [entry] : [];
+      if (entry.kind === 'leaf') {
+        return flagsOk(entry.flags) && permissionOk(entry.permission) && primaryOk(entry.primaryOnly)
+          ? [entry]
+          : [];
+      }
       // A group's own flags AND each child's flags must all be on.
-      if (!flagsOk(entry.flags)) return [];
+      if (!flagsOk(entry.flags) || !permissionOk(entry.permission) || !primaryOk(entry.primaryOnly)) {
+        return [];
+      }
       const children = entry.children.filter(child =>
-        flagsOk([...(entry.flags ?? []), ...(child.flags ?? [])]),
+        flagsOk([...(entry.flags ?? []), ...(child.flags ?? [])]) &&
+        permissionOk(child.permission) &&
+        primaryOk(child.primaryOnly),
       );
       return children.length ? [{ ...entry, children }] : [];
     });
-  }, [visibleNav, enabledFlags]);
+  }, [visibleNav, enabledFlags, user?.is_primary, user?.permissions]);
 
   // Bucket the resolved entries into their sections, preserving order, and
   // drop any section that ends up empty (so we never render a lone header).

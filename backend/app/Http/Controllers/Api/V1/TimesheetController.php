@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\AccessPermission;
 use App\Enums\TimesheetStatus;
 use App\Exports\MonthlyTimesheetExport;
 use App\Http\Controllers\Controller;
@@ -11,6 +12,7 @@ use App\Http\Resources\TimesheetResource;
 use App\Models\Employee;
 use App\Models\Timesheet;
 use App\Models\User;
+use App\Services\AccessService;
 use App\Services\ManagerScopeService;
 use App\Services\ProjectHoursBudgetService;
 use App\Services\TimesheetService;
@@ -37,6 +39,7 @@ class TimesheetController extends Controller
         private readonly TimesheetService $timesheets,
         private readonly ProjectHoursBudgetService $hoursBudget,
         private readonly ManagerScopeService $managerScope,
+        private readonly AccessService $access,
     ) {
     }
 
@@ -77,6 +80,14 @@ class TimesheetController extends Controller
             }
             $query->where('employee_id', $employee->id);
         } else {
+            if (! $this->access->can($user, AccessPermission::TimesheetsView)) {
+                return $this->error(
+                    code: 'FORBIDDEN',
+                    message: 'You do not have permission to review timesheets.',
+                    status: 403,
+                );
+            }
+
             // Managers + admins can filter by employee.
             if ($request->filled('employee_id')) {
                 $query->where('employee_id', $request->string('employee_id'));

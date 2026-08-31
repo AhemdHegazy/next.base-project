@@ -43,9 +43,9 @@ cost** و**exceeding contract cost**.
 
 ## حسب الدور
 
-- **الأدمن**: كل التقارير على مستوى الشركة.
-- **المدير**: تقرير تتبع الوقت لمشاريعه والمهندسين المتعيّنين عليها.
-- **المحاسب**: تقارير الفوترة (Invoicing Reporting).
+- **الأدمن**: التقارير بعد المنح من **Settings → Access** (تتبع الوقت والفوترة).
+- **المدير**: تقرير تتبع الوقت لمشاريعه والمهندسين المتعيّنين عليها — لو اتمنح **time_tracking_reporting.view**.
+- **المحاسب**: تقارير الفوترة من **`/accountant/reports/invoicing`** لو اتمنح **invoicing_reporting.view**.
 
 <!-- LANG:EN -->
 
@@ -83,6 +83,6 @@ remaining**, **Drafts**, and **Total invoicing** — in the chosen currency (EGP
 
 ## By role
 
-- **Admin**: all reports, company‑wide.
-- **Manager**: time‑tracking report scoped to projects they lead and engineers staffed on those projects.
-- **Accountant**: invoicing reports (Invoicing Reporting).
+- **Admin**: reports after a grant on **Settings → Access** (time tracking and invoicing).
+- **Manager**: time-tracking report scoped to projects they lead, if granted **time_tracking_reporting.view**.
+- **Accountant**: invoicing reports at **`/accountant/reports/invoicing`** if granted **invoicing_reporting.view**.

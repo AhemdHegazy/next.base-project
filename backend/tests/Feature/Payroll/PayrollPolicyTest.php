@@ -64,15 +64,42 @@ class PayrollPolicyTest extends TestCase
     {
         $admin = $this->makeUser('admin');
 
+        $this->assertTrue($admin->is_primary);
         $this->assertTrue($this->policy->viewAny($admin));
         $this->assertTrue($this->policy->view($admin, $this->period()));
+        $this->assertTrue($this->policy->generate($admin));
     }
 
-    public function test_accountant_is_allowed(): void
+    public function test_non_primary_admin_is_denied_without_grant(): void
+    {
+        $this->makeUser('admin');
+        $other = User::create([
+            'name' => 'Other Admin',
+            'email' => 'other-admin@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'admin',
+        ]);
+
+        $this->assertFalse($other->fresh()->is_primary);
+        $this->assertFalse($this->policy->viewAny($other));
+        $this->assertFalse($this->policy->generate($other));
+    }
+
+    public function test_accountant_is_denied_without_grant(): void
     {
         $accountant = $this->makeUser('accountant');
 
+        $this->assertFalse($this->policy->viewAny($accountant));
+        $this->assertFalse($this->policy->view($accountant, $this->period()));
+    }
+
+    public function test_accountant_is_allowed_with_grant(): void
+    {
+        $accountant = $this->makeUser('accountant');
+        $this->grantAccess($accountant, \App\Enums\AccessPermission::PayrollView);
+
         $this->assertTrue($this->policy->viewAny($accountant));
         $this->assertTrue($this->policy->view($accountant, $this->period()));
+        $this->assertFalse($this->policy->generate($accountant));
     }
 }

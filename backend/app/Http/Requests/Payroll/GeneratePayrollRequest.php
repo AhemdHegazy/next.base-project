@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Payroll;
 
+use App\Enums\AccessPermission;
+use App\Services\AccessService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -9,7 +11,21 @@ class GeneratePayrollRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole('admin') ?? false;
+        $user = $this->user();
+        if (! $user) {
+            return false;
+        }
+
+        $access = app(AccessService::class);
+        if ($access->can($user, AccessPermission::PayrollCreate)) {
+            return true;
+        }
+
+        $employeeIds = $this->input('employee_ids');
+
+        return $access->can($user, AccessPermission::PayrollCreateSingle)
+            && is_array($employeeIds)
+            && count($employeeIds) > 0;
     }
 
     public function rules(): array

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\AccessService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -26,6 +27,8 @@ class UserResource extends JsonResource
             'name'        => $this->name,
             'email'       => $this->email,
             'role'        => $this->role,
+            'is_primary'  => (bool) $this->is_primary,
+            'permissions' => app(AccessService::class)->permissionsFor($this->resource),
             'phone'       => $this->phone,
             'avatar_url'  => $this->avatar_url ?? null,
             'employee_id' => $this->whenLoaded('employee', fn () => $this->employee?->id),

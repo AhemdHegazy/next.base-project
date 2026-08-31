@@ -1,12 +1,12 @@
 /**
  * Accountant project detail page with tabs.
  *
- * Tabs: Overview, Files, Payments, Hours
+ * Tabs: Overview, Files, Payments, Invoices (Hours stays admin/manager).
  * Uses the shared FilesTab, PaymentsTab, and FinanceSummaryCard components.
  */
 
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ArrowLeft, FolderKanban, Loader2 } from 'lucide-react';
 
@@ -19,6 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 import { PaymentsTab } from '@/components/projects/PaymentsTab';
 import { InvoicesTab } from '@/components/projects/InvoicesTab';
+import { FilesTab } from '@/components/projects/FilesTab';
 import { FinanceSummaryCard } from '@/components/projects/FinanceSummaryCard';
 import { ProjectMetricsCard } from '@/pages/admin/projects/ProjectMetricsCard';
 import { useProject } from '@/hooks/useProjects';
@@ -28,9 +29,30 @@ import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
 
 export default function AccountantProjectDetail() {
   const { id } = useParams<{ id: string }>();
-  const [activeTab, setActiveTab] = useState('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') ?? 'overview');
   const { data: project, isLoading, isError, refetch } = useProject(id);
   const invoicingEnabled = useFeature('invoicing');
+
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab && tab !== activeTab) {
+      setActiveTab(tab);
+    }
+  }, [activeTab, searchParams]);
+
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (tab === 'overview') {
+        next.delete('tab');
+      } else {
+        next.set('tab', tab);
+      }
+      return next;
+    });
+  };
 
   useSetBreadcrumb([{ match: id, label: project?.code ?? project?.name }]);
 
@@ -106,10 +128,11 @@ export default function AccountantProjectDetail() {
         <FinanceSummaryCard projectId={project.id} />
         <ProjectMetricsCard projectId={project.id} />
 
-        {/* Tabs — finance-only: no Files / Hours tabs for the accountant view. */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className={`grid w-full ${invoicingEnabled ? 'grid-cols-3' : 'grid-cols-2'} lg:w-auto`}>
+        {/* Tabs: Overview, Files, Payments, Invoices. Hours stay admin/manager. */}
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
+          <TabsList className={`grid w-full ${invoicingEnabled ? 'grid-cols-4' : 'grid-cols-3'} lg:w-auto`}>
             <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="files">Files</TabsTrigger>
             <TabsTrigger value="payments">Payments</TabsTrigger>
             {invoicingEnabled && <TabsTrigger value="invoices">Invoices</TabsTrigger>}
           </TabsList>
@@ -153,6 +176,10 @@ export default function AccountantProjectDetail() {
                 </dl>
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="files">
+            <FilesTab projectId={project.id} mode="accountant" />
           </TabsContent>
 
           <TabsContent value="payments">

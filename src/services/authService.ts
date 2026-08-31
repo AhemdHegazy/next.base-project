@@ -44,6 +44,8 @@ export interface LaravelUser {
    * answer "is this row mine?" (e.g. the Tasks "Assigned to me" filter).
    */
   employee_id?: string | null;
+  is_primary?: boolean;
+  permissions?: string[];
   employee?: {
     id: string;
     employee_code: string;

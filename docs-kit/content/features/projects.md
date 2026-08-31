@@ -49,8 +49,9 @@ roles: [admin, manager, accountant, user]
 ### المدير لما ينشئ مشروع
 
 المدير يقدر ينشئ مشروع وبيبقى هو **مدير المشروع** تلقائيًا (مش هيقدر يحطّ مدير تاني)، وحقول
-السعر والتقديرات الإدارية بتفضل للأدمن بس. المدير يقدر يختار **المحاسب** وقت الإنشاء بس؛ بعد كده
-تغيير المحاسب بيبقى للأدمن لوحده، فالحقل مش بيظهر في صفحة التعديل.
+السعر والتقديرات الإدارية بتفضل للأدمن بس. المدير يقدر يختار **محاسب واحد أو أكثر** وقت الإنشاء
+بس؛ بعد كده تغيير المحاسبين بيبقى للأدمن لوحده، فالحقل مش بيظهر في صفحة التعديل. كل محاسب
+متخصص للمشروع بيشوفه في لوحة التحكم ويقدر يتعامل مع فوترته ومدفوعاته.
 
 ### كود المشروع
 
@@ -81,7 +82,7 @@ roles: [admin, manager, accountant, user]
 
 ![نظرة عامة على المشروع](../../screenshots/admin/project-overview.png)
 
-**Files (الملفات)** — رفع وإدارة ملفات المشروع (PDF/صور/أوفيس/ZIP حتى 25 ميجا).
+**Files (الملفات)** — رفع وإدارة ملفات المشروع (PDF/صور/أوفيس/ZIP حتى 25 ميجا). الأدمن يختار من نموذج المشروع **مين يقدر يرفع ملفات** بالاسم (مديرين ومحاسبين معيّنين). وقت الرفع تختار **أشخاص معيّنين** من مديري المشروع ومحاسبيه، ومش تقدر تشيل نفسك من القائمة. **أي أدمن** بيشوف كل الملفات ويقدر يضيف أو يشيل وصول أي حد. اللي رفع الملف يقدر يضيف أو يشيل وصول الآخرين على ملفاته فقط. لو الملف ظاهر لك لأن اسمك عليه وأنت مش اللي رفعته، بتنزّله من غير ما تشوف مين كمان عنده وصول. المحاسب يشوف تبويب الملفات على مشاريعه ويقدر يرفع (لو متاح له) أو يطلب حذف.
 
 ![ملفات المشروع](../../screenshots/admin/project-files.png)
 
@@ -99,6 +100,7 @@ roles: [admin, manager, accountant, user]
 
 **Invoices (الفواتير)** — فواتير المشروع، فلاتر (المعالجة الضريبية/الحالة/التاريخ)، وإنشاء فاتورة.
 وقت الإنشاء تقدر تعلّم **Also create a draft payment** عشان تتسجل دفعة مسودة مربوطة بالفاتورة. تعليم الفاتورة **Paid** بيعلّم الدفعة **collected**، وتعليم الدفعة collected بيعلّم الفاتورة Paid.
+لما الأدمن أو المحاسب يبعت الفاتورة بالإيميل، المرسل الظاهر للعميل هو **حساب اللي ضغط إرسال** (الاسم والإيميل).
 
 ![فواتير المشروع](../../screenshots/admin/project-invoices.png)
 
@@ -110,10 +112,10 @@ roles: [admin, manager, accountant, user]
 
 ## حسب الدور
 
-- **الأدمن**: تحكم كامل في المشاريع والعملاء والخدمات.
-- **المدير**: يشوف ويتابع المشاريع اللي بيديرها.
-- **المحاسب**: يشوف المشاريع المرتبطة بالفوترة فقط (صفحة **My projects**).
-- **المهندس**: يشوف المشاريع المخصصة له (عرض).
+- **الأدمن**: تحكم كامل في المشاريع والعملاء والخدمات، ويحدّد مين يقدر يرفع ملفات على كل مشروع. أي أدمن يقدر يغيّر مين يشوف كل ملف.
+- **المدير**: يشوف ويتابع المشاريع اللي بيديرها، ويرفع ملفات لو الأدمن فعّل له الرفع. على الملفات اللي رفعها يقدر يضيف أو يشيل وصول الآخرين (مش نفسه). على ملفات غيره ينزّل من غير قائمة الوصول.
+- **المحاسب**: يشوف المشاريع المرتبطة بالفوترة فقط (صفحة **My projects**)، بما فيها تبويب الملفات للملفات الظاهرة له بالاسم. نفس قواعد الوصول: يتحكم في ملفات اللي رفعها فقط، ومش يشوف قائمة الوصول على ملفات غيره.
+- **المهندس**: يشوف المشاريع المخصصة له (عرض). ملفات المشروع المقيّدة مش بتظهر للمهندس.
 
 <!-- LANG:EN -->
 
@@ -158,8 +160,9 @@ Click **Add project** and fill in year, version, sector, name, client, service, 
 
 A manager can create a project and automatically becomes its **project manager** — they can't assign
 someone else — while the contract prices and the admin hours estimate stay admin-only. A manager may
-choose the **accountant** at create time; reassigning the accountant afterwards is admin-only, so the
-field is not shown on the edit screen.
+choose **one or more accountants** at create time; reassigning them afterwards is admin-only, so the
+field is not shown on the edit screen. Every assigned accountant sees the project on their dashboard
+and can handle its invoicing and payments.
 
 ### The project code
 
@@ -193,7 +196,7 @@ submitted + approved hours vs. estimate), and below them are **six tabs**:
 
 ![Project overview](../../screenshots/admin/project-overview.png)
 
-**Files** — upload and manage project files (PDF/images/Office/ZIP up to 25 MB).
+**Files** — upload and manage project files (PDF/images/Office/ZIP up to 25 MB). On the project form, admin picks **who can add files** by name (assigned managers and accountants). When uploading, pick **specific people** from this project's managers and accountants; you cannot remove yourself from that list. **Any admin** always sees every file and can add or remove anyone's access. The uploader can add or remove others on files they uploaded, and cannot drop themselves. If a file is visible to you only because you were named, you can download it but you do not see who else has access. Accountants get a Files tab on assigned projects and can upload (when granted) or request deletion.
 
 ![Project files](../../screenshots/admin/project-files.png)
 
@@ -211,6 +214,7 @@ submitted + approved hours vs. estimate), and below them are **six tabs**:
 
 **Invoices** — the project's invoices, filters (tax treatment/status/date), and create an invoice.
 Check **Also create a draft payment** when creating to record a linked draft payment. Marking the invoice **Paid** marks that payment collected, and marking the payment collected marks the invoice Paid.
+When an admin or accountant emails an invoice, the client sees the **logged-in sender** (name and email) as From / Reply-To.
 
 ![Project invoices](../../screenshots/admin/project-invoices.png)
 
@@ -222,7 +226,7 @@ Projects link to clients from the **Clients** page (name, type: Owner/Contractor
 
 ## By role
 
-- **Admin**: full control of projects, clients, and services.
-- **Manager**: views and tracks the projects they manage.
-- **Accountant**: sees only projects linked to invoicing (the **My projects** page).
-- **Engineer**: sees projects assigned to them (view).
+- **Admin**: full control of projects, clients, and services, including who may upload files on each project. Any admin can change who sees each file.
+- **Manager**: views and tracks the projects they manage, and can upload files when the admin granted them upload access. On files they uploaded they can add or remove others (not themselves). On files they did not upload they can download but do not see the access list.
+- **Accountant**: sees only projects linked to invoicing (the **My projects** page), including a Files tab for files named as visible to them. Same access rules: they control viewers only on files they uploaded, and never see the access list on someone else's file.
+- **Engineer**: sees projects assigned to them (view). Restricted project files are not shown to engineers.

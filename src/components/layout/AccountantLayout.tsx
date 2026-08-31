@@ -13,6 +13,7 @@ import {
   FileBarChart,
   Timer,
   Wallet,
+  Users,
   Receipt,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -43,6 +44,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { LEAVE_ENABLED } from '@/config/comingSoon';
 import { cn } from '@/lib/utils';
 import type { FeatureKey } from '@/types/featureFlags';
+import type { AccessPermissionKey } from '@/types/access';
 
 interface AccountantLayoutProps {
   children: ReactNode;
@@ -55,6 +57,7 @@ type NavLeaf = {
   path: string;
   /** Feature flag this entry depends on. Omit for always-visible. */
   flag?: FeatureKey;
+  permission?: AccessPermissionKey;
   /** Visible only to admins — hidden for accountant and manager roles. */
   adminOnly?: boolean;
   /** Render greyed-out with a "Soon" badge (env kill switch). */
@@ -64,12 +67,13 @@ type NavLeaf = {
 const navItems: NavLeaf[] = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/accountant' },
   { icon: FolderKanban, label: 'My projects', path: '/accountant/projects' },
-  { icon: Wallet, label: 'Payroll', path: '/accountant/payroll', flag: 'payroll' },
+  { icon: Users, label: 'Employees', path: '/accountant/employees', flag: 'employees', permission: 'employees.view' },
+  { icon: Wallet, label: 'Payroll', path: '/accountant/payroll', flag: 'payroll', permission: 'payroll.view' },
   { icon: Timer, label: 'Work rules', path: '/accountant/settings/work-rules', flag: 'time_tracking' },
-  // Invoicing Reporting lives under /admin/* but is accountant-visible and
-  // backend-scoped to their projects (FEAT-011). Gated by `reports` (the
-  // route's own flag), NOT `invoicing` (a different module).
-  { icon: Receipt, label: 'Invoicing Reporting', path: '/admin/reports/invoicing', flag: 'reports' },
+  // Same report as /admin/reports/invoicing, under the accountant shell so
+  // the sidebar stays populated. Backend-scoped to assigned projects
+  // (FEAT-011). Gated by `reports`, not the `invoicing` module flag.
+  { icon: Receipt, label: 'Invoicing Reporting', path: '/accountant/reports/invoicing', flag: 'reports', permission: 'invoicing_reporting.view' },
   // Leave isn't an accountant surface, but while the module is in "coming
   // soon" mode (VITE_LEAVE_ENABLED=false) we show a disabled placeholder
   // for cross-role consistency. It disappears once Leave ships.
@@ -87,8 +91,13 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
   const flagMap = new Map((featureFlagsQuery.data ?? []).map((f) => [f.key, f.is_enabled]));
   const { signOut, user } = useAuth();
   const isAdmin = user?.role === 'admin';
+  const hasPermission = (key?: AccessPermissionKey) =>
+    !key || !!user?.is_primary || (user?.permissions?.includes(key) ?? false);
   const visibleItems = navItems.filter(
-    (item) => (!item.flag || flagMap.get(item.flag)) && !(item.adminOnly && !isAdmin),
+    (item) =>
+      (!item.flag || flagMap.get(item.flag)) &&
+      !(item.adminOnly && !isAdmin) &&
+      hasPermission(item.permission),
   );
   const { resolvedMode } = useTheme();
 

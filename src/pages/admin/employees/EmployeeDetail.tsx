@@ -36,7 +36,9 @@ import { format, parseISO, differenceInMonths } from 'date-fns';
 import { toast } from 'sonner';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { AccountantLayout } from '@/components/layout/AccountantLayout';
 import { useAreaPath } from '@/hooks/useAreaPath';
+import { useCanSeeCompensation, usePermission } from '@/hooks/usePermission';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -152,6 +154,12 @@ export default function EmployeeDetailPage() {
   // (BUG-002): mutating header actions and the admin-only Salary tab must
   // not render for them. The backend EmployeePolicy is the real gate.
   const isAdmin = user?.role === 'admin';
+  const isAccountant = user?.role === 'accountant';
+  const Layout = isAccountant ? AccountantLayout : AdminLayout;
+  const canSeeSalary = useCanSeeCompensation();
+  const canViewEmployeePayroll = usePermission('payroll.view_employee');
+  const canViewEmployees = usePermission('employees.view');
+  const canMutate = isAdmin && canViewEmployees;
 
   const { data: employee, isLoading, isError } = useEmployee(id);
   const toggleStatusMutation = useToggleEmployeeStatus();
@@ -166,15 +174,15 @@ export default function EmployeeDetailPage() {
 
   if (isLoading) {
     return (
-      <AdminLayout title="Employee profile">
+      <Layout title="Employee profile">
         <DetailSkeleton />
-      </AdminLayout>
+      </Layout>
     );
   }
 
   if (isError || !employee) {
     return (
-      <AdminLayout title="Employee profile">
+      <Layout title="Employee profile">
         <div className="mx-auto max-w-md space-y-4 py-12 text-center">
           <h2 className="text-lg font-medium">Employee not found</h2>
           <p className="text-sm text-muted-foreground">
@@ -187,7 +195,7 @@ export default function EmployeeDetailPage() {
             </Link>
           </Button>
         </div>
-      </AdminLayout>
+      </Layout>
     );
   }
 
@@ -222,7 +230,7 @@ export default function EmployeeDetailPage() {
   };
 
   return (
-    <AdminLayout title={employee.full_name_en}>
+    <Layout title={employee.full_name_en}>
       <div className="space-y-6">
         {/* Back link */}
         <Button variant="ghost" size="sm" asChild>
@@ -262,7 +270,7 @@ export default function EmployeeDetailPage() {
               </div>
             </div>
 
-            {isAdmin && (
+            {canMutate && (
             <div className="flex flex-shrink-0 items-center gap-2">
               <Button asChild variant="outline" size="sm">
                 <Link to={`/admin/employees/${employee.id}/edit`}>
@@ -312,7 +320,7 @@ export default function EmployeeDetailPage() {
             <TabsTrigger value="leave" disabled>Leave</TabsTrigger>
             {/* Salary is admin-only (BUG-002) — never shown to managers or
                 engineers. Enabled as a read-only mini-payroll preview (FEAT-003). */}
-            {isAdmin && <TabsTrigger value="salary">Salary</TabsTrigger>}
+            {canViewEmployeePayroll && <TabsTrigger value="salary">Salary</TabsTrigger>}
             <TabsTrigger value="documents" disabled>Documents</TabsTrigger>
           </TabsList>
 
@@ -332,7 +340,7 @@ export default function EmployeeDetailPage() {
             <TimesheetsTab employeeId={employee.id} />
           </TabsContent>
 
-          {isAdmin && (
+          {canViewEmployeePayroll && (
             <TabsContent value="salary">
               <SalaryTab employeeId={employee.id} />
             </TabsContent>
@@ -379,11 +387,12 @@ export default function EmployeeDetailPage() {
         open={accountDialogOpen}
         onOpenChange={setAccountDialogOpen}
       />
-    </AdminLayout>
+    </Layout>
   );
 }
 
 function InformationTab({ employee }: { employee: Employee }) {
+  const canSeeSalary = useCanSeeCompensation();
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card>
@@ -416,6 +425,7 @@ function InformationTab({ employee }: { employee: Employee }) {
             label="Employment type"
             value={EMPLOYMENT_LABELS[employee.employment_type]}
           />
+          {canSeeSalary && typeof employee.basic_salary_egp === 'number' && (
           <DetailRow
             icon={CreditCard}
             label="Basic salary"
@@ -426,6 +436,7 @@ function InformationTab({ employee }: { employee: Employee }) {
               maximumFractionDigits: 2,
             })} / month`}
           />
+          )}
         </CardContent>
       </Card>
 

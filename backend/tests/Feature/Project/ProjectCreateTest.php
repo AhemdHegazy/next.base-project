@@ -510,6 +510,68 @@ class ProjectCreateTest extends TestCase
 
         $project = Project::findOrFail($response->json('data.id'));
         $this->assertSame($accountant->id, $project->accountant_id);
+        $this->assertEquals(
+            [$accountant->id],
+            $project->accountants()->pluck('users.id')->all(),
+        );
+    }
+
+    public function test_manager_can_set_multiple_accountants_on_create(): void
+    {
+        $first = User::create([
+            'name' => 'Accountant one',
+            'email' => 'acc1@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $second = User::create([
+            'name' => 'Accountant two',
+            'email' => 'acc2@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'accountant_ids' => [$first->id, $second->id],
+            ]));
+
+        $response->assertStatus(201)
+            ->assertJsonCount(2, 'data.accountants')
+            ->assertJsonPath('data.accountant_id', $first->id);
+
+        $project = Project::findOrFail($response->json('data.id'));
+        $this->assertEqualsCanonicalizing(
+            [$first->id, $second->id],
+            $project->accountants()->pluck('users.id')->all(),
+        );
+        $this->assertSame($first->id, $project->accountant_id);
+    }
+
+    public function test_omitted_accountant_defaults_to_the_oldest_accountant(): void
+    {
+        $oldest = User::create([
+            'name' => 'Oldest accountant',
+            'email' => 'oldest-acc@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+        $oldest->forceFill(['created_at' => now()->subDay()])->save();
+        User::create([
+            'name' => 'Newer accountant',
+            'email' => 'newer-acc@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload());
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.accountant_id', $oldest->id);
+
+        $project = Project::findOrFail($response->json('data.id'));
+        $this->assertEquals([$oldest->id], $project->accountants()->pluck('users.id')->all());
     }
 
     public function test_manager_cannot_set_a_non_accountant_as_accountant(): void
@@ -520,6 +582,23 @@ class ProjectCreateTest extends TestCase
             ]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('accountant_id');
+    }
+
+    public function test_manager_cannot_set_a_non_accountant_in_accountant_ids(): void
+    {
+        $accountant = User::create([
+            'name' => 'Accountant',
+            'email' => 'acc-ok@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'accountant_ids' => [$accountant->id, $this->engineerUser->id],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('accountant_ids.1');
     }
 
     public function test_engineer_cannot_create_project(): void
@@ -541,5 +620,79 @@ class ProjectCreateTest extends TestCase
 
         $project = Project::findOrFail($response->json('data.id'));
         $this->assertSame($this->managerEmployee->id, $project->project_manager_id);
+    }
+
+    public function test_omitted_file_uploader_ids_default_all_assigned_can_add_files(): void
+    {
+        $accountant = User::create([
+            'name' => 'Acc files',
+            'email' => 'acc-files@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'accountant_ids' => [$accountant->id],
+            ]));
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.managers.0.can_add_files', true)
+            ->assertJsonPath('data.accountants.0.can_add_files', true)
+            ->assertJsonPath('data.can_add_files', true);
+
+        $project = Project::findOrFail($response->json('data.id'));
+        $this->assertTrue((bool) $project->managers()->first()?->pivot->can_add_files);
+        $this->assertTrue((bool) $project->accountants()->first()?->pivot->can_add_files);
+    }
+
+    public function test_empty_file_uploader_ids_means_only_admin_can_upload(): void
+    {
+        $accountant = User::create([
+            'name' => 'Acc none',
+            'email' => 'acc-none@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'accountant_ids' => [$accountant->id],
+                'file_uploader_manager_ids' => [],
+                'file_uploader_accountant_ids' => [],
+            ]));
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.managers.0.can_add_files', false)
+            ->assertJsonPath('data.accountants.0.can_add_files', false)
+            ->assertJsonPath('data.can_add_files', true);
+
+        $project = Project::findOrFail($response->json('data.id'));
+        $this->assertFalse((bool) $project->managers()->first()?->pivot->can_add_files);
+        $this->assertFalse((bool) $project->accountants()->first()?->pivot->can_add_files);
+    }
+
+    public function test_file_uploader_ids_must_be_a_subset_of_the_roster(): void
+    {
+        $accountant = User::create([
+            'name' => 'Acc subset',
+            'email' => 'acc-subset@regd.test',
+            'password' => Hash::make('password'),
+            'role' => 'accountant',
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'file_uploader_manager_ids' => [$this->otherManagerEmployee->id],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('file_uploader_manager_ids.0');
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'file_uploader_accountant_ids' => [$accountant->id],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('file_uploader_accountant_ids.0');
     }
 }

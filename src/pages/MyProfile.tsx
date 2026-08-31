@@ -66,6 +66,7 @@ import { ChangePasswordCard } from '@/components/profile/ChangePasswordCard';
 import { useMyEmployee } from '@/hooks/useEmployees';
 import { useFeature } from '@/hooks/useFeatureFlags';
 import { useAuth, type User as AuthUser } from '@/contexts/AuthContext';
+import { useCanSeeCompensation } from '@/hooks/usePermission';
 import { LaravelApiError } from '@/integrations/laravel/client';
 import type { Employee, EmployeeStatus } from '@/types/employee';
 
@@ -272,7 +273,7 @@ function EmployeeInfo({ employee, user }: { employee: Employee; user: AuthUser }
   // Compensation is admin-only. Managers, accountants, and engineers don't
   // see a salary figure — not even their own. The backend omits the field
   // from the response for these roles too, so this is display-only defence.
-  const canSeeSalary = user.role === 'admin';
+  const canSeeSalary = useCanSeeCompensation();
 
   return (
     <>

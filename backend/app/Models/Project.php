@@ -44,6 +44,7 @@ use Illuminate\Support\Str;
  * @property Employee|null  $projectManager
  * @property \Illuminate\Database\Eloquent\Collection<int, Employee> $managers
  * @property User|null      $accountant
+ * @property \Illuminate\Database\Eloquent\Collection<int, User> $accountants
  */
 class Project extends Model
 {
@@ -117,6 +118,17 @@ class Project extends Model
         static::saving(function (Project $project): void {
             $project->client_id_for_unique = $project->client_id ?? '__NO_CLIENT__';
         });
+
+        // Tests and legacy callers still set the mirror FK via
+        // `Project::create(['accountant_id' => ...])`. Mirror that onto
+        // the pivot so scoping (which reads `project_accountant`) stays
+        // in sync. ProjectService::createProject then `sync()`s the full
+        // list, which replaces this seed row when `accountant_ids` is set.
+        static::created(function (Project $project): void {
+            if ($project->accountant_id) {
+                $project->accountants()->syncWithoutDetaching([$project->accountant_id]);
+            }
+        });
     }
 
     // ---------- Relationships ----------
@@ -175,19 +187,106 @@ class Project extends Model
     public function managers(): BelongsToMany
     {
         return $this->belongsToMany(Employee::class, 'project_manager')
+            ->withPivot('can_add_files')
             ->withTimestamps();
     }
 
     /**
-     * Single nullable accountant per project. The accountant is a
-     * `User` (no Employee record) — distinct from `projectManager`,
-     * which is an Employee. Set at create time (defaulted to the oldest
-     * accountant user by `ProjectService::createProject`) and used by
-     * the role-scoped list filter + finance views.
+     * Legacy mirror of the first accountant. Source of truth is
+     * {@see accountants()}; this BelongsTo is kept so existing consumers
+     * of `accountant_id` / the nested `accountant` object keep working.
      */
     public function accountant(): BelongsTo
     {
         return $this->belongsTo(User::class, 'accountant_id');
+    }
+
+    /**
+     * Accountants assigned to this project. This pivot is the source of
+     * truth; `accountant_id` is retained as a temporary legacy mirror of
+     * the first id in the list. Accountants are Users (no Employee
+     * record) — distinct from `projectManager`, which is an Employee.
+     */
+    public function accountants(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'project_accountant', 'project_id', 'user_id')
+            ->withPivot('can_add_files')
+            ->withTimestamps();
+    }
+
+    /**
+     * Whether `$userId` sits on the `project_accountant` pivot. Uses the
+     * already-loaded collection when present so policies don't N+1.
+     */
+    public function hasAccountantUser(string $userId): bool
+    {
+        if ($this->relationLoaded('accountants')) {
+            return $this->accountants->contains(
+                fn (User $accountant): bool => $accountant->id === $userId,
+            );
+        }
+
+        return $this->accountants()->whereKey($userId)->exists();
+    }
+
+    /**
+     * Whether the given manager employee may upload files on this project.
+     * Requires a `project_manager` pivot row with `can_add_files`.
+     */
+    public function managerCanAddFiles(string $employeeId): bool
+    {
+        if ($this->relationLoaded('managers')) {
+            $manager = $this->managers->firstWhere('id', $employeeId);
+
+            return $manager !== null && (bool) ($manager->pivot->can_add_files ?? false);
+        }
+
+        return $this->managers()
+            ->where('employees.id', $employeeId)
+            ->where('project_manager.can_add_files', true)
+            ->exists();
+    }
+
+    /**
+     * Login user ids of managers and accountants currently assigned to
+     * this project. Used as the allow-list (and the default) for who
+     * may see a newly uploaded file. Managers without a user account
+     * cannot view files and are omitted.
+     *
+     * @return list<string>
+     */
+    public function eligibleFileViewerUserIds(): array
+    {
+        $managerUserIds = $this->managers()
+            ->whereNotNull('employees.user_id')
+            ->pluck('employees.user_id');
+
+        $accountantUserIds = $this->accountants()->pluck('users.id');
+
+        return $managerUserIds
+            ->merge($accountantUserIds)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Whether the given accountant user may upload files on this project.
+     * Requires a `project_accountant` pivot row with `can_add_files`.
+     */
+    public function accountantCanAddFiles(string $userId): bool
+    {
+        if ($this->relationLoaded('accountants')) {
+            $accountant = $this->accountants->firstWhere('id', $userId);
+
+            return $accountant !== null && (bool) ($accountant->pivot->can_add_files ?? false);
+        }
+
+        return $this->accountants()
+            ->whereKey($userId)
+            ->where('project_accountant.can_add_files', true)
+            ->exists();
     }
 
     public function employees(): BelongsToMany
@@ -265,5 +364,42 @@ class Project extends Model
             'managers',
             fn (Builder $manager) => $manager->whereIn('employees.id', $employeeIds),
         );
+    }
+
+    /** Projects this accountant user is assigned to via the pivot (not the mirror FK). */
+    public function scopeAccountedBy(Builder $query, string $userId): Builder
+    {
+        return $query->whereExists(function ($sub) use ($userId): void {
+            $sub->selectRaw('1')
+                ->from('project_accountant')
+                ->whereColumn('project_accountant.project_id', 'projects.id')
+                ->where('project_accountant.user_id', $userId);
+        });
+    }
+
+    /**
+     * Projects that list any of the given users on the `project_accountant`
+     * pivot (not the legacy `accountant_id` column). Empty input is a
+     * no-op so callers can pass a user-supplied list without branching.
+     *
+     * @param  list<string>  $userIds
+     */
+    public function scopeAccountedByAny(Builder $query, array $userIds): Builder
+    {
+        $userIds = array_values(array_unique(array_filter(
+            $userIds,
+            fn (mixed $id): bool => is_string($id) && $id !== '',
+        )));
+
+        if ($userIds === []) {
+            return $query;
+        }
+
+        return $query->whereExists(function ($sub) use ($userIds): void {
+            $sub->selectRaw('1')
+                ->from('project_accountant')
+                ->whereColumn('project_accountant.project_id', 'projects.id')
+                ->whereIn('project_accountant.user_id', $userIds);
+        });
     }
 }

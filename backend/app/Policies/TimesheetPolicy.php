@@ -2,9 +2,11 @@
 
 namespace App\Policies;
 
+use App\Enums\AccessPermission;
 use App\Enums\TimesheetStatus;
 use App\Models\Timesheet;
 use App\Models\User;
+use App\Services\AccessService;
 use App\Services\ManagerScopeService;
 
 /**
@@ -31,6 +33,7 @@ class TimesheetPolicy
 {
     public function __construct(
         private readonly ManagerScopeService $managerScope,
+        private readonly AccessService $access,
     ) {
     }
 
@@ -43,11 +46,15 @@ class TimesheetPolicy
 
     public function view(User $user, Timesheet $timesheet): bool
     {
-        if ($user->hasExactRole('admin')) {
+        if ($this->ownsTimesheet($user, $timesheet)) {
             return true;
         }
 
-        if ($this->ownsTimesheet($user, $timesheet)) {
+        if (! $this->access->can($user, AccessPermission::TimesheetsView)) {
+            return false;
+        }
+
+        if ($user->hasExactRole('admin')) {
             return true;
         }
 
@@ -65,16 +72,15 @@ class TimesheetPolicy
      */
     public function viewSalary(User $user, Timesheet $timesheet): bool
     {
-        return $user->hasExactRole('admin');
+        return $this->access->canSeeCompensation($user);
     }
 
     /**
      * Per-employee monthly pay preview (the Monthly Summary tab).
-     * Literal admins only — see {@see viewSalary()}.
      */
     public function viewAnySalary(User $user): bool
     {
-        return $user->hasExactRole('admin');
+        return $this->access->canSeeCompensation($user);
     }
 
     public function create(User $user): bool

@@ -143,11 +143,12 @@ class InvoiceController extends Controller
 
         Mail::send(new InvoiceMail(
             invoice: $invoice,
-            to: $request->validated('to'),
-            cc: $request->validated('cc') ?? [],
-            subject: $request->validated('subject'),
+            recipientEmail: $request->validated('to'),
+            ccEmails: $request->validated('cc') ?? [],
+            emailSubject: $request->validated('subject'),
             body: $request->validated('body'),
             pdfBinary: $binary,
+            sender: $request->user(),
         ));
 
         // Auto-bump from Draft → Sent on first email.

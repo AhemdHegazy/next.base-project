@@ -35,6 +35,11 @@ class ManagerTimesheetScopeTest extends TestCase
             'name' => 'PM', 'email' => 'pm@regd.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
+        $this->grantAccess(
+            $this->managerUser,
+            \App\Enums\AccessPermission::TimesheetsView,
+            \App\Enums\AccessPermission::MonthlySummaryView,
+        );
         $this->manager = Employee::factory()->create(['user_id' => $this->managerUser->id]);
     }
 

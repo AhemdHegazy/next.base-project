@@ -38,6 +38,8 @@ import { toast } from 'sonner';
 import { exportRowsToCsv } from '@/utils/csv';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { AccountantLayout } from '@/components/layout/AccountantLayout';
+import { useCanSeeCompensation, usePermission } from '@/hooks/usePermission';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -125,6 +127,11 @@ export default function EmployeesListPage() {
   // backend (EmployeePolicy + EmployeeService scoping) is the real gate;
   // this just stops offering managers actions that would 403.
   const isAdmin = user?.role === 'admin';
+  const isAccountant = user?.role === 'accountant';
+  const Layout = isAccountant ? AccountantLayout : AdminLayout;
+  const canSeeSalary = useCanSeeCompensation();
+  const canViewEmployees = usePermission('employees.view');
+  const canCreateEmployees = isAdmin && canViewEmployees;
 
   // Filter + pagination state
   const [searchInput, setSearchInput] = useState('');
@@ -225,7 +232,9 @@ export default function EmployeesListPage() {
       { header: 'Position', value: e => e.position?.name ?? '' },
       { header: 'Employment type', value: e => e.employment_type },
       { header: 'Hire date', value: e => e.hire_date ?? '' },
-      { header: 'Basic salary (EGP)', value: e => e.basic_salary_egp },
+      ...(canSeeSalary
+        ? [{ header: 'Basic salary (EGP)', value: (e: typeof employees[number]) => e.basic_salary_egp }]
+        : []),
       { header: 'Phone', value: e => e.phone ?? '' },
       { header: 'National ID', value: e => e.national_id ?? '' },
       { header: 'Status', value: e => e.status },
@@ -234,7 +243,7 @@ export default function EmployeesListPage() {
   };
 
   return (
-    <AdminLayout title="Employees">
+    <Layout title="Employees">
       <div className="space-y-6">
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -250,7 +259,7 @@ export default function EmployeesListPage() {
               <Download className="mr-2 h-4 w-4" />
               Export
             </Button>
-            {isAdmin && (
+            {canCreateEmployees && (
               <Button asChild>
                 <Link to="/admin/employees/new">
                   <Plus className="mr-2 h-4 w-4" />
@@ -355,7 +364,7 @@ export default function EmployeesListPage() {
             ) : employees.length === 0 ? (
               <EmptyState
                 filtered={Boolean(debouncedSearch || department !== 'all' || status !== 'all' || employmentType !== 'all' || role !== 'all')}
-                canCreate={isAdmin}
+                canCreate={canCreateEmployees}
               />
             ) : (
               <div className={cn('overflow-x-auto', isFetching && 'opacity-70 transition-opacity')}>
@@ -506,7 +515,7 @@ export default function EmployeesListPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AdminLayout>
+    </Layout>
   );
 }
 

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\EmployeeStatus;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\AccountantScopeService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,7 @@ class EmployeeService
 {
     public function __construct(
         private readonly ManagerScopeService $managerScope,
+        private readonly AccountantScopeService $accountantScope,
         private readonly EmployeeTypeSyncService $employeeTypes,
     ) {
     }
@@ -48,6 +50,8 @@ class EmployeeService
         // list and detail endpoints agree.
         if ($actor && ! $actor->isAdmin() && $actor->isManager()) {
             $query->whereIn('id', $this->managerScope->scopedEmployeeIds($actor));
+        } elseif ($actor && $actor->isAccountant()) {
+            $query->whereIn('id', $this->accountantScope->scopedEmployeeIds($actor));
         }
 
         $query->when($filters['search'] ?? null, fn (Builder $q, $term) => $q->search($term));

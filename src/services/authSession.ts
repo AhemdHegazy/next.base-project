@@ -18,8 +18,9 @@ export interface AuthSession {
     role?: 'user' | 'manager' | 'admin' | 'accountant';
     phone?: string | null;
     avatar_url?: string | null;
-    /** Linked employee id from /auth/me — drives "is this mine?" checks. */
     employee_id?: string | null;
+    is_primary?: boolean;
+    permissions?: string[];
   } | null;
   loaded: boolean;
 }
@@ -72,6 +73,8 @@ export async function loadAuthSession(): Promise<AuthSession> {
           phone: user.phone || null,
           avatar_url: user.avatar_url || null,
           employee_id: user.employee_id ?? null,
+          is_primary: user.is_primary ?? false,
+          permissions: user.permissions ?? [],
         } : null,
         loaded: true,
       };
