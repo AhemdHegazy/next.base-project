@@ -12,8 +12,18 @@ class UpdateUserRequest extends BaseFormRequest
 
         return [
             'name' => 'sometimes|string|max:255',
-            'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($user->id)],
-            'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+[1-9]\d{1,14}$/', Rule::unique('users', 'phone')->ignore($user->id)],
+            'email' => [
+                'sometimes',
+                'email',
+                Rule::unique('users', 'email')->ignore($user->id)->whereNull('deleted_at'),
+            ],
+            'phone' => [
+                'nullable',
+                'string',
+                'max:20',
+                'regex:/^\+[1-9]\d{1,14}$/',
+                Rule::unique('users', 'phone')->ignore($user->id)->whereNull('deleted_at'),
+            ],
             'role' => ['sometimes', 'string', Rule::in(['user', 'manager', 'admin', 'accountant'])],
         ];
     }

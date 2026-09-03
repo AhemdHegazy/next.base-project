@@ -2,18 +2,15 @@ import { useMemo, useState } from 'react';
 import { Plus, Search, Trash2, X } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Separator } from '@/components/ui/separator';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 
 import { useAllProjectTasksList } from '@/hooks/useTasks';
 import { TaskDetail } from '@/pages/admin/tasks/TaskDetail';
@@ -168,11 +165,11 @@ export function CellAllocationPopover({
         <PopoverContent
           side="bottom"
           align="start"
-          className="w-[20rem] max-w-[calc(100vw-2rem)] p-0"
+          className="flex w-[24rem] max-h-[min(70vh,36rem)] max-w-[calc(100vw-2rem)] flex-col p-0"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-foreground">{rowLabel}</p>
+          <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="break-all text-xs font-semibold leading-snug text-foreground">{rowLabel}</p>
               <p className="text-[11px] text-muted-foreground">
                 {format(parseISO(date), 'EEE d MMM yyyy')}
               </p>
@@ -182,88 +179,89 @@ export function CellAllocationPopover({
             </span>
           </div>
 
-          <ScrollArea className="max-h-[60vh]">
-            <div className="space-y-3 p-3">
-              {/* Current allocations */}
-              {allocations.length > 0 ? (
-                <div className="space-y-2">
-                  {allocations.map((alloc) => (
-                    <div key={alloc.task_id} className="flex items-stretch gap-2">
-                      <TaskTicket
-                        data={ticketFor(alloc)}
-                        className="flex-1"
-                        onOpenDetail={() => setDetailTaskId(alloc.task_id)}
-                      />
-                      <div className="flex flex-col items-center justify-center gap-1">
-                        <Input
-                          type="text"
-                          inputMode="decimal"
-                          aria-label={`Hours for ${alloc.task?.title ?? 'task'}`}
-                          value={alloc.hours ? String(alloc.hours) : ''}
-                          placeholder="0"
-                          onChange={(e) => setHours(alloc.task_id, e.target.value)}
-                          className="h-8 w-14 px-1 text-center font-mono text-sm"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeTask(alloc.task_id)}
-                          className="text-muted-foreground transition-colors hover:text-destructive"
-                          aria-label={`Remove ${alloc.task?.title ?? 'task'}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="rounded-md border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
-                  No tasks yet. Search below to split this day's hours by task.
-                </p>
-              )}
-
-              {/* A cell that totals 0h is not persisted — the backend only
-                  stores entries with hours — so say so rather than letting
-                  the picked tasks quietly vanish on the next page load. */}
-              {allocations.length > 0 && total === 0 && (
-                <p className="rounded-md border border-dashed border-amber-500/50 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-500">
-                  Enter hours for at least one task — a 0h day isn't saved.
-                </p>
-              )}
-
-              {/* Task picker */}
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+            {/* Current allocations */}
+            {allocations.length > 0 ? (
               <div className="space-y-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search tasks by title…"
-                    className="h-8 ps-8 text-sm"
-                  />
-                  {search && (
-                    <button
-                      type="button"
-                      onClick={() => setSearch('')}
-                      className="absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      aria-label="Clear search"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {isLoading ? (
-                  <div className="space-y-2">
-                    <Skeleton className="h-10 w-full" />
-                    <Skeleton className="h-10 w-full" />
+                {allocations.map((alloc) => (
+                  <div key={alloc.task_id} className="flex items-stretch gap-2">
+                    <TaskTicket
+                      data={ticketFor(alloc)}
+                      className="flex-1"
+                      onOpenDetail={() => setDetailTaskId(alloc.task_id)}
+                    />
+                    <div className="flex flex-col items-center justify-center gap-1">
+                      <Input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label={`Hours for ${alloc.task?.title ?? 'task'}`}
+                        value={alloc.hours ? String(alloc.hours) : ''}
+                        placeholder="0"
+                        onChange={(e) => setHours(alloc.task_id, e.target.value)}
+                        className="h-8 w-14 px-1 text-center font-mono text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeTask(alloc.task_id)}
+                        className="text-muted-foreground transition-colors hover:text-destructive"
+                        aria-label={`Remove ${alloc.task?.title ?? 'task'}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                ) : pickable.length === 0 ? (
-                  <p className="px-1 py-2 text-center text-xs text-muted-foreground">
-                    {search ? 'No matching tasks.' : 'No more tasks to add for this project.'}
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-md border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
+                No tasks yet. Search below to split this day's hours by task.
+              </p>
+            )}
+
+            {/* A cell that totals 0h is not persisted — the backend only
+                stores entries with hours — so say so rather than letting
+                the picked tasks quietly vanish on the next page load. */}
+            {allocations.length > 0 && total === 0 && (
+              <p className="rounded-md border border-dashed border-amber-500/50 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-600 dark:text-amber-500">
+                Enter hours for at least one task — a 0h day isn't saved.
+              </p>
+            )}
+
+            {/* Task picker — search stays put; list shows ~2 tickets then scrolls. */}
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search tasks by title…"
+                  className="h-8 ps-8 text-sm"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label="Clear search"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {isLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ) : pickable.length === 0 ? (
+                <p className="px-1 py-2 text-center text-xs text-muted-foreground">
+                  {search ? 'No matching tasks.' : 'No more tasks to add for this project.'}
+                </p>
+              ) : (
+                // ~2 compact tickets tall; remaining tasks scroll inside.
+                <ScrollArea className="h-36">
+                  <div className="space-y-1.5 pe-3">
                     {pickable.slice(0, 25).map((task) => (
                       <button
                         key={task.id}
@@ -278,28 +276,26 @@ export function CellAllocationPopover({
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
-
-              <Separator />
-
-              {/* Free-text note for the whole cell (per timesheet entry). */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Note
-                </label>
-                <Textarea
-                  dir="auto"
-                  value={note}
-                  onChange={(e) => onChangeNote(e.target.value)}
-                  placeholder="What did you work on?"
-                  rows={2}
-                  maxLength={1000}
-                  className="text-sm"
-                />
-              </div>
+                </ScrollArea>
+              )}
             </div>
-          </ScrollArea>
+          </div>
+
+          {/* Note stays pinned under the scrollable body. */}
+          <div className="shrink-0 space-y-1.5 border-t border-border bg-popover p-3">
+            <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Note
+            </label>
+            <Textarea
+              dir="auto"
+              value={note}
+              onChange={(e) => onChangeNote(e.target.value)}
+              placeholder="What did you work on?"
+              rows={2}
+              maxLength={1000}
+              className="text-sm"
+            />
+          </div>
         </PopoverContent>
       </Popover>
 

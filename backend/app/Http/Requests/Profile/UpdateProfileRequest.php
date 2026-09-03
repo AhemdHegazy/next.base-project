@@ -27,14 +27,19 @@ class UpdateProfileRequest extends BaseFormRequest
         return [
             // ---- Identity / login — live on `users`, every role has them ----
             'name'  => ['sometimes', 'string', 'max:255'],
-            'email' => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
+            'email' => [
+                'sometimes',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($userId)->whereNull('deleted_at'),
+            ],
             'phone' => [
                 'sometimes',
                 'nullable',
                 'string',
                 'max:20',
                 'regex:/^\+[1-9]\d{1,14}$/',
-                Rule::unique('users', 'phone')->ignore($userId),
+                Rule::unique('users', 'phone')->ignore($userId)->whereNull('deleted_at'),
             ],
 
             // ---- HR profile — only applied when an employee record exists ----

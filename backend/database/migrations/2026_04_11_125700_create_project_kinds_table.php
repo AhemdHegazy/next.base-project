@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * RegD ERP — Phase 1
+ * Rigid ERP — Phase 1
  *
  * Reference table for "project kind" — what used to be a char(1) enum
  * on `projects` with cases C (Concrete) and T (Technical). Promoted to

@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * RegD ERP — Phase 2
+ * Rigid ERP — Phase 2
  *
  * Pivot linking employees to the projects they've been assigned to.
  * `role` distinguishes the project lead from regular team members so

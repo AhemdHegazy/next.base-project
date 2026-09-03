@@ -33,7 +33,7 @@ const FILES = import.meta.glob('../content/**/*.md', {
   eager: true,
 }) as Record<string, string>;
 
-/** Map a RegD role to its `roles/` page slug (engineer = `user`). */
+/** Map a Rigid role to its `roles/` page slug (engineer = `user`). */
 const ROLE_SLUG: Record<DocsRole, string> = {
   admin: 'admin',
   manager: 'manager',

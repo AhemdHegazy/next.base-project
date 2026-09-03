@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * RegD ERP — Project profitability fields
+ * Rigid ERP — Project profitability fields
  *
  * Adds the four planner inputs that turn a project record into
  * something we can compare against time-tracking actuals:

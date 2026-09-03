@@ -1,11 +1,11 @@
-# Cursor Rules — RegD ERP
+# Cursor Rules — Rigid ERP
 
 > **Read [CLAUDE.md](CLAUDE.md) and [specs/README.md](specs/README.md) before writing any code.**
 > The plan is more important than any single ticket — if a request contradicts those docs, ask before improvising.
 
 ## What this repo is
 
-A monorepo for **RegD ERP** — the in-house ERP for **RIGID Engineering Consultants**, replacing their Excel-based timesheet, payroll, attendance, leave, and project workflows.
+A monorepo for **Rigid ERP** — the in-house ERP for **RIGID Engineering Consultants**, replacing their Excel-based timesheet, payroll, attendance, leave, and project workflows.
 
 | Layer       | Lives in       | Stack |
 | ----------- | -------------- | ----- |

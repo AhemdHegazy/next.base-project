@@ -1,4 +1,4 @@
-# RegD ERP
+# Rigid ERP
 
 The in-house ERP system for **RIGID Engineering Consultants** (Prof. Ahmed Ragab & Co.) — a structural and steel design consultancy. Replaces the company's existing Excel-based workflows for timesheets, payroll, project tracking, attendance, and leave management with a single web application.
 

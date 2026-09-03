@@ -338,7 +338,7 @@ const AuthPage = () => {
           <Link to="/" className="flex items-center">
             <img
               src={BRAND.logo}
-              alt="RegD Engineering Consultants"
+              alt="Rigid Engineering Consultants"
               className="h-9 w-auto"
             />
           </Link>
@@ -722,7 +722,7 @@ const AuthPage = () => {
           <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
             <img
               src={BRAND.logo}
-              alt="RegD Engineering Consultants"
+              alt="Rigid Engineering Consultants"
               className="h-8 w-auto"
             />
 
@@ -739,7 +739,7 @@ const AuthPage = () => {
             </nav>
 
             <p className="text-xs text-muted-foreground">
-              &copy; {new Date().getFullYear()} RegD. All rights reserved.
+              &copy; {new Date().getFullYear()} Rigid. All rights reserved.
             </p>
           </div>
         </div>

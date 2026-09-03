@@ -161,7 +161,8 @@ class StoreProjectRequest extends FormRequest
      */
     private function validateClientSectorVersion(Validator $validator, array $data): void
     {
-        $query = Project::withTrashed()
+        // Soft-deleted projects do not reserve client/sector/version.
+        $query = Project::query()
             ->where('project_kind_id', $data['project_kind_id'])
             ->where('version', $data['version']);
 
@@ -193,7 +194,7 @@ class StoreProjectRequest extends FormRequest
             $data['name'],
         );
 
-        if (Project::withTrashed()->where('code', $code)->exists()) {
+        if (Project::query()->where('code', $code)->exists()) {
             $validator->errors()->add('code', 'This project code is already in use.');
         }
     }

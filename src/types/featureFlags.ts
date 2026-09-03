@@ -1,5 +1,5 @@
 /**
- * Feature flag keys for the RegD ERP.
+ * Feature flag keys for the Rigid ERP.
  *
  * Keep this union in sync with `FeatureFlagSeeder.php` on the backend.
  * Adding a new module is a two-line change here + a row in the seeder.

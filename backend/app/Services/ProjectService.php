@@ -411,9 +411,15 @@ class ProjectService
         }
     }
 
+    /**
+     * Soft-deleted projects do not reserve code / client+sector+version.
+     * When restore ships, restore must re-run this check and refuse (or
+     * require the conflicting fields to be changed) if an active row
+     * already owns them.
+     */
     private function assertProjectIsUnique(array $data, ?Project $ignore = null): void
     {
-        $codeExists = Project::withTrashed()
+        $codeExists = Project::query()
             ->where('code', $data['code'])
             ->when($ignore, fn (Builder $query) => $query->whereKeyNot($ignore->id))
             ->exists();
@@ -428,7 +434,7 @@ class ProjectService
             return;
         }
 
-        $combinationExists = Project::withTrashed()
+        $combinationExists = Project::query()
             ->where('project_kind_id', $data['project_kind_id'] ?? null)
             ->where('version', $data['version'] ?? null)
             ->where(function (Builder $query) use ($data): void {

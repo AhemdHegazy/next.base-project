@@ -142,7 +142,7 @@
     @endif
 
     <p class="footer">
-        RegD ERP — confidential. Generated from approved timesheets only.
+        Rigid ERP — confidential. Generated from approved timesheets only.
     </p>
 </body>
 </html>

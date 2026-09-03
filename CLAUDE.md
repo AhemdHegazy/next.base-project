@@ -1,4 +1,4 @@
-# CLAUDE.md — RegD ERP
+# CLAUDE.md — Rigid ERP
 
 This file is the **first thing you should read** when starting any task in this repo. It tells you what we're building, the conventions to follow, and where to look next.
 
@@ -6,7 +6,7 @@ This file is the **first thing you should read** when starting any task in this 
 
 ## What this project is
 
-**RegD ERP** is the in-house ERP for **Rigid Engineering Consultants** — a structural / steel design consultancy that currently runs on Excel (weekly timesheets, monthly payroll, ad-hoc project tracking). We are replacing those spreadsheets with a single web system covering:
+**Rigid ERP** is the in-house ERP for **Rigid Engineering Consultants** — a structural / steel design consultancy that currently runs on Excel (weekly timesheets, monthly payroll, ad-hoc project tracking). We are replacing those spreadsheets with a single web system covering:
 
 1. Employee management
 2. Time tracking (the most-used module)

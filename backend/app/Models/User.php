@@ -32,7 +32,7 @@ class User extends Authenticatable implements JWTSubject
      *
      * @var array<int, string>
      *
-     * Valid roles for the RegD ERP: 'admin' | 'manager' | 'user' | 'accountant'.
+     * Valid roles for the Rigid ERP: 'admin' | 'manager' | 'user' | 'accountant'.
      * The legacy 'provider' role is migrated to 'user' in
      * 2026_04_11_120000_update_users_role_enum_for_erp.
      * 'accountant' was added in 2026_04_30_090000_add_accountant_role_to_users_table.
@@ -73,6 +73,8 @@ class User extends Authenticatable implements JWTSubject
     protected $hidden = [
         'password',
         'remember_token',
+        // Soft-delete-aware unique index helper (generated column).
+        'email_for_unique',
     ];
 
     /**
@@ -172,7 +174,7 @@ class User extends Authenticatable implements JWTSubject
     }
 
     /**
-     * Check if user is a regular user (engineer in RegD ERP terms).
+     * Check if user is a regular user (engineer in Rigid ERP terms).
      */
     public function isUser(): bool
     {

@@ -50,7 +50,7 @@ class EmployeeSeeder extends Seeder
                 ['user_id' => $manager->id],
                 [
                     'employee_code' => 'RGD-0002',
-                    'full_name_en' => 'RegD Manager',
+                    'full_name_en' => 'Rigid Manager',
                     'full_name_ar' => 'مدير ريجد',
                     'department' => 'Engineering',
                     'position_id' => $positions['Engineering Manager']->id,
@@ -67,7 +67,7 @@ class EmployeeSeeder extends Seeder
                 ['user_id' => $admin->id],
                 [
                     'employee_code' => 'RGD-0001',
-                    'full_name_en' => 'RegD Admin',
+                    'full_name_en' => 'Rigid Admin',
                     'full_name_ar' => 'مسؤول ريجد',
                     'department' => 'Management',
                     'position_id' => $positions['Office Administrator']->id,
@@ -84,7 +84,7 @@ class EmployeeSeeder extends Seeder
                 ['user_id' => $engineer->id],
                 [
                     'employee_code' => 'RGD-0003',
-                    'full_name_en' => 'RegD Engineer',
+                    'full_name_en' => 'Rigid Engineer',
                     'full_name_ar' => 'مهندس ريجد',
                     'department' => 'Engineering',
                     'position_id' => $positions['Structural Engineer']->id,

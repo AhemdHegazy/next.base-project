@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Services\ManagerScopeService;
 
 /**
- * RegD ERP role matrix for the Employee model.
+ * Rigid ERP role matrix for the Employee model.
  *
  *               | viewAny | view (scoped) | update / toggleStatus (scoped) | create / delete / restore / createAccount
  *  -------------|---------|----------------|----------------------------------|--------------------------------------------

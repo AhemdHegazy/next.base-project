@@ -10,9 +10,9 @@ roles: [admin, manager, accountant, user]
 
 <!-- LANG:AR -->
 
-# نظرة عامة على نظام RegD ERP
+# نظرة عامة على نظام Rigid ERP
 
-**RegD ERP** هو النظام الداخلي لشركة **Rigid Engineering Consultants** (استشارات التصميم الإنشائي
+**Rigid ERP** هو النظام الداخلي لشركة **Rigid Engineering Consultants** (استشارات التصميم الإنشائي
 والمعدني). النظام بيحل محل ملفات الإكسل اللي كانت الشركة بتدير بيها التايم شيت الأسبوعي، الرواتب الشهرية،
 والمشاريع — كل ده بقى في منظومة ويب واحدة.
 
@@ -43,9 +43,9 @@ roles: [admin, manager, accountant, user]
 
 <!-- LANG:EN -->
 
-# RegD ERP — System Overview
+# Rigid ERP — System Overview
 
-**RegD ERP** is the in‑house system for **Rigid Engineering Consultants** (a structural / steel
+**Rigid ERP** is the in‑house system for **Rigid Engineering Consultants** (a structural / steel
 design consultancy). It replaces the Excel files the office used for weekly timesheets, monthly
 payroll, and project tracking with a single web system.
 

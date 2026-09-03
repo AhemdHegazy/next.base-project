@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Services\ManagerScopeService;
 
 /**
- * RegD ERP role matrix for the LeaveRequest model.
+ * Rigid ERP role matrix for the LeaveRequest model.
  *
  *               | viewAny | view            | create | update/resubmit/cancel | review (approve/reject/modify)
  *  -------------|---------|-----------------|--------|------------------------|--------------------------------

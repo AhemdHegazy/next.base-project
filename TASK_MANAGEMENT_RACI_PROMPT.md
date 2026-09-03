@@ -4,7 +4,7 @@ Copy everything below the line into Claude Code, run from the repo root.
 
 ---
 
-You are working in the **RegD ERP** monorepo (Laravel 12 backend in `backend/`, React 18 + TS frontend in `src/`). **Read `CLAUDE.md` first** and follow every convention in it (API envelope, thin controllers, Service/Policy/Resource/FormRequest layering, pagination rules, i18n AR+EN+RTL, feature-flag gating, Definition of Done). Do not improvise around the plan — if a requirement contradicts `CLAUDE.md` or `specs/`, stop and ask.
+You are working in the **Rigid ERP** monorepo (Laravel 12 backend in `backend/`, React 18 + TS frontend in `src/`). **Read `CLAUDE.md` first** and follow every convention in it (API envelope, thin controllers, Service/Policy/Resource/FormRequest layering, pagination rules, i18n AR+EN+RTL, feature-flag gating, Definition of Done). Do not improvise around the plan — if a requirement contradicts `CLAUDE.md` or `specs/`, stop and ask.
 
 ## Context: the Tasks module already exists — do NOT rebuild it
 

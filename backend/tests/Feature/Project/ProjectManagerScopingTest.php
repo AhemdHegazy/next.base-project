@@ -165,10 +165,9 @@ class ProjectManagerScopingTest extends TestCase
     }
 
     /**
-     * A manager's reach is project-led (see CLAUDE.md / ProjectPolicy): a
-     * project they do not manage — no row in the `project_manager` pivot —
-     * is out of reach, same as an engineer who isn't a member. This used to
-     * pass at 200 under the (now-revoked) admin-equivalence grant.
+     * A project the manager neither leads nor is rostered on stays out of
+     * reach. This used to pass at 200 under the (now-revoked)
+     * admin-equivalence grant.
      */
     public function test_manager_cannot_view_someone_elses_project(): void
     {
@@ -178,6 +177,25 @@ class ProjectManagerScopingTest extends TestCase
             ->getJson("/api/v1/projects/{$other->id}");
 
         $response->assertStatus(403);
+    }
+
+    /**
+     * Managers fill their own timesheets on projects they're assigned to
+     * even when they aren't the PM — view() (and thus the task picker)
+     * must admit roster membership.
+     */
+    public function test_manager_can_view_project_they_are_only_a_member_of(): void
+    {
+        $memberOnly = Project::factory()->create();
+        $memberOnly->employees()->attach($this->managerEmployee->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->managerUser)])
+            ->getJson("/api/v1/projects/{$memberOnly->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $memberOnly->id);
     }
 
     public function test_engineer_cannot_view_unassigned_project(): void

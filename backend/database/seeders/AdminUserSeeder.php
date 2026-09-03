@@ -7,7 +7,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * Seeds one user per role for local development of the RegD ERP.
+ * Seeds one user per role for local development of the Rigid ERP.
  *
  * Three accounts: admin, manager, engineer (the `user` role). Idempotent
  * via firstOrCreate so reseeding doesn't blow up.
@@ -20,17 +20,17 @@ class AdminUserSeeder extends Seeder
     {
         $accounts = [
             [
-                'name' => 'RegD Admin',
+                'name' => 'Rigid Admin',
                 'email' => 'admin@regd.local',
                 'role' => 'admin',
             ],
             [
-                'name' => 'RegD Manager',
+                'name' => 'Rigid Manager',
                 'email' => 'manager@regd.local',
                 'role' => 'manager',
             ],
             [
-                'name' => 'RegD Engineer',
+                'name' => 'Rigid Engineer',
                 'email' => 'engineer@regd.local',
                 'role' => 'user',
             ],

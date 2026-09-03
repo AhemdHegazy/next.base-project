@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * RegD ERP — Phase 1
+ * Rigid ERP — Phase 1
  *
  * Service catalog. Replaces the `service_name` free-text field on
  * `projects` with a FK to this short vocabulary. Pre-seeded with the

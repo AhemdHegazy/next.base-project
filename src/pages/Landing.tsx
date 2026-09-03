@@ -1,5 +1,5 @@
 /**
- * Public landing page for the RegD ERP.
+ * Public landing page for the Rigid ERP.
  *
  * Route: `/` (unauthenticated).
  *
@@ -9,7 +9,7 @@
  * shared `/auth` screen for managers, accountants, and engineers;
  * only the dedicated Admin login is surfaced separately.
  *
- * All imagery is pulled from the RegD brand asset kit in
+ * All imagery is pulled from the Rigid brand asset kit in
  * `public/assets/brand/`. Because those live under `public/`, Vite
  * serves them at the root path (`/assets/brand/...`) — no imports
  * needed, no bundler hash.
@@ -56,7 +56,7 @@ const HERO_SLIDES = [
   {
     id: 'hero-skyline',
     image: BRAND.heroSkyline,
-    eyebrow: 'RegD Engineering',
+    eyebrow: 'Rigid Engineering',
     title: 'Engineering excellence you can trust.',
     subtitle:
       'For over three decades we have delivered innovative, precise, and reliable solutions across every engineering discipline.',
@@ -241,7 +241,7 @@ function SiteHeader() {
         <Link to="/" className="flex items-center">
           <img
             src={BRAND.logo}
-            alt="RegD Engineering Consultants"
+            alt="Rigid Engineering Consultants"
             className="h-9 w-auto"
           />
         </Link>
@@ -569,7 +569,7 @@ function SiteFooter() {
         <div className="flex flex-col items-center justify-between gap-6 sm:flex-row">
           <img
             src={BRAND.logo}
-            alt="RegD Engineering Consultants"
+            alt="Rigid Engineering Consultants"
             className="h-8 w-auto"
           />
 
@@ -586,7 +586,7 @@ function SiteFooter() {
           </nav>
 
           <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} RegD. All rights reserved.
+            &copy; {new Date().getFullYear()} Rigid. All rights reserved.
           </p>
         </div>
       </div>

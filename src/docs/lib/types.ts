@@ -15,7 +15,7 @@ export type DocsGroup = 'general' | 'features' | 'roles';
 export type DocsLang = 'ar' | 'en';
 
 /**
- * The four RegD ERP roles as used in docs front-matter. `user` is the
+ * The four Rigid ERP roles as used in docs front-matter. `user` is the
  * engineer — kept aligned with `AuthContext`'s `User.role` union.
  */
 export type DocsRole = 'admin' | 'manager' | 'accountant' | 'user';

@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use Illuminate\Database\Seeder;
 
 /**
- * Master seeder for the RegD ERP.
+ * Master seeder for the Rigid ERP.
  *
  * Order matters: every seeder added here must be safe to call after
  * `migrate:fresh`. As new modules ship, register their seeders below

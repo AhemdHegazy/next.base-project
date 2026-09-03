@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * RegD ERP — Phase 1
+ * Rigid ERP — Phase 1
  *
  * Clients directory. Replaces the `client_name` free-text field on
  * `projects` with a FK. Matches the Phase 6 spec schema so the Phase 6

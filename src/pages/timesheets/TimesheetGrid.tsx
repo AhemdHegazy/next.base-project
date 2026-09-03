@@ -735,7 +735,7 @@ function TimesheetGridBase({
   const availableProjectsToAdd = assignedProjects.filter(p => !visibleProjectIds.has(p.id));
   const availableNonBillable = nbCategories.filter(c => !visibleNonBillable.has(c.key as NonBillableCategory));
 
-  // Browser tab reads e.g. "Week of 12 Apr 2026 · RegD ERP".
+  // Browser tab reads e.g. "Week of 12 Apr 2026 · Rigid ERP".
   const weekTitle = `Week of ${format(parseISO(timesheet.week_start_date), 'd MMM yyyy')}`;
 
   // Admin approve/reject — only when viewing an admin route AND the
@@ -894,8 +894,8 @@ function TimesheetGridBase({
                     >
                       {row.kind === 'project' ? (
                         <>
-                          <div className="flex items-center gap-1.5 font-medium text-foreground">
-                            <span className="min-w-0 truncate">{row.project.name}</span>
+                          <div className="flex items-start gap-1.5 font-medium text-foreground">
+                            <span className="min-w-0 break-words">{row.project.name}</span>
                             {row.project.is_over_estimate && (
                               <TooltipProvider delayDuration={200}>
                                 <Tooltip>
@@ -913,7 +913,7 @@ function TimesheetGridBase({
                               </TooltipProvider>
                             )}
                           </div>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="break-all text-xs text-muted-foreground">
                             {row.project.code}
                             {row.project.client_name ? ` · ${row.project.client_name}` : ''}
                           </div>

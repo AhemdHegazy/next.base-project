@@ -43,7 +43,7 @@ class UpdateEmployeeRequest extends FormRequest
         return [
             'employee_code' => [
                 'sometimes', 'string', 'max:32',
-                Rule::unique('employees', 'employee_code')->ignore($employeeId),
+                Rule::unique('employees', 'employee_code')->ignore($employeeId)->whereNull('deleted_at'),
             ],
 
             'full_name_en' => ['sometimes', 'string', 'max:255'],
@@ -65,7 +65,7 @@ class UpdateEmployeeRequest extends FormRequest
             'address' => ['sometimes', 'nullable', 'string'],
             'national_id' => [
                 'sometimes', 'nullable', 'string', 'max:32',
-                Rule::unique('employees', 'national_id')->ignore($employeeId),
+                Rule::unique('employees', 'national_id')->ignore($employeeId)->whereNull('deleted_at'),
             ],
 
             'status' => ['sometimes', Rule::enum(EmployeeStatus::class)],

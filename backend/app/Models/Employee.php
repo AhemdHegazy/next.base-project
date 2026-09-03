@@ -43,6 +43,13 @@ class Employee extends Model
 
     protected $keyType = 'string';
 
+    protected $hidden = [
+        // Soft-delete-aware unique index helpers (generated columns).
+        'employee_code_for_unique',
+        'national_id_for_unique',
+        'user_id_for_unique',
+    ];
+
     protected $fillable = [
         'user_id',
         'employee_code',

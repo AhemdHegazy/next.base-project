@@ -43,7 +43,7 @@ class DemoEmployeesSeeder extends Seeder
         User::firstOrCreate(
             ['email' => 'accountant@regd.local'],
             [
-                'name' => 'RegD Accountant',
+                'name' => 'Rigid Accountant',
                 'password' => Hash::make('password'),
                 'role' => 'accountant',
                 'email_verified_at' => now(),

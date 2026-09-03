@@ -11,7 +11,7 @@
 
 ## Role
 
-You are building a new, self‑contained **Documentation (`/docs`)** feature inside the **RegD ERP**
+You are building a new, self‑contained **Documentation (`/docs`)** feature inside the **Rigid ERP**
 React app. Read `CLAUDE.md` and `specs/README.md` first and follow every convention in them
 (versioned code style, no `any`, loading/empty/error states, mobile breakpoints at 375px, shadcn/ui,
 Tailwind **semantic** theme tokens like `bg-background` / `text-foreground` / `border-border`, brand accent `#2563eb`). The app already ships a full **light + dark** theme — **the docs must render correctly in both modes** (see Step 7b).
