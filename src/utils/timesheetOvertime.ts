@@ -1,53 +1,95 @@
 import { parseISO } from 'date-fns';
 
 import { roundHours } from '@/utils/duration';
+import type { MonthCommitment } from '@/types/timesheet';
 
 export interface HoursSplit {
   regular: number;
   overtime: number;
 }
 
-/** Day-of-week helper for weekend shading and OT (0 = Sunday). */
+/** Day-of-week helper for weekend shading (0 = Sunday). */
 export function isWeekendDay(workDate: string, weekendDays: number[]): boolean {
   return weekendDays.includes(parseISO(workDate).getDay());
 }
 
-/**
- * Split one day's row totals into regular vs overtime.
- *
- * Weekend → every hour is overtime. Other days → the first
- * `standardHoursPerDay` across all rows (FIFO) are regular.
- */
-export function splitDayRowHours(
-  rowTotals: number[],
-  workDate: string,
-  weekendDays: number[],
-  standardHoursPerDay: number,
-): HoursSplit[] {
-  const weekend = isWeekendDay(workDate, weekendDays);
-  let remainingRegular = weekend ? 0 : Math.max(0, standardHoursPerDay);
-
-  return rowTotals.map(raw => {
-    const total = roundHours(raw);
-    if (total <= 0) {
-      return { regular: 0, overtime: 0 };
-    }
-    const regular = roundHours(Math.min(total, remainingRegular));
-    const overtime = roundHours(total - regular);
-    remainingRegular = roundHours(Math.max(0, remainingRegular - regular));
-    return { regular, overtime };
-  });
+/** `2026-08-17` → `2026-08`. */
+function monthKey(workDate: string): string {
+  return workDate.slice(0, 7);
 }
 
 /**
- * Single-row helper for tests and callers that have one cell on a day.
- * Multi-row days must use `splitDayRowHours` so they share the cap.
+ * Hours an employee may still log this month before overtime starts,
+ * keyed by month. `null` means no commitment at all (freelance), so
+ * nothing that month is ever overtime.
  */
-export function splitCellHours(
-  total: number,
-  workDate: string,
-  weekendDays: number[],
-  standardHoursPerDay: number,
-): HoursSplit {
-  return splitDayRowHours([total], workDate, weekendDays, standardHoursPerDay)[0];
+function remainingByMonth(commitments: MonthCommitment[]): Map<string, number | null> {
+  const remaining = new Map<string, number | null>();
+
+  for (const commitment of commitments) {
+    remaining.set(
+      commitment.month,
+      commitment.adjusted_base_hours === null
+        ? null
+        : roundHours(Math.max(0, commitment.adjusted_base_hours - commitment.prior_hours)),
+    );
+  }
+
+  return remaining;
+}
+
+/**
+ * Split a week's cells into regular vs overtime the same way the server
+ * does: hours stay regular until that calendar month's commitment
+ * (working days × hours-per-day, less approved paid leave) is filled,
+ * and only what is logged past it is overtime.
+ *
+ * `commitments` comes from the timesheet's `month_commitments`, which
+ * already accounts for hours logged in earlier weeks of the same month.
+ * A week straddling two months burns each month's threshold separately.
+ *
+ * Cells are consumed oldest-date-first, then in row order, matching the
+ * server's `(work_date, id)` ordering. Returns one total per row.
+ *
+ * With no commitments (an endpoint that didn't attach them) nothing is
+ * claimed as overtime rather than guessing.
+ */
+export function splitWeekOvertimeByRow(
+  weekDates: string[],
+  rowCount: number,
+  cellHours: (rowIndex: number, workDate: string) => number,
+  commitments: MonthCommitment[],
+): number[] {
+  const perRow = new Array<number>(rowCount).fill(0);
+  if (commitments.length === 0) {
+    return perRow;
+  }
+
+  const remaining = remainingByMonth(commitments);
+  const dates = [...weekDates].sort();
+
+  for (const date of dates) {
+    const key = monthKey(date);
+    if (!remaining.has(key)) {
+      continue;
+    }
+
+    for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+      const total = roundHours(cellHours(rowIndex, date));
+      if (total <= 0) {
+        continue;
+      }
+
+      const left = remaining.get(key);
+      if (left === null) {
+        continue;
+      }
+
+      const regular = roundHours(Math.min(total, left ?? 0));
+      perRow[rowIndex] = roundHours(perRow[rowIndex] + roundHours(total - regular));
+      remaining.set(key, roundHours(Math.max(0, (left ?? 0) - regular)));
+    }
+  }
+
+  return perRow;
 }

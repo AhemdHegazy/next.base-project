@@ -3,8 +3,9 @@
  *
  * Primary-admin-only matrix: which admins / accountants / managers may
  * open payroll, invoicing reports, timesheets review, monthly summary,
- * time-tracking reports, and employee salary fields. The primary admin
- * is always granted and cannot be removed.
+ * time-tracking reports, employee salary fields, and (accountants)
+ * actual cost / actual price on projects. The primary admin is always
+ * granted and cannot be removed.
  *
  * Copy is English-first like the rest of Settings (no react-i18next
  * runtime in this app). Catalog labels come from the API.
@@ -28,6 +29,7 @@ const GROUP_LABELS: Record<string, string> = {
   invoicing: 'Invoicing',
   time_tracking: 'Time tracking',
   employees: 'Employees',
+  projects: 'Projects',
 };
 
 export default function AccessSettingsPage() {
@@ -88,7 +90,9 @@ export default function AccessSettingsPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             Pick admins, accountants, or managers for each capability. The primary admin
             always has every grant and cannot be removed. Managers and accountants still
-            only see projects and people assigned to them.
+            only see projects and people assigned to them. Actual cost and Actual Price
+            on projects are accountant-only — uncheck to hide both, while contract,
+            collected, and expected price stay visible.
           </p>
         </div>
 

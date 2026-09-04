@@ -88,22 +88,85 @@ export interface ProjectBudgetWarning {
   over_by: number;
 }
 
+/**
+ * How much of a calendar month's hour commitment a week inherits.
+ *
+ * `adjusted_base_hours` is that month's required hours after approved
+ * paid leave (null for freelance — no commitment, never any overtime);
+ * `prior_hours` is what the employee already logged that month before
+ * this week. The grid burns the remainder locally so the Hours / OT
+ * columns stay live while the engineer types.
+ */
+export interface MonthCommitment {
+  /** `YYYY-MM`. */
+  month: string;
+  adjusted_base_hours: number | null;
+  prior_hours: number;
+}
+
 export interface Timesheet {
   id: string;
   employee_id: string;
   employee?: TimesheetEmployeeSummary | null;
 
-  week_start_date: string; // YYYY-MM-DD (Sunday)
-  week_end_date: string;   // YYYY-MM-DD (Saturday)
+  /**
+   * The days this sheet covers — a Sunday–Saturday week clipped to one
+   * calendar month, so 1 to 7 days.
+   *
+   * The straddling week of 30 Aug 2026 is two sheets, 30–31 Aug and 1–5 Sep.
+   * `week_start_date` is therefore NOT always a Sunday and `week_end_date` NOT
+   * always a Saturday — never derive the columns as start + 6, always walk
+   * start → end. Because a segment never crosses a month, `month` / `year`
+   * describe every day in it, not just the first.
+   */
+  week_start_date: string; // YYYY-MM-DD
+  week_end_date: string;   // YYYY-MM-DD
   month: number;
   year: number;
 
   status: TimesheetStatus;
+
+  /**
+   * Partial-submit watermarks.
+   *
+   * `status` describes the CURRENT SUBMISSION, not the week — a sheet can be
+   * `approved` through Wednesday while Thursday onward is still the
+   * engineer's to edit. These three fields describe the week itself.
+   *
+   * All are `YYYY-MM-DD`, which sorts lexicographically the same way it
+   * sorts chronologically, so a day is locked iff `date < open_from` — a
+   * plain string compare, no parsing and no timezone to get wrong.
+   */
+  /** Last day covered by the current submission (pending or approved). */
+  submitted_through: string | null;
+  /** Last day actually approved. Frozen — these hours feed payroll. */
+  approved_through: string | null;
+  /** First day still editable. Never null; a fully locked week returns week_end + 1. */
+  open_from: string;
+  /** False once the whole week is submitted or approved. */
+  has_open_days: boolean;
+  is_partially_approved: boolean;
+  is_fully_approved: boolean;
+  /**
+   * Hours awaiting a decision — the range the reviewer is about to act on.
+   * Null when nothing is pending. Use this and not `total_hours` in the
+   * approve dialog: on a partial submission the week total also counts days
+   * already approved and days not yet submitted.
+   */
+  pending_hours: number | null;
+  /**
+   * Regular (non-overtime) hours for the week. Classified server-side
+   * against the employee's calendar-month commitment, so a week only
+   * shows overtime once that month's required hours are filled.
+   * `total_hours + total_overtime` is still the week's logged total.
+   */
   total_hours: number;
   total_overtime: number;
   /** Present on list responses when `project_id` is set — hours on that project only. */
   filtered_hours?: number | null;
   filtered_overtime?: number | null;
+  /** Commitment context for each calendar month this week touches. */
+  month_commitments?: MonthCommitment[];
 
   submitted_at: string | null;
   approved_by: string | null;

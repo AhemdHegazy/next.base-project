@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { format, startOfWeek } from 'date-fns';
+import { format } from 'date-fns';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -44,7 +44,7 @@ import {
 } from '@/services/timesheetsGateway';
 import type { NonBillableCategory } from '@/types/timesheet';
 import { formatDuration } from '@/utils/duration';
-import { entriesToBulkRows, mergeNewEntry } from './timesheetUtils';
+import { entriesToBulkRows, mergeNewEntry, openRows } from './timesheetUtils';
 
 type EntryType = 'project' | 'non_billable';
 
@@ -108,16 +108,36 @@ export function QuickAddHoursDialog({
     }
 
     const workDate = format(selectedDate, 'yyyy-MM-dd');
-    const weekStart = format(startOfWeek(selectedDate, { weekStartsOn: 0 }), 'yyyy-MM-dd');
 
     setSaving(true);
     try {
-      // 1. Get or create the timesheet for the selected date's week
-      const timesheet = await createOrGetTimesheet({ week_start_date: weekStart });
+      // 1. Get or create the sheet that OWNS this day.
+      //
+      // Post the day itself, not its Sunday: a sheet is a week clipped to a
+      // calendar month, so 3 Sep belongs to the 1–5 Sep sheet while its Sunday
+      // (30 Aug) belongs to a different one entirely. The server does the
+      // clamping, so this stays correct even if the client's idea of the
+      // segment ever drifts.
+      const timesheet = await createOrGetTimesheet({ week_start_date: workDate });
 
       // 2. Fetch current entries (need full picture for wipe-and-replace)
       const full = await getTimesheet(timesheet.id);
-      const existingRows = entriesToBulkRows(full.entries ?? []);
+
+      // The day itself has to still be open. Partial submit means a sheet can
+      // be locked up to a cut-off while the rest stays editable, and this
+      // date was picked before we knew which sheet it lands in.
+      if (workDate < full.open_from) {
+        toast.error(
+          full.approved_through && workDate <= full.approved_through
+            ? `${format(selectedDate, 'd MMM')} is already approved. Ask your manager to reopen it.`
+            : `${format(selectedDate, 'd MMM')} is submitted and waiting on your manager.`,
+        );
+        return;
+      }
+
+      // Only the open range round-trips: the server refuses rows on locked
+      // days, which would fail the whole save.
+      const existingRows = openRows(entriesToBulkRows(full.entries ?? []), full.open_from);
 
       // 3. Merge the new entry
       const merged = mergeNewEntry(existingRows, {

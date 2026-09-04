@@ -21,6 +21,7 @@ enum AccessPermission: string
     case TimeTrackingReportingView = 'time_tracking_reporting.view';
     case EmployeesView = 'employees.view';
     case EmployeesViewSalary = 'employees.view_salary';
+    case ProjectsViewActualCost = 'projects.view_actual_cost';
 
     /**
      * @return list<string>
@@ -35,6 +36,7 @@ enum AccessPermission: string
             self::InvoicingReportingView,
             self::EmployeesView,
             self::EmployeesViewSalary => ['admin', 'accountant'],
+            self::ProjectsViewActualCost => ['accountant'],
             self::TimesheetsView,
             self::MonthlySummaryView,
             self::TimeTrackingReportingView => ['admin', 'manager'],
@@ -54,6 +56,7 @@ enum AccessPermission: string
             self::TimeTrackingReportingView => 'time_tracking',
             self::EmployeesView,
             self::EmployeesViewSalary => 'employees',
+            self::ProjectsViewActualCost => 'projects',
         };
     }
 
@@ -70,6 +73,7 @@ enum AccessPermission: string
             self::TimeTrackingReportingView => 'View time tracking reporting',
             self::EmployeesView => 'View employee directory',
             self::EmployeesViewSalary => 'View employee salary',
+            self::ProjectsViewActualCost => 'View actual cost and actual price',
         };
     }
 
@@ -86,6 +90,7 @@ enum AccessPermission: string
             self::TimeTrackingReportingView => 'Open Time Tracking Reporting. Managers still only see led projects.',
             self::EmployeesView => 'Open the employee directory. Accountants see only employees on assigned projects, read-only.',
             self::EmployeesViewSalary => 'See basic salary and hourly rate on employee records.',
+            self::ProjectsViewActualCost => 'Show Actual cost and Actual Price on assigned projects (finance summary tile, cost card, cost-vs-estimate lists, and related alerts). Without this grant, accountants still see contract, collected, and expected price.',
         };
     }
 

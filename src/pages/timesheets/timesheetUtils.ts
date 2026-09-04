@@ -25,6 +25,23 @@ export function entriesToBulkRows(entries: TimesheetEntry[]): BulkSaveRow[] {
 }
 
 /**
+ * Drop rows that fall on a locked day.
+ *
+ * The bulk-save endpoint is wipe-and-replace across the OPEN range only, and
+ * it rejects any row dated on or before `submitted_through`
+ * (TIMESHEET_DATE_LOCKED). Anything round-tripping stored entries back into
+ * a save has to filter them out first, or the whole save fails once a week
+ * is partially submitted.
+ *
+ * `openFrom` is `Timesheet.open_from` — a `YYYY-MM-DD` string, which compares
+ * correctly with `work_date` without parsing.
+ */
+export function openRows(rows: BulkSaveRow[], openFrom: string): BulkSaveRow[] {
+  if (!openFrom) return rows;
+  return rows.filter(row => row.work_date >= openFrom);
+}
+
+/**
  * Merge a new entry into an existing BulkSaveRow[].
  *
  * If an entry already exists for the same (project/category + date),

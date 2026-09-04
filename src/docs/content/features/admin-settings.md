@@ -32,13 +32,27 @@ roles: [admin]
 - **Hours per day** — ساعات اليوم القياسية (الافتراضي المصري 8).
 - **Working days per month** — أيام الشهر (22 لأسبوع أحد–خميس، 26 لأسبوع ستة أيام).
 - **Overtime multiplier** — مضاعف الأوفر تايم (مثلاً 1.5).
+- **Weekend** — أيام نهاية الأسبوع (الافتراضي الجمعة + السبت). بتتشال من عدّ أيام العمل،
+  لكن الساعات المسجلة فيها **عادية** زي أي يوم لحد ما التزام الشهر يكتمل.
+
+### فترة الرواتب لكل شهر
+
+تحت قسم **Payroll** في نفس الصفحة فيه **قائمة السنة** و**12 شهر**. اختر أي شهر تشوف:
+
+- **فترة الشهر** وعدد **أيام العمل** فيه (بعد استبعاد نهاية الأسبوع والإجازات الرسمية).
+- **Full-time month hours** و**Part-time month hours** — الالتزام اللي لازم يكتمل قبل أي أوفر تايم.
+- **أمثلة حساب الراتب** بأرقام الشهر ده نفسه (Full-time / Part-time / Freelance).
+
+الشهر الحالي متعلّم بوسم **Now**. الالتزام بيختلف من شهر لشهر لأن عدد أيام العمل بيختلف — عشان
+كده الأوفر تايم بيتحسب **لكل شهر لوحده**.
 
 > التغيير بيسري على تشغيل الرواتب الجديد فقط — **مش بأثر رجعي** على الشهور المعتمدة.
 
 ## الصلاحيات (Access)
 
 من **Settings → Access** الأدمن الأساسي (أول حساب أدمن في النظام) بيحدد مين يفتح الرواتب، تقارير
-الفوترة، مراجعة التايم شيت، الملخص الشهري، تقرير تتبع الوقت، ودليل الموظفين. بعد الترقية مباشرة،
+الفوترة، مراجعة التايم شيت، الملخص الشهري، تقرير تتبع الوقت، ودليل الموظفين، وتكلفة المشروع الفعلية
+للمحاسبين (التكلفة الفعلية و Actual Price). بعد الترقية مباشرة،
 **هو بس** اللي بيشوف الصفحات دي — لازم تختار الناس من هنا قبل ما الباقي يسجّل دخول.
 
 - الأدمن الأساسي عنده كل الصلاحيات ومينفعش يتشال.
@@ -74,15 +88,32 @@ From **Settings → Work Rules**, set the numbers that feed payroll:
 - **Hours per day** — standard working day (Egyptian default 8).
 - **Working days per month** — 22 for a Sun–Thu week, 26 for a six‑day week.
 - **Overtime multiplier** — the OT multiplier (e.g. 1.5).
+- **Weekend** — the weekend days (Egyptian default Friday + Saturday). They are excluded
+  from the working-day count, but hours logged on them are **regular** like any other day
+  until the month's commitment is filled.
+
+### Payroll period per month
+
+Under **Payroll** on the same page there is a **year dropdown** and the **twelve months**.
+Pick any month to see:
+
+- its **period** and **working days** (weekends and public holidays excluded),
+- **Full-time month hours** and **Part-time month hours** — the commitment that must be
+  filled before any hour is overtime,
+- **worked salary examples** using that month's own figures (full-time, part-time, and
+  freelance / contract).
+
+The current month is tagged **Now**. The commitment changes month to month because the
+number of working days does — which is why overtime is counted **per month**.
 
 > Changes apply to new payroll runs only — **not retroactively** to approved months.
 
 ## Access
 
 From **Settings → Access**, the primary admin (the oldest admin account) chooses who may open
-payroll, invoicing reporting, timesheet review, monthly summary, time-tracking reporting, and the
-employee directory. Right after deploy, **only that account** sees those pages — grant people here
-before others sign in.
+payroll, invoicing reporting, timesheet review, monthly summary, time-tracking reporting, the
+employee directory, and (for accountants) actual cost and actual price on projects. Right after deploy, **only that
+account** sees those pages — grant people here before others sign in.
 
 - The primary admin always has every capability and cannot be removed.
 - A granted manager or accountant is still scoped (led projects / assigned projects).

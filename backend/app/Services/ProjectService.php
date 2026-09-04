@@ -26,6 +26,13 @@ use Illuminate\Validation\ValidationException;
  */
 class ProjectService
 {
+    /**
+     * Kept in sync with the same message in `StoreProjectRequest` and
+     * `UpdateProjectRequest` — the request-level check and this service
+     * guard are two layers over one rule and must read identically.
+     */
+    private const DUPLICATE_COMBINATION_MESSAGE = 'A project with this sector, version and year already exists for the selected client.';
+
     public function __construct(private readonly ProjectCodeGenerator $codeGenerator)
     {
     }
@@ -643,9 +650,10 @@ class ProjectService
 
             if (str_contains($message, 'projects_client_kind_version_unique')) {
                 throw ValidationException::withMessages([
-                    'client_id' => ['A project with this sector and version already exists for the selected client.'],
-                    'project_kind_id' => ['A project with this sector and version already exists for the selected client.'],
-                    'version' => ['A project with this sector and version already exists for the selected client.'],
+                    'client_id' => [self::DUPLICATE_COMBINATION_MESSAGE],
+                    'project_kind_id' => [self::DUPLICATE_COMBINATION_MESSAGE],
+                    'version' => [self::DUPLICATE_COMBINATION_MESSAGE],
+                    'year' => [self::DUPLICATE_COMBINATION_MESSAGE],
                 ]);
             }
 
@@ -654,10 +662,13 @@ class ProjectService
     }
 
     /**
-     * Soft-deleted projects do not reserve code / client+sector+version.
+     * Soft-deleted projects do not reserve code / client+sector+version+year.
      * When restore ships, restore must re-run this check and refuse (or
      * require the conflicting fields to be changed) if an active row
      * already owns them.
+     *
+     * Year is part of the combination — re-running the same sector and
+     * version for a client in a later year is a legitimate new project.
      */
     private function assertProjectIsUnique(array $data, ?Project $ignore = null): void
     {
@@ -688,14 +699,24 @@ class ProjectService
                     $query->where('client_id', $clientId);
                 }
             })
+            ->where(function (Builder $query) use ($data): void {
+                $year = $data['year'] ?? null;
+
+                if ($year === null || $year === '') {
+                    $query->whereNull('year');
+                } else {
+                    $query->where('year', $year);
+                }
+            })
             ->when($ignore, fn (Builder $query) => $query->whereKeyNot($ignore->id))
             ->exists();
 
         if ($combinationExists) {
             throw ValidationException::withMessages([
-                'client_id' => ['A project with this sector and version already exists for the selected client.'],
-                'project_kind_id' => ['A project with this sector and version already exists for the selected client.'],
-                'version' => ['A project with this sector and version already exists for the selected client.'],
+                'client_id' => [self::DUPLICATE_COMBINATION_MESSAGE],
+                'project_kind_id' => [self::DUPLICATE_COMBINATION_MESSAGE],
+                'version' => [self::DUPLICATE_COMBINATION_MESSAGE],
+                'year' => [self::DUPLICATE_COMBINATION_MESSAGE],
             ]);
         }
     }

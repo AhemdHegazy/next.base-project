@@ -12,18 +12,23 @@ use App\Services\ManagerScopeService;
 /**
  * Rigid ERP role matrix for the Timesheet model.
  *
- *               | viewAny | view              | update              | submit | approve / reject       | salary
- *  -------------|---------|-------------------|---------------------|--------|------------------------|--------
- *  admin        | ✅      | ✅                | ✅ (any if editable) | own    | ✅ (never own)         | ✅
- *  manager      | ✅      | self + reach      | ❌                  | own    | ✅ reach only, never own | ❌
- *  user (eng.)  | ✅ own  | own               | own (if editable)   | own    | ❌ (can't approve own) | ❌
+ *               | viewAny | view              | update                  | submit | approve / reject / reopen | salary
+ *  -------------|---------|-------------------|-------------------------|--------|---------------------------|--------
+ *  admin        | ✅      | ✅                | ✅ (any with open days) | own    | ✅ (never own)            | ✅
+ *  manager      | ✅      | self + reach      | ❌                      | own    | ✅ reach only, never own  | ❌
+ *  user (eng.)  | ✅ own  | own               | own (if open days)      | own    | ❌ (can't approve own)    | ❌
  *
  * A manager's reach is project-led: engineers on projects the manager leads
  * (via `ManagerScopeService`, backed by the `project_manager` pivot), plus
  * the manager themselves. HR direct reports are not part of the reach. The
  * two non-role guards still bind managers exactly as they bind admins: a
- * timesheet must be editable to change, a draft to delete, and nobody ever
- * approves their own.
+ * timesheet must have an open day to change, an unapproved draft to delete,
+ * and nobody ever approves their own.
+ *
+ * Since partial submit, editability is a property of the DAY, not the sheet.
+ * This policy answers only "may this user touch this sheet at all" (a 403);
+ * TimesheetService decides which days may actually change and returns a 422
+ * naming the locked date.
  *
  * `viewSalary`/`viewAnySalary` stay literal-admin-only (`hasExactRole`): pay
  * figures never appear anywhere in Time Tracking for a manager or an
@@ -91,7 +96,7 @@ class TimesheetPolicy
 
     public function update(User $user, Timesheet $timesheet): bool
     {
-        if (! $timesheet->isEditable()) {
+        if (! $timesheet->hasOpenDays()) {
             return false;
         }
 
@@ -108,7 +113,11 @@ class TimesheetPolicy
     {
         // Only drafts owned by the engineer can be deleted. Admins can
         // delete any draft for cleanup.
-        if ($timesheet->status !== TimesheetStatus::Draft) {
+        //
+        // The watermark check is belt-and-braces: reopen() can leave a sheet
+        // in Draft, and dropping a week that still holds approved hours
+        // would take paid time with it.
+        if ($timesheet->status !== TimesheetStatus::Draft || $timesheet->approved_through !== null) {
             return false;
         }
 
@@ -136,6 +145,17 @@ class TimesheetPolicy
         }
 
         return $user->isManager() && $this->inManagerReach($user, $timesheet);
+    }
+
+    /**
+     * Walking an approved lock back is a reviewer action, not an engineer
+     * one — same rule as approve(), self-service included in the ban. An
+     * engineer who could reopen their own approved week could rewrite hours
+     * that payroll has already paid.
+     */
+    public function reopen(User $user, Timesheet $timesheet): bool
+    {
+        return $this->approve($user, $timesheet);
     }
 
     // ----------------------------------------------------------------

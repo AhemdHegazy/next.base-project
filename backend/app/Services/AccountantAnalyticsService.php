@@ -6,6 +6,7 @@ use App\Enums\InvoiceStatus;
 use App\Enums\TimesheetStatus;
 use App\Models\Project;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,7 +23,10 @@ use Illuminate\Support\Facades\DB;
  * one for assigned-roster average rates and one for approved-timesheet
  * cost. It never loops per project hitting the per-project finance
  * service, so the query count stays flat regardless of how many projects
- * the accountant owns (no N+1).
+ * the accountant owns (no N+1). Labour cost is the one figure that
+ * cannot come from a single SUM — overtime depends on each employee's
+ * monthly commitment — so it is classified in ONE batched call that
+ * loops employee-months, still not projects.
  *
  * Money units:
  *   - Project payments / contract / margin are integer EGP piasters and
@@ -45,6 +49,8 @@ class AccountantAnalyticsService
     public function __construct(
         private readonly WorkRuleService $workRules,
         private readonly FeatureFlagService $features,
+        private readonly MonthlyCompensationService $compensation,
+        private readonly AccessService $access,
     ) {
     }
 
@@ -115,7 +121,7 @@ class AccountantAnalyticsService
             'next_payment_alerts' => $accountingOn
                 ? $this->nextPaymentAlerts($projects)
                 : [],
-            'over_estimated_price' => $timeTrackingOn
+            'over_estimated_price' => $timeTrackingOn && $this->access->canSeeProjectActualCost($accountant)
                 ? $this->overEstimatedPrice($projects, $projectIds)
                 : [],
             'over_contract_price' => $accountingOn
@@ -319,34 +325,69 @@ class AccountantAnalyticsService
     }
 
     /**
-     * Approved-timesheet labour cost per project, in one grouped query.
-     * Regular and overtime are summed separately so the work-rule
-     * overtime multiplier is applied once on the aggregate.
+     * Approved-timesheet labour cost per project.
+     *
+     * Overtime is not stored on the row - it is whatever an employee
+     * logged past their calendar-month commitment - so the split comes
+     * from MonthlyCompensationService, the same authority payroll and
+     * the project metrics card use. Costing the raw columns here used to
+     * apply the OT multiplier to a daily split payroll never paid,
+     * inflating this list against ProjectMetricsService.
+     *
+     * Still flat in the number of projects: the entry ids for every
+     * project are classified in ONE call, which loops employee-months
+     * rather than projects.
      *
      * @param  array<int, string>  $projectIds
      * @return array<string, int> project_id => cost piasters
      */
     private function approvedCostByProject(array $projectIds): array
     {
+        if ($projectIds === []) {
+            return [];
+        }
+
         $multiplier = (float) $this->workRules->current()->overtime_multiplier;
 
-        return DB::table('timesheet_entries as te')
+        $entries = DB::table('timesheet_entries as te')
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
-            ->join('employees as e', 'e.id', '=', 't.employee_id')
             ->whereIn('te.project_id', $projectIds)
-            ->where('t.status', TimesheetStatus::Approved->value)
-            ->groupBy('te.project_id')
-            ->selectRaw('
-                te.project_id as project_id,
-                SUM(te.hours * e.hourly_rate_piasters) as regular_cost,
-                SUM(te.overtime_hours * e.hourly_rate_piasters) as overtime_cost
-            ')
-            ->get()
-            ->mapWithKeys(fn ($row) => [
-                $row->project_id => (int) round((float) $row->regular_cost)
-                    + (int) round((float) $row->overtime_cost * $multiplier),
-            ])
-            ->all();
+            ->whereColumn('te.work_date', '<=', 't.approved_through')
+            ->select(['te.id', 'te.work_date'])
+            ->get();
+
+        if ($entries->isEmpty()) {
+            return [];
+        }
+
+        $from = Carbon::parse((string) $entries->min('work_date'))->startOfDay();
+        $to = Carbon::parse((string) $entries->max('work_date'))->startOfDay();
+
+        $splits = $this->compensation->classifiedSplitsForEntryIds(
+            $from,
+            $to,
+            $entries->pluck('id')->all(),
+        );
+
+        $rates = DB::table('employees')
+            ->whereIn('id', array_unique(array_column($splits, 'employee_id')))
+            ->pluck('hourly_rate_piasters', 'id');
+
+        $costs = [];
+
+        foreach ($splits as $split) {
+            $projectId = $split['project_id'];
+            if ($projectId === null) {
+                continue;
+            }
+
+            $rate = (float) ($rates[$split['employee_id']] ?? 0);
+            $costs[$projectId] = ($costs[$projectId] ?? 0.0)
+                + $split['regular_hours'] * $rate
+                + $split['overtime_hours'] * $rate * $multiplier;
+        }
+
+        return array_map(fn (float $cost): int => (int) round($cost), $costs);
     }
 
     /**

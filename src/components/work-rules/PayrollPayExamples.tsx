@@ -1,21 +1,38 @@
 /**
- * Illustrative payroll formulas for full-time, part-time, and freelance /
- * contract — shown in the Payroll period modal and on Work rules as tabs.
+ * Worked payroll formulas for full-time, part-time, and freelance /
+ * contract — shown in the Payroll period modal and on Work rules.
+ *
+ * The numbers are the selected month's real commitment, not a rounded
+ * teaching figure, so an admin can check a month's arithmetic directly.
  */
 
 import type { ReactNode } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { PayrollPeriodHoursSummary } from '@/utils/workRulesPeriod';
 import { formatDuration } from '@/utils/duration';
 
 interface PayrollPayExamplesProps {
-  summary: PayrollPeriodHoursSummary;
+  /** That month's full-time commitment, in hours. */
+  fullTimeMonthHours: number;
+  /** That month's part-time commitment, in hours. */
+  partTimeMonthHours: number;
   hoursPerDay: number;
   overtimeMultiplier: number;
+  /** Names the month the figures belong to, e.g. `August 2026`. */
+  periodLabel?: string;
 }
+
+/** Illustrative figures — the shapes of a salary and an hourly rate. */
+const SAMPLE_SALARY = 15_000;
+const SAMPLE_RATE = 200;
+/** How far over / under the commitment the examples sit. */
+const DELTA = 10;
 
 function egp(n: number): string {
   return `EGP ${n.toLocaleString('en-EG', { maximumFractionDigits: 2 })}`;
+}
+
+function hrs(n: number): string {
+  return `${Math.round(n * 100) / 100}h`;
 }
 
 function Case({
@@ -30,7 +47,7 @@ function Case({
   return (
     <li className="rounded-md border border-border/70 bg-muted/20 px-3 py-2.5">
       <p className="text-xs font-medium text-foreground">{title}</p>
-      <p className="mt-1 font-mono text-[11px] leading-relaxed text-muted-foreground">
+      <p className="mt-1 overflow-x-auto font-mono text-[11px] leading-relaxed text-muted-foreground">
         {formula}
       </p>
       <p className="mt-1 text-xs font-medium tabular-nums text-foreground">{result}</p>
@@ -47,41 +64,47 @@ function Cases({ subtitle, children }: { subtitle: string; children: ReactNode }
   );
 }
 
-/**
- * Fixed teaching numbers (as specified) plus a note that this month’s
- * live commitment comes from the period cards above.
- */
 export function PayrollPayExamples({
-  summary,
+  fullTimeMonthHours,
+  partTimeMonthHours,
   hoursPerDay,
   overtimeMultiplier,
+  periodLabel,
 }: PayrollPayExamplesProps) {
-  const salary = 15_000;
-  const rate = 200;
   const mult = overtimeMultiplier > 0 ? overtimeMultiplier : 1.25;
 
-  const ftOverOt = 10 * mult * (salary / 160);
-  const ftUnderPay = salary * (150 / 160);
+  // Guard the "logged less" case for a month too short to subtract from.
+  const ftCommit = Math.max(1, fullTimeMonthHours);
+  const ptCommit = Math.max(1, partTimeMonthHours);
+  const ftUnder = Math.max(0, ftCommit - DELTA);
+  const ptUnder = Math.max(0, ptCommit - DELTA);
 
-  const ptOverOt = 10 * rate * mult;
-  const ptOverBase = 80 * rate;
-  const ptUnder = 70 * rate;
-  const ptExact = 80 * rate;
+  const ftHourly = SAMPLE_SALARY / ftCommit;
+  const ftOverOt = DELTA * mult * ftHourly;
+  const ftUnderPay = SAMPLE_SALARY * (ftUnder / ftCommit);
+
+  const ptBase = ptCommit * SAMPLE_RATE;
+  const ptOverOt = DELTA * SAMPLE_RATE * mult;
+  const ptUnderPay = ptUnder * SAMPLE_RATE;
 
   return (
     <div className="space-y-3 border-t border-border/80 pt-4">
       <div>
         <h3 className="text-sm font-semibold text-foreground">How pay is calculated</h3>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          Commitments change every month from weekends (
+          Every month commits a different number of hours, because weekends and
+          public holidays move (
           <span className="font-medium text-foreground">
-            this period: {formatDuration(summary.full_time_month_hours)} full-time /{' '}
-            {formatDuration(summary.part_time_month_hours)} part-time
+            {periodLabel ? `${periodLabel}: ` : 'this period: '}
+            {formatDuration(fullTimeMonthHours)} full-time /{' '}
+            {formatDuration(partTimeMonthHours)} part-time
           </span>
-          , at {hoursPerDay || '—'} h/day). Approved paid leave reduces the
-          commitment further. Overtime only starts after the adjusted commitment
-          is filled. Examples use round numbers for clarity; live payroll uses
-          this month’s hours and OT multiplier ×{mult}.
+          , at {hoursPerDay || '—'} h/day). Approved paid leave lowers the
+          commitment further. <strong className="font-medium text-foreground">
+            Overtime only starts once that commitment is filled
+          </strong>{' '}
+          — a long day or a weekend shift is not overtime on its own, and each
+          month is counted on its own. OT multiplier ×{mult}.
         </p>
       </div>
 
@@ -99,61 +122,65 @@ export function PayrollPayExamples({
         </TabsList>
 
         <TabsContent value="full_time" className="mt-3 focus-visible:ring-0">
-          <Cases subtitle="Monthly base salary. OT only after full_time_month_hours (minus leave).">
+          <Cases
+            subtitle={`Monthly base salary. OT only past ${hrs(ftCommit)} (minus paid leave).`}
+          >
             <Case
-              title="Logged more than commitment (170h vs 160h)"
-              formula={`Base = ${egp(salary)}  ·  OT = (170 − 160) × ${mult} × (${salary} ÷ 160)`}
-              result={`Total = ${egp(salary)} + ${egp(ftOverOt)} = ${egp(salary + ftOverOt)}`}
+              title={`Logged more than the commitment (${hrs(ftCommit + DELTA)} vs ${hrs(ftCommit)})`}
+              formula={`Base = ${egp(SAMPLE_SALARY)}  ·  OT = ${DELTA} × ${mult} × (${SAMPLE_SALARY} ÷ ${ftCommit})`}
+              result={`Total = ${egp(SAMPLE_SALARY)} + ${egp(ftOverOt)} = ${egp(SAMPLE_SALARY + ftOverOt)}`}
             />
             <Case
-              title="Logged exactly the commitment (160h)"
-              formula={`Base = ${egp(salary)}  ·  OT = 0`}
-              result={`Total = ${egp(salary)}`}
+              title={`Logged exactly the commitment (${hrs(ftCommit)})`}
+              formula={`Base = ${egp(SAMPLE_SALARY)}  ·  OT = 0`}
+              result={`Total = ${egp(SAMPLE_SALARY)}`}
             />
             <Case
-              title="Logged less than commitment (150h vs 160h)"
-              formula={`Pay = salary × (hours ÷ commitment) = ${salary} × (150 ÷ 160)`}
+              title={`Logged less than the commitment (${hrs(ftUnder)} vs ${hrs(ftCommit)})`}
+              formula={`Pay = salary × (hours ÷ commitment) = ${SAMPLE_SALARY} × (${ftUnder} ÷ ${ftCommit})`}
               result={`Total = ${egp(ftUnderPay)} (prorated — no OT)`}
             />
           </Cases>
         </TabsContent>
 
         <TabsContent value="part_time" className="mt-3 focus-visible:ring-0">
-          <Cases subtitle="Hourly rate. OT only after part_time_month_hours (minus leave).">
+          <Cases
+            subtitle={`Hourly rate. OT only past ${hrs(ptCommit)} (minus paid leave).`}
+          >
             <Case
-              title="Logged more than commitment (90h vs 80h)"
-              formula={`Base = 80 × ${rate}  ·  OT = (90 − 80) × ${rate} × ${mult}`}
-              result={`Total = ${egp(ptOverBase)} + ${egp(ptOverOt)} = ${egp(ptOverBase + ptOverOt)}`}
+              title={`Logged more than the commitment (${hrs(ptCommit + DELTA)} vs ${hrs(ptCommit)})`}
+              formula={`Base = ${ptCommit} × ${SAMPLE_RATE}  ·  OT = ${DELTA} × ${SAMPLE_RATE} × ${mult}`}
+              result={`Total = ${egp(ptBase)} + ${egp(ptOverOt)} = ${egp(ptBase + ptOverOt)}`}
             />
             <Case
-              title="Logged exactly the commitment (80h)"
-              formula={`Base = 80 × ${rate}  ·  OT = 0`}
-              result={`Total = ${egp(ptExact)}`}
+              title={`Logged exactly the commitment (${hrs(ptCommit)})`}
+              formula={`Base = ${ptCommit} × ${SAMPLE_RATE}  ·  OT = 0`}
+              result={`Total = ${egp(ptBase)}`}
             />
             <Case
-              title="Logged less than commitment (70h vs 80h)"
-              formula={`Base = 70 × ${rate}  ·  OT = 0`}
-              result={`Total = ${egp(ptUnder)}`}
+              title={`Logged less than the commitment (${hrs(ptUnder)} vs ${hrs(ptCommit)})`}
+              formula={`Base = ${ptUnder} × ${SAMPLE_RATE}  ·  OT = 0`}
+              result={`Total = ${egp(ptUnderPay)}`}
             />
           </Cases>
         </TabsContent>
 
         <TabsContent value="freelance" className="mt-3 focus-visible:ring-0">
-          <Cases subtitle="No monthly commitment — every logged hour is paid at the hourly rate. No OT.">
+          <Cases subtitle="No monthly commitment — every logged hour is paid at the hourly rate. No OT, ever.">
             <Case
-              title="Logged 90h"
-              formula={`Pay = hours × rate = 90 × ${rate}`}
-              result={`Total = ${egp(90 * rate)}`}
+              title={`Logged ${hrs(ptCommit + DELTA)}`}
+              formula={`Pay = hours × rate = ${ptCommit + DELTA} × ${SAMPLE_RATE}`}
+              result={`Total = ${egp((ptCommit + DELTA) * SAMPLE_RATE)}`}
             />
             <Case
-              title="Logged 80h"
-              formula={`Pay = hours × rate = 80 × ${rate}`}
-              result={`Total = ${egp(80 * rate)}`}
+              title={`Logged ${hrs(ptCommit)}`}
+              formula={`Pay = hours × rate = ${ptCommit} × ${SAMPLE_RATE}`}
+              result={`Total = ${egp(ptBase)}`}
             />
             <Case
-              title="Logged 70h"
-              formula={`Pay = hours × rate = 70 × ${rate}`}
-              result={`Total = ${egp(70 * rate)}`}
+              title={`Logged ${hrs(ptUnder)}`}
+              formula={`Pay = hours × rate = ${ptUnder} × ${SAMPLE_RATE}`}
+              result={`Total = ${egp(ptUnderPay)}`}
             />
           </Cases>
         </TabsContent>

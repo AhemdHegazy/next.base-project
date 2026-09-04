@@ -56,10 +56,9 @@ class ProjectHoursBreakdownService
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->join('employees as e', 'e.id', '=', 't.employee_id')
             ->where('te.project_id', $project->id)
-            ->whereIn('t.status', [
-                TimesheetStatus::Submitted->value,
-                TimesheetStatus::Approved->value,
-            ]);
+            // At least submitted, decided per day rather than per sheet —
+            // see the bucket expression below.
+            ->whereColumn('te.work_date', '<=', 't.submitted_through');
 
         if ($fromDate) {
             $query->where('te.work_date', '>=', $fromDate->toDateString());
@@ -72,12 +71,14 @@ class ProjectHoursBreakdownService
             ->select([
                 'e.id as employee_id',
                 'e.full_name_en as name',
-                't.status',
+                // Derived per entry: a partially approved week shows up as
+                // two rows for the same engineer, one per bucket.
+                DB::raw("CASE WHEN te.work_date <= t.approved_through THEN 'approved' ELSE 'submitted' END as bucket"),
                 DB::raw('COALESCE(SUM(te.hours + te.overtime_hours), 0) as total_hours'),
             ])
-            ->groupBy('e.id', 'e.full_name_en', 't.status')
+            ->groupBy('e.id', 'e.full_name_en', DB::raw("CASE WHEN te.work_date <= t.approved_through THEN 'approved' ELSE 'submitted' END"))
             ->orderBy('e.full_name_en')
-            ->orderByRaw("CASE t.status WHEN 'submitted' THEN 0 ELSE 1 END")
+            ->orderByRaw("bucket = 'submitted' DESC")
             ->get();
 
         $byEngineer = [];
@@ -87,7 +88,7 @@ class ProjectHoursBreakdownService
 
         foreach ($rows as $row) {
             $total = (float) $row->total_hours;
-            $isApproved = $row->status === TimesheetStatus::Approved->value;
+            $isApproved = $row->bucket === TimesheetStatus::Approved->value;
 
             if ($isApproved) {
                 $employee = Employee::with('employeeType')->find($row->employee_id);

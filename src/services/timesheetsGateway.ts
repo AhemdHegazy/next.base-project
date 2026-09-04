@@ -74,8 +74,36 @@ export async function bulkSaveEntries(
   return await laravelPost<Timesheet>(`/timesheets/${timesheetId}/entries/bulk`, { rows });
 }
 
-export async function submitTimesheet(id: string): Promise<Timesheet> {
-  return await laravelPost<Timesheet>(`/timesheets/${id}/submit`);
+/**
+ * POST /api/v1/timesheets/{id}/submit
+ *
+ * `throughDate` is the cut-off: days up to and including it lock, days after
+ * it stay editable. Omit for the whole week.
+ */
+export async function submitTimesheet(
+  id: string,
+  throughDate?: string | null,
+): Promise<Timesheet> {
+  return await laravelPost<Timesheet>(`/timesheets/${id}/submit`, {
+    through_date: throughDate ?? null,
+  });
+}
+
+/**
+ * POST /api/v1/timesheets/{id}/reopen — reviewer walks the lock back.
+ *
+ * The escape hatch for a mis-picked cut-off. Everything from `fromDate`
+ * onward becomes editable again; nothing is deleted.
+ */
+export async function reopenTimesheet(
+  id: string,
+  fromDate: string,
+  reason: string,
+): Promise<Timesheet> {
+  return await laravelPost<Timesheet>(`/timesheets/${id}/reopen`, {
+    from_date: fromDate,
+    reason,
+  });
 }
 
 export async function approveTimesheet(id: string): Promise<Timesheet> {

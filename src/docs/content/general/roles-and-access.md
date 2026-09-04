@@ -48,7 +48,7 @@ roles: [admin, manager, accountant, user]
 
 الدور بيحدد **الأهلية**. الأدمن الأساسي من **Settings → Access** بيختار مين من الأدمن / المحاسبين /
 المديرين يفتح كل صلاحية (رواتب، تقارير فوترة، مراجعة تايم شيت، ملخص شهري، تقرير تتبع الوقت،
-الموظفين، حقول الأجر). من غير صف منح، الصفحة بتختفي حتى لو الدور كان يفتحها زمان.
+الموظفين، حقول الأجر، وتكلفة المشروع الفعلية للمحاسب). من غير صف منح، الصفحة بتختفي حتى لو الدور كان يفتحها زمان.
 
 <!-- LANG:EN -->
 
@@ -91,5 +91,5 @@ The system has **four roles**. Each user has exactly one role that defines what 
 
 Role is the **eligibility floor**. The primary admin picks people on **Settings → Access** for each
 capability (payroll, invoicing reporting, timesheet review, monthly summary, time-tracking
-reporting, employees, salary fields). Without a grant row, the page is hidden even if that role
+reporting, employees, salary fields, and actual cost on projects for accountants). Without a grant row, the page is hidden even if that role
 used to see it.

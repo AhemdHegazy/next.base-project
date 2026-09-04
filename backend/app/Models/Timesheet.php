@@ -19,6 +19,8 @@ use Illuminate\Support\Str;
  * @property int $month
  * @property int $year
  * @property TimesheetStatus $status
+ * @property Carbon|null $submitted_through
+ * @property Carbon|null $approved_through
  * @property float $total_hours
  * @property float $total_overtime
  * @property Carbon|null $submitted_at
@@ -45,6 +47,8 @@ class Timesheet extends Model
         'month',
         'year',
         'status',
+        'submitted_through',
+        'approved_through',
         'total_hours',
         'total_overtime',
         'submitted_at',
@@ -58,6 +62,8 @@ class Timesheet extends Model
         return [
             'week_start_date' => 'date',
             'week_end_date' => 'date',
+            'submitted_through' => 'date',
+            'approved_through' => 'date',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
             'status' => TimesheetStatus::class,
@@ -73,6 +79,46 @@ class Timesheet extends Model
         static::creating(function (Timesheet $timesheet): void {
             if (empty($timesheet->id)) {
                 $timesheet->id = (string) Str::uuid();
+            }
+        });
+
+        // A submitted or approved sheet always carries a watermark.
+        //
+        // Every downstream query now reads `work_date <= submitted_through`
+        // (or `<= approved_through`) rather than `status = ...`, so a sheet
+        // whose status was set directly, without a watermark, would hold
+        // hours that no report or payroll run can see — a NULL comparison
+        // matches nothing. Seeders, the dedupe command and a good number of
+        // tests write the status straight onto the row, so the invariant
+        // lives here rather than at every call site.
+        //
+        // A missing watermark means "all of it", which is what the status
+        // alone used to mean and what the migration backfilled.
+        //
+        // Scoped to a status change so it can't fight reopen(), which walks
+        // the watermarks back while moving status off Approved.
+        static::saving(function (Timesheet $timesheet): void {
+            if (! $timesheet->isDirty('status')) {
+                return;
+            }
+
+            if ($timesheet->status === TimesheetStatus::Submitted
+                && $timesheet->submitted_through === null) {
+                $timesheet->submitted_through = $timesheet->week_end_date;
+            }
+
+            if ($timesheet->status === TimesheetStatus::Approved) {
+                if ($timesheet->approved_through === null) {
+                    $timesheet->approved_through = $timesheet->week_end_date;
+                }
+
+                // approved_through <= submitted_through is the model's
+                // ordering invariant; approving implies at least that much
+                // was submitted.
+                if ($timesheet->submitted_through === null
+                    || $timesheet->submitted_through->lt($timesheet->approved_through)) {
+                    $timesheet->submitted_through = $timesheet->approved_through;
+                }
             }
         });
     }
@@ -95,6 +141,11 @@ class Timesheet extends Model
     }
 
     // ---------- Scopes ----------
+    //
+    // These filter on workflow state, for review queues and list
+    // tabs. They are NOT the "which hours count" filter — that is
+    // `work_date <= approved_through`, since a partially approved
+    // week carries approved hours under any status.
 
     public function scopeForWeek(Builder $query, Carbon $weekStart): Builder
     {
@@ -162,8 +213,51 @@ class Timesheet extends Model
 
     // ---------- Helpers ----------
 
-    public function isEditable(): bool
+    /**
+     * First day of the week still open for editing.
+     *
+     * Never null: a fully locked sheet returns week_end_date + 1 day, so
+     * `date >= openFrom()` is a total answer to "can this day change?".
+     */
+    public function openFrom(): Carbon
     {
-        return $this->status?->isEditable() ?? false;
+        return $this->submitted_through
+            ? $this->submitted_through->copy()->addDay()->startOfDay()
+            : $this->week_start_date->copy()->startOfDay();
+    }
+
+    /**
+     * At least one day in the week is still editable.
+     *
+     * The sheet-level gate that replaced `isEditable()`. The policy uses it
+     * to answer "may this user touch this sheet at all" (a 403); the service
+     * still checks each row's date so it can name the locked day (a 422).
+     */
+    public function hasOpenDays(): bool
+    {
+        return $this->openFrom()->lte($this->week_end_date->copy()->startOfDay());
+    }
+
+    /** Per-day gate. Locked days are always a prefix of the week. */
+    public function isDateEditable(Carbon $date): bool
+    {
+        $day = $date->copy()->startOfDay();
+
+        return $day->gte($this->openFrom())
+            && $day->lte($this->week_end_date->copy()->startOfDay());
+    }
+
+    /** Some of the week is approved, but not all of it. */
+    public function isPartiallyApproved(): bool
+    {
+        return $this->approved_through !== null
+            && $this->approved_through->lt($this->week_end_date);
+    }
+
+    /** The whole week is approved — nothing left to log or review. */
+    public function isFullyApproved(): bool
+    {
+        return $this->approved_through !== null
+            && $this->approved_through->isSameDay($this->week_end_date);
     }
 }

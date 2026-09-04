@@ -8,8 +8,8 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getWorkRules, updateWorkRules } from '@/services/workRulesGateway';
-import type { UpdateWorkRulesPayload, WorkRules } from '@/types/workRules';
+import { getWorkingMonths, getWorkRules, updateWorkRules } from '@/services/workRulesGateway';
+import type { UpdateWorkRulesPayload, WorkingMonth, WorkRules } from '@/types/workRules';
 
 const WORK_RULES_KEY = ['work-rules'] as const;
 
@@ -35,5 +35,19 @@ export function useUpdateWorkRules() {
       queryClient.setQueryData<WorkRules>(WORK_RULES_KEY, data);
       queryClient.invalidateQueries({ queryKey: WORK_RULES_KEY });
     },
+  });
+}
+
+/**
+ * The twelve payroll periods of a year. Working days depend on the
+ * weekend rule and the public-holiday calendar, so this is server-side
+ * and cached for a few minutes — it only moves when an admin edits
+ * either of those.
+ */
+export function useWorkingMonths(year: number) {
+  return useQuery<WorkingMonth[]>({
+    queryKey: ['work-rules', 'months', year],
+    queryFn: () => getWorkingMonths(year),
+    staleTime: 5 * 60 * 1000,
   });
 }

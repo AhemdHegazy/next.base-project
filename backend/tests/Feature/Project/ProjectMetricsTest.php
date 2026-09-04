@@ -3,6 +3,7 @@
 namespace Tests\Feature\Project;
 
 use App\Enums\TimesheetStatus;
+use App\Enums\AccessPermission;
 use App\Models\Client;
 use App\Models\Employee;
 use App\Models\Project;
@@ -393,6 +394,52 @@ class ProjectMetricsTest extends TestCase
         // No threshold alerts to leak either.
         $this->assertFalse($data['alerts']['margin_breached']);
         $this->assertFalse($data['alerts']['contract_breached']);
+    }
+
+    public function test_accountant_without_actual_cost_grant_gets_cost_scrubbed(): void
+    {
+        $accountant = User::create([
+            'name' => 'Accountant', 'email' => 'acc@regd.test',
+            'password' => Hash::make('password'), 'role' => 'accountant',
+        ]);
+        $this->project->accountants()->sync([$accountant->id]);
+        $this->seedApprovedEntry($this->engineerOnProject, 10.0, 0.0);
+
+        $data = $this->withHeaders(['Authorization' => $this->tokenFor($accountant)])
+            ->getJson("/api/v1/projects/{$this->project->id}/metrics")
+            ->assertStatus(200)
+            ->json('data');
+
+        $this->assertNull($data['actual_cost_piasters']);
+        $this->assertNull($data['utilisation']['cost_vs_margin_pct']);
+        $this->assertNull($data['utilisation']['cost_vs_contract_pct']);
+        $this->assertNull($data['utilisation']['cost_vs_estimated_pct']);
+        $this->assertFalse($data['alerts']['margin_breached']);
+        $this->assertFalse($data['alerts']['contract_breached']);
+        $this->assertFalse($data['alerts']['estimated_price_breached']);
+        // Contract and expected price stay visible without the grant.
+        $this->assertSame(1_000_000, $data['contract_price_piasters']);
+        $this->assertSame(600_000, $data['estimated_price_piasters']);
+    }
+
+    public function test_accountant_with_actual_cost_grant_sees_cost(): void
+    {
+        $accountant = User::create([
+            'name' => 'Accountant', 'email' => 'acc-grant@regd.test',
+            'password' => Hash::make('password'), 'role' => 'accountant',
+        ]);
+        $this->grantAccess($accountant, AccessPermission::ProjectsViewActualCost);
+        $this->project->accountants()->sync([$accountant->id]);
+        $this->seedApprovedEntry($this->engineerOnProject, 10.0, 0.0);
+
+        $data = $this->withHeaders(['Authorization' => $this->tokenFor($accountant)])
+            ->getJson("/api/v1/projects/{$this->project->id}/metrics")
+            ->assertStatus(200)
+            ->json('data');
+
+        $this->assertSame(40_000, $data['actual_cost_piasters']);
+        $this->assertNotNull($data['utilisation']['cost_vs_margin_pct']);
+        $this->assertSame(1_000_000, $data['contract_price_piasters']);
     }
 
     public function test_engineer_off_project_gets_403(): void

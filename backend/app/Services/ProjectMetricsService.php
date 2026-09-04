@@ -32,6 +32,7 @@ class ProjectMetricsService
     public function __construct(
         private readonly WorkRuleService $workRules,
         private readonly MonthlyCompensationService $compensation,
+        private readonly AccessService $access,
     ) {
     }
 
@@ -50,16 +51,20 @@ class ProjectMetricsService
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->join('employees as e', 'e.id', '=', 't.employee_id')
             ->where('te.project_id', $project->id)
-            ->whereIn('t.status', [
-                TimesheetStatus::Submitted->value,
-                TimesheetStatus::Approved->value,
-            ])
+            // Everything at least submitted. Since partial submit that is a
+            // property of the DAY: `work_date <= submitted_through` covers
+            // both buckets at once, because approved_through can never run
+            // past submitted_through.
+            ->whereColumn('te.work_date', '<=', 't.submitted_through')
             ->select([
                 'e.id as employee_id',
-                't.status',
+                // Approved-vs-pending is derived per entry, not read off the
+                // sheet's status: one week can legitimately contribute to
+                // both buckets when only part of it has been approved.
+                DB::raw("CASE WHEN te.work_date <= t.approved_through THEN 'approved' ELSE 'submitted' END as bucket"),
                 DB::raw('COALESCE(SUM(te.hours + te.overtime_hours), 0) as total_hours'),
             ])
-            ->groupBy('e.id', 't.status')
+            ->groupBy('e.id', DB::raw("CASE WHEN te.work_date <= t.approved_through THEN 'approved' ELSE 'submitted' END"))
             ->get();
 
         $submittedHours = 0.0;
@@ -67,7 +72,7 @@ class ProjectMetricsService
 
         foreach ($rows as $row) {
             $total = (float) $row->total_hours;
-            if ($row->status === TimesheetStatus::Approved->value) {
+            if ($row->bucket === TimesheetStatus::Approved->value) {
                 $approvedEmployeeIds[] = (string) $row->employee_id;
             } else {
                 $submittedHours += $total;
@@ -179,12 +184,24 @@ class ProjectMetricsService
             }
             $payload['utilisation']['cost_vs_margin_pct'] = null;
             $payload['utilisation']['cost_vs_contract_pct'] = null;
+            $payload['utilisation']['cost_vs_estimated_pct'] = null;
             $payload['alerts'] = [
                 'near_margin' => false,
                 'margin_breached' => false,
                 'near_contract' => false,
                 'contract_breached' => false,
+                'estimated_price_breached' => false,
             ];
+        } elseif ($actor !== null && $actor->isAccountant() && ! $this->access->canSeeProjectActualCost($actor)) {
+            $payload['actual_cost_piasters'] = null;
+            $payload['utilisation']['cost_vs_margin_pct'] = null;
+            $payload['utilisation']['cost_vs_contract_pct'] = null;
+            $payload['utilisation']['cost_vs_estimated_pct'] = null;
+            $payload['alerts']['near_margin'] = false;
+            $payload['alerts']['margin_breached'] = false;
+            $payload['alerts']['near_contract'] = false;
+            $payload['alerts']['contract_breached'] = false;
+            $payload['alerts']['estimated_price_breached'] = false;
         }
 
         return $payload;

@@ -23,3 +23,23 @@ export function useCanSeeCompensation(): boolean {
   const salary = usePermission('employees.view_salary');
   return payroll || salary;
 }
+
+/**
+ * Project labour cost figures: Actual cost card and Finance Summary
+ * Actual Price. Engineers and managers never see them. Admins always
+ * do. Accountants need the `projects.view_actual_cost` grant.
+ */
+export function useCanSeeProjectActualCost(): boolean {
+  const { user } = useAuth();
+  const granted = usePermission('projects.view_actual_cost');
+  if (!user) {
+    return false;
+  }
+  if (user.role === 'user' || user.role === 'manager') {
+    return false;
+  }
+  if (user.role === 'admin') {
+    return true;
+  }
+  return granted;
+}

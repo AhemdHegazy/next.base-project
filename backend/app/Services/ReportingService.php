@@ -59,7 +59,7 @@ class ReportingService
             $q = DB::table('timesheet_entries as te')
                 ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
                 ->leftJoin('projects as p', 'p.id', '=', 'te.project_id')
-                ->where('t.status', TimesheetStatus::Approved->value)
+                ->whereColumn('te.work_date', '<=', 't.approved_through')
                 ->whereBetween('te.work_date', [$fromDate, $toDate]);
 
             if ($hasClients) {

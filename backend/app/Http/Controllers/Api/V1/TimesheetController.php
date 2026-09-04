@@ -8,6 +8,8 @@ use App\Exports\MonthlyTimesheetExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Timesheet\RejectTimesheetRequest;
 use App\Http\Resources\ProjectResource;
+use App\Http\Requests\Timesheet\ReopenTimesheetRequest;
+use App\Http\Requests\Timesheet\SubmitTimesheetRequest;
 use App\Http\Resources\TimesheetResource;
 use App\Models\Employee;
 use App\Models\Timesheet;
@@ -59,6 +61,10 @@ class TimesheetController extends Controller
         $user = $request->user();
         $query = Timesheet::query();
         $entryProjectIds = null;
+        // Project scope for the Hours / OT split. Mirrors $entryProjectIds
+        // for managers; an admin project filter sets it without narrowing
+        // which entries are eager-loaded onto the row.
+        $hoursProjectIds = null;
 
         // Personal "My timesheets" lists send mine=1 so managers/admins only
         // see their own weeks — team review keeps the default team scope.
@@ -118,6 +124,8 @@ class TimesheetController extends Controller
                     $query->matchingProjects($managedProjectIds);
                     $entryProjectIds = $managedProjectIds;
                 }
+
+                $hoursProjectIds = $entryProjectIds;
             }
         }
 
@@ -137,6 +145,9 @@ class TimesheetController extends Controller
         // they do not lead — so skip the unscoped matching here.
         if ($entryProjectIds === null && $request->filled('project_id')) {
             $query->matchingProject((string) $request->string('project_id'));
+            // Scope the hours split too, without narrowing the eager-loaded
+            // entries an admin sees on the row.
+            $hoursProjectIds = [(string) $request->string('project_id')];
         }
 
         // Inclusive week_start_date range, on top of year/month.
@@ -178,6 +189,13 @@ class TimesheetController extends Controller
         $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
         $paginator = $query->paginate($perPage);
 
+        // Hours / OT on this page are classified against each employee's
+        // calendar-month commitment, the same rule payroll pays on — a
+        // week only shows overtime once that month's required hours are
+        // filled. Scoped to the page, so it stays a bounded number of
+        // employee-month classifications.
+        $this->timesheets->attachClassifiedHours($paginator->getCollection(), $hoursProjectIds);
+
         return $this->paginated($paginator, TimesheetResource::class);
     }
 
@@ -186,8 +204,15 @@ class TimesheetController extends Controller
      *
      * Body: { week_start_date: 'YYYY-MM-DD', employee_id?: 'uuid' }
      *
-     * Idempotent — calling twice for the same week returns the same
-     * timesheet. Engineers create their own; admins/managers can
+     * `week_start_date` is any day the caller wants to log, not necessarily a
+     * Sunday: the service resolves it to the segment that owns it (a week
+     * clipped to a calendar month), so 2026-09-03 returns the 1–5 Sep sheet
+     * rather than the 30 Aug one. The field keeps its name for compatibility
+     * with clients that still post a week start — those keep working, since a
+     * Sunday resolves to the segment beginning on it.
+     *
+     * Idempotent — calling twice for any day of the same segment returns the
+     * same timesheet. Engineers create their own; admins/managers can
      * create on behalf of any employee they're allowed to view.
      */
     public function store(Request $request): JsonResponse
@@ -216,19 +241,22 @@ class TimesheetController extends Controller
             );
         }
 
-        $weekStart = Carbon::parse($data['week_start_date']);
-        $timesheet = $this->timesheets->createOrGetForWeek($employee, $weekStart);
+        $requestedDay = Carbon::parse($data['week_start_date']);
+        $timesheet = $this->timesheets->createOrGetForWeek($employee, $requestedDay);
         $this->authorize('view', $timesheet);
 
+        $timesheet->load([
+            'employee',
+            'entries.project.client',
+            'entries.project.service',
+            'entries.project.projectKind',
+            'entries.taskAllocations.task.status',
+            'entries.taskAllocations.task.project',
+        ]);
+        $this->timesheets->attachClassifiedHours($timesheet);
+
         return $this->success(
-            data: new TimesheetResource($timesheet->load([
-                'employee',
-                'entries.project.client',
-                'entries.project.service',
-                'entries.project.projectKind',
-                'entries.taskAllocations.task.status',
-                'entries.taskAllocations.task.project',
-            ])),
+            data: new TimesheetResource($timesheet),
         );
     }
 
@@ -253,6 +281,7 @@ class TimesheetController extends Controller
         ]);
 
         $this->hideUnledEntriesForManager($request->user(), $timesheet);
+        $this->timesheets->attachClassifiedHours($timesheet);
 
         return $this->success(
             data: new TimesheetResource($timesheet),
@@ -275,22 +304,64 @@ class TimesheetController extends Controller
 
     /**
      * POST /api/v1/timesheets/{timesheet}/submit
+     *
+     * Body: { through_date?: 'YYYY-MM-DD' }
+     *
+     * `through_date` is the cut-off — days up to and including it lock,
+     * days after it stay editable. Omitted means the whole week, which is
+     * what this endpoint did before partial submit.
      */
-    public function submit(Request $request, Timesheet $timesheet): JsonResponse
+    public function submit(SubmitTimesheetRequest $request, Timesheet $timesheet): JsonResponse
     {
-        $this->authorize('submit', $timesheet);
+        $through = $request->validated('through_date');
 
         try {
             // The actor is passed so a manager submitting their own week is
             // left out of the "please review this" fan-out.
-            $timesheet = $this->timesheets->submit($timesheet, $request->user());
+            $timesheet = $this->timesheets->submit(
+                $timesheet,
+                $through ? Carbon::parse($through) : null,
+                $request->user(),
+            );
         } catch (DomainException $e) {
             return $this->error(code: 'CANNOT_SUBMIT', message: $e->getMessage(), status: 422);
         }
 
+        $this->timesheets->attachClassifiedHours($timesheet);
+
         return $this->success(
             data: new TimesheetResource($timesheet),
             message: 'Timesheet submitted for approval.',
+        );
+    }
+
+    /**
+     * POST /api/v1/timesheets/{timesheet}/reopen
+     *
+     * Body: { from_date: 'YYYY-MM-DD', reason: string }
+     *
+     * Walks the lock back so the engineer can correct a day that was
+     * submitted or approved by mistake. Reviewer-only, and never on your
+     * own sheet — see TimesheetPolicy::reopen.
+     */
+    public function reopen(ReopenTimesheetRequest $request, Timesheet $timesheet): JsonResponse
+    {
+        try {
+            $timesheet = $this->timesheets->reopen(
+                $timesheet,
+                $request->user(),
+                Carbon::parse($request->validated('from_date')),
+                $request->validated('reason'),
+            );
+        } catch (DomainException $e) {
+            return $this->error(code: 'CANNOT_REOPEN', message: $e->getMessage(), status: 422);
+        }
+
+        $this->timesheets->attachClassifiedHours($timesheet);
+
+        return $this->success(
+            data: new TimesheetResource($timesheet),
+            message: 'Timesheet reopened.',
         );
     }
 
@@ -306,6 +377,8 @@ class TimesheetController extends Controller
         } catch (DomainException $e) {
             return $this->error(code: 'CANNOT_APPROVE', message: $e->getMessage(), status: 422);
         }
+
+        $this->timesheets->attachClassifiedHours($timesheet);
 
         return $this->success(
             data: new TimesheetResource($timesheet),
@@ -327,6 +400,8 @@ class TimesheetController extends Controller
         } catch (DomainException $e) {
             return $this->error(code: 'CANNOT_REJECT', message: $e->getMessage(), status: 422);
         }
+
+        $this->timesheets->attachClassifiedHours($timesheet);
 
         return $this->success(
             data: new TimesheetResource($timesheet),

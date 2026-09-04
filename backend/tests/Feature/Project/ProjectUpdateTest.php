@@ -210,6 +210,8 @@ class ProjectUpdateTest extends TestCase
             'project_kind_id' => $otherKind->id,
         ]);
 
+        // The edited project already carries year 2026, so this update lands
+        // on the full client + sector + version + year combination.
         $project = $this->project(['client_id' => $client->id]);
 
         $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
@@ -217,6 +219,76 @@ class ProjectUpdateTest extends TestCase
                 'version' => 5,
                 'project_kind_id' => $otherKind->id,
             ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('version');
+    }
+
+    public function test_updating_into_another_projects_combination_is_allowed_in_a_different_year(): void
+    {
+        $client = Client::factory()->create();
+        $otherKind = ProjectKind::factory()->create(['code' => 'COMP']);
+
+        Project::factory()->create([
+            'code' => '2026-COMP05-OTHER',
+            'year' => '2026',
+            'version' => 5,
+            'client_id' => $client->id,
+            'project_kind_id' => $otherKind->id,
+        ]);
+
+        $project = $this->project(['client_id' => $client->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", [
+                'year' => '2027',
+                'version' => 5,
+                'project_kind_id' => $otherKind->id,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.year', '2027')
+            ->assertJsonPath('data.version', 5);
+    }
+
+    public function test_moving_a_project_onto_an_occupied_year_is_rejected(): void
+    {
+        $client = Client::factory()->create();
+
+        Project::factory()->create([
+            'code' => '2027-TLB02-OCCUPIED',
+            'year' => '2027',
+            'version' => 2,
+            'client_id' => $client->id,
+            'project_kind_id' => $this->kind->id,
+        ]);
+
+        // Same client, sector and version already; only the year differs, so
+        // changing the year alone is what creates the collision.
+        $project = $this->project(['client_id' => $client->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['year' => '2027'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('version');
+
+        $this->assertSame('2026', $project->refresh()->year);
+    }
+
+    public function test_projects_without_a_year_share_one_duplicate_protected_bucket(): void
+    {
+        $client = Client::factory()->create();
+
+        Project::factory()->create([
+            'code' => 'LEGACY-TLB02-NO YEAR',
+            'year' => null,
+            'version' => 2,
+            'client_id' => $client->id,
+            'project_kind_id' => $this->kind->id,
+        ]);
+
+        $project = $this->project(['client_id' => $client->id]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->putJson("/api/v1/projects/{$project->id}", ['year' => null])
             ->assertStatus(422)
             ->assertJsonValidationErrors('version');
     }

@@ -65,6 +65,7 @@ import {
   useTimesheetsList,
 } from '@/hooks/useTimesheets';
 import { useAllProjects, useProjectMembers } from '@/hooks/useProjects';
+import { useEmployeeFilterOptions } from '@/hooks/useEmployees';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Timesheet, TimesheetStatus } from '@/types/timesheet';
 import { toLocalDateString } from '@/utils/localDate';
@@ -73,6 +74,7 @@ import { cn } from '@/lib/utils';
 import { timesheetListHours, timesheetListStats } from '@/utils/timesheetListHours';
 import { formatHours } from '@/utils/money';
 import { formatDuration, roundHours } from '@/utils/duration';
+import { segmentLabel } from '@/utils/timesheetSegment';
 
 const ALL = '__all__';
 
@@ -143,12 +145,13 @@ export default function AdminTimesheetsListPage() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  // Project members power the engineer dropdown — only fetched once a
-  // project is selected (the hook self-disables while the id is undefined).
   // `useAllProjects` is role-scoped server-side: managers only receive
-  // projects they lead.
+  // projects they lead. Same for the employee roster — `/employees` is
+  // narrowed to a manager's reach, so the engineer dropdown never offers
+  // someone whose timesheets they can't see.
   const { data: projects } = useAllProjects({ sort: 'code', direction: 'asc' });
   const { data: members } = useProjectMembers(projectId, { per_page: 100 });
+  const { data: allEmployees } = useEmployeeFilterOptions();
 
   const projectOptions = useMemo(
     () => [
@@ -161,17 +164,24 @@ export default function AdminTimesheetsListPage() {
     [projects],
   );
 
-  const engineerOptions = useMemo(
-    () => [
-      { value: ALL, label: 'Any engineer' },
-      ...(members?.data.map((m) => ({
-        value: m.id,
-        label: m.display_name,
-        keywords: m.employee_code,
-      })) ?? []),
-    ],
-    [members],
-  );
+  // Engineer is a standalone filter: with no project picked it offers the
+  // whole roster, and picking a project only narrows it to that project's
+  // members. It is never disabled.
+  const engineerOptions = useMemo(() => {
+    const people = projectId
+      ? (members?.data ?? []).map((m) => ({
+          value: m.id,
+          label: m.display_name,
+          keywords: m.employee_code,
+        }))
+      : (allEmployees ?? []).map((e) => ({
+          value: e.id,
+          label: e.display_name || e.full_name_en,
+          keywords: e.employee_code,
+        }));
+
+    return [{ value: ALL, label: 'Any engineer' }, ...people];
+  }, [projectId, members, allEmployees]);
 
   const params = useMemo(
     () => ({
@@ -201,13 +211,23 @@ export default function AdminTimesheetsListPage() {
   // server-side, so the page already holds exactly the rows we want.
   const timesheets = useMemo(() => data?.data ?? [], [data]);
 
-  // Changing the project invalidates an engineer selection (those engineers
-  // may not belong to the new project).
   function handleProjectChange(value: string) {
     setProjectId(value === ALL ? undefined : value);
-    setEmployeeId(undefined);
     resetToFirstPage();
   }
+
+  // A project narrows the engineer dropdown to its roster, so an engineer
+  // chosen earlier who isn't staffed on it would sit in the filter with no
+  // option left to render — and no rows to match. Drop that selection once
+  // the new roster lands. Clearing the project keeps the engineer: the full
+  // roster can still render it.
+  useEffect(() => {
+    if (!projectId || !employeeId || !members) return;
+    if (!members.data.some((m) => m.id === employeeId)) {
+      setEmployeeId(undefined);
+      setPage(1);
+    }
+  }, [projectId, employeeId, members]);
 
   const totalPages = data?.meta?.last_page ?? 1;
   const total = data?.meta?.total ?? 0;
@@ -221,8 +241,8 @@ export default function AdminTimesheetsListPage() {
       { header: 'Employee', value: t => t.employee?.display_name ?? '' },
       { header: 'Employee code', value: t => t.employee?.employee_code ?? '' },
       { header: 'Department', value: t => t.employee?.department ?? '' },
-      { header: 'Week start', value: t => t.week_start_date },
-      { header: 'Week end', value: t => t.week_end_date },
+      { header: 'Sheet start', value: t => t.week_start_date },
+      { header: 'Sheet end', value: t => t.week_end_date },
       { header: 'Total hours', value: t => timesheetListHours(t).hours },
       { header: 'Total overtime', value: t => timesheetListHours(t).overtime },
       { header: 'Status', value: t => t.status },
@@ -419,8 +439,7 @@ export default function AdminTimesheetsListPage() {
                   setEmployeeId(value === ALL ? undefined : value);
                   resetToFirstPage();
                 }}
-                disabled={!projectId}
-                placeholder={projectId ? 'Any engineer' : 'Select a project first'}
+                placeholder="Any engineer"
                 searchPlaceholder="Search engineers…"
                 emptyText="No engineers found."
                 aria-label="Filter by engineer"
@@ -428,7 +447,7 @@ export default function AdminTimesheetsListPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Week from</Label>
+              <Label className="text-xs">Sheet from</Label>
               <DatePickerInput
                 value={dateFrom}
                 onChange={date => {
@@ -441,7 +460,7 @@ export default function AdminTimesheetsListPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs">Week to</Label>
+              <Label className="text-xs">Sheet to</Label>
               <DatePickerInput
                 value={dateTo}
                 onChange={date => {
@@ -521,8 +540,22 @@ export default function AdminTimesheetsListPage() {
                           </div>
                         </TableCell>
                         <TableCell className="text-sm">
-                          {format(parseISO(timesheet.week_start_date), 'd MMM')} –{' '}
-                          {format(parseISO(timesheet.week_end_date), 'd MMM yyyy')}
+                          {segmentLabel(timesheet.week_start_date, timesheet.week_end_date)}
+                          {/* Only when the week is partly handled — a whole-week
+                              submit needs no second line. */}
+                          {timesheet.is_partially_approved && timesheet.approved_through && (
+                            <div className="text-xs text-muted-foreground">
+                              Approved thru {format(parseISO(timesheet.approved_through), 'd MMM')}
+                            </div>
+                          )}
+                          {timesheet.status === 'submitted' &&
+                            timesheet.submitted_through &&
+                            timesheet.submitted_through < timesheet.week_end_date && (
+                              <div className="text-xs text-muted-foreground">
+                                Pending {format(parseISO(timesheet.open_from), 'd MMM')} –{' '}
+                                {format(parseISO(timesheet.submitted_through), 'd MMM')}
+                              </div>
+                            )}
                         </TableCell>
                         <TableCell className="text-right font-mono">
                           {formatHours(listHours.hours)}
@@ -603,15 +636,39 @@ export default function AdminTimesheetsListPage() {
           <DialogHeader>
             <DialogTitle>Approve timesheet</DialogTitle>
             <DialogDescription>
+              {/* The RANGE, never the week total: on a partial submission the
+                  week also counts days already approved and days not yet
+                  submitted, so total_hours would overstate what you're
+                  approving. */}
               Approving {pendingApprove?.employee?.display_name ?? 'this timesheet'} —{' '}
-              <span className="font-mono">
-                {pendingApprove ? formatDuration(pendingApprove.total_hours) : ''}
-                {pendingApprove && Number(pendingApprove.total_overtime) > 0
-                  ? ` + ${pendingApprove.total_overtime} OT`
-                  : ''}
-              </span>
-              . Once approved the week is locked and feeds payroll — the engineer
-              can't edit it unless you send it back first.
+              {pendingApprove && (
+                <span className="font-medium">
+                  {format(parseISO(pendingApprove.open_from), 'd MMM')} –{' '}
+                  {format(
+                    parseISO(pendingApprove.submitted_through ?? pendingApprove.week_end_date),
+                    'd MMM',
+                  )}
+                </span>
+              )}
+              {pendingApprove?.pending_hours != null && (
+                <>
+                  {' · '}
+                  <span className="font-mono">
+                    {formatDuration(pendingApprove.pending_hours)}
+                  </span>
+                </>
+              )}
+              . Those days lock and feed payroll.{' '}
+              {pendingApprove &&
+              pendingApprove.submitted_through &&
+              pendingApprove.submitted_through < pendingApprove.week_end_date ? (
+                <>
+                  The rest of the week stays open for the engineer to finish and submit
+                  separately.
+                </>
+              ) : (
+                <>The engineer can't edit them unless you send the week back first.</>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -645,8 +702,21 @@ export default function AdminTimesheetsListPage() {
           <DialogHeader>
             <DialogTitle>Reject timesheet</DialogTitle>
             <DialogDescription>
-              Sending {pendingReject?.employee?.display_name}'s timesheet back to draft. Tell them
-              what to fix — they'll see the reason on their timesheet card.
+              Sending{' '}
+              {pendingReject && (
+                <span className="font-medium">
+                  {format(parseISO(pendingReject.open_from), 'd MMM')} –{' '}
+                  {format(
+                    parseISO(pendingReject.submitted_through ?? pendingReject.week_end_date),
+                    'd MMM',
+                  )}
+                </span>
+              )}{' '}
+              back to {pendingReject?.employee?.display_name}. Tell them what to fix — they'll see
+              the reason on their timesheet card.
+              {pendingReject?.approved_through && (
+                <> Anything already approved stays approved.</>
+              )}
             </DialogDescription>
           </DialogHeader>
           <Textarea

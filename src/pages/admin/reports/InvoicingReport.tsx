@@ -49,6 +49,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { AccountantLayout } from '@/components/layout/AccountantLayout';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCanSeeProjectActualCost } from '@/hooks/usePermission';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -510,6 +511,7 @@ function InvoicingReportPageBase({
   Layout: LayoutComponent;
   projectBase: string;
 }) {
+  const canSeeActualCost = useCanSeeProjectActualCost();
   // Default to "This month" so the page renders something useful on load.
   const initialPreset = PRESETS[0].resolve();
   const [preset, setPreset] = useState<DatePresetKey>('this_month');
@@ -1050,6 +1052,7 @@ function InvoicingReportPageBase({
         </section>
 
         {/* ---------------- Exceedance tables ---------------- */}
+        {canSeeActualCost && (
         <section className="grid gap-4 lg:grid-cols-2">
           <ExceedanceTable
             title="Projects exceeding margin cost"
@@ -1070,6 +1073,7 @@ function InvoicingReportPageBase({
             loading={isLoading && !data}
           />
         </section>
+        )}
 
         <InvoicingDetailsDialog
           metric={selectedMetric}

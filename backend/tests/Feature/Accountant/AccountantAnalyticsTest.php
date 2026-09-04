@@ -16,6 +16,7 @@ use App\Models\TimesheetEntry;
 use App\Models\User;
 use App\Models\WorkRule;
 use App\Enums\TimesheetStatus;
+use App\Enums\AccessPermission;
 use Carbon\Carbon;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -233,6 +234,7 @@ class AccountantAnalyticsTest extends TestCase
 
     public function test_over_contract_and_over_estimated_lists(): void
     {
+        $this->grantAccess($this->accountant, AccessPermission::ProjectsViewActualCost);
         $fixture = $this->seedFixture();
 
         $data = $this->withHeaders(['Authorization' => $this->tokenFor($this->accountant)])
@@ -251,6 +253,19 @@ class AccountantAnalyticsTest extends TestCase
         $this->assertSame(40_000, $data['over_estimated_price'][0]['estimated_price_piasters']);
         $this->assertSame(80_000, $data['over_estimated_price'][0]['actual_price_piasters']);
         $this->assertSame(40_000, $data['over_estimated_price'][0]['over_by_piasters']);
+    }
+
+    public function test_over_estimated_price_hidden_without_actual_cost_grant(): void
+    {
+        $this->seedFixture();
+
+        $data = $this->withHeaders(['Authorization' => $this->tokenFor($this->accountant)])
+            ->getJson('/api/v1/accountant/analytics')
+            ->assertStatus(200)
+            ->json('data');
+
+        $this->assertCount(0, $data['over_estimated_price']);
+        $this->assertCount(1, $data['over_contract_price']);
     }
 
     public function test_next_payment_alerts_order_and_sign(): void

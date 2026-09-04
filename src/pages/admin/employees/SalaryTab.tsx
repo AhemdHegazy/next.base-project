@@ -19,6 +19,14 @@ import { CalendarRange, Plus, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGeneratePayroll, useEmployeeSalaryPreview } from '@/hooks/usePayroll';
 import { usePermission } from '@/hooks/usePermission';
@@ -36,9 +44,46 @@ import type { EmployeeSalaryPreviewParams } from '@/types/payroll';
 
 type Mode = 'month' | 'range';
 
+const MONTHS = [
+  { value: 1, label: 'January' },
+  { value: 2, label: 'February' },
+  { value: 3, label: 'March' },
+  { value: 4, label: 'April' },
+  { value: 5, label: 'May' },
+  { value: 6, label: 'June' },
+  { value: 7, label: 'July' },
+  { value: 8, label: 'August' },
+  { value: 9, label: 'September' },
+  { value: 10, label: 'October' },
+  { value: 11, label: 'November' },
+  { value: 12, label: 'December' },
+] as const;
+
 function currentMonth(): string {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  return formatYearMonth(now.getFullYear(), now.getMonth() + 1);
+}
+
+function formatYearMonth(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+function parseYearMonth(ym: string): { year: number; month: number } {
+  const match = /^(\d{4})-(\d{2})$/.exec(ym);
+  if (!match) {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  }
+  return { year: Number(match[1]), month: Number(match[2]) };
+}
+
+function yearOptions(selectedYear: number): number[] {
+  const currentYear = new Date().getFullYear();
+  const start = Math.min(currentYear - 4, selectedYear);
+  const end = Math.max(currentYear, selectedYear);
+  const years: number[] = [];
+  for (let y = end; y >= start; y -= 1) years.push(y);
+  return years;
 }
 
 function monthBounds(ym: string): { start: string; end: string } | null {
@@ -55,9 +100,10 @@ function monthBounds(ym: string): { start: string; end: string } | null {
 
 export function SalaryTab({ employeeId }: { employeeId: string }) {
   const [mode, setMode] = useState<Mode>('month');
-  const [month, setMonth] = useState(currentMonth());
+  const [month, setMonth] = useState(currentMonth);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const { year: selectedYear, month: selectedMonth } = parseYearMonth(month);
   const canCreateSlip =
     usePermission('payroll.create') || usePermission('payroll.create_single');
   const generateMutation = useGeneratePayroll();
@@ -87,17 +133,19 @@ export function SalaryTab({ employeeId }: { employeeId: string }) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex items-center rounded-md border p-0.5">
               <Button
+                type="button"
                 variant={mode === 'month' ? 'secondary' : 'ghost'}
                 size="sm"
-                className="h-8"
+                className="h-10 px-3"
                 onClick={() => setMode('month')}
               >
                 Month
               </Button>
               <Button
+                type="button"
                 variant={mode === 'range' ? 'secondary' : 'ghost'}
                 size="sm"
-                className="h-8"
+                className="h-10 px-3"
                 onClick={() => setMode('range')}
               >
                 Custom range
@@ -105,18 +153,57 @@ export function SalaryTab({ employeeId }: { employeeId: string }) {
             </div>
 
             {mode === 'month' ? (
-              <div className="flex flex-col gap-1">
-                <label className="text-xs text-muted-foreground" htmlFor="salary-month">
-                  Month
-                </label>
-                <Input
-                  id="salary-month"
-                  type="month"
-                  value={month}
-                  onChange={e => setMonth(e.target.value)}
-                  className="h-9 w-[180px]"
-                />
-              </div>
+              <fieldset className="flex flex-wrap items-end gap-3 border-0 p-0">
+                <legend className="sr-only">Payroll month</legend>
+                <div className="space-y-1.5">
+                  <Label htmlFor="salary-month" className="text-xs text-muted-foreground">
+                    Month
+                  </Label>
+                  <Select
+                    value={String(selectedMonth)}
+                    onValueChange={value => setMonth(formatYearMonth(selectedYear, Number(value)))}
+                  >
+                    <SelectTrigger
+                      id="salary-month"
+                      aria-label="Month"
+                      className="h-10 min-h-10 w-[10.5rem]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {MONTHS.map(m => (
+                        <SelectItem key={m.value} value={String(m.value)}>
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="salary-year" className="text-xs text-muted-foreground">
+                    Year
+                  </Label>
+                  <Select
+                    value={String(selectedYear)}
+                    onValueChange={value => setMonth(formatYearMonth(Number(value), selectedMonth))}
+                  >
+                    <SelectTrigger
+                      id="salary-year"
+                      aria-label="Year"
+                      className="h-10 min-h-10 w-[7rem]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {yearOptions(selectedYear).map(y => (
+                        <SelectItem key={y} value={String(y)}>
+                          {y}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </fieldset>
             ) : (
               <div className="flex flex-wrap items-end gap-3">
                 <div className="flex flex-col gap-1">

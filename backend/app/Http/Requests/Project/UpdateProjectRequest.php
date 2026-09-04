@@ -348,8 +348,13 @@ class UpdateProjectRequest extends FormRequest
     }
 
     /**
-     * Null-client projects are treated as one explicit bucket so SQL NULL
-     * semantics cannot accidentally allow duplicate draft projects.
+     * Year is part of the key: the same client may re-run a sector and
+     * version in a different year, so only an exact (client, sector,
+     * version, year) repeat is refused.
+     *
+     * Null-client and null-year projects are each treated as one explicit
+     * bucket so SQL NULL semantics cannot accidentally allow duplicate
+     * draft projects.
      *
      * @param array<string, mixed> $data
      */
@@ -359,7 +364,7 @@ class UpdateProjectRequest extends FormRequest
             return;
         }
 
-        // Soft-deleted projects do not reserve client/sector/version.
+        // Soft-deleted projects do not reserve client/sector/version/year.
         $query = Project::query()
             ->whereKeyNot($project->id)
             ->where('project_kind_id', $data['project_kind_id'])
@@ -370,10 +375,15 @@ class UpdateProjectRequest extends FormRequest
             ? $query->whereNull('client_id')
             : $query->where('client_id', $clientId);
 
+        $year = $data['year'] ?? null;
+        $year === null
+            ? $query->whereNull('year')
+            : $query->where('year', $year);
+
         if ($query->exists()) {
             $validator->errors()->add(
                 'version',
-                'A project with this sector and version already exists for the selected client.',
+                'A project with this sector, version and year already exists for the selected client.',
             );
         }
     }

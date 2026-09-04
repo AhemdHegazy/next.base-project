@@ -116,6 +116,7 @@ import {
 } from '@/components/ui/table';
 import { LaravelApiError } from '@/integrations/laravel/client';
 import type { Employee, EmployeeStatus } from '@/types/employee';
+import { segmentLabel } from '@/utils/timesheetSegment';
 
 const STATUS_LABELS: Record<EmployeeStatus, string> = {
   active: 'Active',
@@ -135,7 +136,8 @@ const EMPLOYMENT_LABELS = {
   contract: 'Contract',
 } as const;
 
-function formatDuration(dateStr: string): string {
+/** Hire / graduation tenure — not hours. Named apart from `@/utils/duration`. */
+function formatTenure(dateStr: string): string {
   const totalMonths = differenceInMonths(new Date(), new Date(dateStr));
   const years = Math.floor(totalMonths / 12);
   const months = totalMonths % 12;
@@ -407,7 +409,7 @@ function InformationTab({ employee }: { employee: Employee }) {
             label="Hire date"
             value={
               employee.hire_date
-                ? `${format(new Date(employee.hire_date), 'd MMM yyyy')} · ${formatDuration(employee.hire_date)}`
+                ? `${format(new Date(employee.hire_date), 'd MMM yyyy')} · ${formatTenure(employee.hire_date)}`
                 : '—'
             }
           />
@@ -416,7 +418,7 @@ function InformationTab({ employee }: { employee: Employee }) {
             label="Graduation date"
             value={
               employee.graduation_date
-                ? `${format(new Date(employee.graduation_date), 'd MMM yyyy')} · ${formatDuration(employee.graduation_date)} experience`
+                ? `${format(new Date(employee.graduation_date), 'd MMM yyyy')} · ${formatTenure(employee.graduation_date)} experience`
                 : '—'
             }
           />
@@ -754,8 +756,7 @@ function TimesheetsTab({ employeeId }: { employeeId: string }) {
                         to={`/timesheets/${timesheet.id}/edit`}
                         className="font-medium hover:text-primary hover:underline"
                       >
-                        {format(parseISO(timesheet.week_start_date), 'd MMM')} –{' '}
-                        {format(parseISO(timesheet.week_end_date), 'd MMM yyyy')}
+                        {segmentLabel(timesheet.week_start_date, timesheet.week_end_date)}
                       </Link>
                     </TableCell>
                     <TableCell className="text-right font-mono">

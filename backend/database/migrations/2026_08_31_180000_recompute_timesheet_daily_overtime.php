@@ -1,37 +1,25 @@
 <?php
 
-use App\Models\Timesheet;
-use App\Services\TimesheetService;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Backfill daily/weekend overtime on timesheets saved while cell totals
- * were stored entirely on `hours` (overtime deferred to payroll).
+ * Backfilled daily/weekend overtime onto stored entries.
+ *
+ * Superseded: overtime is no longer a stored property of a row. It is
+ * classified at read time against the employee's calendar-month
+ * commitment (MonthlyCompensationService::classifyTimesheetHours), so
+ * the daily split this migration wrote is undone by
+ * 2026_09_02_120000_collapse_timesheet_overtime_split. `up()` is left
+ * inert so a fresh migrate doesn't write a split only to erase it;
+ * `down()` still collapses, which is what the next migration does too.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        if (! class_exists(TimesheetService::class) || ! class_exists(Timesheet::class)) {
-            return;
-        }
-
-        if (! Schema::hasTable('timesheets') || ! Schema::hasTable('timesheet_entries')) {
-            return;
-        }
-
-        /** @var TimesheetService $timesheets */
-        $timesheets = app(TimesheetService::class);
-
-        Timesheet::query()
-            ->orderBy('id')
-            ->chunkById(50, function ($chunk) use ($timesheets): void {
-                foreach ($chunk as $timesheet) {
-                    $timesheets->recomputeStoredSplit($timesheet);
-                }
-            });
+        // Intentionally a no-op — see the class docblock.
     }
 
     public function down(): void

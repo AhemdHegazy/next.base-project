@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\ProjectPayment;
 
+use App\Enums\AccessPermission;
 use App\Models\Employee;
 use App\Models\FeatureFlag;
 use App\Models\Project;
@@ -214,6 +215,37 @@ class PaymentRecordingTest extends TestCase
             ->assertJsonPath('data.remaining_piasters', 500_000_00)
             ->assertJsonPath('data.percent_paid', 50)
             ->assertJsonPath('data.payment_count', 1);
+    }
+
+    public function test_accountant_without_actual_cost_grant_does_not_see_actual_price(): void
+    {
+        $this->project->update(['estimated_hours_admin' => 100]);
+        $this->project->employees()->attach($this->engineerEmployee->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->accountant)])
+            ->getJson("/api/v1/projects/{$this->project->id}/finance-summary")
+            ->assertStatus(200)
+            ->assertJsonPath('data.actual_price_piasters', null)
+            ->assertJsonPath('data.contract_price_piasters', 1_000_000_00);
+    }
+
+    public function test_accountant_with_actual_cost_grant_sees_actual_price(): void
+    {
+        $this->grantAccess($this->accountant, AccessPermission::ProjectsViewActualCost);
+        $this->engineerEmployee->update(['hourly_rate_piasters' => 4_000]);
+        $this->project->update(['estimated_hours_admin' => 100]);
+        $this->project->employees()->attach($this->engineerEmployee->id, [
+            'role' => 'member',
+            'assigned_at' => now()->toDateString(),
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->accountant)])
+            ->getJson("/api/v1/projects/{$this->project->id}/finance-summary")
+            ->assertStatus(200)
+            ->assertJsonPath('data.actual_price_piasters', 400_000);
     }
 
     public function test_overpaid_clamps_remaining_to_zero(): void

@@ -8,7 +8,8 @@ export type AccessPermissionKey =
   | 'monthly_summary.view'
   | 'time_tracking_reporting.view'
   | 'employees.view'
-  | 'employees.view_salary';
+  | 'employees.view_salary'
+  | 'projects.view_actual_cost';
 
 export type AccessEligibleRole = 'admin' | 'manager' | 'accountant';
 

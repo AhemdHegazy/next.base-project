@@ -6,9 +6,15 @@ namespace App\Enums;
  * Workflow states for a weekly timesheet.
  *
  *  draft       → engineer is still entering hours
- *  submitted   → engineer is done, awaiting manager/admin approval
- *  approved    → locked, eligible for payroll calculation
- *  rejected    → manager sent it back; engineer can edit + resubmit
+ *  submitted   → the range through `submitted_through` is awaiting a decision
+ *  approved    → the most recent submission was approved
+ *  rejected    → manager sent that range back; engineer can edit + resubmit
+ *
+ * These describe the CURRENT SUBMISSION, not the week. Since a submission
+ * covers only `[open_from, submitted_through]`, an approved sheet can still
+ * have editable days after the watermark, and a rejected one can still hold
+ * an approved prefix. Editability is a question for the watermarks
+ * (Timesheet::hasOpenDays / isDateEditable), never for this enum.
  */
 enum TimesheetStatus: string
 {
@@ -25,12 +31,6 @@ enum TimesheetStatus: string
             self::Approved => 'Approved',
             self::Rejected => 'Rejected',
         };
-    }
-
-    /** Editable means the engineer can still add/change entries. */
-    public function isEditable(): bool
-    {
-        return $this === self::Draft || $this === self::Rejected;
     }
 
     /** Awaiting a manager/admin decision. */

@@ -19,11 +19,23 @@
 ## Salary formula (from CLAUDE.md)
 
 ```
+month_commitment = working_days(month) × standard_hours_per_day
+                   − approved_paid_leave_days × standard_hours_per_day
+overtime_hours   = max(0, approved_hours_in_month − month_commitment)
+
 gross   = basic_salary + sum(allowances) + overtime_amount
-overtime_amount = sum(approved_overtime_hours) × (basic_salary / 22 / 8) × 1.5
+overtime_amount = overtime_hours × (basic_salary / month_commitment) × overtime_multiplier
 deductions = social_insurance + tax + advances + custom
 net_salary = gross - sum(deductions)
 ```
+
+`working_days(month)` counts the calendar month's days excluding the configured
+weekend and public holidays — so the commitment (and the divisor) changes every
+month. It is **not** a fixed 22 × 8. Overtime is evaluated per calendar month:
+filling August's commitment never makes September's hours overtime.
+
+`MonthlyCompensationService` is the single implementation of this; Time Tracking
+displays the same classification rather than a separate daily rule.
 
 - Basic salary lives on `employees.basic_salary` (piasters).
 - Overtime hours come from `timesheets` where `status = approved` for the target month/year.

@@ -32,7 +32,6 @@ import {
   isBefore,
   parseISO,
   startOfMonth,
-  startOfWeek,
 } from 'date-fns';
 import { toast } from 'sonner';
 
@@ -68,6 +67,7 @@ import {
 import type { Timesheet, TimesheetEntry, TimesheetListParams, TimesheetStatus } from '@/types/timesheet';
 import { cn } from '@/lib/utils';
 import { formatDuration } from '@/utils/duration';
+import { segmentDayCount, segmentLabel, segmentStartFor } from '@/utils/timesheetSegment';
 
 const STATUS_VARIANTS: Record<TimesheetStatus, 'default' | 'secondary' | 'outline' | 'destructive'> = {
   draft: 'secondary',
@@ -97,8 +97,14 @@ const STATUS_ICONS: Record<TimesheetStatus, typeof Check> = {
   rejected: XCircle,
 };
 
-/** 40h = standard full-time week baseline for progress bar. */
-const WEEK_BASELINE = 40;
+/**
+ * 8h per covered day = full-time baseline for the progress bar.
+ *
+ * A sheet is a week clipped to a calendar month, so it can be as short as one
+ * day. Measuring a 2-day segment against a flat 40h bar would render a
+ * perfectly complete sheet as 10% done.
+ */
+const DAILY_BASELINE = 8;
 
 const STATUS_TABS: { value: TimesheetStatus | 'all'; label: string }[] = [
   { value: 'draft', label: 'Draft' },
@@ -167,12 +173,12 @@ export function MyTimesheetsContent({
 
   const createMutation = useCreateOrGetTimesheet();
 
-  const currentWeekStart = useMemo(
-    () => startOfWeek(new Date(), { weekStartsOn: 0 }),
-    [],
-  );
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
 
-  const currentWeekStartStr = format(currentWeekStart, 'yyyy-MM-dd');
+  // The sheet covering today. A sheet is a week clipped to a calendar month, so
+  // on a straddling week this is the 1st of the month rather than the Sunday —
+  // looking up by the Sunday would miss it and offer to create a duplicate.
+  const currentWeekStartStr = useMemo(() => segmentStartFor(new Date()), []);
 
   const { data: currentWeekLookup } = useTimesheetsList(
     {
@@ -259,12 +265,16 @@ export function MyTimesheetsContent({
           <div>
             <h2 className="text-xl font-display font-bold text-foreground">My timesheets</h2>
             <p className="text-sm text-muted-foreground">
-              Weekly hours, Sunday to Saturday. Submit by Sunday 9:15 AM.
+              Weekly hours, Sunday to Saturday — split at each month end so a sheet never
+              spans two months. Submit by Sunday 9:15 AM. You can submit part of a
+              sheet — pick a cut-off and keep logging the rest.
             </p>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Weekly hours, Sunday to Saturday. Submit by Sunday 9:15 AM.
+            Weekly hours, Sunday to Saturday — split at each month end so a sheet never spans
+            two months. Submit by Sunday 9:15 AM. You can submit part of a sheet — pick a
+            cut-off and keep logging the rest.
           </p>
         )}
         <div className="flex items-center gap-2">
@@ -471,7 +481,9 @@ export function MyTimesheetsContent({
             <TimesheetCard
               key={timesheet.id}
               timesheet={timesheet}
-              isCurrentWeek={timesheet.week_start_date === format(currentWeekStart, 'yyyy-MM-dd')}
+              isCurrentWeek={
+                timesheet.week_start_date <= todayStr && todayStr <= timesheet.week_end_date
+              }
               onOpen={() => navigate(`${myTimesheetsBase}/${timesheet.id}/edit`)}
             />
           ))}
@@ -518,7 +530,9 @@ function TimesheetCard({
   const start = parseISO(timesheet.week_start_date);
   const end = parseISO(timesheet.week_end_date);
   const StatusIcon = STATUS_ICONS[timesheet.status];
-  const progressPct = Math.min(100, (timesheet.total_hours / WEEK_BASELINE) * 100);
+  const segmentBaseline =
+    segmentDayCount(timesheet.week_start_date, timesheet.week_end_date) * DAILY_BASELINE;
+  const progressPct = Math.min(100, (timesheet.total_hours / segmentBaseline) * 100);
   const breakdown = useMemo(() => aggregateEntries(timesheet.entries), [timesheet.entries]);
 
   return (
@@ -538,21 +552,32 @@ function TimesheetCard({
         <div className="flex items-center gap-2">
           <div>
             <p className="font-medium text-foreground">
-              {format(start, 'd MMM')} – {format(end, 'd MMM yyyy')}
+              {segmentLabel(timesheet.week_start_date, timesheet.week_end_date)}
             </p>
             <p className="text-xs text-muted-foreground">
-              Week {format(start, 'w')} · {format(start, 'MMMM yyyy')}
+              {format(start, 'MMMM yyyy')} ·{' '}
+              {segmentDayCount(timesheet.week_start_date, timesheet.week_end_date)} days
             </p>
           </div>
           {isCurrentWeek && (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
-              This week
+              This sheet
             </span>
           )}
         </div>
+        {/* `status` describes the current submission, so on a partly handled
+            week the bare label misleads — "Approved" on a week the engineer is
+            still filling in reads as finished. */}
         <Badge variant={STATUS_VARIANTS[timesheet.status]}>
           <StatusIcon className="mr-1 h-3 w-3" />
           {STATUS_LABELS[timesheet.status]}
+          {timesheet.is_partially_approved && timesheet.approved_through
+            ? ` · thru ${format(parseISO(timesheet.approved_through), 'd MMM')}`
+            : timesheet.status === 'submitted' &&
+                timesheet.submitted_through &&
+                timesheet.submitted_through < timesheet.week_end_date
+              ? ` · thru ${format(parseISO(timesheet.submitted_through), 'd MMM')}`
+              : ''}
         </Badge>
       </div>
 

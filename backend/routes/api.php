@@ -103,6 +103,11 @@ Route::prefix('v1')->group(function () {
         // per day for weekend highlighting and the per-cell OT preview.
         // Writes stay admin-only (PUT /admin/work-rules below).
         Route::get('/work-rules', [AdminWorkRuleController::class, 'show']);
+        // Payroll period per calendar month for a year. Read-only, and
+        // open to the same audience as the rule itself — the Work rules
+        // page uses it to show what any month commits an employee to.
+        // Registered before nothing else claims the segment.
+        Route::get('/work-rules/months', [AdminWorkRuleController::class, 'months']);
 
         // ---------- Phase 1 — Employees + HR reference tables ----------
         // Whole module gated by `feature:employees`. Departments /
@@ -297,6 +302,8 @@ Route::prefix('v1')->group(function () {
             Route::post('timesheets/{timesheet}/entries/bulk', [TimesheetEntryController::class, 'bulkSave']);
 
             Route::post('timesheets/{timesheet}/submit', [TimesheetController::class, 'submit']);
+            // Reviewer-only escape hatch for a mis-picked submit cut-off.
+            Route::post('timesheets/{timesheet}/reopen', [TimesheetController::class, 'reopen']);
             Route::post('timesheets/{timesheet}/approve', [TimesheetController::class, 'approve']);
             Route::post('timesheets/{timesheet}/reject', [TimesheetController::class, 'reject']);
         });

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Project;
+use App\Models\User;
 
 /**
  * Composes the finance summary for a project by combining payment
@@ -13,10 +14,11 @@ class ProjectFinanceSummaryService
     public function __construct(
         private readonly ProjectPaymentService $payments,
         private readonly ReportingService $reporting,
+        private readonly AccessService $access,
     ) {
     }
 
-    public function summarize(Project $project): array
+    public function summarize(Project $project, ?User $actor = null): array
     {
         $paymentSummary = $this->payments->summarize($project);
 
@@ -48,6 +50,13 @@ class ProjectFinanceSummaryService
         $actualPrice = ($estimatedHours !== null && $estimatedHours > 0 && $avgEngineerRate !== null)
             ? (int) round((float) $avgEngineerRate * $estimatedHours)
             : null;
+
+        // Same Access grant as the Actual cost card: accountants without
+        // projects.view_actual_cost (and engineers/managers) must not see
+        // this labour-rate figure. Admins always do.
+        if ($actor !== null && ! $this->access->canSeeProjectActualCost($actor)) {
+            $actualPrice = null;
+        }
 
         return array_merge($paymentSummary, [
             'total_hours' => round($totalHours, 2),

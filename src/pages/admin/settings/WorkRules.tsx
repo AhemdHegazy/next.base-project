@@ -10,7 +10,7 @@ import { AlertCircle, CalendarDays, DollarSign, Loader2, Save } from 'lucide-rea
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { AccountantLayout } from '@/components/layout/AccountantLayout';
-import { PayrollPeriodSummary } from '@/components/work-rules/PayrollPeriodSummary';
+import { MonthlyCommitmentExplorer } from '@/components/work-rules/MonthlyCommitmentExplorer';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -259,7 +259,8 @@ function WorkRulesPageBase({
                 Payroll
               </CardTitle>
               <CardDescription>
-                Pay day and the current payroll period commitment hours.
+                Pay day, and the hour commitment each month carries before any
+                hour counts as overtime.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -277,10 +278,9 @@ function WorkRulesPageBase({
                   readOnly
                 />
               </div>
-              <PayrollPeriodSummary
-                variant="inline"
-                hoursPerDayOverride={hoursPerDay > 0 ? hoursPerDay : undefined}
-                overtimeMultiplierOverride={otMultiplier > 0 ? otMultiplier : undefined}
+              <MonthlyCommitmentExplorer
+                hoursPerDay={hoursPerDay > 0 ? hoursPerDay : (rules.standard_hours_per_day ?? 8)}
+                overtimeMultiplier={otMultiplier > 0 ? otMultiplier : rules.overtime_multiplier}
               />
             </CardContent>
           </Card>

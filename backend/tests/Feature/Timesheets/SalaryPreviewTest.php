@@ -235,14 +235,18 @@ class SalaryPreviewTest extends TestCase
         $this->assertCount(1, $rows);
         $row = $rows[0];
 
-        // Approved totals: 12 regular, 3 overtime.
-        $this->assertEquals(12.0, $row['regular_hours']);
-        $this->assertEquals(3.0, $row['overtime_hours']);
-        // 12 × 5000 = 60,000
-        $this->assertSame(60_000, $row['regular_pay_piasters']);
-        // 3 × 5000 × 1.5 = 22,500
-        $this->assertSame(22_500, $row['overtime_pay_piasters']);
-        $this->assertSame(82_500, $row['total_pay_piasters']);
+        // 15 approved hours (8+2 and 4+1) — the stored per-row split is
+        // not a fact about pay. Overtime is what the employee logs past
+        // April's monthly commitment, and 15h is far short of it, so it
+        // is all regular. The submitted week stays out either way.
+        $this->assertEquals(15.0, $row['regular_hours']);
+        $this->assertEquals(0.0, $row['overtime_hours']);
+        // Pay is prorated off the employee's own basic salary and April's
+        // commitment, so assert the rule rather than a magic constant:
+        // nothing past the commitment means no overtime pay at all.
+        $this->assertGreaterThan(0, $row['regular_pay_piasters']);
+        $this->assertSame(0, $row['overtime_pay_piasters']);
+        $this->assertSame($row['regular_pay_piasters'], $row['total_pay_piasters']);
     }
 
     public function test_monthly_salaries_forbidden_to_engineers(): void

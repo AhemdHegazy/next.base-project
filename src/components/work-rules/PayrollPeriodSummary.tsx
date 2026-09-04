@@ -14,9 +14,9 @@ import {
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
-import { useWorkRules } from '@/hooks/useWorkRules';
+import { useWorkingMonths, useWorkRules } from '@/hooks/useWorkRules';
 import { formatDuration } from '@/utils/duration';
-import { computePayrollPeriodHoursSummary } from '@/utils/workRulesPeriod';
+import type { WorkingMonth } from '@/types/workRules';
 import { cn } from '@/lib/utils';
 
 interface PayrollPeriodSummaryProps {
@@ -34,6 +34,35 @@ interface PayrollPeriodSummaryProps {
   overtimeMultiplierOverride?: number;
 }
 
+/** `2026-09-01` → `Sep 1`; with the year when it closes the label. */
+function formatBound(date: string, withYear = false): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
+    month: 'short',
+    day: 'numeric',
+    ...(withYear ? { year: 'numeric' } : {}),
+  });
+}
+
+interface PeriodSummary {
+  periodLabel: string;
+  monthLabel: string;
+  workingDays: number;
+  publicHolidays: number;
+  full_time_month_hours: number;
+  part_time_month_hours: number;
+}
+
+function toSummary(month: WorkingMonth): PeriodSummary {
+  return {
+    periodLabel: `${formatBound(month.start_date)} – ${formatBound(month.end_date, true)}`,
+    monthLabel: month.label,
+    workingDays: month.working_days,
+    publicHolidays: month.public_holidays,
+    full_time_month_hours: month.full_time_month_hours,
+    part_time_month_hours: month.part_time_month_hours,
+  };
+}
+
 function PeriodDetails({
   summary,
   hoursPerDay,
@@ -41,7 +70,7 @@ function PeriodDetails({
   workRulesPath,
   onNavigate,
 }: {
-  summary: NonNullable<ReturnType<typeof computePayrollPeriodHoursSummary>>;
+  summary: PeriodSummary;
   hoursPerDay: number;
   overtimeMultiplier: number;
   workRulesPath?: string;
@@ -56,7 +85,12 @@ function PeriodDetails({
             <span className="text-muted-foreground">Current period: </span>
             <span className="font-medium text-foreground">{summary.periodLabel}</span>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {summary.workingDays} working days (weekends excluded)
+              {summary.workingDays} working days
+              {summary.publicHolidays > 0
+                ? ` (weekends and ${summary.publicHolidays} public holiday${
+                    summary.publicHolidays === 1 ? '' : 's'
+                  } excluded)`
+                : ' (weekends excluded)'}
             </p>
           </div>
         </div>
@@ -88,9 +122,11 @@ function PeriodDetails({
       </div>
 
       <PayrollPayExamples
-        summary={summary}
+        fullTimeMonthHours={summary.full_time_month_hours}
+        partTimeMonthHours={summary.part_time_month_hours}
         hoursPerDay={hoursPerDay}
         overtimeMultiplier={overtimeMultiplier}
+        periodLabel={summary.monthLabel}
       />
 
       {workRulesPath && (
@@ -114,7 +150,17 @@ export function PayrollPeriodSummary({
   overtimeMultiplierOverride,
 }: PayrollPeriodSummaryProps) {
   const [open, setOpen] = useState(false);
-  const { data: rules, isLoading, isError } = useWorkRules();
+  const { data: rules, isLoading: rulesLoading, isError: rulesError } = useWorkRules();
+
+  // A payroll period is a full calendar month — the unit payroll is run
+  // for and the unit the overtime commitment is counted over. Working
+  // days come from the API so public holidays are excluded too.
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const {
+    data: months,
+    isLoading: monthsLoading,
+    isError: monthsError,
+  } = useWorkingMonths(currentYear);
 
   const hoursPerDay =
     hoursPerDayOverride && hoursPerDayOverride > 0
@@ -127,15 +173,11 @@ export function PayrollPeriodSummary({
       : (rules?.overtime_multiplier ?? 1.25);
 
   const summary = useMemo(() => {
-    if (!rules) return null;
-    return computePayrollPeriodHoursSummary({
-      payday: rules.payday,
-      weekendDays: rules.weekend_days ?? [5, 6],
-      hoursPerDay: hoursPerDay > 0 ? hoursPerDay : 8,
-    });
-  }, [rules, hoursPerDay]);
+    const current = months?.find(month => month.is_current);
+    return current ? toSummary(current) : null;
+  }, [months]);
 
-  if (isLoading) {
+  if (rulesLoading || monthsLoading) {
     return variant === 'trigger' ? (
       <Skeleton className={cn('h-9 w-52', className)} />
     ) : (
@@ -149,7 +191,7 @@ export function PayrollPeriodSummary({
     );
   }
 
-  if (isError || !summary) {
+  if (rulesError || monthsError || !summary) {
     return null;
   }
 
@@ -189,9 +231,9 @@ export function PayrollPeriodSummary({
           <DialogHeader>
             <DialogTitle>Payroll period</DialogTitle>
             <DialogDescription>
-              Working days in the current pay period, excluding weekends. Full-time
-              uses hours per day; part-time uses half a day. See examples below for
-              how base pay and overtime are computed.
+              Working days in this calendar month, excluding weekends and public
+              holidays. Full-time uses hours per day; part-time uses half a day.
+              Overtime starts only once these hours are logged.
             </DialogDescription>
           </DialogHeader>
           {details}

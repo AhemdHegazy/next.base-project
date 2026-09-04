@@ -1,8 +1,13 @@
 import type { Timesheet } from '@/types/timesheet';
 
 /**
- * Hours shown on the review list. A project filter scopes these to that
- * project's entries; every other filter keeps the stored week totals.
+ * Hours shown on the review list.
+ *
+ * `total_hours` / `total_overtime` arrive already classified against the
+ * employee's calendar-month commitment (the server splits them; see
+ * `TimesheetService::attachClassifiedHours`), so a week contributes
+ * overtime only once that month's required hours are filled. A project
+ * filter scopes both figures to that project's entries.
  */
 export function timesheetListHours(timesheet: Timesheet): { hours: number; overtime: number } {
   return {

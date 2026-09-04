@@ -6,7 +6,8 @@
  *
  * Layout:
  *   Rows  = projects the engineer is assigned to + non-billable categories
- *   Cols  = Sun → Sat (the week the timesheet covers)
+ *   Cols  = the days the timesheet covers — a Sun→Sat week clipped to a
+ *           calendar month, so 1 to 7 of them
  *   Cells = numeric input for hours
  *
  * Behaviour:
@@ -31,10 +32,12 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  Clock,
   ListChecks,
   Loader2,
   MessageSquarePlus,
   Plus,
+  RotateCcw,
   Save,
   Send,
   ThumbsDown,
@@ -71,6 +74,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { DatePickerInput } from '@/components/ui/date-picker-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -82,12 +88,14 @@ import {
 import { UserLayout } from '@/components/layout/UserLayout';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { cn } from '@/lib/utils';
+import { LaravelApiError } from '@/integrations/laravel/client';
 
 import {
   useApproveTimesheet,
   useBulkSaveEntries,
   useMyAssignedProjects,
   useRejectTimesheet,
+  useReopenTimesheet,
   useSubmitTimesheet,
   useTimesheet,
   useTimesheetSalary,
@@ -118,9 +126,15 @@ import {
 } from '@/utils/duration';
 import { formatHours } from '@/utils/money';
 import { allocationSum, cellValueFromAllocations, parseCellHours } from '@/utils/timesheetAllocations';
-import { splitDayRowHours } from '@/utils/timesheetOvertime';
+import { splitWeekOvertimeByRow } from '@/utils/timesheetOvertime';
+import { segmentLabel } from '@/utils/timesheetSegment';
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/**
+ * A sheet covers a *segment* — one Sunday–Saturday week clipped to a calendar
+ * month — so it can start on any weekday and hold anywhere from 1 to 7 days.
+ * Label each column from its own date rather than its position in the week.
+ */
+const dayLabel = (date: string): string => format(parseISO(date), 'EEE');
 
 /** Money is stored as integer piasters (1 EGP = 100 piasters). */
 const formatEgp = (piasters: number): string =>
@@ -166,6 +180,16 @@ type LayoutComponent = ComponentType<{ children: ReactNode; title?: string }>;
  *           header gains Approve/Reject actions for submitted sheets.
  */
 type GridVariant = 'user' | 'admin';
+
+/**
+ * A day is either frozen (approved, feeds payroll), waiting on a reviewer,
+ * or the engineer's to edit. Since partial submit these can all coexist
+ * inside one week.
+ */
+type DayState = 'approved' | 'pending' | 'open';
+
+/** Which cut-off the engineer picked in the submit dialog. */
+type SubmitPreset = 'today' | 'week' | 'custom';
 
 const cellKey = (rowKey: string, dateStr: string) => `${rowKey}__${dateStr}`;
 
@@ -217,7 +241,9 @@ function TimesheetGridBase({
   useSetBreadcrumb([
     {
       match: id,
-      label: timesheet ? `Week of ${format(parseISO(timesheet.week_start_date), 'MMM d, yyyy')}` : undefined,
+      label: timesheet
+        ? segmentLabel(timesheet.week_start_date, timesheet.week_end_date)
+        : undefined,
     },
   ]);
 
@@ -240,14 +266,23 @@ function TimesheetGridBase({
 
   const saveMutation = useBulkSaveEntries();
   const submitMutation = useSubmitTimesheet();
+  const reopenMutation = useReopenTimesheet();
   const approveMutation = useApproveTimesheet();
   const rejectMutation = useRejectTimesheet();
 
-  // The seven dates of the week, derived from the timesheet header.
+  // The dates this sheet covers, derived from the timesheet header.
+  //
+  // A sheet is a week clipped to a calendar month, so this is 7 days for a
+  // normal week but only 2 for the 30–31 Aug 2026 head segment. Always walk
+  // week_start_date → week_end_date; never assume seven.
   const weekDates = useMemo<string[]>(() => {
     if (!timesheet) return [];
-    const start = parseISO(timesheet.week_start_date);
-    return Array.from({ length: 7 }, (_, i) => format(addDays(start, i), 'yyyy-MM-dd'));
+    const end = parseISO(timesheet.week_end_date);
+    const dates: string[] = [];
+    for (let day = parseISO(timesheet.week_start_date); day <= end; day = addDays(day, 1)) {
+      dates.push(format(day, 'yyyy-MM-dd'));
+    }
+    return dates;
   }, [timesheet]);
 
   // The set of project rows that should be visible in the grid:
@@ -404,19 +439,26 @@ function TimesheetGridBase({
     [weekDates, dayTotal],
   );
 
-  const hoursPerDay = workRules?.standard_hours_per_day ?? 8;
+  // Overtime is whatever the engineer logs past this calendar month's
+  // commitment, so it can't be derived from the week alone. The server
+  // sends how much of each month is already spent; we burn the rest
+  // locally in the same order it does, keeping the OT column live while
+  // hours are still being typed.
+  const monthCommitments = useMemo(
+    () => timesheet?.month_commitments ?? [],
+    [timesheet],
+  );
 
-  const overtimeByRow = useMemo(() => {
-    const perRow = rows.map(() => 0);
-    for (const date of weekDates) {
-      const totals = rows.map(row => parseCellHours(cells[cellKey(row.key, date)]));
-      const splits = splitDayRowHours(totals, date, weekendDays, hoursPerDay);
-      splits.forEach((split, i) => {
-        perRow[i] += split.overtime;
-      });
-    }
-    return perRow.map(roundHours);
-  }, [rows, weekDates, cells, weekendDays, hoursPerDay]);
+  const overtimeByRow = useMemo(
+    () =>
+      splitWeekOvertimeByRow(
+        weekDates,
+        rows.length,
+        (rowIndex, date) => parseCellHours(cells[cellKey(rows[rowIndex].key, date)]),
+        monthCommitments,
+      ),
+    [rows, weekDates, cells, monthCommitments],
+  );
 
   const weekOvertime = useMemo(
     () => roundHours(overtimeByRow.reduce((sum, value) => sum + value, 0)),
@@ -453,12 +495,47 @@ function TimesheetGridBase({
   );
 
   // Admins viewing someone else's sheet never edit — they approve/reject.
-  // Engineers editing their own sheet are blocked once it's submitted/approved.
-  const isReadOnly =
-    !timesheet ||
-    variant === 'admin' ||
-    timesheet.status === 'submitted' ||
-    timesheet.status === 'approved';
+  // For the engineer this is now only the WHOLE-SHEET gate: since partial
+  // submit a week can be half locked and half open, so per-day state is what
+  // actually decides each cell (see dayState below).
+  const isReadOnly = !timesheet || variant === 'admin' || !timesheet.has_open_days;
+
+  // Project/Category + C/T + one per day + Total + OT, and the delete column
+  // when the sheet is editable. Derived rather than hard-coded: a segment can
+  // be as short as one day, so a fixed 12 would break the empty-state row.
+  const emptyRowColSpan = weekDates.length + (isReadOnly ? 4 : 5);
+
+  // Pulled out as plain strings so memos and effects depend on the values
+  // rather than on the timesheet object's identity.
+  const openFrom = timesheet?.open_from ?? '';
+  const approvedThrough = timesheet?.approved_through ?? null;
+
+  /**
+   * Which of the three states a day is in.
+   *
+   * The locked range is always a PREFIX of the week, and `YYYY-MM-DD` sorts
+   * lexicographically the same way it sorts chronologically — so all three
+   * states fall out of plain string comparisons, with no date parsing and no
+   * timezone to get wrong.
+   */
+  const dayState = useCallback(
+    (date: string): DayState => {
+      if (approvedThrough && date <= approvedThrough) return 'approved';
+      if (openFrom && date < openFrom) return 'pending';
+      return 'open';
+    },
+    [approvedThrough, openFrom],
+  );
+
+  /**
+   * The first open column, when part of the week is locked. Gets a hard
+   * left border — "everything left of this line is settled" reads at a
+   * glance in a way no amount of cell tinting does.
+   */
+  const boundaryDate =
+    timesheet && openFrom > timesheet.week_start_date && openFrom <= timesheet.week_end_date
+      ? openFrom
+      : null;
 
   const buildPayload = useCallback((): BulkSaveRow[] => {
     const payload: BulkSaveRow[] = [];
@@ -469,6 +546,12 @@ function TimesheetGridBase({
           : { non_billable_category: row.category };
 
       for (const date of weekDates) {
+        // Locked days are left out entirely. The save is wipe-and-replace
+        // across the OPEN range only, and the server rejects any row on a
+        // submitted or approved day (TIMESHEET_DATE_LOCKED) — sending one
+        // would fail the whole save, autosave included.
+        if (openFrom && date < openFrom) continue;
+
         const key = cellKey(row.key, date);
         const note = notesCells[key] || null;
 
@@ -506,7 +589,7 @@ function TimesheetGridBase({
       }
     }
     return payload;
-  }, [rows, weekDates, cells, notesCells, allocCells, tasksEnabled]);
+  }, [rows, weekDates, cells, notesCells, allocCells, tasksEnabled, openFrom]);
 
   const persist = useCallback(
     (showToast: boolean) => {
@@ -522,12 +605,20 @@ function TimesheetGridBase({
             applyBudgetWarnings(saved?.warnings ?? [], showToast);
           },
           onError: error => {
+            // Someone else moved the lock while this grid was open — a
+            // second tab, or a reviewer acting on the week. Refetching is
+            // the fix; a red toast re-firing every 2 seconds is not.
+            if (error instanceof LaravelApiError && error.code === 'TIMESHEET_DATE_LOCKED') {
+              toast.info('This sheet was submitted elsewhere — refreshing.');
+              void refetch();
+              return;
+            }
             toast.error(error instanceof Error ? error.message : 'Save failed.');
           },
         },
       );
     },
-    [id, isReadOnly, buildPayload, saveMutation, applyBudgetWarnings],
+    [id, isReadOnly, buildPayload, saveMutation, applyBudgetWarnings, refetch],
   );
 
   useEffect(() => {
@@ -700,6 +791,73 @@ function TimesheetGridBase({
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [confirmReject, setConfirmReject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [submitPreset, setSubmitPreset] = useState<SubmitPreset>('today');
+  const [customThrough, setCustomThrough] = useState<Date | undefined>(undefined);
+
+  const [confirmReopen, setConfirmReopen] = useState(false);
+  const [reopenFrom, setReopenFrom] = useState<Date | undefined>(undefined);
+  const [reopenReason, setReopenReason] = useState('');
+
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+
+  // A preset is offered only if its date is inside the open range.
+  const presetTodayStr = useMemo(() => {
+    if (!timesheet) return null;
+    const capped = todayStr > timesheet.week_end_date ? timesheet.week_end_date : todayStr;
+    return capped >= timesheet.open_from ? capped : null;
+  }, [timesheet, todayStr]);
+
+  const submitThrough = useMemo<string | null>(() => {
+    if (!timesheet) return null;
+    switch (submitPreset) {
+      case 'today':
+        return presetTodayStr;
+      case 'week':
+        return timesheet.week_end_date;
+      case 'custom':
+        return customThrough ? format(customThrough, 'yyyy-MM-dd') : null;
+    }
+  }, [timesheet, submitPreset, presetTodayStr, customThrough]);
+
+  /** Hours the engineer is actually committing — the open range up to the cut-off. */
+  const submitRangeHours = useMemo(() => {
+    if (!timesheet || !submitThrough) return 0;
+    let sum = 0;
+    for (const date of weekDates) {
+      if (date < timesheet.open_from || date > submitThrough) continue;
+      sum += dayTotal(date);
+    }
+    return sum;
+  }, [timesheet, submitThrough, weekDates, dayTotal]);
+
+  const submitIsFuture = !!submitThrough && submitThrough > todayStr;
+
+  // Default the cut-off to today while the week is still running, and to the
+  // whole week once it has passed. Reset each time the dialog opens so a
+  // stale pick can't carry over.
+  const openSubmitDialog = useCallback(() => {
+    setSubmitPreset(presetTodayStr ? 'today' : 'week');
+    setCustomThrough(undefined);
+    setConfirmSubmit(true);
+  }, [presetTodayStr]);
+
+  const handleReopen = () => {
+    if (!id || !reopenFrom) return;
+    reopenMutation.mutate(
+      { id, fromDate: format(reopenFrom, 'yyyy-MM-dd'), reason: reopenReason.trim() },
+      {
+        onSuccess: () => {
+          toast.success(`Reopened from ${format(reopenFrom, 'd MMM')}.`);
+          setConfirmReopen(false);
+          setReopenReason('');
+          setReopenFrom(undefined);
+        },
+        onError: error => {
+          toast.error(error instanceof Error ? error.message : 'Reopen failed.');
+        },
+      },
+    );
+  };
 
   const handleSubmit = async () => {
     if (!id) return;
@@ -723,15 +881,22 @@ function TimesheetGridBase({
       );
     });
 
-    submitMutation.mutate(id, {
-      onSuccess: () => {
-        toast.success('Timesheet submitted for approval.');
-        setConfirmSubmit(false);
+    submitMutation.mutate(
+      { id, throughDate: submitThrough },
+      {
+        onSuccess: () => {
+          toast.success(
+            submitThrough && timesheet && submitThrough < timesheet.week_end_date
+              ? `Submitted through ${format(parseISO(submitThrough), 'd MMM')}. The rest of the sheet is still yours.`
+              : 'Timesheet submitted for approval.',
+          );
+          setConfirmSubmit(false);
+        },
+        onError: error => {
+          toast.error(error instanceof Error ? error.message : 'Submit failed.');
+        },
       },
-      onError: error => {
-        toast.error(error instanceof Error ? error.message : 'Submit failed.');
-      },
-    });
+    );
   };
 
   // ----------------------------------------------------------------
@@ -772,8 +937,10 @@ function TimesheetGridBase({
   const availableProjectsToAdd = assignedProjects.filter(p => !visibleProjectIds.has(p.id));
   const availableNonBillable = nbCategories.filter(c => !visibleNonBillable.has(c.key as NonBillableCategory));
 
-  // Browser tab reads e.g. "Week of 12 Apr 2026 · Rigid ERP".
-  const weekTitle = `Week of ${format(parseISO(timesheet.week_start_date), 'd MMM yyyy')}`;
+  // Browser tab reads e.g. "30–31 Aug 2026 · Rigid ERP". Named by its real
+  // range, since a sheet is a week clipped to a month and "Week of 30 Aug"
+  // would not say which of the two segments this is.
+  const weekTitle = segmentLabel(timesheet.week_start_date, timesheet.week_end_date);
 
   // Admin approve/reject — only when viewing an admin route AND the
   // sheet is still in the reviewer's queue (submitted, not yet decided).
@@ -825,7 +992,9 @@ function TimesheetGridBase({
         isSubmitting={submitMutation.isPending}
         isReadOnly={isReadOnly}
         onSaveDraft={() => persist(true)}
-        onSubmit={() => setConfirmSubmit(true)}
+        onSubmit={openSubmitDialog}
+        canReopen={variant === 'admin' && !!timesheet.approved_through}
+        onRequestReopen={() => setConfirmReopen(true)}
         grandTotal={grandTotal}
         overtimeTotal={weekOvertime}
         variant={variant}
@@ -841,17 +1010,60 @@ function TimesheetGridBase({
         {timesheet.status === 'rejected' && timesheet.rejection_reason && (
           <Alert variant="destructive" className="mb-4">
             <AlertCircle className="h-4 w-4" />
-            <AlertTitle>This timesheet was sent back</AlertTitle>
-            <AlertDescription>{timesheet.rejection_reason}</AlertDescription>
+            <AlertTitle>
+              {timesheet.approved_through
+                ? `Days from ${format(parseISO(timesheet.open_from), 'd MMM')} were sent back`
+                : 'This timesheet was sent back'}
+            </AlertTitle>
+            <AlertDescription>
+              {timesheet.rejection_reason}
+              {timesheet.approved_through && (
+                <>
+                  {' '}
+                  Anything approved through{' '}
+                  {format(parseISO(timesheet.approved_through), 'd MMM')} stays approved.
+                </>
+              )}
+            </AlertDescription>
           </Alert>
         )}
 
-        {timesheet.status === 'approved' && (
+        {/* Fully approved — nothing left to do on this week. */}
+        {timesheet.is_fully_approved && (
           <Alert className="mb-4">
             <CheckCircle2 className="h-4 w-4" />
             <AlertTitle>Approved</AlertTitle>
             <AlertDescription>
               This timesheet is locked and feeds payroll. Contact your manager if a correction is needed.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Part of the week is approved, the rest is still the engineer's. */}
+        {timesheet.is_partially_approved && timesheet.status !== 'rejected' && (
+          <Alert className="mb-4">
+            <CheckCircle2 className="h-4 w-4" />
+            <AlertTitle>
+              Approved through {format(parseISO(timesheet.approved_through!), 'd MMM')}
+            </AlertTitle>
+            <AlertDescription>
+              Those days are locked and feed payroll. Everything from{' '}
+              {format(parseISO(timesheet.open_from), 'd MMM')} is still yours to edit and submit.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Waiting on a reviewer, but the tail is still open. */}
+        {timesheet.status === 'submitted' && timesheet.has_open_days && (
+          <Alert className="mb-4">
+            <Clock className="h-4 w-4" />
+            <AlertTitle>
+              Submitted through{' '}
+              {format(parseISO(timesheet.submitted_through ?? timesheet.week_end_date), 'd MMM')}
+            </AlertTitle>
+            <AlertDescription>
+              Waiting on your manager. You can keep logging hours from{' '}
+              {format(parseISO(timesheet.open_from), 'd MMM')} onward and submit them separately.
             </AlertDescription>
           </Alert>
         )}
@@ -883,10 +1095,14 @@ function TimesheetGridBase({
                     Project / Category
                   </th>
                   <th className="px-2 py-3 text-center font-medium text-muted-foreground">C/T</th>
-                  {weekDates.map((date, i) => {
+                  {weekDates.map(date => {
                     const isWeekend = isWeekendDate(date);
                     const isFutureCol = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
                     const isToday = format(new Date(), 'yyyy-MM-dd') === date;
+                    // The lock state lives on the column header — a 2px bar
+                    // across seven headers reads instantly, where thirty
+                    // tinted cells just read as noise.
+                    const colState = dayState(date);
                     return (
                       <th
                         key={date}
@@ -895,9 +1111,27 @@ function TimesheetGridBase({
                           isWeekend && 'bg-muted',
                           isFutureCol && 'text-muted-foreground/50',
                           isToday && 'bg-primary/10',
+                          colState === 'approved' && 'border-t-2 border-t-emerald-500/50',
+                          colState === 'pending' && 'border-t-2 border-t-amber-500/50',
+                          date === boundaryDate && 'border-l-2 border-l-border',
                         )}
+                        title={
+                          colState === 'approved'
+                            ? 'Approved — feeds payroll'
+                            : colState === 'pending'
+                              ? 'Submitted, waiting on a reviewer'
+                              : undefined
+                        }
                       >
-                        <div>{DAY_LABELS[i]}</div>
+                        <div className="flex items-center justify-center gap-1">
+                          {colState === 'approved' && (
+                            <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                          )}
+                          {colState === 'pending' && (
+                            <Clock className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                          )}
+                          {dayLabel(date)}
+                        </div>
                         <div className="text-[10px] text-muted-foreground">
                           {format(parseISO(date), 'd')}
                         </div>
@@ -985,7 +1219,9 @@ function TimesheetGridBase({
                       const hasNote = !!notesCells[key];
                       const isWeekend = isWeekendDate(date);
                       const isFuture = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
-                      const cellDisabled = isReadOnly || isFuture;
+                      const cellState = dayState(date);
+                      const isLocked = cellState !== 'open';
+                      const cellDisabled = isReadOnly || isFuture || isLocked;
                       const dayCellTotal = dayTotal(date);
                       const overflow = dayCellTotal > 24;
                       const rowLabel = row.kind === 'project' ? row.project.code : nbLabel(row.category);
@@ -1009,7 +1245,15 @@ function TimesheetGridBase({
                       return (
                         <td
                           key={date}
-                          className={cn('px-1 py-1 group/cell relative', isWeekend && 'bg-muted/30', isFuture && 'bg-muted/50')}
+                          className={cn(
+                            'px-1 py-1 group/cell relative',
+                            isWeekend && 'bg-muted/30',
+                            isFuture && 'bg-muted/50',
+                            // Lock state beats the weekend tint.
+                            cellState === 'approved' && 'bg-emerald-500/[0.06]',
+                            cellState === 'pending' && 'bg-amber-500/[0.06]',
+                            date === boundaryDate && 'border-l-2 border-l-border',
+                          )}
                         >
                           <div className="relative">
                             <input
@@ -1028,16 +1272,26 @@ function TimesheetGridBase({
                               disabled={cellDisabled}
                               readOnly={hasAllocations}
                               title={
-                                hasAllocations
-                                  ? 'Split across tasks — edit in the task panel'
-                                  : 'Type 6:30 or 6 30 for hours and minutes'
+                                cellState === 'approved'
+                                  ? 'Approved — these hours feed payroll'
+                                  : cellState === 'pending'
+                                    ? 'Submitted — waiting on your manager'
+                                    : hasAllocations
+                                      ? 'Split across tasks — edit in the task panel'
+                                      : 'Type 6:30 or 6 30 for hours and minutes'
                               }
                               className={cn(
                                 'h-9 w-full rounded-md border border-border/80 bg-background/80 px-1 text-center font-mono text-xs shadow-sm sm:text-sm',
                                 'placeholder:text-muted-foreground/40',
                                 'focus:border-primary focus:bg-background focus:outline-none focus:ring-2 focus:ring-primary/20',
                                 overflow && rawValue && 'border-destructive bg-destructive/5 focus:ring-destructive/20',
-                                cellDisabled && 'cursor-default bg-muted/30 opacity-70 shadow-none',
+                                cellDisabled && 'cursor-default shadow-none',
+                                // Only genuinely empty days get faded. A locked
+                                // cell holds the hours payroll will pay —
+                                // dimming it would say the opposite.
+                                cellDisabled && !isLocked && 'bg-muted/30 opacity-70',
+                                cellState === 'approved' && 'border-emerald-500/25 bg-emerald-500/5',
+                                cellState === 'pending' && 'border-amber-500/25 bg-amber-500/5',
                                 hasAllocations && !cellDisabled && 'cursor-default border-primary/30 bg-primary/5',
                               )}
                               aria-label={`${row.kind === 'project' ? row.project.code : row.category} on ${date}`}
@@ -1189,7 +1443,7 @@ function TimesheetGridBase({
                 {rows.length === 0 && (
                   <tr>
                     <td
-                      colSpan={isReadOnly ? 11 : 12}
+                      colSpan={emptyRowColSpan}
                       className="px-3 py-8 text-center text-sm text-muted-foreground"
                     >
                       No rows yet. Use the buttons below to add a project or a non-billable category.
@@ -1300,24 +1554,179 @@ function TimesheetGridBase({
             typing.
           </p>
         )}
+
+        {/* Only worth the space once part of the week is actually locked. */}
+        {boundaryDate && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500/60" />
+              Approved
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-amber-500/60" />
+              Awaiting review
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full border border-border bg-background" />
+              Open
+            </span>
+          </div>
+        )}
       </div>
 
       <AlertDialog open={confirmSubmit} onOpenChange={setConfirmSubmit}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Submit this timesheet?</AlertDialogTitle>
+            <AlertDialogTitle>How much of this week are you submitting?</AlertDialogTitle>
             <AlertDialogDescription>
-              Sending {formatDuration(grandTotal)} to your manager for approval. After this you
-              can't edit until they either approve or send it back.
+              Days up to your cut-off lock while your manager reviews them. Everything after it
+              stays yours to edit.
             </AlertDialogDescription>
           </AlertDialogHeader>
+
+          <div className="my-1 space-y-3">
+            <RadioGroup
+              value={submitPreset}
+              onValueChange={value => setSubmitPreset(value as SubmitPreset)}
+              className="gap-2"
+            >
+              {presetTodayStr && (
+                <div className="flex items-center gap-2">
+                  <RadioGroupItem value="today" id="submit-today" />
+                  <Label htmlFor="submit-today" className="cursor-pointer font-normal">
+                    Through today —{' '}
+                    <span className="font-medium">
+                      {format(parseISO(presetTodayStr), 'EEE d MMM')}
+                    </span>
+                  </Label>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="week" id="submit-week" />
+                <Label htmlFor="submit-week" className="cursor-pointer font-normal">
+                  All of it —{' '}
+                  <span className="font-medium">
+                    {format(parseISO(timesheet.week_end_date), 'EEE d MMM')}
+                  </span>
+                </Label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="custom" id="submit-custom" />
+                <Label htmlFor="submit-custom" className="cursor-pointer font-normal">
+                  A specific date
+                </Label>
+              </div>
+            </RadioGroup>
+
+            {submitPreset === 'custom' && (
+              <DatePickerInput
+                value={customThrough}
+                onChange={date => setCustomThrough(date ?? undefined)}
+                minDate={parseISO(timesheet.open_from)}
+                maxDate={parseISO(timesheet.week_end_date)}
+                placeholder="Pick the last day to submit"
+              />
+            )}
+
+            <div className="rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs">
+              {submitThrough ? (
+                <>
+                  Submitting{' '}
+                  <span className="font-medium text-foreground">
+                    {format(parseISO(timesheet.open_from), 'd MMM')} –{' '}
+                    {format(parseISO(submitThrough), 'd MMM')}
+                  </span>{' '}
+                  · <span className="font-mono">{formatDuration(submitRangeHours)}</span>
+                  {submitThrough < timesheet.week_end_date && (
+                    <span className="mt-1 block text-muted-foreground">
+                      {format(addDays(parseISO(submitThrough), 1), 'd MMM')} –{' '}
+                      {format(parseISO(timesheet.week_end_date), 'd MMM')} stays open for you.
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-muted-foreground">Pick a cut-off date to continue.</span>
+              )}
+            </div>
+
+            {submitIsFuture && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertTitle>That's past today</AlertTitle>
+                <AlertDescription>
+                  You'd be locking days that haven't happened yet — you won't be able to log
+                  hours on them until your manager decides.
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+
           <AlertDialogFooter>
             <AlertDialogCancel disabled={submitMutation.isPending}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleSubmit}
-              disabled={submitMutation.isPending || saveMutation.isPending}
+              disabled={submitMutation.isPending || saveMutation.isPending || !submitThrough}
             >
               {submitMutation.isPending ? 'Submitting…' : 'Submit for approval'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Admin reopen dialog — the escape hatch for a mis-picked cut-off. */}
+      <AlertDialog open={confirmReopen} onOpenChange={setConfirmReopen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reopen part of this week?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Everything from the date you pick becomes editable for the engineer again. No hours
+              are deleted, and days before it stay approved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="my-1 space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="reopen-from">Reopen from</Label>
+              <DatePickerInput
+                value={reopenFrom}
+                onChange={date => setReopenFrom(date ?? undefined)}
+                minDate={parseISO(timesheet.week_start_date)}
+                maxDate={
+                  timesheet.approved_through
+                    ? parseISO(timesheet.approved_through)
+                    : parseISO(timesheet.week_end_date)
+                }
+                placeholder="Pick the first day to reopen"
+              />
+            </div>
+            <Textarea
+              value={reopenReason}
+              onChange={event => setReopenReason(event.target.value)}
+              placeholder="Why are you reopening this? (required — the engineer sees it)"
+              rows={3}
+              disabled={reopenMutation.isPending}
+            />
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={reopenMutation.isPending}
+              onClick={() => {
+                setReopenReason('');
+                setReopenFrom(undefined);
+              }}
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleReopen}
+              disabled={
+                reopenMutation.isPending || !reopenFrom || reopenReason.trim().length < 5
+              }
+            >
+              {reopenMutation.isPending ? 'Reopening…' : 'Reopen'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1380,6 +1789,8 @@ function GridHeader({
   isRejecting,
   onApprove,
   onRequestReject,
+  canReopen,
+  onRequestReopen,
   salary,
 }: {
   timesheet: Timesheet;
@@ -1398,6 +1809,8 @@ function GridHeader({
   isRejecting: boolean;
   onApprove: () => void;
   onRequestReject: () => void;
+  canReopen: boolean;
+  onRequestReopen: () => void;
   salary: TimesheetSalary | undefined;
 }) {
   const start = parseISO(timesheet.week_start_date);
@@ -1464,7 +1877,7 @@ function GridHeader({
       </div>
 
       <div className="flex items-center gap-2">
-        <StatusBadge status={timesheet.status} />
+        <StatusBadge timesheet={timesheet} />
 
         {/* Engineer controls (variant === 'user', editable state). */}
         {variant === 'user' && !isReadOnly && (
@@ -1482,6 +1895,14 @@ function GridHeader({
               Submit
             </Button>
           </>
+        )}
+
+        {/* Reviewer escape hatch: undo a lock that was set by mistake. */}
+        {canReopen && (
+          <Button variant="outline" size="sm" onClick={onRequestReopen}>
+            <RotateCcw className="mr-2 h-4 w-4" />
+            Reopen
+          </Button>
         )}
 
         {/* Admin review controls — only while the sheet is pending. */}
@@ -1543,13 +1964,31 @@ function HoursChip({
   );
 }
 
-function StatusBadge({ status }: { status: Timesheet['status'] }) {
+/**
+ * `status` describes the current submission, so on a partially handled week
+ * the bare word is misleading — "Approved" on a sheet the engineer is still
+ * filling in reads as done. The suffix says how far the state reaches.
+ */
+function StatusBadge({ timesheet }: { timesheet: Timesheet }) {
+  const { status } = timesheet;
   const variant =
     status === 'approved' ? 'default'
     : status === 'submitted' ? 'outline'
     : status === 'rejected' ? 'destructive'
     : 'secondary';
-  const label = status.charAt(0).toUpperCase() + status.slice(1);
+
+  let label: string = status.charAt(0).toUpperCase() + status.slice(1);
+
+  if (status === 'approved' && timesheet.is_partially_approved && timesheet.approved_through) {
+    label += ` · thru ${format(parseISO(timesheet.approved_through), 'd MMM')}`;
+  } else if (
+    status === 'submitted' &&
+    timesheet.submitted_through &&
+    timesheet.submitted_through < timesheet.week_end_date
+  ) {
+    label += ` · thru ${format(parseISO(timesheet.submitted_through), 'd MMM')}`;
+  }
+
   return (
     <Badge variant={variant}>
       {status === 'approved' && <Check className="mr-1 h-3 w-3" />}

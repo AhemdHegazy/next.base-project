@@ -15,7 +15,7 @@ roles: [admin, accountant]
 
 الرواتب بتتولّد شهريًا (من أول الشهر لآخره) من **التايم شيت المعتمد**. كل موظف له **التزام ساعات شهري**
 (أيام العمل في الشهر × ساعات اليوم، مع خصم الإجازات المدفوعة المعتمدة). الساعات بعد هذا الالتزام
-تُحسب **أوفر تايم** بمضاعف من **Work Rules**. (قائمة التايم شيت وشبكة الأسبوع بتعرض أوفر تايم **يومي**: سقف ساعات اليوم + ساعات الويكند — حساب الصرف هنا شهري حسب التزام الشهر.) أنواع التوظيف (Full time / Part time / Freelance)
+تُحسب **أوفر تايم** بمضاعف من **Work Rules**. قائمة التايم شيت وشبكة الأسبوع بتعرض **نفس** الحساب الشهري ده، فالأرقام في Time Tracking بتطابق اللي الرواتب بتدفعه. أنواع التوظيف (Full time / Part time / Freelance)
 تحدد الراتب الأساسي أو الأجر بالساعة. كل المبالغ بالجنيه المصري.
 
 ## فترات الرواتب
@@ -78,8 +78,8 @@ roles: [admin, accountant]
 Payroll is generated for each **full calendar month** (1st through last day) from **approved
 timesheets**. Each employee has a **monthly hour commitment** (working days in that month × standard
 hours per day, reduced by approved paid leave). Hours beyond that commitment are **overtime** at the
-multiplier from **Work Rules**. The timesheet list and week grid show a separate **daily** OT split
-(hours-per-day cap + weekend hours) for tracking; pay still uses this monthly commitment.
+multiplier from **Work Rules**. The timesheet list and week grid show the **same** monthly
+classification, so what Time Tracking reports and what payroll pays agree.
 Employment types (Full time / Part time / Freelance) control whether
 pay is a monthly salary or hourly. All amounts are in EGP.
 

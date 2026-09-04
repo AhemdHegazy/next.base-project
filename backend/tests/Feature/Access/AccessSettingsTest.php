@@ -61,6 +61,28 @@ class AccessSettingsTest extends TestCase
             ->assertJsonStructure(['data' => ['permissions', 'users']]);
     }
 
+    public function test_catalog_includes_projects_view_actual_cost_for_accountants(): void
+    {
+        $permissions = $this->asJwt($this->primary)
+            ->getJson('/api/v1/admin/access')
+            ->assertOk()
+            ->json('data.permissions');
+
+        $row = collect($permissions)->firstWhere('key', AccessPermission::ProjectsViewActualCost->value);
+        $this->assertNotNull($row);
+        $this->assertSame('projects', $row['group']);
+        $this->assertSame(['accountant'], $row['eligible_roles']);
+    }
+
+    public function test_granting_actual_cost_to_a_manager_is_rejected(): void
+    {
+        $this->asJwt($this->primary)
+            ->putJson('/api/v1/admin/access/projects.view_actual_cost', [
+                'user_ids' => [$this->manager->id],
+            ])
+            ->assertStatus(422);
+    }
+
     public function test_non_primary_cannot_read_catalog(): void
     {
         $this->asJwt($this->otherAdmin)

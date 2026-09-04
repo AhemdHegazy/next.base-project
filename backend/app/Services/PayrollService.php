@@ -566,7 +566,7 @@ class PayrollService
                 DB::raw('SUM(te.overtime_hours) as overtime_hours'),
             ])
             ->whereBetween('te.work_date', [$start->toDateString(), $end->toDateString()])
-            ->where('t.status', 'approved')
+            ->whereColumn('te.work_date', '<=', 't.approved_through')
             ->groupBy('e.id', 'e.full_name_en', 'e.full_name_ar', 'te.project_id', 'p.name', 'p.code', 'c.name_en');
 
         if (! empty($employeeIds)) {

@@ -23,6 +23,7 @@ import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCanSeeProjectActualCost } from '@/hooks/usePermission';
 import { useProjectMetrics } from '@/hooks/useProjects';
 import {
   formatEgpFromPiasters,
@@ -39,8 +40,11 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
   // Engineers and managers don't see cost/price figures — only the Hours card.
   const hideMoney = user?.role === 'user' || user?.role === 'manager';
   // Accountants are the inverse (FEAT-009): they see the money cards but not
-  // the Hours-worked card (their view is finance-only).
+  // the Hours-worked card (their view is finance-only). Actual cost itself
+  // is a separate Access grant for accountants.
   const hideHours = user?.role === 'accountant';
+  const canSeeActualCost = useCanSeeProjectActualCost();
+  const hideActualCost = hideMoney || !canSeeActualCost;
   const { data, isLoading, isError } = useProjectMetrics(projectId);
 
   if (isLoading) {
@@ -78,7 +82,7 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
   return (
     <div className="space-y-4">
       {/* Threshold alerts surface above the cards so they're impossible to miss. */}
-      {data.alerts.contract_breached && (
+      {!hideActualCost && data.alerts.contract_breached && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Contract price exceeded</AlertTitle>
@@ -87,7 +91,7 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
           </AlertDescription>
         </Alert>
       )}
-      {!data.alerts.contract_breached && data.alerts.margin_breached && (
+      {!hideActualCost && !data.alerts.contract_breached && data.alerts.margin_breached && (
         <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Margin price exceeded</AlertTitle>
@@ -163,8 +167,8 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
         </Card>
         )}
 
-        {/* Cost — hidden from engineers and managers. */}
-        {!hideMoney && (
+        {/* Cost — hidden from engineers, managers, and accountants without the grant. */}
+        {!hideActualCost && (
           <Card className="lg:col-span-1 sm:col-span-2">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Actual cost</CardTitle>
@@ -247,6 +251,7 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
                 </p>
               ) : (
                 <>
+                  {!hideActualCost && (
                   <ThresholdBar
                     label="cost vs. expected"
                     threshold={formatEgpFromPiasters(data.estimated_price_piasters)}
@@ -265,6 +270,7 @@ export function ProjectMetricsCard({ projectId }: ProjectMetricsCardProps) {
                         : undefined
                     }
                   />
+                  )}
                   <p className="text-xs text-muted-foreground">
                     {formatEgpFromPiasters(data.avg_hourly_rate_piasters)} avg/hour ×{' '}
                     {formatHours(data.estimated_hours_admin)} (admin estimate)

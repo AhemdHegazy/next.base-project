@@ -36,6 +36,7 @@ import { useAreaPath } from '@/hooks/useAreaPath';
 import { useAuth } from '@/contexts/AuthContext';
 import { format, formatDistanceToNow, parseISO } from 'date-fns';
 import { formatDuration } from '@/utils/duration';
+import { segmentShortLabel } from '@/utils/timesheetSegment';
 
 /** Human label for a RACI role, tolerant of an unknown value from the API. */
 function roleLabel(role?: TaskRaciRole): string {
@@ -46,11 +47,14 @@ function roleLabel(role?: TaskRaciRole): string {
  * "Aug 3 – Aug 9" for a timesheet week. Falls back gracefully: the dates are
  * plain YYYY-MM-DD strings from the API and either end may be missing.
  */
+/**
+ * A notification names a timesheet *segment* — a week clipped to a calendar
+ * month — so it must state the real range, not just the start.
+ */
 function weekLabel(start?: string, end?: string): string | undefined {
   if (!start) return undefined;
   try {
-    const from = format(parseISO(start), 'MMM d');
-    return end ? `${from} – ${format(parseISO(end), 'MMM d')}` : from;
+    return end ? segmentShortLabel(start, end) : format(parseISO(start), 'd MMM');
   } catch {
     return end ? `${start} – ${end}` : start;
   }

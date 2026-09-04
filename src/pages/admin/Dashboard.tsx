@@ -68,6 +68,7 @@ import { getDashboardStats, type DashboardStats } from '@/services/adminGateway'
 import type { FeatureKey } from '@/types/featureFlags';
 import { ProjectStatusBadge } from '@/components/projects/ProjectStatusBadge';
 import { ProjectsOverEstimateCard } from '@/components/dashboard/ProjectsOverEstimateCard';
+import { segmentLabel } from '@/utils/timesheetSegment';
 // ---------------- config ----------------
 
 type StatCardConfig = {
@@ -740,7 +741,7 @@ function ManagerDashboard() {
                           {ts.employee?.display_name ?? '—'}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Week of {ts.week_start_date}
+                          {segmentLabel(ts.week_start_date, ts.week_end_date)}
                         </p>
                       </div>
                       <Badge variant="secondary">Submitted</Badge>

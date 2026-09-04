@@ -20,6 +20,7 @@ import {
   deleteEmployeeIdImage,
   getEmployee,
   getAllEmployeeOptions,
+  getAllEmployees,
   getEmployeeProjects,
   getEmployeeTimesheets,
   getEmployees,
@@ -90,6 +91,27 @@ export function useEmployeeOptions(
         },
       };
     },
+    staleTime: 5 * 60 * 1000,
+    enabled,
+  });
+}
+
+/**
+ * Every employee the caller is allowed to see, for filter dropdowns.
+ *
+ * Backed by `/employees` (NOT `/employees/options`) precisely because
+ * that endpoint *is* manager-scoped: a manager filtering timesheets
+ * should only be offered engineers inside their reach, never the whole
+ * firm. Pages through the roster so staff past the first page still
+ * appear.
+ *
+ * Shares its key with the Time Tracking report's filter query so the two
+ * pages fetch the roster once between them.
+ */
+export function useEmployeeFilterOptions(enabled = true) {
+  return useQuery({
+    queryKey: [...EMPLOYEES_KEY, 'filter-options', 'all'],
+    queryFn: () => getAllEmployees({ sort: 'full_name_en', direction: 'asc' }),
     staleTime: 5 * 60 * 1000,
     enabled,
   });

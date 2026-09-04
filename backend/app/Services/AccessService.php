@@ -54,6 +54,24 @@ class AccessService
     }
 
     /**
+     * Project labour actual-cost figures (Actual cost card, Actual Price
+     * tile, and cost-vs-estimate lists). Engineers and managers never
+     * see them. Admins always do. Accountants need projects.view_actual_cost.
+     */
+    public function canSeeProjectActualCost(User $user): bool
+    {
+        if ($user->isUser() || $user->isManager()) {
+            return false;
+        }
+
+        if ($user->isAccountant()) {
+            return $this->can($user, AccessPermission::ProjectsViewActualCost);
+        }
+
+        return $user->isAdmin();
+    }
+
+    /**
      * Catalog keys this user currently holds (primary admin → every
      * key their role is eligible for).
      *

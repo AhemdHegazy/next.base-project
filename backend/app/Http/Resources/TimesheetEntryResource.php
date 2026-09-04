@@ -28,8 +28,12 @@ class TimesheetEntryResource extends JsonResource
                 'project_kind' => $this->project->projectKind?->code,
             ] : null),
             'work_date' => $this->work_date?->toDateString(),
-            'hours' => (float) $this->hours,
-            'overtime_hours' => (float) $this->overtime_hours,
+            // Month-classified split when the endpoint attached one
+            // (TimesheetService::attachClassifiedHours); otherwise the
+            // plain logged total with no overtime claimed.
+            'hours' => round((float) ($this->resource->getAttribute('classified_regular_hours')
+                ?? (float) $this->hours + (float) $this->overtime_hours), 2),
+            'overtime_hours' => round((float) ($this->resource->getAttribute('classified_overtime_hours') ?? 0.0), 2),
             'is_billable' => (bool) $this->is_billable,
             'non_billable_category' => $this->non_billable_category?->value,
             'notes' => $this->notes,

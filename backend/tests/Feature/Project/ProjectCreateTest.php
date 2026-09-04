@@ -231,7 +231,7 @@ class ProjectCreateTest extends TestCase
             ->assertJsonValidationErrors('code');
     }
 
-    public function test_same_client_sector_and_version_is_rejected(): void
+    public function test_same_client_sector_version_and_year_is_rejected(): void
     {
         $client = Client::factory()->create();
 
@@ -245,13 +245,39 @@ class ProjectCreateTest extends TestCase
 
         $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
             ->postJson('/api/v1/projects', $this->validPayload([
-                'year' => '2027',
+                'year' => '2026',
                 'version' => 5,
                 'name' => 'Second name',
                 'client_id' => $client->id,
             ]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('version');
+    }
+
+    public function test_same_client_sector_and_version_in_a_different_year_is_accepted(): void
+    {
+        $client = Client::factory()->create();
+
+        Project::factory()->create([
+            'code' => '2026-COMP05-FIRST',
+            'year' => '2026',
+            'version' => 5,
+            'client_id' => $client->id,
+            'project_kind_id' => $this->kind->id,
+        ]);
+
+        // Same client, same sector, same version -- a new year makes this a
+        // legitimately new project, not a duplicate.
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'year' => '2027',
+                'version' => 5,
+                'name' => 'Second name',
+                'client_id' => $client->id,
+            ]))
+            ->assertStatus(201)
+            ->assertJsonPath('data.year', '2027')
+            ->assertJsonPath('data.version', 5);
     }
 
     public function test_soft_deleted_project_frees_client_sector_version_and_code(): void
@@ -294,7 +320,7 @@ class ProjectCreateTest extends TestCase
 
         $response = $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
             ->postJson('/api/v1/projects', $this->validPayload([
-                'year' => '2027',
+                'year' => '2026',
                 'version' => 5,
                 'name' => 'Second name',
                 'client_id' => Client::factory()->create()->id,
@@ -315,13 +341,33 @@ class ProjectCreateTest extends TestCase
 
         $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
             ->postJson('/api/v1/projects', $this->validPayload([
-                'year' => '2027',
+                'year' => '2026',
                 'version' => 5,
                 'name' => 'Second name',
                 'client_id' => null,
             ]))
             ->assertStatus(422)
             ->assertJsonValidationErrors('version');
+    }
+
+    public function test_null_client_bucket_still_allows_a_different_year(): void
+    {
+        Project::factory()->create([
+            'code' => '2026-COMP05-FIRST',
+            'year' => '2026',
+            'version' => 5,
+            'client_id' => null,
+            'project_kind_id' => $this->kind->id,
+        ]);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->postJson('/api/v1/projects', $this->validPayload([
+                'year' => '2027',
+                'version' => 5,
+                'name' => 'Second name',
+                'client_id' => null,
+            ]))
+            ->assertStatus(201);
     }
 
     public function test_database_constraint_rejects_concurrent_duplicate_combination(): void
@@ -339,12 +385,35 @@ class ProjectCreateTest extends TestCase
         $this->expectException(QueryException::class);
 
         Project::factory()->create([
+            'code' => '2026-COMP05-SECOND',
+            'year' => '2026',
+            'version' => 5,
+            'client_id' => $client->id,
+            'project_kind_id' => $this->kind->id,
+        ]);
+    }
+
+    public function test_database_constraint_allows_the_same_combination_in_another_year(): void
+    {
+        $client = Client::factory()->create();
+
+        Project::factory()->create([
+            'code' => '2026-COMP05-FIRST',
+            'year' => '2026',
+            'version' => 5,
+            'client_id' => $client->id,
+            'project_kind_id' => $this->kind->id,
+        ]);
+
+        $second = Project::factory()->create([
             'code' => '2027-COMP05-SECOND',
             'year' => '2027',
             'version' => 5,
             'client_id' => $client->id,
             'project_kind_id' => $this->kind->id,
         ]);
+
+        $this->assertDatabaseHas('projects', ['id' => $second->id, 'year' => '2027']);
     }
 
     public function test_two_digit_year_is_accepted(): void

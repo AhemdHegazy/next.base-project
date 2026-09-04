@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\TimesheetStatus;
 use App\Models\Timesheet;
 use App\Models\TimesheetEntry;
+use App\Services\TimesheetWeekSegment;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
@@ -13,8 +14,10 @@ use Illuminate\Support\Facades\DB;
 /**
  * Find and optionally merge duplicate timesheets for the same employee + week.
  *
- * Groups by employee and Sunday-normalised week_start_date so overlapping
- * non-Sunday starts (allowed by the unique index) are caught too.
+ * Groups by employee and segment start, so overlapping off-segment starts
+ * (allowed by the unique index) are caught too. Grouping by the week's Sunday
+ * instead would be wrong: a week straddling a month end is legitimately two
+ * rows, and this command would merge them.
  */
 class DedupeTimesheets extends Command
 {
@@ -87,7 +90,7 @@ class DedupeTimesheets extends Command
             ->get();
 
         return $timesheets
-            ->groupBy(fn (Timesheet $ts): string => $ts->employee_id.'|'.$this->normaliseToSunday($ts->week_start_date))
+            ->groupBy(fn (Timesheet $ts): string => $ts->employee_id.'|'.$this->normaliseToSegmentStart($ts->week_start_date))
             ->filter(fn (Collection $group): bool => $group->count() > 1)
             ->values();
     }
@@ -100,10 +103,10 @@ class DedupeTimesheets extends Command
         /** @var Timesheet $first */
         $first = $group->first();
         $employeeName = $first->employee?->full_name_en ?? $first->employee_id;
-        $weekSunday = $this->normaliseToSunday($first->week_start_date);
+        $segmentStart = $this->normaliseToSegmentStart($first->week_start_date);
 
         $this->line('');
-        $this->line("Employee: {$employeeName} — week (Sunday): {$weekSunday}");
+        $this->line("Employee: {$employeeName} — segment starting: {$segmentStart}");
 
         foreach ($group as $timesheet) {
             $entryCount = $timesheet->entries->count();
@@ -141,7 +144,41 @@ class DedupeTimesheets extends Command
             $loser->delete();
         }
 
+        // Carry the widest watermarks across the group. A loser's entries
+        // now live on the keeper, and "approved" is decided per entry by
+        // `work_date <= approved_through` — so keeping only the keeper's
+        // watermark would silently drop a loser's approved days out of
+        // payroll instead of merging them in.
+        $this->widenWatermarks($keeper, $group);
+
         $this->recomputeTotals($keeper);
+    }
+
+    /**
+     * @param  Collection<int, Timesheet>  $group
+     */
+    private function widenWatermarks(Timesheet $keeper, Collection $group): void
+    {
+        $widest = function (string $column) use ($group): ?string {
+            $dates = $group
+                ->map(fn (Timesheet $ts) => $ts->{$column}?->toDateString())
+                ->filter()
+                ->values();
+
+            return $dates->isEmpty() ? null : $dates->max();
+        };
+
+        $submittedThrough = $widest('submitted_through');
+        $approvedThrough = $widest('approved_through');
+
+        if ($submittedThrough === null && $approvedThrough === null) {
+            return;
+        }
+
+        $keeper->update([
+            'submitted_through' => $submittedThrough,
+            'approved_through' => $approvedThrough,
+        ]);
     }
 
     private function mergeEntryOntoKeeper(Timesheet $keeper, TimesheetEntry $entry): void
@@ -198,8 +235,19 @@ class DedupeTimesheets extends Command
             ->first();
     }
 
-    private function normaliseToSunday(Carbon|string $date): string
+    /**
+     * The start of the segment that owns `$date`.
+     *
+     * A timesheet row is a week clipped to a calendar month, so the straddling
+     * week of 30 Aug 2026 is legitimately TWO rows (30–31 Aug and 1–5 Sep).
+     * Normalising to the week's Sunday would collapse them into one group and
+     * this command would merge two real segments into one. Grouping by segment
+     * start still catches the case this command exists for — a legacy row saved
+     * with a Monday `week_start_date` resolves to the same segment as the
+     * Sunday row beside it.
+     */
+    private function normaliseToSegmentStart(Carbon|string $date): string
     {
-        return Carbon::parse($date)->startOfWeek(Carbon::SUNDAY)->toDateString();
+        return TimesheetWeekSegment::containing(Carbon::parse($date))->startDate();
     }
 }

@@ -120,7 +120,12 @@ class ProjectHoursBudgetService
         return DB::table('timesheet_entries as te')
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->whereIn('te.project_id', $projectIds)
-            ->where('t.status', '!=', TimesheetStatus::Rejected->value)
+            // Everything not sent back, PLUS the approved prefix of a
+            // sheet that was: those hours are approved and spent, even
+            // though the tail of the week was rejected.
+            ->where(fn ($q) => $q
+                ->where('t.status', '!=', TimesheetStatus::Rejected->value)
+                ->orWhereColumn('te.work_date', '<=', 't.approved_through'))
             ->groupBy('te.project_id')
             ->selectRaw('te.project_id as project_id, SUM(te.hours + te.overtime_hours) as total_hours')
             ->pluck('total_hours', 'project_id')

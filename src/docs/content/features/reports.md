@@ -37,7 +37,7 @@ Client / Project / Sector / Service**.
 دفعات — والقوائم بتسكرول. اختيار عميل بيضيّق قائمة المشاريع على مشاريع العميل ده بس؛ باقي
 الفلاتر مستقلة. الاختيارات بتظهر كوسوم (tags) بلون مختلف لكل نوع مع زر X للحذف. **Projects value** = مجموع قيمة العقد لكل مشروع مطابق للفلاتر (نطاق التاريخ مش بيغيّر الرقم ده). الضغط على أي مؤشر بيفتح الصفوف اللي بتكوّن الرقم ده. **Total collected** = الأكبر بين الدفعات المحصّلة والفواتير المدفوعة (من غير جمع الاتنين مع بعض). **Total remaining** = العقد ناقص التحصيل مدى الحياة. الفاتورة المدفوعة بتتحسب متحصّلة حتى لو مفيش صف دفعة. باقي المؤشرات: **WIP projects/clients**، **Total collected**، **Total remaining**،
 **Drafts**، و**Total invoicing** — بالعملة المختارة (EGP). وفيه تنبيهات **Projects exceeding margin
-cost** و**exceeding contract cost**.
+cost** و**exceeding contract cost** (للمحاسب تظهر لو اتمنح **projects.view_actual_cost**).
 
 ![تقرير الفوترة](../../screenshots/admin/report-invoicing.png)
 
@@ -45,7 +45,7 @@ cost** و**exceeding contract cost**.
 
 - **الأدمن**: التقارير بعد المنح من **Settings → Access** (تتبع الوقت والفوترة).
 - **المدير**: تقرير تتبع الوقت لمشاريعه والمهندسين المتعيّنين عليها — لو اتمنح **time_tracking_reporting.view**.
-- **المحاسب**: تقارير الفوترة من **`/accountant/reports/invoicing`** لو اتمنح **invoicing_reporting.view**.
+- **المحاسب**: تقارير الفوترة من **`/accountant/reports/invoicing`** لو اتمنح **invoicing_reporting.view**. قوائم تجاوز التكلفة تحتاج كمان **projects.view_actual_cost**.
 
 <!-- LANG:EN -->
 
@@ -77,7 +77,7 @@ The client and project filters list the full catalog — including records with 
 payments — and the lists scroll. Picking a client narrows the project list to that client’s
 projects; the other filters stay independent. Selections appear as color-coded tags with an X to remove. **Projects value** is the sum of each matching project’s contract value (the date range does not change it). Clicking a KPI opens only the rows that make up that figure. **Total collected** is the greater of collected payments and invoices marked Paid (never both added together). **Total remaining** is contract minus that lifetime collected figure — a Paid invoice counts even when no payment row exists. Other KPIs: **WIP projects/clients**, **Total collected**, **Total
 remaining**, **Drafts**, and **Total invoicing** — in the chosen currency (EGP). It also flags
-**Projects exceeding margin cost** and **exceeding contract cost**.
+**Projects exceeding margin cost** and **exceeding contract cost** (accountants see those lists only with **projects.view_actual_cost**).
 
 ![Invoicing report](../../screenshots/admin/report-invoicing.png)
 
@@ -85,4 +85,4 @@ remaining**, **Drafts**, and **Total invoicing** — in the chosen currency (EGP
 
 - **Admin**: reports after a grant on **Settings → Access** (time tracking and invoicing).
 - **Manager**: time-tracking report scoped to projects they lead, if granted **time_tracking_reporting.view**.
-- **Accountant**: invoicing reports at **`/accountant/reports/invoicing`** if granted **invoicing_reporting.view**.
+- **Accountant**: invoicing reports at **`/accountant/reports/invoicing`** if granted **invoicing_reporting.view**. Cost exceedance lists also need **projects.view_actual_cost**.

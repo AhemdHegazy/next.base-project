@@ -4,6 +4,7 @@ namespace Tests\Feature\Reporting;
 
 use App\Enums\InvoiceStatus;
 use App\Enums\TimesheetStatus;
+use App\Enums\AccessPermission;
 use App\Models\Client;
 use App\Models\Currency;
 use App\Models\Employee;
@@ -226,6 +227,8 @@ class InvoicingReportTest extends TestCase
 
     public function test_accountant_sees_only_their_assigned_projects(): void
     {
+        $this->grantAccess($this->accountant, AccessPermission::ProjectsViewActualCost);
+
         // FEAT-011 — accountant owns alpha (1,000,000) only, not beta (500,000).
         $response = $this->getReport($this->accountant, [
             'from' => '2026-04-01',
@@ -238,6 +241,19 @@ class InvoicingReportTest extends TestCase
         $this->assertEquals(1, $kpis['wip_projects_count']);
         // alpha is over margin (700k/600k) but under contract (1M); beta excluded.
         $this->assertCount(1, $response->json('data.exceeds_margin'));
+        $this->assertCount(0, $response->json('data.exceeds_contract'));
+    }
+
+    public function test_accountant_exceedance_lists_are_empty_without_actual_cost_grant(): void
+    {
+        $response = $this->getReport($this->accountant, [
+            'from' => '2026-04-01',
+            'to' => '2026-04-30',
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertEquals(1_000_000, $response->json('data.kpis.projects_value_total'));
+        $this->assertCount(0, $response->json('data.exceeds_margin'));
         $this->assertCount(0, $response->json('data.exceeds_contract'));
     }
 

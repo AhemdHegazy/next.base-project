@@ -71,6 +71,7 @@ import {
 } from '@/components/ui/table';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { useAccountantAnalytics } from '@/hooks/useAccountantAnalytics';
+import { useCanSeeProjectActualCost } from '@/hooks/usePermission';
 import { formatEgp } from '@/utils/formatting';
 import { cn } from '@/lib/utils';
 import type {
@@ -376,6 +377,7 @@ function NextPaymentAlertsCard({
 
 export default function AccountantDashboard() {
   const query = useAccountantAnalytics();
+  const canSeeActualCost = useCanSeeProjectActualCost();
   const data = query.data;
   const loading = query.isLoading;
 
@@ -707,6 +709,7 @@ export default function AccountantDashboard() {
 
         {/* Over-budget tables */}
         <section className="grid gap-4 lg:grid-cols-2">
+          {canSeeActualCost && (
           <OverBudgetCard<OverEstimatedPriceRow>
             title="Projects over estimated price"
             description="Actual cost has passed the estimated price."
@@ -717,6 +720,7 @@ export default function AccountantDashboard() {
             secondaryLabel="Estimated"
             secondaryValue={(r) => r.estimated_price_piasters}
           />
+          )}
           <Feature flag="accounting">
             <OverBudgetCard<OverContractPriceRow>
               title="Projects over contract price"

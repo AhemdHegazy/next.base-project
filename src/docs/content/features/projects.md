@@ -69,6 +69,27 @@ roles: [admin, manager, accountant, user]
 الكود بيتحدّث مع كل تغيير في الحقول دي، لكن تقدر تعدّله بإيدك في أي وقت — أول ما تكتب فيه بيقف
 التوليد التلقائي. الكود لازم يكون فريد.
 
+### قاعدة عدم التكرار: العميل + القطاع + الإصدار + السنة
+
+مينفعش يبقى عندك مشروعين شغّالين بنفس **العميل** و**القطاع** و**الإصدار** و**السنة** مع بعض. لو
+حاولت، بتظهر رسالة:
+
+> A project with this sector, version and year already exists for the selected client.
+
+المهم إن الأربع حقول لازم يتكرروا كلهم مع بعض. يعني نفس العميل يقدر عادي ياخد نفس القطاع ونفس
+الإصدار في **سنة مختلفة** — ده مشروع جديد مش تكرار:
+
+| العميل | القطاع | الإصدار | السنة | النتيجة |
+| ----- | ----- | ------ | ---- | ------ |
+| Bis | C | 05 | 2026 | المشروع الأصلي |
+| Bis | C | 05 | 2027 | ✅ مقبول — السنة مختلفة |
+| Bis | C | 06 | 2026 | ✅ مقبول — الإصدار مختلف |
+| Bis | C | 05 | 2026 | ❌ مرفوض — الأربعة زي بعض |
+
+- المشاريع اللي من غير عميل بتتعامل كأنها مجموعة واحدة، وكذلك المشاريع اللي من غير سنة.
+- المشاريع المحذوفة مش بتحجز التركيبة — تقدر تستخدمها تاني.
+- القاعدة دي غير قاعدة الكود الفريد: ممكن التركيبة تعدّي والكود يترفض لو متكرر، والعكس.
+
 > المشاريع اللي اتعملت قبل إضافة حقل الإصدار بيبقى الإصدار فيها فاضي، ولازم تختار قيمة أول مرة تعدّل
 > المشروع. أكواد المشاريع القديمة بتفضل زي ما هي ومش بتتولّد من تاني.
 
@@ -116,7 +137,7 @@ roles: [admin, manager, accountant, user]
 
 - **الأدمن**: تحكم كامل في المشاريع والعملاء والخدمات، ويحدّد مين يقدر يرفع ملفات على كل مشروع. أي أدمن يقدر يغيّر مين يشوف كل ملف.
 - **المدير**: يشوف ويتابع المشاريع اللي بيديرها، ويرفع ملفات لو الأدمن فعّل له الرفع. على الملفات اللي رفعها يقدر يضيف أو يشيل وصول الآخرين (مش نفسه). على ملفات غيره ينزّل من غير قائمة الوصول.
-- **المحاسب**: يشوف المشاريع المرتبطة بالفوترة فقط (صفحة **My projects**)، بما فيها تبويب الملفات للملفات الظاهرة له بالاسم. نفس قواعد الوصول: يتحكم في ملفات اللي رفعها فقط، ومش يشوف قائمة الوصول على ملفات غيره.
+- **المحاسب**: يشوف المشاريع المرتبطة بالفوترة فقط (صفحة **My projects**)، بما فيها تبويب الملفات للملفات الظاهرة له بالاسم. نفس قواعد الوصول: يتحكم في ملفات اللي رفعها فقط، ومش يشوف قائمة الوصول على ملفات غيره. **التكلفة الفعلية** و**Actual Price** (وقوائم/تنبيهات تجاوز التكلفة) صلاحية منفصلة **projects.view_actual_cost** من Settings → Access — من غيرها العقد والتحصيل والسعر المتوقع يفضلوا ظاهرين.
 - **المهندس**: يشوف المشاريع المخصصة له (عرض). ملفات المشروع المقيّدة مش بتظهر للمهندس.
 
 <!-- LANG:EN -->
@@ -185,6 +206,28 @@ The code is generated automatically as **Year-SectorVersion-Name**:
 The code refreshes as you change any of those fields, but you can always override it by hand —
 typing in the code field stops the auto‑generation. Codes must be unique.
 
+### Duplicate rule: client + sector + version + year
+
+Two live projects may not share the same **client**, **sector**, **version** and **year** all at
+once. Trying to save one shows:
+
+> A project with this sector, version and year already exists for the selected client.
+
+All four have to match for it to count as a duplicate. The same client can happily re-run the same
+sector and version in a **different year** — that is a new project, not a duplicate:
+
+| Client | Sector | Version | Year | Result |
+| ------ | ------ | ------- | ---- | ------ |
+| Bis | C | 05 | 2026 | The original project |
+| Bis | C | 05 | 2027 | ✅ Accepted — different year |
+| Bis | C | 06 | 2026 | ✅ Accepted — different version |
+| Bis | C | 05 | 2026 | ❌ Rejected — all four match |
+
+- Projects with no client are treated as one bucket, and so are projects with no year.
+- Deleted projects do not reserve a combination — it becomes free again.
+- This is separate from the unique-code rule: a combination can pass while the code is rejected as a
+  duplicate, and the other way round.
+
 > Projects created before the version field existed have a blank version, and you must pick one the
 > first time you edit them. Their existing codes are left untouched and are never regenerated.
 
@@ -232,5 +275,5 @@ Projects link to clients from the **Clients** page (name, type: Owner/Contractor
 
 - **Admin**: full control of projects, clients, and services, including who may upload files on each project. Any admin can change who sees each file.
 - **Manager**: views and tracks the projects they manage, and can upload files when the admin granted them upload access. On files they uploaded they can add or remove others (not themselves). On files they did not upload they can download but do not see the access list.
-- **Accountant**: sees only projects linked to invoicing (the **My projects** page), including a Files tab for files named as visible to them. Same access rules: they control viewers only on files they uploaded, and never see the access list on someone else's file.
+- **Accountant**: sees only projects linked to invoicing (the **My projects** page), including a Files tab for files named as visible to them. Same access rules: they control viewers only on files they uploaded, and never see the access list on someone else's file. **Actual cost** and **Actual Price** (and cost-vs-estimate lists/alerts) are a separate **projects.view_actual_cost** grant on Settings → Access — without it they still see contract, collected, and expected price.
 - **Engineer**: sees projects assigned to them (view). Restricted project files are not shown to engineers.

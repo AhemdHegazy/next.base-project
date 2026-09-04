@@ -7,6 +7,7 @@ use App\Http\Resources\ProjectFinanceSummaryResource;
 use App\Models\Project;
 use App\Services\ProjectFinanceSummaryService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * Single-action controller that returns the finance summary for a project.
@@ -21,11 +22,11 @@ class ProjectFinanceController extends Controller
     ) {
     }
 
-    public function summary(Project $project): JsonResponse
+    public function summary(Request $request, Project $project): JsonResponse
     {
         $this->authorize('view', $project);
 
-        $summary = $this->finance->summarize($project);
+        $summary = $this->finance->summarize($project, $request->user());
 
         return $this->success(
             data: new ProjectFinanceSummaryResource($summary),

@@ -11,6 +11,16 @@ function sheet(overrides: Partial<Timesheet> = {}): Timesheet {
     month: 8,
     year: 2026,
     status: 'submitted',
+    // Whole week pending review — the shape a plain (non-partial) submit
+    // produces, so these defaults keep the existing cases meaning what they
+    // meant before partial submit existed.
+    submitted_through: '2026-08-08',
+    approved_through: null,
+    open_from: '2026-08-09',
+    has_open_days: false,
+    is_partially_approved: false,
+    is_fully_approved: false,
+    pending_hours: 42,
     total_hours: 40,
     total_overtime: 2,
     submitted_at: null,

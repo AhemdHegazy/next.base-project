@@ -105,7 +105,12 @@ A `project_employee` pivot tracks who is assigned to a project: `(project_id, em
   - Single transaction.
   - Validates: cannot edit if status is `submitted` or `approved`; each row's `work_date` is inside the week; no day across all rows exceeds 24 hours; project must be active and assigned to employee (or non-billable category set instead).
   - Upserts entries by `(project_id|category, work_date)`.
-  - Recomputes `total_hours` and `total_overtime` and saves the parent.
+  - Stores each row's logged total on `hours`; `overtime_hours` is always 0.
+    Regular vs overtime is not a property of a stored row — it depends on how
+    much of the employee's calendar-month commitment is already filled — so it
+    is classified at read time by
+    `MonthlyCompensationService::classifyTimesheetHours()`.
+  - Recomputes `total_hours` (the week's logged total) and saves the parent.
 - `submit(Timesheet $timesheet): Timesheet` — requires at least one entry; sets `status=submitted`, `submitted_at=now`; fires `TimesheetSubmitted` event.
 - `approve(Timesheet $timesheet, User $approver): Timesheet` — sets `status=approved`, `approved_by`, `approved_at`; fires `TimesheetApproved`.
 - `reject(Timesheet $timesheet, User $approver, string $reason): Timesheet` — fires `TimesheetRejected`.

@@ -14,7 +14,7 @@
  */
 
 import { laravelGet, laravelPut } from '@/integrations/laravel/client';
-import type { UpdateWorkRulesPayload, WorkRules } from '@/types/workRules';
+import type { UpdateWorkRulesPayload, WorkingMonth, WorkRules } from '@/types/workRules';
 
 /**
  * Fetch the current work rules row. Available to every authenticated user.
@@ -32,4 +32,15 @@ export async function getWorkRules(): Promise<WorkRules> {
  */
 export async function updateWorkRules(payload: UpdateWorkRulesPayload): Promise<WorkRules> {
   return await laravelPut<WorkRules>('/admin/work-rules', payload);
+}
+
+/**
+ * Every calendar month of `year` as a payroll period.
+ *
+ * Always twelve rows, so it deliberately does not paginate.
+ *
+ * GET /api/v1/work-rules/months?year=YYYY
+ */
+export async function getWorkingMonths(year: number): Promise<WorkingMonth[]> {
+  return await laravelGet<WorkingMonth[]>('/work-rules/months', { year });
 }

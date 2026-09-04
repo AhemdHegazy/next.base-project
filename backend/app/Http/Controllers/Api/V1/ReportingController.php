@@ -7,6 +7,7 @@ use App\Http\Requests\Reporting\InvoicingReportDetailsRequest;
 use App\Http\Requests\Reporting\InvoicingReportRequest;
 use App\Http\Requests\Reporting\TimeTrackingReportRequest;
 use App\Models\Project;
+use App\Services\AccessService;
 use App\Services\AccountantScopeService;
 use App\Services\ManagerScopeService;
 use App\Services\ReportingService;
@@ -30,6 +31,7 @@ class ReportingController extends Controller
         private readonly ReportingService $reporting,
         private readonly ManagerScopeService $managerScope,
         private readonly AccountantScopeService $accountantScope,
+        private readonly AccessService $access,
     ) {
     }
 
@@ -111,6 +113,12 @@ class ReportingController extends Controller
                 'currency_id' => $validated['currency_id'] ?? null,
             ],
         );
+
+        $user = $request->user();
+        if ($user && ! $this->access->canSeeProjectActualCost($user)) {
+            $report['exceeds_margin'] = [];
+            $report['exceeds_contract'] = [];
+        }
 
         return $this->success(data: $report);
     }

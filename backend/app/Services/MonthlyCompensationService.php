@@ -21,6 +21,10 @@ use Illuminate\Support\Facades\DB;
  */
 class MonthlyCompensationService
 {
+    /**
+     * Statuses that burn the monthly commitment in the Time Tracking
+     * preview. Payroll stays approved-only; a rejected week never counts.
+     */
     public function __construct(
         private readonly WorkRuleService $workRules,
         private readonly WorkingMonthCalculator $monthCalculator,
@@ -312,6 +316,169 @@ class MonthlyCompensationService
     }
 
     /**
+     * Month-classified regular/overtime split for a set of timesheets.
+     *
+     * Time Tracking shows the rule payroll actually pays on: an employee's
+     * hours stay regular until that calendar month's commitment (working
+     * days x hours-per-day, less approved paid leave) is filled, and only
+     * hours beyond it are overtime. A week that straddles two months is
+     * classified against each month separately, so filling August never
+     * pushes September hours into overtime.
+     *
+     * Unlike payroll this preview burns the commitment with every
+     * non-rejected sheet (draft + submitted + approved) so the split is
+     * visible while the week is still being typed. Payroll re-runs the
+     * same classification over approved hours only.
+     *
+     * @param  list<string>  $timesheetIds
+     * @param  list<string>|null  $projectIds  Also return the split scoped to these projects.
+     * @return array<string, array{
+     *     regular_hours: float,
+     *     overtime_hours: float,
+     *     filtered_regular_hours: float,
+     *     filtered_overtime_hours: float,
+     *     entries: array<string, array{regular_hours: float, overtime_hours: float}>,
+     *     months: list<array{month: string, adjusted_base_hours: float|null, prior_hours: float}>
+     * }>
+     */
+    public function classifyTimesheetHours(array $timesheetIds, ?array $projectIds = null): array
+    {
+        if ($timesheetIds === []) {
+            return [];
+        }
+
+        $wanted = array_flip($timesheetIds);
+        $projectFilter = is_array($projectIds) ? array_flip($projectIds) : null;
+
+        $sheets = DB::table('timesheets')
+            ->whereIn('id', $timesheetIds)
+            ->select(['id', 'employee_id', 'week_start_date', 'week_end_date'])
+            ->get();
+
+        // employee id => 'Y-m' => [year, month]. A Sunday-Saturday week can
+        // touch two months, so both are classified for that employee.
+        $monthsByEmployee = [];
+        // employee id => 'Y-m' => list of [timesheet id, week start] in that month.
+        $sheetsByEmployeeMonth = [];
+        $weekStarts = [];
+
+        foreach ($sheets as $sheet) {
+            $weekStart = Carbon::parse($sheet->week_start_date)->startOfDay();
+            $weekEnd = Carbon::parse($sheet->week_end_date)->startOfDay();
+            $weekStarts[$sheet->id] = $weekStart->toDateString();
+            $cursor = $weekStart->copy()->startOfMonth();
+
+            while ($cursor->lte($weekEnd)) {
+                $key = sprintf('%04d-%02d', $cursor->year, $cursor->month);
+                $monthsByEmployee[$sheet->employee_id][$key] = [(int) $cursor->year, (int) $cursor->month];
+                $sheetsByEmployeeMonth[$sheet->employee_id][$key][] = $sheet->id;
+                $cursor = $cursor->copy()->addMonthNoOverflow()->startOfMonth();
+            }
+        }
+
+        $rule = $this->workRules->current();
+        $out = [];
+
+        foreach ($monthsByEmployee as $employeeId => $months) {
+            $employee = Employee::with('employeeType')->find($employeeId);
+            if (! $employee) {
+                continue;
+            }
+
+            $scheme = $this->resolvePayScheme($employee);
+            $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
+
+            foreach ($months as [$year, $month]) {
+                $monthStart = $this->monthCalculator->monthStart($year, $month);
+                $monthEnd = $this->monthCalculator->monthEnd($year, $month);
+                $monthHours = $this->monthBaseHours($scheme, $year, $month);
+                $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
+                $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+
+                $entries = $this->fetchEntries($employee->id, $monthStart, $monthEnd, 'preview');
+                $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+                $monthKey = sprintf('%04d-%02d', $year, $month);
+
+                // How much of this month's commitment each requested week
+                // inherits already spent. The grid needs it to burn the
+                // same threshold locally while hours are still being typed.
+                foreach ($sheetsByEmployeeMonth[$employeeId][$monthKey] ?? [] as $sheetId) {
+                    $weekStart = $weekStarts[$sheetId] ?? null;
+                    if ($weekStart === null) {
+                        continue;
+                    }
+
+                    $prior = 0.0;
+                    foreach ($classified['entry_splits'] as $split) {
+                        if ((string) $split['work_date'] < $weekStart) {
+                            $prior += $split['total_hours'];
+                        }
+                    }
+
+                    $out[$sheetId] ??= $this->emptyClassifiedTotals();
+                    $out[$sheetId]['months'][] = [
+                        'month' => $monthKey,
+                        // Freelance has no commitment and never earns OT,
+                        // so it reports no threshold rather than a zero one.
+                        'adjusted_base_hours' => $scheme === PayScheme::Freelance
+                            ? null
+                            : round($adjustedBase, 2),
+                        'prior_hours' => round($prior, 2),
+                    ];
+                }
+
+                foreach ($classified['entry_splits'] as $split) {
+                    $timesheetId = $split['timesheet_id'];
+                    if ($timesheetId === null || ! isset($wanted[$timesheetId])) {
+                        continue;
+                    }
+
+                    $out[$timesheetId] ??= $this->emptyClassifiedTotals();
+
+                    $out[$timesheetId]['regular_hours'] += $split['regular_hours'];
+                    $out[$timesheetId]['overtime_hours'] += $split['overtime_hours'];
+                    $out[$timesheetId]['entries'][$split['entry_id']] = [
+                        'regular_hours' => $split['regular_hours'],
+                        'overtime_hours' => $split['overtime_hours'],
+                    ];
+
+                    if ($projectFilter !== null
+                        && $split['project_id'] !== null
+                        && isset($projectFilter[$split['project_id']])
+                    ) {
+                        $out[$timesheetId]['filtered_regular_hours'] += $split['regular_hours'];
+                        $out[$timesheetId]['filtered_overtime_hours'] += $split['overtime_hours'];
+                    }
+                }
+            }
+        }
+
+        foreach ($out as $id => $totals) {
+            $out[$id]['regular_hours'] = round($totals['regular_hours'], 2);
+            $out[$id]['overtime_hours'] = round($totals['overtime_hours'], 2);
+            $out[$id]['filtered_regular_hours'] = round($totals['filtered_regular_hours'], 2);
+            $out[$id]['filtered_overtime_hours'] = round($totals['filtered_overtime_hours'], 2);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array{regular_hours: float, overtime_hours: float, filtered_regular_hours: float, filtered_overtime_hours: float, entries: array<string, mixed>, months: list<array<string, mixed>>}
+     */
+    private function emptyClassifiedTotals(): array
+    {
+        return [
+            'regular_hours' => 0.0,
+            'overtime_hours' => 0.0,
+            'filtered_regular_hours' => 0.0,
+            'filtered_overtime_hours' => 0.0,
+            'entries' => [],
+            'months' => [],
+        ];
+    }
+
+    /**
      * Classified hours and pay for approved entries on one project (optional date window).
      *
      * @return array{
@@ -329,7 +496,7 @@ class MonthlyCompensationService
         $boundsQuery = DB::table('timesheet_entries as te')
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->where('te.project_id', $projectId)
-            ->where('t.status', 'approved');
+            ->whereColumn('te.work_date', '<=', 't.approved_through');
 
         if ($from) {
             $boundsQuery->where('te.work_date', '>=', $from->toDateString());
@@ -382,7 +549,7 @@ class MonthlyCompensationService
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->where('te.project_id', $projectId)
             ->where('t.employee_id', $employee->id)
-            ->where('t.status', 'approved');
+            ->whereColumn('te.work_date', '<=', 't.approved_through');
 
         if ($from) {
             $boundsQuery->where('te.work_date', '>=', $from->toDateString());
@@ -584,17 +751,44 @@ class MonthlyCompensationService
      */
     private function fetchApprovedEntries(string $employeeId, Carbon $start, Carbon $end): Collection
     {
+        return $this->fetchEntries($employeeId, $start, $end, 'approved');
+    }
+
+    /**
+     * Entries an employee logged in a window, ordered so the monthly
+     * commitment burns oldest-first.
+     *
+     * Since partial submit, "approved" is a property of the DAY, not the
+     * sheet: a week can be approved through 31 Aug with its September tail
+     * still in draft. So the filter is the watermark, not `t.status`.
+     *
+     * @param  'approved'|'preview'  $mode  'approved' counts only days that
+     *         have actually been approved. 'preview' also counts days still
+     *         being worked on — but a rejected sheet's approved prefix is
+     *         real, already-approved time, so it stays in even though the
+     *         sheet as a whole was sent back.
+     * @return Collection<int, object>
+     */
+    private function fetchEntries(string $employeeId, Carbon $start, Carbon $end, string $mode): Collection
+    {
         return DB::table('timesheet_entries as te')
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->leftJoin('projects as p', 'p.id', '=', 'te.project_id')
             ->leftJoin('clients as c', 'c.id', '=', 'p.client_id')
             ->where('t.employee_id', $employeeId)
-            ->where('t.status', 'approved')
+            ->when(
+                $mode === 'preview',
+                fn ($q) => $q->where(fn ($w) => $w
+                    ->where('t.status', '!=', 'rejected')
+                    ->orWhereColumn('te.work_date', '<=', 't.approved_through')),
+                fn ($q) => $q->whereColumn('te.work_date', '<=', 't.approved_through'),
+            )
             ->whereBetween('te.work_date', [$start->toDateString(), $end->toDateString()])
             ->orderBy('te.work_date')
             ->orderBy('te.id')
             ->select([
                 'te.id',
+                'te.timesheet_id',
                 'te.work_date',
                 'te.project_id',
                 'te.hours',
@@ -638,6 +832,7 @@ class MonthlyCompensationService
 
             $splits[] = [
                 'entry_id' => $entry->id,
+                'timesheet_id' => $entry->timesheet_id ?? null,
                 'work_date' => $entry->work_date,
                 'project_id' => $entry->project_id,
                 'project_name' => $entry->project_name,
@@ -958,7 +1153,7 @@ class MonthlyCompensationService
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->leftJoin('projects as p', 'p.id', '=', 'te.project_id')
             ->whereBetween('te.work_date', [$start->toDateString(), $end->toDateString()])
-            ->where('t.status', 'approved')
+            ->whereColumn('te.work_date', '<=', 't.approved_through')
             ->distinct()
             ->select('t.employee_id');
 

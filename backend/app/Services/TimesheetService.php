@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\TimesheetStatus;
+use App\Exceptions\LockedTimesheetDateException;
 use App\Models\NonBillableCategory as NonBillableCategoryModel;
 use App\Models\Employee;
 use App\Models\Project;
@@ -15,6 +16,7 @@ use App\Models\WorkRule;
 use App\Notifications\ProjectHoursExceededNotification;
 use App\Notifications\TimesheetApprovedNotification;
 use App\Notifications\TimesheetRejectedNotification;
+use App\Notifications\TimesheetReopenedNotification;
 use App\Notifications\TimesheetSubmittedNotification;
 use Carbon\Carbon;
 use DomainException;
@@ -42,19 +44,22 @@ class TimesheetService
         private readonly ManagerScopeService $managerScope,
         private readonly MonthlyCompensationService $compensation,
         private readonly WorkingMonthCalculator $monthCalculator,
-        private readonly TimesheetDailyOvertime $dailyOvertime,
     ) {
     }
 
     /**
-     * Get the timesheet for the given employee + week, creating one
-     * if it doesn't exist yet. Idempotent.
+     * Get the timesheet segment that owns the given day, creating one if it
+     * doesn't exist yet. Idempotent.
+     *
+     * `$date` is the day the engineer wants to log, NOT a week start — a
+     * timesheet row is a week clipped to a calendar month, so 3 Sep resolves
+     * to the 1–5 Sep segment rather than snapping back to the 30 Aug Sunday.
+     * See {@see TimesheetWeekSegment}.
      */
-    public function createOrGetForWeek(Employee $employee, Carbon $weekStart): Timesheet
+    public function createOrGetForWeek(Employee $employee, Carbon $date): Timesheet
     {
-        $weekStart = $this->normaliseToSunday($weekStart);
-        $weekEnd = $weekStart->copy()->addDays(6);
-        $weekStartDate = $weekStart->toDateString();
+        $segment = TimesheetWeekSegment::containing($date);
+        $weekStartDate = $segment->startDate();
 
         try {
             return Timesheet::firstOrCreate(
@@ -63,9 +68,9 @@ class TimesheetService
                     'week_start_date' => $weekStartDate,
                 ],
                 [
-                    'week_end_date' => $weekEnd->toDateString(),
-                    'month' => (int) $weekStart->format('n'),
-                    'year' => (int) $weekStart->format('Y'),
+                    'week_end_date' => $segment->endDate(),
+                    'month' => $segment->month(),
+                    'year' => $segment->year(),
                     'status' => TimesheetStatus::Draft->value,
                     'total_hours' => 0,
                     'total_overtime' => 0,
@@ -94,12 +99,12 @@ class TimesheetService
      * `total_hours` / `total_overtime` are recomputed.
      *
      * The incoming `hours` is the TOTAL hours worked that day on that
-     * row. The server splits it into regular + overtime based on the
-     * current `work_rules` row (see TimesheetDailyOvertime):
-     *   - weekend day → all hours overtime
-     *   - other days → first `standard_hours_per_day` across every row
-     *     that day are regular; the rest are overtime (FIFO by row order)
-     * Any inbound `overtime_hours` is silently ignored.
+     * row and is stored as-is. Regular vs overtime is NOT a property of
+     * a stored row — it depends on how much of the employee's calendar
+     * month commitment is already filled — so it is classified at read
+     * time by MonthlyCompensationService::classifyTimesheetHours() and
+     * `overtime_hours` is persisted as 0. Any inbound `overtime_hours`
+     * is silently ignored.
      *
      * @param  array<int, array{
      *     project_id?: ?string,
@@ -115,9 +120,10 @@ class TimesheetService
      */
     public function bulkSaveEntries(Timesheet $timesheet, array $rows, ?User $actor = null): Timesheet
     {
-        if (! $timesheet->isEditable()) {
+        if (! $timesheet->hasOpenDays()) {
             throw new DomainException(
-                "Timesheet is {$timesheet->status?->value} and cannot be edited.",
+                "Timesheet is locked through {$timesheet->submitted_through?->toDateString()} — "
+                . 'the whole week is under review or approved.',
             );
         }
 
@@ -129,8 +135,6 @@ class TimesheetService
 
         $this->validateRows($timesheet, $rows, $allocationsEnabled ? $actor : null);
 
-        $rule = $this->workRules->current();
-
         // Budget-breach detection only runs when the projects module is
         // on. With it off the grid still saves exactly as before — no
         // warnings, no notifications (CLAUDE.md cross-module rule).
@@ -140,7 +144,7 @@ class TimesheetService
         $warnings = [];
         $pendingNotifications = [];
 
-        $saved = DB::transaction(function () use ($timesheet, $rows, $rule, $allocationsEnabled, $actor, $budgetEnabled, &$warnings, &$pendingNotifications): Timesheet {
+        $saved = DB::transaction(function () use ($timesheet, $rows, $allocationsEnabled, $actor, $budgetEnabled, &$warnings, &$pendingNotifications): Timesheet {
             // Capture the projects that had entries BEFORE the wipe, so a
             // save that removes or shrinks a project's hours can clear a
             // stale breach marker too — not just the projects in the new
@@ -149,11 +153,15 @@ class TimesheetService
                 ? $timesheet->entries()->whereNotNull('project_id')->pluck('project_id')->all()
                 : [];
 
-            // Wipe-and-replace is the simplest correct strategy. The
-            // grid only has ~30 rows, so the overhead is trivial and
-            // it sidesteps the entry-id-tracking the diff approach
-            // would require.
-            $timesheet->entries()->delete();
+            // Wipe-and-replace, but only across the OPEN range. The grid
+            // has ~30 rows so the overhead is trivial and it sidesteps the
+            // entry-id tracking a diff would need — yet everything on or
+            // before `submitted_through` is under review or already paid,
+            // so it must survive untouched. validateRows has already
+            // refused any incoming row that targets a locked day, so the
+            // delete and the insert below cover exactly the same dates.
+            $openFrom = $timesheet->openFrom()->toDateString();
+            $timesheet->entries()->where('work_date', '>=', $openFrom)->delete();
 
             $persistable = [];
             foreach ($rows as $row) {
@@ -164,18 +172,8 @@ class TimesheetService
                 $persistable[] = $row;
             }
 
-            $splits = $this->dailyOvertime->splitRows(
-                $persistable,
-                (float) $rule->standard_hours_per_day,
-                $this->dailyOvertime->weekendDays($rule),
-            );
-
-            $totalHours = 0.0;
-            $totalOvertime = 0.0;
-
-            foreach ($persistable as $index => $row) {
-                $regular = $splits[$index]['hours'];
-                $overtime = $splits[$index]['overtime_hours'];
+            foreach ($persistable as $row) {
+                $logged = round((float) ($row['hours'] ?? 0), 2);
 
                 $projectId = $row['project_id'] ?? null;
                 $category = $row['non_billable_category'] ?? null;
@@ -185,8 +183,8 @@ class TimesheetService
                     'timesheet_id' => $timesheet->id,
                     'project_id' => $projectId,
                     'work_date' => $row['work_date'],
-                    'hours' => $regular,
-                    'overtime_hours' => $overtime,
+                    'hours' => $logged,
+                    'overtime_hours' => 0,
                     'is_billable' => $isBillable,
                     'non_billable_category' => $category,
                     'notes' => $row['notes'] ?? null,
@@ -206,13 +204,21 @@ class TimesheetService
                     }
                 }
 
-                $totalHours += $regular;
-                $totalOvertime += $overtime;
             }
 
+            // Summed from the DB rather than the rows we just inserted:
+            // with a partial save those rows are only the open range, and
+            // the locked entries that survived the delete are just as much
+            // part of the week's total.
+            //
+            // `total_overtime` is a read-time classification, not a stored
+            // fact — see classifyTimesheetHours(). The column keeps the
+            // zero so nothing reads a stale daily split out of the DB.
+            $storedHours = (float) $timesheet->entries()->sum('hours');
+
             $timesheet->update([
-                'total_hours' => round($totalHours, 2),
-                'total_overtime' => round($totalOvertime, 2),
+                'total_hours' => round($storedHours, 2),
+                'total_overtime' => 0,
             ]);
 
             // Re-evaluate hours-budget breaches for every project this
@@ -255,50 +261,106 @@ class TimesheetService
     }
 
     /**
-     * Re-apply the daily/weekend split to stored entries (hours + overtime
-     * combined as the cell total). Used to backfill sheets saved under the
-     * old "store everything as regular" model without a re-save.
+     * Fold any stored overtime split back into `hours` so a row holds the
+     * plain logged total again. Sheets written under the old daily/weekend
+     * split model carry a split that no longer means anything — regular vs
+     * overtime is classified at read time against the monthly commitment
+     * (MonthlyCompensationService::classifyTimesheetHours).
      */
-    public function recomputeStoredSplit(Timesheet $timesheet): Timesheet
+    public function collapseStoredSplit(Timesheet $timesheet): Timesheet
     {
-        $rule = $this->workRules->current();
         $entries = $timesheet->entries()
             ->orderBy('work_date')
             ->orderBy('id')
             ->get();
 
-        $rows = $entries->map(fn (TimesheetEntry $entry): array => [
-            'work_date' => $entry->work_date->toDateString(),
-            'hours' => (float) $entry->hours,
-            'overtime_hours' => (float) $entry->overtime_hours,
-        ])->all();
-
-        $splits = $this->dailyOvertime->splitRows(
-            $rows,
-            (float) $rule->standard_hours_per_day,
-            $this->dailyOvertime->weekendDays($rule),
-        );
-
         $totalHours = 0.0;
-        $totalOvertime = 0.0;
 
-        foreach ($entries as $index => $entry) {
-            $regular = $splits[$index]['hours'];
-            $overtime = $splits[$index]['overtime_hours'];
-            $entry->update([
-                'hours' => $regular,
-                'overtime_hours' => $overtime,
-            ]);
-            $totalHours += $regular;
-            $totalOvertime += $overtime;
+        foreach ($entries as $entry) {
+            $logged = round((float) $entry->hours + (float) $entry->overtime_hours, 2);
+
+            if ((float) $entry->hours !== $logged || (float) $entry->overtime_hours !== 0.0) {
+                $entry->update([
+                    'hours' => $logged,
+                    'overtime_hours' => 0,
+                ]);
+            }
+
+            $totalHours += $logged;
         }
 
         $timesheet->update([
             'total_hours' => round($totalHours, 2),
-            'total_overtime' => round($totalOvertime, 2),
+            'total_overtime' => 0,
         ]);
 
         return $timesheet->fresh(['entries']);
+    }
+
+    /**
+     * Stamp the month-classified regular/overtime split onto timesheets
+     * (and their loaded entries) so the resources can emit it.
+     *
+     * Regular vs overtime is not stored — it depends on how much of the
+     * employee's calendar-month commitment is already filled — so every
+     * endpoint that returns a TimesheetResource runs this first.
+     *
+     * @param  iterable<Timesheet>|Timesheet  $timesheets
+     * @param  list<string>|null  $projectIds  Scope for `filtered_*` hours.
+     */
+    public function attachClassifiedHours(iterable|Timesheet $timesheets, ?array $projectIds = null): void
+    {
+        $sheets = $timesheets instanceof Timesheet ? [$timesheets] : $timesheets;
+        $sheets = $sheets instanceof Collection ? $sheets->all() : (is_array($sheets) ? $sheets : iterator_to_array($sheets));
+
+        if ($sheets === []) {
+            return;
+        }
+
+        $ids = array_values(array_filter(array_map(
+            fn (Timesheet $sheet): ?string => $sheet->id,
+            $sheets,
+        )));
+
+        $classified = $this->compensation->classifyTimesheetHours($ids, $projectIds);
+
+        foreach ($sheets as $sheet) {
+            $split = $classified[$sheet->id] ?? [
+                'regular_hours' => round((float) $sheet->total_hours + (float) $sheet->total_overtime, 2),
+                'overtime_hours' => 0.0,
+                'filtered_regular_hours' => 0.0,
+                'filtered_overtime_hours' => 0.0,
+                'entries' => [],
+                'months' => [],
+            ];
+
+            $sheet->setAttribute('classified_regular_hours', $split['regular_hours']);
+            $sheet->setAttribute('classified_overtime_hours', $split['overtime_hours']);
+            $sheet->setAttribute('classified_months', $split['months']);
+
+            if ($projectIds !== null) {
+                $sheet->setAttribute('classified_filtered_regular_hours', $split['filtered_regular_hours']);
+                $sheet->setAttribute('classified_filtered_overtime_hours', $split['filtered_overtime_hours']);
+            }
+
+            if (! $sheet->relationLoaded('entries')) {
+                continue;
+            }
+
+            foreach ($sheet->entries as $entry) {
+                $entrySplit = $split['entries'][$entry->id] ?? null;
+                $logged = round((float) $entry->hours + (float) $entry->overtime_hours, 2);
+
+                $entry->setAttribute(
+                    'classified_regular_hours',
+                    $entrySplit['regular_hours'] ?? $logged,
+                );
+                $entry->setAttribute(
+                    'classified_overtime_hours',
+                    $entrySplit['overtime_hours'] ?? 0.0,
+                );
+            }
+        }
     }
 
     /**
@@ -418,33 +480,114 @@ class TimesheetService
     }
 
     /**
-     * Engineer marks the timesheet ready for review.
+     * Engineer marks part (or all) of the week ready for review.
+     *
+     * `$through` is the cut-off: days up to and including it lock, days
+     * after it stay editable. Null means the whole week, which is what the
+     * endpoint did before partial submit existed — the parameter is
+     * additive so an older client keeps working unchanged.
+     *
+     * Deliberately NOT allowed while a submission is already pending. The
+     * engineer can keep logging the open tail; letting the range grow under
+     * a reviewer who has the sheet open is a review-integrity problem, and
+     * the pain this feature fixes (being unable to LOG the rest of the week)
+     * is already gone.
      */
-    public function submit(Timesheet $timesheet, ?User $actor = null): Timesheet
+    public function submit(Timesheet $timesheet, ?Carbon $through = null, ?User $actor = null): Timesheet
     {
-        if ($timesheet->status !== TimesheetStatus::Draft && $timesheet->status !== TimesheetStatus::Rejected) {
-            throw new DomainException("Timesheet is already {$timesheet->status?->value}.");
-        }
+        $submitted = DB::transaction(function () use ($timesheet, $through): Timesheet {
+            // Re-read under a row lock: a double-clicked Submit must not
+            // walk the watermark forward twice.
+            $sheet = Timesheet::whereKey($timesheet->id)->lockForUpdate()->firstOrFail();
 
-        if ($timesheet->entries()->count() === 0) {
-            throw new DomainException('Cannot submit an empty timesheet — add at least one entry first.');
-        }
+            // Gate on the WATERMARKS, not on the status.
+            //
+            // After a partial approval the sheet is `approved` while the tail
+            // is still the engineer's to finish — submitting that tail is the
+            // whole point of the feature, so status alone cannot decide. Only
+            // two states block a new submission:
+            //
+            //   - one is already awaiting review (extending a range a
+            //     reviewer has open would move the goalposts under them), and
+            //   - there is nothing left open to submit.
+            if ($sheet->status === TimesheetStatus::Submitted) {
+                throw new DomainException(
+                    'This timesheet is already awaiting review'
+                    . ($sheet->submitted_through ? " through {$sheet->submitted_through->toDateString()}" : '')
+                    . '. You can keep logging the days after it and submit them once your manager decides.',
+                );
+            }
 
-        $timesheet->update([
-            'status' => TimesheetStatus::Submitted->value,
-            'submitted_at' => now(),
-            'rejection_reason' => null,
-        ]);
+            if (! $sheet->hasOpenDays()) {
+                throw new DomainException(
+                    'The whole week is already submitted or approved — there is nothing left to submit.',
+                );
+            }
 
-        Log::info('TimesheetSubmitted', ['timesheet_id' => $timesheet->id]);
+            $weekEnd = $sheet->week_end_date->copy()->startOfDay();
+            $cutoff = ($through ? $through->copy() : $weekEnd->copy())->startOfDay();
+            $openFrom = $sheet->openFrom();
 
-        $this->notifyReviewersOfSubmission($timesheet, $actor);
+            if ($cutoff->lt($openFrom)) {
+                throw new DomainException(
+                    "Nothing to submit — {$openFrom->toDateString()} onward is the open range, "
+                    . "and {$cutoff->toDateString()} is already submitted or approved.",
+                );
+            }
 
-        return $timesheet->fresh();
+            if ($cutoff->gt($weekEnd)) {
+                throw new DomainException(
+                    "Cannot submit past {$weekEnd->toDateString()} — a timesheet only covers its own week.",
+                );
+            }
+
+            if ($sheet->entries()->count() === 0) {
+                throw new DomainException('Cannot submit an empty timesheet — add at least one entry first.');
+            }
+
+            // Hours are required in the range being submitted, EXCEPT when
+            // the cut-off is the end of the week. Without that exemption a
+            // week whose tail is genuinely empty could never reach
+            // `approved_through = week_end_date`, so nothing downstream
+            // could ever call the week closed.
+            $hasHoursInRange = $sheet->entries()
+                ->whereBetween('work_date', [$openFrom->toDateString(), $cutoff->toDateString()])
+                ->exists();
+
+            if (! $hasHoursInRange && ! $cutoff->isSameDay($weekEnd)) {
+                throw new DomainException(
+                    "No hours logged between {$openFrom->toDateString()} and {$cutoff->toDateString()} — "
+                    . 'pick a later cut-off or log some hours first.',
+                );
+            }
+
+            $sheet->update([
+                'status' => TimesheetStatus::Submitted->value,
+                'submitted_through' => $cutoff->toDateString(),
+                'submitted_at' => now(),
+                'rejection_reason' => null,
+            ]);
+
+            Log::info('TimesheetSubmitted', [
+                'timesheet_id' => $sheet->id,
+                'through' => $cutoff->toDateString(),
+            ]);
+
+            return $sheet;
+        });
+
+        // notifyReviewersOfSubmission defers its send via DB::afterCommit,
+        // so it is safe either side of the transaction boundary.
+        $this->notifyReviewersOfSubmission($submitted, $actor);
+
+        return $submitted->fresh();
     }
 
     /**
-     * Manager / admin approves a submitted timesheet. Locks editing.
+     * Manager / admin approves the submitted range.
+     *
+     * Locks exactly `[open_from, submitted_through]` — anything after the
+     * watermark stays the engineer's to edit and submit separately.
      */
     public function approve(Timesheet $timesheet, User $approver): Timesheet
     {
@@ -454,6 +597,9 @@ class TimesheetService
 
         $timesheet->update([
             'status' => TimesheetStatus::Approved->value,
+            // Non-null for anything submitted; the fallback covers a row
+            // written before the watermarks existed.
+            'approved_through' => ($timesheet->submitted_through ?? $timesheet->week_end_date)->toDateString(),
             'approved_by' => $approver->id,
             'approved_at' => now(),
         ]);
@@ -469,8 +615,12 @@ class TimesheetService
     }
 
     /**
-     * Manager / admin rejects a submitted timesheet with a reason.
-     * The engineer can re-edit and resubmit.
+     * Manager / admin sends the submitted range back with a reason.
+     *
+     * Only the range under review reopens: `submitted_through` falls back to
+     * `approved_through` (null when nothing was ever approved). An approved
+     * prefix survives a rejection of the tail — that asymmetry is the point,
+     * since those days may already have been paid.
      */
     public function reject(Timesheet $timesheet, User $approver, string $reason): Timesheet
     {
@@ -480,6 +630,7 @@ class TimesheetService
 
         $timesheet->update([
             'status' => TimesheetStatus::Rejected->value,
+            'submitted_through' => $timesheet->approved_through?->toDateString(),
             'approved_by' => $approver->id,
             'approved_at' => now(),
             'rejection_reason' => $reason,
@@ -493,6 +644,76 @@ class TimesheetService
         $this->notifyEmployee($timesheet, $approver, new TimesheetRejectedNotification($timesheet, $approver, $reason));
 
         return $timesheet->fresh();
+    }
+
+    /**
+     * Reviewer walks the watermarks back so the engineer can fix a day.
+     *
+     * The escape hatch for a mis-picked cut-off. Before partial submit,
+     * approval always meant "the week is done" and being terminal was
+     * harmless; now a typo in the submit dialog could strand an engineer
+     * outside their own week with no recovery short of a DB edit.
+     *
+     * Everything from `$from` onward reopens. Nothing is deleted — the
+     * hours stay, they just become editable again. Status follows the
+     * watermarks: fully reopened is a Draft, partially reopened is still an
+     * Approved sheet with an open tail (a state the model already carries
+     * after any ordinary partial approval).
+     */
+    public function reopen(Timesheet $timesheet, User $actor, Carbon $from, string $reason): Timesheet
+    {
+        $reopened = DB::transaction(function () use ($timesheet, $from): Timesheet {
+            $sheet = Timesheet::whereKey($timesheet->id)->lockForUpdate()->firstOrFail();
+
+            $weekStart = $sheet->week_start_date->copy()->startOfDay();
+            $weekEnd = $sheet->week_end_date->copy()->startOfDay();
+            $target = $from->copy()->startOfDay();
+
+            if ($target->lt($weekStart) || $target->gt($weekEnd)) {
+                throw new DomainException(
+                    "Reopen date {$target->toDateString()} is outside the week "
+                    . "{$weekStart->toDateString()}–{$weekEnd->toDateString()}.",
+                );
+            }
+
+            if ($sheet->openFrom()->lte($target)) {
+                throw new DomainException(
+                    "{$target->toDateString()} is already open for editing — nothing to reopen.",
+                );
+            }
+
+            // The new watermark is the day before the one being reopened.
+            $watermark = $target->copy()->subDay();
+            $fullyReopened = $watermark->lt($weekStart);
+
+            $sheet->update([
+                'submitted_through' => $fullyReopened ? null : $watermark->toDateString(),
+                'approved_through' => $fullyReopened ? null : $watermark->toDateString(),
+                'status' => $fullyReopened
+                    ? TimesheetStatus::Draft->value
+                    : TimesheetStatus::Approved->value,
+                'approved_by' => $fullyReopened ? null : $sheet->approved_by,
+                'approved_at' => $fullyReopened ? null : $sheet->approved_at,
+                'rejection_reason' => null,
+            ]);
+
+            return $sheet;
+        });
+
+        Log::info('TimesheetReopened', [
+            'timesheet_id' => $reopened->id,
+            'actor_id' => $actor->id,
+            'from' => $from->copy()->startOfDay()->toDateString(),
+            'reason' => $reason,
+        ]);
+
+        $this->notifyEmployee(
+            $reopened,
+            $actor,
+            new TimesheetReopenedNotification($reopened, $actor, $from->copy()->startOfDay(), $reason),
+        );
+
+        return $reopened->fresh();
     }
 
     /**
@@ -620,9 +841,19 @@ class TimesheetService
         $groupBy[] = 'e.full_name_en';
 
         $query
-            ->where('t.year', $year)
-            ->where('t.month', $month)
-            ->where('t.status', TimesheetStatus::Approved->value);
+            // Filtered on the day the hours were WORKED, not on the
+            // denormalised t.month (which comes from the week's Sunday and
+            // so files a whole straddling week under one month). Payroll
+            // has always worked this way; this brings the summary in line.
+            //
+            // The watermark is the approval test: a week approved only
+            // through 31 Aug contributes its August days here and nothing
+            // to September until the tail is approved too.
+            ->whereBetween('te.work_date', [
+                $this->monthCalculator->monthStart($year, $month)->toDateString(),
+                $this->monthCalculator->monthEnd($year, $month)->toDateString(),
+            ])
+            ->whereColumn('te.work_date', '<=', 't.approved_through');
 
         if ($employeeIds !== null) {
             // Empty list means "no team to scope to" — short-circuit
@@ -698,6 +929,7 @@ class TimesheetService
     {
         $weekStart = $timesheet->week_start_date->copy()->startOfDay();
         $weekEnd = $timesheet->week_end_date->copy()->endOfDay();
+        $openFrom = $timesheet->openFrom();
 
         // Allowed projects: ones the employee is currently assigned to.
         // Pulled once and turned into a set for O(1) lookups.
@@ -748,6 +980,16 @@ class TimesheetService
             if ($workDate->lt($weekStart) || $workDate->gt($weekEnd)) {
                 throw new InvalidArgumentException(
                     "Row {$index}: work_date {$workDate->toDateString()} is outside the week {$weekStart->toDateString()}–{$weekEnd->toDateString()}.",
+                );
+            }
+
+            // ...and must not be a day that is already submitted or
+            // approved. A distinct exception type so the client can tell
+            // "you are out of date, refetch" from "your data is invalid".
+            if ($workDate->lt($openFrom)) {
+                throw new LockedTimesheetDateException(
+                    "Row {$index}: {$workDate->toDateString()} is locked — hours through "
+                    . "{$timesheet->submitted_through?->toDateString()} are submitted or approved.",
                 );
             }
 
@@ -983,7 +1225,7 @@ class TimesheetService
         $employeeIds = DB::table('timesheet_entries as te')
             ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
             ->whereBetween('te.work_date', [$start->toDateString(), $end->toDateString()])
-            ->where('t.status', TimesheetStatus::Approved->value)
+            ->whereColumn('te.work_date', '<=', 't.approved_through')
             ->distinct()
             ->pluck('t.employee_id');
 
@@ -1007,18 +1249,6 @@ class TimesheetService
                 'total_pay_piasters' => $calc['total_pay_piasters'],
             ];
         })->filter()->values();
-    }
-
-    /**
-     * Snap any date to the Sunday at the start of its week.
-     *
-     * Carbon's `startOfWeek` defaults to Monday, so we shift it
-     * explicitly. The customer's existing Excel files run Sunday to
-     * Saturday and we have to match.
-     */
-    private function normaliseToSunday(Carbon $date): Carbon
-    {
-        return $date->copy()->startOfWeek(Carbon::SUNDAY);
     }
 
     private function isUniqueConstraintViolation(QueryException $exception): bool

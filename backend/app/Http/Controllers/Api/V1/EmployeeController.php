@@ -13,6 +13,7 @@ use App\Http\Resources\TimesheetResource;
 use App\Models\Employee;
 use App\Models\Timesheet;
 use App\Services\EmployeeService;
+use App\Services\TimesheetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -29,6 +30,7 @@ class EmployeeController extends Controller
 {
     public function __construct(
         private readonly EmployeeService $employees,
+        private readonly TimesheetService $timesheets,
     ) {
     }
 
@@ -350,6 +352,10 @@ class EmployeeController extends Controller
         $paginator = $query
             ->orderByDesc('week_start_date')
             ->paginate($perPage);
+
+        // Hours / OT per week come from the monthly commitment split, so
+        // this tab agrees with the timesheet list and with payroll.
+        $this->timesheets->attachClassifiedHours($paginator->getCollection());
 
         return $this->paginated($paginator, TimesheetResource::class);
     }

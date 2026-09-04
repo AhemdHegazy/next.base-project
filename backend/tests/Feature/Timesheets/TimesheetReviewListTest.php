@@ -186,10 +186,13 @@ class TimesheetReviewListTest extends TestCase
             'year' => 2026,
             'status' => TimesheetStatus::Submitted->value,
             'total_hours' => 40.0,
-            'total_overtime' => 2.0,
+            'total_overtime' => 0.0,
             'submitted_at' => now(),
         ]);
 
+        // 40h in a 176h August — under the month commitment, so none of it
+        // is overtime. Rows store the logged total; the split is classified
+        // at read time (see MonthlyOvertimeSplitTest for that rule).
         TimesheetEntry::create([
             'timesheet_id' => $ts->id,
             'project_id' => $this->managedProject->id,
@@ -203,7 +206,7 @@ class TimesheetReviewListTest extends TestCase
             'project_id' => $this->otherProject->id,
             'work_date' => '2026-08-04',
             'hours' => 37.0,
-            'overtime_hours' => 2.0,
+            'overtime_hours' => 0.0,
             'is_billable' => true,
         ]);
 
@@ -213,7 +216,7 @@ class TimesheetReviewListTest extends TestCase
         ])->assertStatus(200);
         $unfilteredRow = collect($unfiltered->json('data'))->firstWhere('id', $ts->id);
         $this->assertSame(40.0, (float) $unfilteredRow['total_hours']);
-        $this->assertSame(2.0, (float) $unfilteredRow['total_overtime']);
+        $this->assertSame(0.0, (float) $unfilteredRow['total_overtime']);
         $this->assertSame(3.0, (float) $unfilteredRow['filtered_hours']);
         $this->assertSame(0.0, (float) $unfilteredRow['filtered_overtime']);
 
@@ -224,7 +227,7 @@ class TimesheetReviewListTest extends TestCase
 
         $this->assertNotNull($row);
         $this->assertSame(40.0, (float) $row['total_hours'], 'Week total stays on the sheet for approve/payroll.');
-        $this->assertSame(2.0, (float) $row['total_overtime']);
+        $this->assertSame(0.0, (float) $row['total_overtime']);
         $this->assertSame(3.0, (float) $row['filtered_hours']);
         $this->assertSame(0.0, (float) $row['filtered_overtime']);
     }
@@ -275,10 +278,13 @@ class TimesheetReviewListTest extends TestCase
             'year' => 2026,
             'status' => TimesheetStatus::Submitted->value,
             'total_hours' => 40.0,
-            'total_overtime' => 2.0,
+            'total_overtime' => 0.0,
             'submitted_at' => now(),
         ]);
 
+        // 40h in a 176h August — under the month commitment, so none of it
+        // is overtime. Rows store the logged total; the split is classified
+        // at read time (see MonthlyOvertimeSplitTest for that rule).
         TimesheetEntry::create([
             'timesheet_id' => $ts->id,
             'project_id' => $this->managedProject->id,
@@ -292,7 +298,7 @@ class TimesheetReviewListTest extends TestCase
             'project_id' => $this->otherProject->id,
             'work_date' => '2026-08-04',
             'hours' => 37.0,
-            'overtime_hours' => 2.0,
+            'overtime_hours' => 0.0,
             'is_billable' => true,
         ]);
 

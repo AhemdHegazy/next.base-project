@@ -58,6 +58,7 @@ class Project extends Model
         // Soft-delete-aware unique index helpers.
         'code_for_unique',
         'client_id_for_unique',
+        'year_for_unique',
         'projects_active_for_unique',
     ];
 

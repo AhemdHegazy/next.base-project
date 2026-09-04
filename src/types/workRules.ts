@@ -36,3 +36,33 @@ export interface UpdateWorkRulesPayload {
   weekend_days?: number[];
   payday?: number | null;
 }
+
+/**
+ * One calendar month treated as a payroll period.
+ *
+ * Mirrors `WorkingMonthResource` on the Laravel side. Working days come
+ * from the same calculator payroll and the overtime classification use,
+ * so weekends and public holidays are already excluded — which is why
+ * this is fetched rather than computed in the browser.
+ */
+export interface WorkingMonth {
+  year: number;
+  /** 1-12. */
+  month: number;
+  /** `YYYY-MM`. */
+  key: string;
+  /** e.g. `August 2026`. */
+  label: string;
+  /** e.g. `Aug`. */
+  short_label: string;
+  start_date: string;
+  end_date: string;
+  working_days: number;
+  /** working_days x standard_hours_per_day. */
+  full_time_month_hours: number;
+  /** Half a day per working day. */
+  part_time_month_hours: number;
+  /** Public holidays that fell on an otherwise-working day. */
+  public_holidays: number;
+  is_current: boolean;
+}

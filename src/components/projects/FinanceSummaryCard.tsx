@@ -1,13 +1,14 @@
 /**
  * FinanceSummaryCard — KPI tiles for project finance.
  *
- * Displays Contract, Total Paid, Remaining, % Paid, and Hours.
- * Used in project detail pages for both admin and accountant.
+ * Displays Contract, Total Paid, Remaining, and (when granted)
+ * Actual Price. Used in project detail for admin and accountant.
  */
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { formatEgp } from '@/utils/formatting';
+import { useCanSeeProjectActualCost } from '@/hooks/usePermission';
 import { useProjectFinanceSummary } from '@/hooks/useProjectFinanceSummary';
 import { Loader2, Receipt, Calculator, TrendingUp, Wallet } from 'lucide-react';
 
@@ -16,6 +17,7 @@ interface FinanceSummaryCardProps {
 }
 
 export function FinanceSummaryCard({ projectId }: FinanceSummaryCardProps) {
+  const canSeeActualPrice = useCanSeeProjectActualCost();
   const { data: finance, isLoading } = useProjectFinanceSummary(projectId);
 
   if (isLoading) {
@@ -64,12 +66,14 @@ export function FinanceSummaryCard({ projectId }: FinanceSummaryCardProps) {
       value: formatEgp(finance.remaining_piasters),
       color: finance.remaining_piasters > 0 ? 'text-orange-600' : 'text-green-600',
     },
-    {
-      icon: Calculator,
-      label: 'Actual Price',
-      value: finance.actual_price_piasters != null ? formatEgp(finance.actual_price_piasters) : '—',
-      color: 'text-purple-600',
-    },
+    ...(canSeeActualPrice
+      ? [{
+          icon: Calculator,
+          label: 'Actual Price',
+          value: finance.actual_price_piasters != null ? formatEgp(finance.actual_price_piasters) : '—',
+          color: 'text-purple-600',
+        }]
+      : []),
   ];
 
   return (
@@ -79,7 +83,7 @@ export function FinanceSummaryCard({ projectId }: FinanceSummaryCardProps) {
       </CardHeader>
       <CardContent className="space-y-6">
         {/* KPI Tiles */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className={`grid grid-cols-2 gap-4 ${tiles.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
           {tiles.map((tile) => (
             <div key={tile.label} className="p-4 rounded-lg bg-muted/50">
               <tile.icon className={`h-5 w-5 mb-2 ${tile.color}`} />

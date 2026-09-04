@@ -10,6 +10,7 @@ use App\Models\TimesheetEntry;
 use App\Models\TimesheetEntryTaskAllocation;
 use App\Models\User;
 use App\Services\TimesheetService;
+use App\Services\TimesheetWeekSegment;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 
@@ -21,6 +22,10 @@ use Illuminate\Support\Carbon;
  *
  * Day offsets within a Sun→Sat week: 0=Sun .. 4=Thu are weekdays (regular),
  * 5=Fri and 6=Sat are the Egyptian weekend (all overtime).
+ *
+ * A plan describes one WEEK, but a timesheet row is a week clipped to a
+ * calendar month, so a plan landing on a month end seeds two sheets — the days
+ * are grouped by the segment that owns them.
  *
  * The approved hours here are what make the breach projects actually breach
  * (ProjectMetricsService counts APPROVED timesheets only). The arithmetic
@@ -124,44 +129,54 @@ class DemoTimesheetsSeeder extends Seeder
 
         $weekStart = $baseSunday->copy()->subWeeks($plan['week']);
 
-        // Idempotency: skip a sheet that already carries entries (it may be
-        // approved/locked, and bulkSaveEntries would throw on a locked sheet).
-        $existing = Timesheet::where('employee_id', $employee->id)
-            ->where('week_start_date', $weekStart->toDateString())
-            ->first();
-        if ($existing && $existing->entries()->exists()) {
-            return;
-        }
-
         $projectId = $plan['project'] !== null
             ? Project::where('code', $plan['project'])->value('id')
             : null;
 
-        $rows = [];
+        // A sheet is a week clipped to a calendar month, so a plan whose week
+        // straddles a month end produces TWO sheets. Group the day offsets by
+        // the segment that owns them and seed each sheet with its own days —
+        // sending all seven to one sheet would fail validation on the days
+        // that fall outside it.
+        $rowsBySegment = [];
         foreach ($plan['days'] as $offset => $hours) {
-            $rows[] = [
+            $day = $weekStart->copy()->addDays($offset);
+            $segmentStart = TimesheetWeekSegment::containing($day)->startDate();
+
+            $rowsBySegment[$segmentStart][] = [
                 'project_id' => $projectId,
                 'non_billable_category' => $projectId === null ? $plan['nb'] : null,
-                'work_date' => $weekStart->copy()->addDays($offset)->toDateString(),
+                'work_date' => $day->toDateString(),
                 'hours' => (float) $hours,
             ];
         }
 
-        $timesheet = $service->createOrGetForWeek($employee, $weekStart);
-        // actor = null → no task allocations ride along here (we seed those
-        // separately, below), which also keeps RACI validation out of the way.
-        $service->bulkSaveEntries($timesheet, $rows, null);
+        foreach ($rowsBySegment as $segmentStart => $rows) {
+            // Idempotency: skip a sheet that already carries entries (it may be
+            // approved/locked, and bulkSaveEntries would throw on a locked sheet).
+            $existing = Timesheet::where('employee_id', $employee->id)
+                ->where('week_start_date', $segmentStart)
+                ->first();
+            if ($existing && $existing->entries()->exists()) {
+                continue;
+            }
 
-        match ($plan['status']) {
-            'approved' => $approver !== null
-                ? $service->approve($service->submit($timesheet), $approver)
-                : null,
-            'submitted' => $service->submit($timesheet),
-            'rejected' => $approver !== null
-                ? $service->reject($service->submit($timesheet), $approver, 'Demo: please correct the Tuesday entry.')
-                : null,
-            default => null, // draft — leave as-is
-        };
+            $timesheet = $service->createOrGetForWeek($employee, Carbon::parse($segmentStart));
+            // actor = null → no task allocations ride along here (we seed those
+            // separately, below), which also keeps RACI validation out of the way.
+            $service->bulkSaveEntries($timesheet, $rows, null);
+
+            match ($plan['status']) {
+                'approved' => $approver !== null
+                    ? $service->approve($service->submit($timesheet), $approver)
+                    : null,
+                'submitted' => $service->submit($timesheet),
+                'rejected' => $approver !== null
+                    ? $service->reject($service->submit($timesheet), $approver, 'Demo: please correct the Tuesday entry.')
+                    : null,
+                default => null, // draft — leave as-is
+            };
+        }
     }
 
     /**

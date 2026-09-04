@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\TimesheetStatus;
 use App\Models\Timesheet;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -27,10 +28,35 @@ class TimesheetResource extends JsonResource
             'month' => (int) $this->month,
             'year' => (int) $this->year,
             'status' => $this->status?->value,
-            'total_hours' => (float) $this->total_hours,
-            'total_overtime' => (float) $this->total_overtime,
+            // Partial-submit watermarks. `status` describes the current
+            // submission; these describe the week, and are what decides
+            // whether a given day can still be edited.
+            'submitted_through' => $this->submitted_through?->toDateString(),
+            'approved_through' => $this->approved_through?->toDateString(),
+            // The field the grid actually uses: a day is locked iff
+            // `date < open_from`. Emitted as YYYY-MM-DD so the client can
+            // compare it as a plain string — lexicographic order matches
+            // chronological order, so no date parsing or timezone handling
+            // is needed for the lock test.
+            'open_from' => $this->openFrom()->toDateString(),
+            'has_open_days' => $this->hasOpenDays(),
+            'is_partially_approved' => $this->isPartiallyApproved(),
+            'is_fully_approved' => $this->isFullyApproved(),
+            'pending_hours' => $this->pendingHours(),
+            // Regular vs overtime is classified against the employee's
+            // calendar-month commitment at read time (TimesheetService::
+            // attachClassifiedHours), never read from the stored columns.
+            // `total_hours` + `total_overtime` is still the week's logged
+            // total, so existing consumers keep their invariant.
+            'total_hours' => $this->classifiedRegularHours(),
+            'total_overtime' => $this->classifiedOvertimeHours(),
             'filtered_hours' => $this->filteredHoursFor($request),
             'filtered_overtime' => $this->filteredOvertimeFor($request),
+            // Per-month commitment context for the week: how many hours
+            // that month requires and how many were already logged before
+            // this week. Lets the grid burn the same threshold locally
+            // while the engineer is still typing.
+            'month_commitments' => $this->resource->getAttribute('classified_months') ?? [],
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'approved_by' => $this->approved_by,
             'approver' => $this->whenLoaded('approver', fn () => $this->approver ? [
@@ -50,15 +76,68 @@ class TimesheetResource extends JsonResource
         ];
     }
 
+    /** Month-classified regular hours, falling back to the logged total. */
+    private function classifiedRegularHours(): float
+    {
+        $attributes = $this->resource->getAttributes();
+
+        if (array_key_exists('classified_regular_hours', $attributes)) {
+            return round((float) $attributes['classified_regular_hours'], 2);
+        }
+
+        return round((float) $this->total_hours + (float) $this->total_overtime, 2);
+    }
+
+    private function classifiedOvertimeHours(): float
+    {
+        $attributes = $this->resource->getAttributes();
+
+        if (array_key_exists('classified_overtime_hours', $attributes)) {
+            return round((float) $attributes['classified_overtime_hours'], 2);
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Hours in the range awaiting a decision — `[open_from, submitted_through]`.
+     *
+     * The reviewer's approve dialog needs this instead of `total_hours`: on a
+     * partial submission the week total includes days that are already
+     * approved and days not yet submitted, so quoting it would tell the
+     * manager they are approving several hours more than they are.
+     *
+     * Null when nothing is pending, or when entries aren't loaded (list rows
+     * where the UI falls back to showing the date range). Note that for a
+     * manager the loaded entries are already scoped to their projects, so
+     * this follows the same scoping as `filtered_hours`.
+     */
+    private function pendingHours(): ?float
+    {
+        if ($this->status !== TimesheetStatus::Submitted || ! $this->relationLoaded('entries')) {
+            return null;
+        }
+
+        $from = $this->openFrom();
+        $to = $this->submitted_through ?? $this->week_end_date;
+
+        return round((float) $this->entries
+            ->filter(fn ($entry) => $entry->work_date !== null
+                && $entry->work_date->betweenIncluded($from, $to))
+            ->sum(fn ($entry) => (float) $entry->hours + (float) $entry->overtime_hours), 2);
+    }
+
     /**
      * Hours on the filtered project set. Present when the list query
-     * attached `filtered_hours` (a single `project_id` or a manager's
-     * led-project scope). Null otherwise so the UI keeps week totals.
+     * scoped hours to a single `project_id` or a manager's led projects.
+     * Null otherwise so the UI keeps week totals.
      */
     private function filteredHoursFor(Request $request): ?float
     {
-        if (array_key_exists('filtered_hours', $this->resource->getAttributes())) {
-            return round((float) $this->resource->getAttribute('filtered_hours'), 2);
+        $attributes = $this->resource->getAttributes();
+
+        if (array_key_exists('classified_filtered_regular_hours', $attributes)) {
+            return round((float) $attributes['classified_filtered_regular_hours'], 2);
         }
 
         $projectId = $this->projectFilterId($request);
@@ -67,7 +146,10 @@ class TimesheetResource extends JsonResource
         }
 
         if ($this->relationLoaded('entries')) {
-            return round((float) $this->entries->where('project_id', $projectId)->sum('hours'), 2);
+            return round((float) $this->entries
+                ->where('project_id', $projectId)
+                ->sum(fn ($entry) => (float) ($entry->getAttribute('classified_regular_hours')
+                    ?? (float) $entry->hours + (float) $entry->overtime_hours)), 2);
         }
 
         return null;
@@ -75,8 +157,10 @@ class TimesheetResource extends JsonResource
 
     private function filteredOvertimeFor(Request $request): ?float
     {
-        if (array_key_exists('filtered_overtime', $this->resource->getAttributes())) {
-            return round((float) $this->resource->getAttribute('filtered_overtime'), 2);
+        $attributes = $this->resource->getAttributes();
+
+        if (array_key_exists('classified_filtered_overtime_hours', $attributes)) {
+            return round((float) $attributes['classified_filtered_overtime_hours'], 2);
         }
 
         $projectId = $this->projectFilterId($request);
@@ -85,7 +169,9 @@ class TimesheetResource extends JsonResource
         }
 
         if ($this->relationLoaded('entries')) {
-            return round((float) $this->entries->where('project_id', $projectId)->sum('overtime_hours'), 2);
+            return round((float) $this->entries
+                ->where('project_id', $projectId)
+                ->sum(fn ($entry) => (float) ($entry->getAttribute('classified_overtime_hours') ?? 0.0)), 2);
         }
 
         return null;
