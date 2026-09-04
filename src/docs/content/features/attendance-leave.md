@@ -26,8 +26,12 @@ roles: [admin, manager, user]
 
 ## مكانها في الواجهة
 
-الحضور والإجازات (والقسايم) بيظهروا كتبويبات في **ملفك الشخصي** (My profile) بمجرد تفعيل الموديول
-وإطلاق الميزة؛ لو التبويب باهت (Coming soon) فالموديول لسه بيتجهّز.
+**الإجازات اتطلقت بالفعل** ومكانها القائمة الجانبية: المهندس من **My leave**، والمدير والأدمن من
+مجموعة **Leave** (الطلبات، الاعتمادات، التقويم). الشرح الكامل في
+[إدارة الإجازات](../features/leave.md).
+
+**الحضور** (والقسايم) لسه بيظهروا كتبويبات في **ملفك الشخصي** (My profile)؛ التبويب الباهت
+(Coming soon) معناه إن الموديول لسه بيتجهّز.
 
 ![تبويبات الملف الشخصي](../../screenshots/engineer/profile.png)
 
@@ -58,8 +62,12 @@ validation.
 
 ## Where it appears
 
-Attendance and Leave (and payslips) show up as tabs on your **My profile** page once the module is
-enabled and shipped; a dimmed tab (“Coming soon”) means that module is still being finished.
+**Leave has shipped** and lives in the sidebar: engineers under **My leave**, managers and admins
+under the **Leave** group (requests, approvals, calendar). Full detail is in
+[Leave Management](../features/leave.md).
+
+**Attendance** (and payslips) still show up as tabs on your **My profile** page; a dimmed tab
+(“Coming soon”) means that module is still being finished.
 
 ![Profile tabs](../../screenshots/engineer/profile.png)
 

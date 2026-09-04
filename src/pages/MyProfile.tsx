@@ -229,9 +229,6 @@ function ProfileContent({ user, employee }: { user: AuthUser; employee: Employee
               <TabsTrigger value="attendance" disabled>
                 Attendance
               </TabsTrigger>
-              <TabsTrigger value="leave" disabled>
-                Leave
-              </TabsTrigger>
               <TabsTrigger value="salary" disabled>
                 Payslips
               </TabsTrigger>
@@ -379,7 +376,6 @@ function AccountInfo({ user, roleLabel }: { user: AuthUser; roleLabel?: string }
 const COMING_SOON = [
   { title: 'My weekly timesheets', phase: 'Phase 2' },
   { title: 'Check in / check out', phase: 'Phase 3' },
-  { title: 'Request leave', phase: 'Phase 4' },
   { title: 'My payslips', phase: 'Phase 5' },
 ];
 

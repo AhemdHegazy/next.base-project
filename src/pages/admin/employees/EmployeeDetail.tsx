@@ -551,8 +551,9 @@ const PLACEHOLDER_COPY: Record<string, { title: string; phase: string; descripti
   },
   leave: {
     title: 'Leave history',
-    phase: 'Phase 4',
-    description: 'Leave balances and request history will appear here once Leave Management ships.',
+    phase: 'a later update',
+    description:
+      'Leave Management has shipped — for now use Leave → Leave requests and Leave → Leave balances. A per-employee summary will land here.',
   },
   documents: {
     title: 'Documents',
