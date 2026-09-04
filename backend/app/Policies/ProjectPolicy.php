@@ -6,7 +6,7 @@ use App\Models\Project;
 use App\Models\User;
 
 /**
- * Rigid ERP role matrix for the Project model.
+ * Cycle Craft ERP role matrix for the Project model.
  *
  *               | viewAny | view (scoped)      | create | update (scoped)    | delete (scoped)
  *  -------------|---------|--------------------|--------|--------------------|-----------------

@@ -21,7 +21,7 @@ class EmployeeFactory extends Factory
         $sequence++;
 
         return [
-            'employee_code' => 'RGD-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT),
+            'employee_code' => 'CCT-'.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT),
             'full_name_en' => fake()->name(),
             'full_name_ar' => fake()->name(),
             'department' => fake()->randomElement(['Engineering', 'Administration', 'Accounting', 'Management']),

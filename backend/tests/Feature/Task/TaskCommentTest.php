@@ -43,14 +43,14 @@ class TaskCommentTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
 
         $this->managerUser = User::create([
             'name' => 'PM',
-            'email' => 'pm@regd.test',
+            'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'manager',
         ]);

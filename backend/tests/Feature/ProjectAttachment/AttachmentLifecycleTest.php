@@ -40,28 +40,28 @@ class AttachmentLifecycleTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
 
         $this->accountant = User::create([
             'name' => 'Accountant',
-            'email' => 'accountant@regd.test',
+            'email' => 'accountant@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'accountant',
         ]);
 
         $this->otherAccountant = User::create([
             'name' => 'Other Accountant',
-            'email' => 'accountant2@regd.test',
+            'email' => 'accountant2@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'accountant',
         ]);
 
         $this->engineerUser = User::create([
             'name' => 'Engineer',
-            'email' => 'eng@regd.test',
+            'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'user',
         ]);
@@ -71,7 +71,7 @@ class AttachmentLifecycleTest extends TestCase
 
         $this->managerUser = User::create([
             'name' => 'Manager',
-            'email' => 'manager@regd.test',
+            'email' => 'manager@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'manager',
         ]);

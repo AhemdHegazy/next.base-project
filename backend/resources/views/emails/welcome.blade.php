@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>Welcome to Rigid ERP 🎉</title>
+    <title>Welcome to {{ config('app.name') }} 🎉</title>
     <!--[if mso]>
     <style type="text/css">
         body, table, td {font-family: Arial, Helvetica, sans-serif !important;}
@@ -21,14 +21,14 @@
                     <!-- Header -->
                     <tr>
                         <td align="center" style="padding: 40px 40px 20px 40px;">
-                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">Rigid ERP</div>
+                            <div style="font-size: 28px; font-weight: bold; color: #C83F0D; letter-spacing: -0.5px;">{{ config('app.name') }}</div>
                         </td>
                     </tr>
 
                     <!-- Welcome Message -->
                     <tr>
                         <td style="padding: 0 40px 20px 40px;">
-                            <h1 style="margin: 0; font-size: 28px; font-weight: bold; color: #1A1A1A; line-height: 1.4;">Welcome to Rigid ERP 🎉</h1>
+                            <h1 style="margin: 0; font-size: 28px; font-weight: bold; color: #1A1A1A; line-height: 1.4;">Welcome to {{ config('app.name') }} 🎉</h1>
                         </td>
                     </tr>
 
@@ -36,11 +36,11 @@
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
                             <p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Hi{{ isset($userName) && $userName ? ' ' . $userName : '' }}!</p>
-                            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Your email has been verified and your account is now active. You're all set to start your journey with Rigid ERP!</p>
+                            <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Your email has been verified and your account is now active. You can now sign in to {{ config('app.name') }}.</p>
 
                             <!-- Value Proposition -->
-                            <div style="background-color: #F0FDFA; border-radius: 8px; padding: 24px; margin: 24px 0;">
-                                <p style="margin: 0 0 16px 0; font-size: 16px; font-weight: bold; color: #1A1A1A;">What you can do with Rigid ERP:</p>
+                            <div style="background-color: #FFF1EB; border-radius: 8px; padding: 24px; margin: 24px 0;">
+                                <p style="margin: 0 0 16px 0; font-size: 16px; font-weight: bold; color: #1A1A1A;">What you can do with {{ config('app.name') }}:</p>
                                 <ul style="margin: 0; padding-left: 20px; color: #1A1A1A; font-size: 15px; line-height: 1.8;">
                                     <li style="margin-bottom: 8px;"><strong>Discover opportunities</strong> – Find events, courses, and consultations tailored to your interests</li>
                                     <li style="margin-bottom: 8px;"><strong>Learn from experts</strong> – Connect with verified providers and industry professionals</li>
@@ -55,7 +55,7 @@
                         <td align="center" style="padding: 0 40px 40px 40px;">
                             <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                                 <tr>
-                                    <td align="center" style="background-color: #1DB5A6; border-radius: 8px;">
+                                    <td align="center" style="background-color: #C9410F; border-radius: 8px;">
                                         <a href="{{ isset($appUrl) ? $appUrl : url('/') }}" style="display: inline-block; padding: 16px 32px; font-size: 16px; font-weight: bold; color: #FFFFFF; text-decoration: none; border-radius: 8px; line-height: 1.2;">Start Exploring</a>
                                     </td>
                                 </tr>
@@ -66,7 +66,7 @@
                     <!-- Additional Message -->
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
-                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #6B7280;">Need help getting started? Check out our <a href="{{ isset($appUrl) ? $appUrl : url('/') }}" style="color: #1DB5A6; text-decoration: underline;">onboarding guide</a> or reach out to our friendly support team.</p>
+                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #6B7280;">Need help getting started? Read the in-app <a href="{{ isset($appUrl) ? $appUrl : url('/') }}/docs" style="color: #C83F0D; text-decoration: underline;">documentation</a> or contact your system administrator.</p>
                         </td>
                     </tr>
 
@@ -74,15 +74,15 @@
                     <tr>
                         <td style="padding: 0 40px 40px 40px;">
                             <p style="margin: 0 0 8px 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">Happy exploring!</p>
-                            <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">The Rigid ERP Team</p>
+                            <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #1A1A1A;">The {{ config('app.name') }} Team</p>
                         </td>
                     </tr>
 
                     <!-- Footer -->
                     <tr>
                         <td style="padding: 30px 40px; border-top: 1px solid #E5E7EB;">
-                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated message from Rigid ERP. Please do not reply to this email.</p>
-                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} Rigid ERP. All rights reserved.</p>
+                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated message from {{ config('app.name') }}. Please do not reply to this email.</p>
+                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} {{ config('app.name') }}. All rights reserved.</p>
                         </td>
                     </tr>
                 </table>

@@ -57,18 +57,18 @@ class ProjectHoursBudgetTest extends TestCase
         cache()->forget('work_rules:current');
 
         $this->admin = User::create([
-            'name' => 'Admin', 'email' => 'admin@regd.test',
+            'name' => 'Admin', 'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'admin',
         ]);
 
         $this->managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm@regd.test',
+            'name' => 'PM', 'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         $this->managerEmployee = Employee::factory()->create(['user_id' => $this->managerUser->id]);
 
         $this->engineerUser = User::create([
-            'name' => 'Engineer A', 'email' => 'enga@regd.test',
+            'name' => 'Engineer A', 'email' => 'enga@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'user',
         ]);
         $this->engineer = Employee::factory()->create(['user_id' => $this->engineerUser->id]);

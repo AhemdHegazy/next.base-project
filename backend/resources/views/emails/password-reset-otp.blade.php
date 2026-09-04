@@ -72,7 +72,7 @@
 <body>
     <div class="container">
         <div class="header">
-            <div class="logo">Rigid ERP</div>
+            <div class="logo">{{ config('app.name') }}</div>
             <h1>Reset Your Password</h1>
         </div>
 
@@ -99,7 +99,7 @@
 
         <div class="footer">
             <p>This is an automated message. Please do not reply to this email.</p>
-            <p>&copy; {{ date('Y') }} Rigid ERP. All rights reserved.</p>
+            <p>&copy; {{ date('Y') }} {{ config('app.name') }}. All rights reserved.</p>
         </div>
     </div>
 </body>

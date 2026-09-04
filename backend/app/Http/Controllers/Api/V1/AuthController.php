@@ -104,7 +104,7 @@ class AuthController extends Controller
                         'expiresMinutes' => 5,
                     ])->render();
 
-                    $subject = 'Verify your email – Rigid ERP';
+                    $subject = 'Verify your email – '.config('app.name');
 
                     if ($gmailService->sendEmail($user->email, $subject, $emailBody)) {
                         Log::info('OTP email sent successfully via Gmail API to: ' . $user->email);
@@ -608,7 +608,7 @@ class AuthController extends Controller
                     'expiresMinutes' => 10,
                 ])->render();
 
-                $subject = 'Reset your password – Rigid ERP';
+                $subject = 'Reset your password – '.config('app.name');
 
                 if ($gmailService->sendEmail($user->email, $subject, $emailBody)) {
                     Log::info('Password reset OTP email sent successfully via Gmail API to: ' . $user->email);

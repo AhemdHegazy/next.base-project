@@ -61,49 +61,49 @@ class DemoTasksSeeder extends Seeder
         return [
             [
                 'project' => 'DEMO-HL1', 'title' => 'Kick-off & scope freeze',
-                'status' => 'Completed', 'reporter' => 'admin@regd.local',
+                'status' => 'Completed', 'reporter' => 'admin@cyclecraft.local',
                 'admin_due' => '2026-03-01', 'engineer_due' => '2026-03-05', 'order' => 1,
                 'description' => 'Agree scope and deliverables with the client.',
                 'raci' => [
-                    'responsible' => 'DEMO-E05', 'accountable' => 'RGD-0002',
-                    'consulted' => 'DEMO-E06', 'informed' => 'RGD-0003',
+                    'responsible' => 'DEMO-E05', 'accountable' => 'CCT-0002',
+                    'consulted' => 'DEMO-E06', 'informed' => 'CCT-0003',
                 ],
                 'comments' => [
-                    ['manager@regd.local', 'Scope signed off by the client.'],
-                    ['admin@regd.local', 'Archived the signed scope document.'],
+                    ['manager@cyclecraft.local', 'Scope signed off by the client.'],
+                    ['admin@cyclecraft.local', 'Archived the signed scope document.'],
                 ],
             ],
             [
                 'project' => 'DEMO-HL1', 'title' => 'Foundation analysis model',
-                'status' => 'In Progress', 'reporter' => 'manager@regd.local',
+                'status' => 'In Progress', 'reporter' => 'manager@cyclecraft.local',
                 'admin_due' => '2026-06-20', 'engineer_due' => '2026-06-18', 'order' => 2,
                 'description' => 'Build and verify the foundation analysis model.',
                 'raci' => [
-                    'responsible' => 'DEMO-E06', 'accountable' => 'RGD-0002',
+                    'responsible' => 'DEMO-E06', 'accountable' => 'CCT-0002',
                     'consulted' => 'DEMO-E05', 'informed' => 'DEMO-E01',
                 ],
                 'comments' => [
-                    ['engineer@regd.local', 'Mesh refined around the core walls.'],
+                    ['engineer@cyclecraft.local', 'Mesh refined around the core walls.'],
                 ],
             ],
             [
                 'project' => 'DEMO-HL1', 'title' => 'Peer review of calculations',
-                'status' => 'Submitted', 'reporter' => 'engineer@regd.local',
+                'status' => 'Submitted', 'reporter' => 'engineer@cyclecraft.local',
                 'admin_due' => '2026-06-12', 'engineer_due' => '2026-06-10', 'order' => 3,
                 'description' => 'Independent check of the structural calculations.',
                 'raci' => [
-                    'responsible' => 'DEMO-E01', 'accountable' => 'RGD-0002',
+                    'responsible' => 'DEMO-E01', 'accountable' => 'CCT-0002',
                     'consulted' => 'DEMO-E05', 'informed' => 'DEMO-E06',
                 ],
                 'comments' => [],
             ],
             [
                 'project' => 'DEMO-HL1', 'title' => 'Issue drawing package',
-                'status' => 'To Do', 'reporter' => 'admin@regd.local',
+                'status' => 'To Do', 'reporter' => 'admin@cyclecraft.local',
                 'admin_due' => '2026-07-01', 'engineer_due' => '2026-06-28', 'order' => 4,
                 'description' => 'Compile and issue the final drawing package.',
                 'raci' => [
-                    'responsible' => 'DEMO-E05', 'accountable' => 'RGD-0002',
+                    'responsible' => 'DEMO-E05', 'accountable' => 'CCT-0002',
                     'consulted' => 'DEMO-E01', 'informed' => 'DEMO-E04',
                 ],
                 'comments' => [],
@@ -113,24 +113,24 @@ class DemoTasksSeeder extends Seeder
             // some of DEMO-E02's logged hours to these so task logged-hours > 0.
             [
                 'project' => 'DEMO-OH1', 'title' => 'Steel connection detailing',
-                'status' => 'In Progress', 'reporter' => 'manager@regd.local',
+                'status' => 'In Progress', 'reporter' => 'manager@cyclecraft.local',
                 'admin_due' => '2026-05-30', 'engineer_due' => '2026-05-28', 'order' => 1,
                 'description' => 'Detail all moment and shear connections.',
                 'raci' => [
-                    'responsible' => 'DEMO-E02', 'accountable' => 'RGD-0002',
-                    'consulted' => 'DEMO-E03', 'informed' => 'RGD-0003',
+                    'responsible' => 'DEMO-E02', 'accountable' => 'CCT-0002',
+                    'consulted' => 'DEMO-E03', 'informed' => 'CCT-0003',
                 ],
                 'comments' => [
-                    ['engineer@regd.local', 'Running long — connection count higher than estimated.'],
+                    ['engineer@cyclecraft.local', 'Running long — connection count higher than estimated.'],
                 ],
             ],
             [
                 'project' => 'DEMO-OH1', 'title' => 'Bolt schedule',
-                'status' => 'To Do', 'reporter' => 'engineer@regd.local',
+                'status' => 'To Do', 'reporter' => 'engineer@cyclecraft.local',
                 'admin_due' => '2026-06-25', 'engineer_due' => '2026-06-22', 'order' => 2,
                 'description' => 'Produce the project bolt schedule.',
                 'raci' => [
-                    'responsible' => 'DEMO-E02', 'accountable' => 'RGD-0002',
+                    'responsible' => 'DEMO-E02', 'accountable' => 'CCT-0002',
                     'consulted' => 'DEMO-E01', 'informed' => 'DEMO-E03',
                 ],
                 'comments' => [],
@@ -139,15 +139,15 @@ class DemoTasksSeeder extends Seeder
             // A completed-project task to round out the terminal status.
             [
                 'project' => 'DEMO-CP1', 'title' => 'Final as-built handover',
-                'status' => 'Completed', 'reporter' => 'admin@regd.local',
+                'status' => 'Completed', 'reporter' => 'admin@cyclecraft.local',
                 'admin_due' => '2026-04-15', 'engineer_due' => '2026-04-12', 'order' => 1,
                 'description' => 'Hand over the as-built set and close the project.',
                 'raci' => [
-                    'responsible' => 'DEMO-E06', 'accountable' => 'RGD-0002',
-                    'consulted' => 'DEMO-E10', 'informed' => 'RGD-0003',
+                    'responsible' => 'DEMO-E06', 'accountable' => 'CCT-0002',
+                    'consulted' => 'DEMO-E10', 'informed' => 'CCT-0003',
                 ],
                 'comments' => [
-                    ['manager@regd.local', 'Client confirmed receipt — project closed.'],
+                    ['manager@cyclecraft.local', 'Client confirmed receipt — project closed.'],
                 ],
             ],
         ];

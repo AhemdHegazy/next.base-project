@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Services\ManagerScopeService;
 
 /**
- * Rigid ERP role matrix for the Timesheet model.
+ * Cycle Craft ERP role matrix for the Timesheet model.
  *
  *               | viewAny | view              | update              | submit | approve / reject       | salary
  *  -------------|---------|-------------------|---------------------|--------|------------------------|--------

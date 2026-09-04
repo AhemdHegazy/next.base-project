@@ -6,7 +6,7 @@ use App\Models\FeatureFlag;
 use Illuminate\Database\Seeder;
 
 /**
- * Seeds one row per Rigid ERP module. Idempotent — `firstOrCreate`
+ * Seeds one row per Cycle Craft ERP module. Idempotent — `firstOrCreate`
  * means re-seeding never duplicates rows or wipes admin overrides.
  *
  * Adding a new module? Add a row here AND wrap its routes in

@@ -49,7 +49,7 @@ class AutoOvertimeSplitTest extends TestCase
         ]);
 
         $this->engineerUser = User::create([
-            'name' => 'Eng', 'email' => 'eng@regd.test',
+            'name' => 'Eng', 'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'user',
         ]);
         $this->engineer = Employee::factory()->create([

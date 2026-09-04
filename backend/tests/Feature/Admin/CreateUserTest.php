@@ -21,14 +21,14 @@ class CreateUserTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
 
         $this->regularUser = User::create([
             'name' => 'Engineer',
-            'email' => 'eng@regd.test',
+            'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'user',
         ]);
@@ -43,14 +43,14 @@ class CreateUserTest extends TestCase
     {
         $response = $this->withHeaders($this->asAdmin())->postJson('/api/v1/admin/users', [
             'name' => 'Project Manager',
-            'email' => 'pm@regd.test',
+            'email' => 'pm@cyclecraft.test',
             'password' => 'password',
             'role' => 'manager',
         ]);
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('users', [
-            'email' => 'pm@regd.test',
+            'email' => 'pm@cyclecraft.test',
             'role' => 'manager',
         ]);
     }
@@ -59,14 +59,14 @@ class CreateUserTest extends TestCase
     {
         $response = $this->withHeaders($this->asAdmin())->postJson('/api/v1/admin/users', [
             'name' => 'Another Admin',
-            'email' => 'admin2@regd.test',
+            'email' => 'admin2@cyclecraft.test',
             'password' => 'password',
             'role' => 'admin',
         ]);
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('users', [
-            'email' => 'admin2@regd.test',
+            'email' => 'admin2@cyclecraft.test',
             'role' => 'admin',
         ]);
     }
@@ -75,14 +75,14 @@ class CreateUserTest extends TestCase
     {
         $response = $this->withHeaders($this->asAdmin())->postJson('/api/v1/admin/users', [
             'name' => 'New Engineer',
-            'email' => 'eng2@regd.test',
+            'email' => 'eng2@cyclecraft.test',
             'password' => 'password',
             'role' => 'user',
         ]);
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('users', [
-            'email' => 'eng2@regd.test',
+            'email' => 'eng2@cyclecraft.test',
             'role' => 'user',
         ]);
     }
@@ -91,13 +91,13 @@ class CreateUserTest extends TestCase
     {
         $response = $this->withHeaders($this->asAdmin())->postJson('/api/v1/admin/users', [
             'name' => 'Bad Role',
-            'email' => 'bad@regd.test',
+            'email' => 'bad@cyclecraft.test',
             'password' => 'password',
             'role' => 'assistant',
         ]);
 
         $response->assertStatus(422);
-        $this->assertDatabaseMissing('users', ['email' => 'bad@regd.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'bad@cyclecraft.test']);
     }
 
     public function test_duplicate_email_is_rejected(): void
@@ -118,14 +118,14 @@ class CreateUserTest extends TestCase
 
         $response = $this->withHeaders($this->asAdmin())->postJson('/api/v1/admin/users', [
             'name' => 'Reborn Engineer',
-            'email' => 'eng@regd.test',
+            'email' => 'eng@cyclecraft.test',
             'password' => 'password',
             'role' => 'user',
         ]);
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('users', [
-            'email' => 'eng@regd.test',
+            'email' => 'eng@cyclecraft.test',
             'name' => 'Reborn Engineer',
             'deleted_at' => null,
         ]);
@@ -139,20 +139,20 @@ class CreateUserTest extends TestCase
             'Authorization' => "Bearer {$token}",
         ])->postJson('/api/v1/admin/users', [
             'name' => 'Should Fail',
-            'email' => 'nope@regd.test',
+            'email' => 'nope@cyclecraft.test',
             'password' => 'password',
             'role' => 'manager',
         ]);
 
         $response->assertStatus(403);
-        $this->assertDatabaseMissing('users', ['email' => 'nope@regd.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'nope@cyclecraft.test']);
     }
 
     public function test_unauthenticated_request_is_rejected(): void
     {
         $response = $this->postJson('/api/v1/admin/users', [
             'name' => 'Anon',
-            'email' => 'anon@regd.test',
+            'email' => 'anon@cyclecraft.test',
             'password' => 'password',
             'role' => 'user',
         ]);

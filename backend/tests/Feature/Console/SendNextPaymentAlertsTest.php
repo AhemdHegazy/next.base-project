@@ -24,28 +24,28 @@ class SendNextPaymentAlertsTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
 
         $this->admin2 = User::create([
             'name' => 'Admin 2',
-            'email' => 'admin2@regd.test',
+            'email' => 'admin2@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
 
         $this->accountant = User::create([
             'name' => 'Accountant',
-            'email' => 'accountant@regd.test',
+            'email' => 'accountant@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'accountant',
         ]);
 
         $this->regularUser = User::create([
             'name' => 'Engineer',
-            'email' => 'eng@regd.test',
+            'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'user',
         ]);

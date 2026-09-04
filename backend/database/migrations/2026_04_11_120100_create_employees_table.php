@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Phase 1, Task 01-01
+ * Cycle Craft ERP — Phase 1, Task 01-01
  *
  * The `employees` row is the anchor every other module attaches to:
  * timesheets, attendance, leave, payroll, and project assignments all

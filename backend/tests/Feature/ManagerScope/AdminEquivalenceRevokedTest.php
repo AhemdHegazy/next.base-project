@@ -21,7 +21,7 @@ class AdminEquivalenceRevokedTest extends TestCase
     public function test_manager_does_not_satisfy_the_admin_role_check(): void
     {
         $manager = User::create([
-            'name' => 'PM', 'email' => 'pm@regd.test',
+            'name' => 'PM', 'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
 
@@ -33,7 +33,7 @@ class AdminEquivalenceRevokedTest extends TestCase
     public function test_manager_is_blocked_from_an_admin_only_route_group(): void
     {
         $managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm2@regd.test',
+            'name' => 'PM', 'email' => 'pm2@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         Employee::factory()->create(['user_id' => $managerUser->id]);

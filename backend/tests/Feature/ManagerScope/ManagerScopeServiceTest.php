@@ -32,7 +32,7 @@ class ManagerScopeServiceTest extends TestCase
     public function test_reach_includes_engineers_on_managed_projects_and_self(): void
     {
         $managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm@regd.test',
+            'name' => 'PM', 'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         $manager = Employee::factory()->create(['user_id' => $managerUser->id]);
@@ -53,7 +53,7 @@ class ManagerScopeServiceTest extends TestCase
     public function test_reach_excludes_hr_direct_reports_not_on_a_managed_project(): void
     {
         $managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm2@regd.test',
+            'name' => 'PM', 'email' => 'pm2@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         $manager = Employee::factory()->create(['user_id' => $managerUser->id]);
@@ -70,7 +70,7 @@ class ManagerScopeServiceTest extends TestCase
     public function test_reach_excludes_engineers_on_projects_the_manager_only_belongs_to(): void
     {
         $managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm3@regd.test',
+            'name' => 'PM', 'email' => 'pm3@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         $manager = Employee::factory()->create(['user_id' => $managerUser->id]);
@@ -90,7 +90,7 @@ class ManagerScopeServiceTest extends TestCase
     public function test_user_without_an_employee_row_has_empty_reach(): void
     {
         $accountant = User::create([
-            'name' => 'Acc', 'email' => 'acc@regd.test',
+            'name' => 'Acc', 'email' => 'acc@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'accountant',
         ]);
 
@@ -106,7 +106,7 @@ class ManagerScopeServiceTest extends TestCase
     public function test_scoped_employee_ids_is_memoized_per_user_within_a_request(): void
     {
         $managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm-memo@regd.test',
+            'name' => 'PM', 'email' => 'pm-memo@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         $manager = Employee::factory()->create(['user_id' => $managerUser->id]);

@@ -26,7 +26,7 @@
         h1 {
             font-size: 16px;
             margin: 0 0 4px 0;
-            color: #1e3a5f;
+            color: #090C11;
         }
         .subtitle {
             font-size: 10px;
@@ -44,7 +44,7 @@
             vertical-align: top;
         }
         thead th {
-            background-color: #1e3a5f;
+            background-color: #090C11;
             color: #fff;
             font-weight: 600;
             text-align: center;
@@ -56,7 +56,7 @@
         tr.total td {
             background-color: #f3f4f6;
             font-weight: 700;
-            border-top: 2px solid #1e3a5f;
+            border-top: 2px solid #090C11;
         }
         .footer {
             margin-top: 16px;
@@ -76,7 +76,7 @@
     <h1>Time Sheet Summary</h1>
     <p class="subtitle">
         {{ \Carbon\Carbon::create($year, $month, 1)->format('F Y') }}
-        — RIGID Engineering Consultants — generated {{ now()->format('d M Y, H:i') }}
+        — {{ config('brand.company') }} — generated {{ now()->format('d M Y, H:i') }}
     </p>
 
     @if ($rowsByProject->isEmpty())
@@ -142,7 +142,7 @@
     @endif
 
     <p class="footer">
-        Rigid ERP — confidential. Generated from approved timesheets only.
+        {{ config('app.name') }} — confidential. Generated from approved timesheets only.
     </p>
 </body>
 </html>

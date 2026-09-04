@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>New Support Ticket – Rigid ERP</title>
+    <title>New Support Ticket – {{ config('app.name') }}</title>
     <!--[if mso]>
     <style type="text/css">
         body, table, td {font-family: Arial, Helvetica, sans-serif !important;}
@@ -20,7 +20,7 @@
                     <!-- Header -->
                     <tr>
                         <td align="center" style="padding: 40px 40px 20px 40px;">
-                            <div style="font-size: 28px; font-weight: bold; color: #1DB5A6; letter-spacing: -0.5px;">Rigid ERP</div>
+                            <div style="font-size: 28px; font-weight: bold; color: #C83F0D; letter-spacing: -0.5px;">{{ config('app.name') }}</div>
                         </td>
                     </tr>
 
@@ -41,7 +41,7 @@
                     <!-- Ticket Details Box -->
                     <tr>
                         <td style="padding: 0 40px 30px 40px;">
-                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #F9FAFB; border-radius: 12px; padding: 24px; border-left: 4px solid #1DB5A6;">
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #F9FAFB; border-radius: 12px; padding: 24px; border-left: 4px solid #C83F0D;">
                                 <tr>
                                     <td>
                                         <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
@@ -103,7 +103,7 @@
                         <td align="center" style="padding: 0 40px 30px 40px;">
                             <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                                 <tr>
-                                    <td align="center" style="background-color: #1DB5A6; border-radius: 8px; padding: 14px 32px;">
+                                    <td align="center" style="background-color: #C9410F; border-radius: 8px; padding: 14px 32px;">
                                         <a href="{{ $adminUrl }}/support/tickets/{{ $ticket->id }}" style="display: inline-block; font-size: 16px; font-weight: 600; color: #FFFFFF; text-decoration: none; line-height: 1.2;">View Ticket in Admin Panel</a>
                                     </td>
                                 </tr>
@@ -114,8 +114,8 @@
                     <!-- Footer -->
                     <tr>
                         <td style="padding: 30px 40px; border-top: 1px solid #E5E7EB;">
-                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated notification from Rigid ERP Support System.</p>
-                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} Rigid ERP. All rights reserved.</p>
+                            <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">This is an automated notification from {{ config('app.name') }} Support System.</p>
+                            <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #6B7280; text-align: center;">&copy; {{ date('Y') }} {{ config('app.name') }}. All rights reserved.</p>
                         </td>
                     </tr>
                 </table>

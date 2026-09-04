@@ -61,7 +61,7 @@ class PayrollGenerationTest extends TestCase
         ]);
 
         $this->admin = User::create([
-            'name' => 'Admin', 'email' => 'admin@regd.test',
+            'name' => 'Admin', 'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'admin',
         ]);
 
@@ -74,7 +74,7 @@ class PayrollGenerationTest extends TestCase
         ]);
 
         $linkedUser = User::create([
-            'name' => 'Linked User', 'email' => 'linked@regd.test',
+            'name' => 'Linked User', 'email' => 'linked@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'user',
         ]);
         $this->linked = Employee::factory()->create([

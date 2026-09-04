@@ -30,35 +30,42 @@ class DemoFinanceSetupSeeder extends Seeder
 
     private function seedBankAccounts(): void
     {
+        // Demo banking rows. Bank names are invented, and the IBANs are
+        // deliberately malformed (a DEMO marker where the check digits and
+        // bank code belong) so they can never pass IBAN validation and can
+        // never be mistaken for a real account. A fake number carrying a
+        // *valid* checksum would be worse than an obviously invalid one.
+        $company = config('brand.company');
+
         $accounts = [
             [
                 'code' => 'EGP',
-                'account_name' => 'Rigid Engineering Consultants',
-                'bank_name' => 'Commercial International Bank (CIB)',
+                'account_name' => $company,
+                'bank_name' => 'Nile Commercial Bank',
                 'branch' => 'Sheikh Zayed',
                 'account_number' => '100000000111',
-                'iban' => 'EG380019000500000000100000111',
-                'swift_bic' => 'CIBEEGCX',
+                'iban' => 'EG00DEMO0000000000100000111',
+                'swift_bic' => 'DEMOEGCX',
                 'is_default' => true,
             ],
             [
                 'code' => 'SAR',
-                'account_name' => 'Rigid Engineering Consultants',
-                'bank_name' => 'Al Rajhi Bank',
+                'account_name' => $company,
+                'bank_name' => 'Gulf Union Bank',
                 'branch' => 'Riyadh Olaya',
                 'account_number' => '200000000222',
-                'iban' => 'SA0380000000608010167519',
-                'swift_bic' => 'RJHISARI',
+                'iban' => 'SA00DEMO0000000200000222',
+                'swift_bic' => 'DEMOSARI',
                 'is_default' => false,
             ],
             [
                 'code' => 'USD',
-                'account_name' => 'Rigid Engineering Consultants',
-                'bank_name' => 'HSBC Egypt',
+                'account_name' => $company,
+                'bank_name' => 'Cairo Mercantile Bank',
                 'branch' => 'New Cairo',
                 'account_number' => '300000000333',
-                'iban' => 'EG120003000500000300000000333',
-                'swift_bic' => 'EBBKEGCX',
+                'iban' => 'EG00DEMO0000000000300000333',
+                'swift_bic' => 'DEMOEGCA',
                 'is_default' => false,
             ],
         ];
@@ -92,9 +99,15 @@ class DemoFinanceSetupSeeder extends Seeder
             return; // Singleton — never create a second row.
         }
 
+        // Built from config('brand.*') so the seeded singleton and
+        // InvoiceBrandingService's own defaults can never disagree.
+        $company = config('brand.company');
+
         InvoiceBranding::create([
-            'signature_html' => "For Rigid Engineering Consultants\nMohamed Ragab\nOperations Director",
-            'footer_html' => "Mail: info@rigid-consultants.com\nTel/Fax: (+202) 37040190\nAddress: 27 Mabossen Residence - Giza",
+            'signature_html' => "For {$company}\n".config('brand.signatory'),
+            'footer_html' => 'Mail: '.config('brand.mail')."\n"
+                .'Tel/Fax: '.config('brand.phone')."\n"
+                .'Address: '.config('brand.address'),
         ]);
     }
 }

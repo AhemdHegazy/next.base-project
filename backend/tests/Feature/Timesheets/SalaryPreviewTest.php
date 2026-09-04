@@ -54,11 +54,11 @@ class SalaryPreviewTest extends TestCase
         ]);
 
         $this->admin = User::create([
-            'name' => 'Admin', 'email' => 'admin@regd.test',
+            'name' => 'Admin', 'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'admin',
         ]);
         $this->engineerUser = User::create([
-            'name' => 'Eng', 'email' => 'eng@regd.test',
+            'name' => 'Eng', 'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'user',
         ]);
         $this->engineer = Employee::factory()->create([
@@ -151,7 +151,7 @@ class SalaryPreviewTest extends TestCase
     public function test_manager_reads_neither_detail_nor_salary_for_an_unrelated_employee(): void
     {
         $managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm@regd.test',
+            'name' => 'PM', 'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         // The manager has an employee row, but the target reports to nobody —
@@ -186,7 +186,7 @@ class SalaryPreviewTest extends TestCase
     public function test_manager_cannot_see_own_salary_preview(): void
     {
         $managerUser = User::create([
-            'name' => 'PM2', 'email' => 'pm2@regd.test',
+            'name' => 'PM2', 'email' => 'pm2@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         $managerEmployee = Employee::factory()->create([
@@ -263,7 +263,7 @@ class SalaryPreviewTest extends TestCase
     public function test_monthly_salaries_forbidden_to_managers(): void
     {
         $managerUser = User::create([
-            'name' => 'PM3', 'email' => 'pm3@regd.test',
+            'name' => 'PM3', 'email' => 'pm3@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         Employee::factory()->create(['user_id' => $managerUser->id]);
@@ -282,7 +282,7 @@ class SalaryPreviewTest extends TestCase
     public function test_manager_keeps_the_hours_only_monthly_summary(): void
     {
         $managerUser = User::create([
-            'name' => 'PM4', 'email' => 'pm4@regd.test',
+            'name' => 'PM4', 'email' => 'pm4@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         Employee::factory()->create(['user_id' => $managerUser->id]);

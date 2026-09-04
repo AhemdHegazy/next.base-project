@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Phase 1 / Phase 2 project core
+ * Cycle Craft ERP — Phase 1 / Phase 2 project core
  *
  * Every module in Phase 2+ (Time Tracking, Reports, Payroll) attaches
  * to this table. The schema has since grown from its original

@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Rigid ERP roles: admin / manager / user. The legacy 'provider'
+        // Cycle Craft ERP roles: admin / manager / user. The legacy 'provider'
         // role from the marketplace project this repo used to host has
         // been removed entirely — no production data exists to migrate.
         Schema::table('users', function (Blueprint $table) {

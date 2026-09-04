@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Phase 1
+ * Cycle Craft ERP — Phase 1
  *
  * Employee types reference table. Replaces the hard-coded
  * `EmploymentType` enum (full_time/part_time/contract) with a real

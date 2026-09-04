@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Phase 1
+ * Cycle Craft ERP — Phase 1
  *
  * Positions reference table. Replaces the free-text `position`
  * column on `employees` (FK conversion deferred). Managed from

@@ -36,7 +36,7 @@ class DemoTimesheetsSeeder extends Seeder
     {
         /** @var TimesheetService $service */
         $service = app(TimesheetService::class);
-        $approver = User::where('email', 'admin@regd.local')->first();
+        $approver = User::where('email', 'admin@cyclecraft.local')->first();
 
         // Anchor weeks to the Sunday of the current (seed-reference) week.
         $baseSunday = Carbon::parse('2026-06-14')->startOfWeek(Carbon::SUNDAY);

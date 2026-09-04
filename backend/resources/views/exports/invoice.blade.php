@@ -1,7 +1,7 @@
 {{--
     Project invoice — rendered to PDF via mPDF.
 
-    Layout matches the supplied Rigid Engineering Consultants template:
+    Layout matches the supplied invoice template:
       - logo top-left
       - "INVOICE" centered title + subject subline
       - meta block (client, project, date, number)
@@ -9,7 +9,7 @@
       - right-aligned totals block (Subtotal / VAT / Total Due)
       - bank details
       - signature block
-      - dark navy footer with contact info — rendered via mPDF's
+      - ink footer band with contact info — rendered via mPDF's
         <htmlpagefooter> mechanism so it repeats correctly without
         needing position:fixed (which made mPDF balloon to 500+ pages).
 
@@ -53,7 +53,7 @@
         .doc-title {
             font-size: 26px;
             font-weight: 700;
-            color: #1e3a5f;
+            color: #090C11;
             text-align: center;
             margin: 12px 0 4px 0;
             letter-spacing: 1px;
@@ -75,13 +75,13 @@
             margin-top: 8px;
         }
         table.items th, table.items td {
-            border: 1px solid #b8c2cf;
+            border: 1px solid #DCD5C6;
             padding: 6px 8px;
             vertical-align: middle;
         }
         table.items thead th {
-            background-color: #cfd8e3;
-            color: #1e3a5f;
+            background-color: #ECE7DB;
+            color: #090C11;
             font-weight: 700;
             text-align: center;
             font-size: 11px;
@@ -110,7 +110,7 @@
         .totals .total-due { font-weight: 700; }
 
         .bank-title {
-            color: #1e3a5f;
+            color: #090C11;
             font-size: 13px;
             font-weight: 700;
             margin: 22px 0 4px 0;
@@ -134,11 +134,11 @@
 
         /* Footer band — rendered inside <htmlpagefooter>. mPDF lays the
            footer in the bottom margin reserved by @page; the band fills
-           that strip with a dark navy background. */
+           that strip with an ink background. */
         table.footer-band {
             width: 100%;
             border-collapse: collapse;
-            background-color: #34465c;
+            background-color: #090C11;
             color: #f1f5f9;
             font-size: 9.5px;
             line-height: 1.4;
@@ -154,7 +154,7 @@
             width: 12mm;
             height: 12mm;
             background-color: #ffffff;
-            color: #1e3a5f;
+            color: #090C11;
             text-align: center;
             line-height: 12mm;
             font-weight: 700;

@@ -6,7 +6,7 @@ use App\Models\Currency;
 use Illuminate\Database\Seeder;
 
 /**
- * Seeds the four currencies Rigid is most likely to bill in. Idempotent
+ * Seeds the four currencies Cycle Craft is most likely to bill in. Idempotent
  * via `firstOrCreate` keyed on the ISO-4217 code, so re-seeding never
  * wipes admin-edited names/symbols/defaults.
  */

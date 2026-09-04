@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Phase 1
+ * Cycle Craft ERP — Phase 1
  *
  * Departments reference table. Replaces the free-text `department`
  * column on `employees` (that column stays for now — the FK

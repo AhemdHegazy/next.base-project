@@ -76,19 +76,19 @@ class AccountantAnalyticsTest extends TestCase
         Cache::flush();
 
         $this->admin = User::create([
-            'name' => 'Admin', 'email' => 'admin@regd.test',
+            'name' => 'Admin', 'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'admin',
         ]);
         $this->accountant = User::create([
-            'name' => 'Accountant A', 'email' => 'acc-a@regd.test',
+            'name' => 'Accountant A', 'email' => 'acc-a@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'accountant',
         ]);
         $this->otherAccountant = User::create([
-            'name' => 'Accountant B', 'email' => 'acc-b@regd.test',
+            'name' => 'Accountant B', 'email' => 'acc-b@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'accountant',
         ]);
         $this->engineerUser = User::create([
-            'name' => 'Engineer', 'email' => 'eng@regd.test',
+            'name' => 'Engineer', 'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'user',
         ]);
     }

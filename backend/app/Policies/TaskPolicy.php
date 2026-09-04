@@ -7,7 +7,7 @@ use App\Models\Task;
 use App\Models\User;
 
 /**
- * Rigid ERP role matrix for the Task model.
+ * Cycle Craft ERP role matrix for the Task model.
  *
  *               | viewAny | view (scoped)         | create | update / changeStatus / editAssignments (scoped) | delete (scoped)                 | comment (scoped)
  *  -------------|---------|-----------------------|--------|----------------------------------------------------|----------------------------------|--------------------

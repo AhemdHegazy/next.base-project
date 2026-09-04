@@ -33,12 +33,13 @@ class ProjectSeeder extends Seeder
             ['color' => '#2563eb', 'order' => 1, 'is_default' => true, 'is_terminal' => false],
         );
 
+        // Keys match ClientSeeder — invented names, not real companies.
         $clients = [
-            'AlDAU' => Client::firstOrCreate(['name_en' => 'AlDAU'], ['status' => 'active']),
-            'Verde' => Client::firstOrCreate(['name_en' => 'Verde'], ['status' => 'active']),
-            'CIB' => Client::firstOrCreate(['name_en' => 'CIB'], ['status' => 'active']),
-            'SBG' => Client::firstOrCreate(['name_en' => 'SBG'], ['status' => 'active']),
-            'TAP' => Client::firstOrCreate(['name_en' => 'TAP'], ['status' => 'active']),
+            'Helios' => Client::firstOrCreate(['name_en' => 'Helios Bay Properties'], ['status' => 'active']),
+            'Nilebridge' => Client::firstOrCreate(['name_en' => 'Nilebridge Developments'], ['status' => 'active']),
+            'QasrAloun' => Client::firstOrCreate(['name_en' => 'Qasr Aloun Group'], ['status' => 'active']),
+            'DeltaRidge' => Client::firstOrCreate(['name_en' => 'Delta Ridge Contracting'], ['status' => 'active']),
+            'Sirius' => Client::firstOrCreate(['name_en' => 'Sirius Consult Partners'], ['status' => 'active']),
         ];
 
         $services = [
@@ -51,36 +52,36 @@ class ProjectSeeder extends Seeder
         $projects = [
             [
                 'code' => '25-BLD3',
-                'name' => 'BLD03 - ALDAU',
-                'client_id' => $clients['AlDAU']->id,
+                'name' => 'BLD03 — Helios Bay',
+                'client_id' => $clients['Helios']->id,
                 'service_id' => $services['Concrete Design']->id,
                 'project_kind_id' => $concrete->id,
             ],
             [
                 'code' => '23-M01',
-                'name' => 'VERDE — Mega Mall',
-                'client_id' => $clients['Verde']->id,
+                'name' => 'Nilebridge — Riverside Mall',
+                'client_id' => $clients['Nilebridge']->id,
                 'service_id' => $services['Concrete Design']->id,
                 'project_kind_id' => $concrete->id,
             ],
             [
                 'code' => '24-R24',
-                'name' => 'CIB — Merryland',
-                'client_id' => $clients['CIB']->id,
+                'name' => 'Qasr Aloun — Garden Quarter',
+                'client_id' => $clients['QasrAloun']->id,
                 'service_id' => $services['Technical Report']->id,
                 'project_kind_id' => $technical->id,
             ],
             [
                 'code' => '25-ST71',
-                'name' => 'SBG Steel-to-Concrete',
-                'client_id' => $clients['SBG']->id,
+                'name' => 'Delta Ridge Steel-to-Concrete',
+                'client_id' => $clients['DeltaRidge']->id,
                 'service_id' => $services['Steel Design']->id,
                 'project_kind_id' => $technical->id,
             ],
             [
                 'code' => '25-BLD4',
-                'name' => 'Villa Sahrawy',
-                'client_id' => $clients['TAP']->id,
+                'name' => 'Villa Sirius',
+                'client_id' => $clients['Sirius']->id,
                 'service_id' => $services['Site Supervision']->id,
                 'project_kind_id' => $concrete->id,
             ],

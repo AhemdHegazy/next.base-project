@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Hours-budget breach marker
+ * Cycle Craft ERP — Hours-budget breach marker
  *
  * Adds a single nullable timestamp that records WHEN a project's total
  * logged hours (summed across all employees, from all non-rejected

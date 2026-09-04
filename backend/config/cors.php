@@ -21,8 +21,7 @@ return [
 
     'allowed_origins' => [
         'http://localhost:8080',
-        'https://rigderp.next-version.net',
-        'https://erp.rigid-consultants.com',
+        'https://erp.cyclecraft-erp.example',
     ],
 
     'allowed_origins_patterns' => [],

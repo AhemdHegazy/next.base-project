@@ -21,12 +21,12 @@ class UpdateWorkRuleTest extends TestCase
         parent::setUp();
 
         $this->admin = User::create([
-            'name' => 'Admin', 'email' => 'admin@regd.test',
+            'name' => 'Admin', 'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'admin',
         ]);
 
         $this->engineer = User::create([
-            'name' => 'Engineer', 'email' => 'eng@regd.test',
+            'name' => 'Engineer', 'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'user',
         ]);
     }

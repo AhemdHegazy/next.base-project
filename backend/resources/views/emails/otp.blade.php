@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Your Rigid ERP Verification Code</title>
+    <title>Your {{ config('app.name') }} Verification Code</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -31,7 +31,7 @@
             margin-bottom: 10px;
         }
         .otp-box {
-            background-color: #f0fdfa;
+            background-color: #fff1eb;
             border: 2px solid #0d9488;
             border-radius: 8px;
             padding: 20px;
@@ -72,12 +72,12 @@
 <body>
     <div class="container">
         <div class="header">
-            <div class="logo">Rigid ERP</div>
+            <div class="logo">{{ config('app.name') }}</div>
         </div>
 
         <h1>Hello {{ $userName }}!</h1>
 
-        <p>Thank you for registering with Rigid ERP. To complete your registration, please verify your email address using the verification code below:</p>
+        <p>Thank you for registering with {{ config('app.name') }}. To complete your registration, please verify your email address using the verification code below:</p>
 
         <div class="otp-box">
             <div class="otp-code">{{ $otp }}</div>
@@ -88,14 +88,14 @@
         </div>
 
         <div class="security-note">
-            <strong>🔒 Security Notice:</strong> Never share this code with anyone. Rigid ERP staff will never ask for your verification code.
+            <strong>🔒 Security Notice:</strong> Never share this code with anyone. {{ config('app.name') }} staff will never ask for your verification code.
         </div>
 
         <p>If you didn't request this code, please ignore this email or contact our support team.</p>
 
         <div class="footer">
-            <p>This is an automated message from Rigid ERP. Please do not reply to this email.</p>
-            <p>&copy; {{ date('Y') }} Rigid ERP. All rights reserved.</p>
+            <p>This is an automated message from {{ config('app.name') }}. Please do not reply to this email.</p>
+            <p>&copy; {{ date('Y') }} {{ config('app.name') }}. All rights reserved.</p>
         </div>
     </div>
 </body>

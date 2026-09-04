@@ -39,14 +39,14 @@ class ProjectDeleteTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
 
         $this->managerUser = User::create([
             'name' => 'PM',
-            'email' => 'pm@regd.test',
+            'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'manager',
         ]);
@@ -56,7 +56,7 @@ class ProjectDeleteTest extends TestCase
 
         $this->otherManagerUser = User::create([
             'name' => 'Other PM',
-            'email' => 'pm2@regd.test',
+            'email' => 'pm2@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'manager',
         ]);
@@ -66,7 +66,7 @@ class ProjectDeleteTest extends TestCase
 
         $this->engineerUser = User::create([
             'name' => 'Engineer',
-            'email' => 'eng@regd.test',
+            'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'user',
         ]);

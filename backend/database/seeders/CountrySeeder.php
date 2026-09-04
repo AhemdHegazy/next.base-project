@@ -6,7 +6,7 @@ use App\Models\Country;
 use Illuminate\Database\Seeder;
 
 /**
- * Seeds the three countries Rigid operates across. Idempotent via
+ * Seeds the three countries Cycle Craft operates across. Idempotent via
  * `firstOrCreate` keyed on the ISO 3166-1 alpha-2 `code`, so re-seeding
  * never duplicates rows or wipes admin edits.
  *

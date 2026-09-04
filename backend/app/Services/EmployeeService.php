@@ -239,7 +239,7 @@ class EmployeeService
     }
 
     /**
-     * Generates the next sequential code in the form `RGD-0042`.
+     * Generates the next sequential code in the form `CCT-0042`.
      *
      * Uses a count + zero-pad scheme. Race-safe enough for HR
      * (creates are infrequent and serialised by the transaction); a
@@ -249,7 +249,7 @@ class EmployeeService
     {
         $next = Employee::withTrashed()->count() + 1;
 
-        return sprintf('RGD-%04d', $next);
+        return sprintf('CCT-%04d', $next);
     }
 
     private function provisionUser(array $accountData): User

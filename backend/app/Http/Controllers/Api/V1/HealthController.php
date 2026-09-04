@@ -100,7 +100,7 @@ class HealthController extends Controller
      *     @OA\JsonContent(
      *       @OA\Property(property="success", type="boolean", example=true),
      *       @OA\Property(property="data", type="object",
-     *         @OA\Property(property="app_name", type="string", example="Rigid ERP"),
+     *         @OA\Property(property="app_name", type="string", example="Cycle Craft ERP"),
      *         @OA\Property(property="app_env", type="string", example="production"),
      *         @OA\Property(property="app_debug", type="boolean", example=false),
      *         @OA\Property(property="laravel_version", type="string", example="11.0.0"),

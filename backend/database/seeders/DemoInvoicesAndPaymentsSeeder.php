@@ -38,8 +38,8 @@ class DemoInvoicesAndPaymentsSeeder extends Seeder
         /** @var ProjectPaymentService $payments */
         $payments = app(ProjectPaymentService::class);
 
-        $creator = User::where('email', 'accountant@regd.local')->first()
-            ?? User::where('email', 'admin@regd.local')->first();
+        $creator = User::where('email', 'accountant@cyclecraft.local')->first()
+            ?? User::where('email', 'admin@cyclecraft.local')->first();
 
         if ($creator === null) {
             return;

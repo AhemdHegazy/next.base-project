@@ -8,7 +8,7 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 /**
- * Shared sheet styling for every payroll export sheet — Rigid-blue header
+ * Shared sheet styling for every payroll export sheet — ink header
  * row, bold bordered grand-total row, thin grid, gridlines off. Used by
  * the standalone exports and by every sheet of the multi-sheet workbook
  * so all payroll spreadsheets look identical.
@@ -25,7 +25,7 @@ trait StylesPayrollSheet
 
                 $sheet->getStyle("A1:{$highestColumn}1")->applyFromArray([
                     'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E3A5F']],
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '090C11']],
                     'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
                 ]);
 

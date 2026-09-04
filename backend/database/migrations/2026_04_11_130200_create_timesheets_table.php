@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Phase 2
+ * Cycle Craft ERP — Phase 2
  *
  * Weekly timesheets — one row per (employee, week). The week always
  * runs Sunday → Saturday because that's how the customer's existing

@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Phase 6 pull-forward
+ * Cycle Craft ERP — Phase 6 pull-forward
  *
  * Adds the lead Project Manager FK to `projects`. The 2026_04_11
  * migration that created the table left a comment that "Phase 6 will

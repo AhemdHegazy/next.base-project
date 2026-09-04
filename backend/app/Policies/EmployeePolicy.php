@@ -7,7 +7,7 @@ use App\Models\User;
 use App\Services\ManagerScopeService;
 
 /**
- * Rigid ERP role matrix for the Employee model.
+ * Cycle Craft ERP role matrix for the Employee model.
  *
  *               | viewAny | view (scoped) | update / toggleStatus (scoped) | create / delete / restore / createAccount
  *  -------------|---------|----------------|----------------------------------|--------------------------------------------

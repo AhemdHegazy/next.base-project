@@ -27,7 +27,7 @@ class UserEmployeeLinkTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
@@ -41,7 +41,7 @@ class UserEmployeeLinkTest extends TestCase
     private function employeeBlock(array $overrides = []): array
     {
         return array_merge([
-            'full_name_en' => 'Ahmed Rigid',
+            'full_name_en' => 'Tarek Salah',
             'full_name_ar' => 'أحمد رجد',
             'department' => 'Engineering',
             'employment_type' => 'full_time',
@@ -58,18 +58,18 @@ class UserEmployeeLinkTest extends TestCase
     {
         $this->asAdmin()
             ->postJson('/api/v1/admin/users', [
-                'name' => 'Ahmed Rigid',
-                'email' => 'ahmed@regd.test',
+                'name' => 'Tarek Salah',
+                'email' => 'ahmed@cyclecraft.test',
                 'password' => 'secret123',
                 'role' => 'user',
                 'employee' => $this->employeeBlock(),
             ])
             ->assertStatus(201);
 
-        $user = User::where('email', 'ahmed@regd.test')->firstOrFail();
+        $user = User::where('email', 'ahmed@cyclecraft.test')->firstOrFail();
         $employee = Employee::where('user_id', $user->id)->firstOrFail();
 
-        $this->assertSame('Ahmed Rigid', $employee->full_name_en);
+        $this->assertSame('Tarek Salah', $employee->full_name_en);
         $this->assertSame('Engineering', $employee->department);
         $this->assertSame(1_800_000, $employee->basic_salary);
         $this->assertSame('active', $employee->status->value);
@@ -81,13 +81,13 @@ class UserEmployeeLinkTest extends TestCase
         $this->asAdmin()
             ->postJson('/api/v1/admin/users', [
                 'name' => 'Solo User',
-                'email' => 'solo@regd.test',
+                'email' => 'solo@cyclecraft.test',
                 'password' => 'secret123',
                 'role' => 'manager',
             ])
             ->assertStatus(201);
 
-        $user = User::where('email', 'solo@regd.test')->firstOrFail();
+        $user = User::where('email', 'solo@cyclecraft.test')->firstOrFail();
         $this->assertNull($user->employee);
     }
 
@@ -98,14 +98,14 @@ class UserEmployeeLinkTest extends TestCase
         $this->asAdmin()
             ->postJson('/api/v1/admin/users', [
                 'name' => 'Nadia Accountant',
-                'email' => 'nadia@regd.test',
+                'email' => 'nadia@cyclecraft.test',
                 'password' => 'secret123',
                 'role' => 'accountant',
                 'employee' => $this->employeeBlock(),
             ])
             ->assertStatus(201);
 
-        $user = User::where('email', 'nadia@regd.test')->firstOrFail();
+        $user = User::where('email', 'nadia@cyclecraft.test')->firstOrFail();
         $this->assertNull($user->employee);
     }
 
@@ -114,7 +114,7 @@ class UserEmployeeLinkTest extends TestCase
         $response = $this->asAdmin()
             ->postJson('/api/v1/admin/users', [
                 'name' => 'Half User',
-                'email' => 'half@regd.test',
+                'email' => 'half@cyclecraft.test',
                 'password' => 'secret123',
                 'role' => 'user',
                 'employee' => ['full_name_en' => 'Half'], // missing the rest
@@ -134,7 +134,7 @@ class UserEmployeeLinkTest extends TestCase
         $this->asAdmin()
             ->postJson('/api/v1/admin/users', [
                 'name' => 'Rollback User',
-                'email' => 'rollback@regd.test',
+                'email' => 'rollback@cyclecraft.test',
                 'password' => 'secret123',
                 'role' => 'user',
                 'employee' => $this->employeeBlock([
@@ -143,7 +143,7 @@ class UserEmployeeLinkTest extends TestCase
             ])
             ->assertStatus(422);
 
-        $this->assertNull(User::where('email', 'rollback@regd.test')->first());
+        $this->assertNull(User::where('email', 'rollback@cyclecraft.test')->first());
     }
 
     // ---------------------------------------------------------------
@@ -154,7 +154,7 @@ class UserEmployeeLinkTest extends TestCase
     {
         $user = User::create([
             'name' => 'Doomed',
-            'email' => 'doomed@regd.test',
+            'email' => 'doomed@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'user',
         ]);

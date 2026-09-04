@@ -32,7 +32,7 @@ class ManagerTimesheetScopeTest extends TestCase
         $this->seed(FeatureFlagSeeder::class);
 
         $this->managerUser = User::create([
-            'name' => 'PM', 'email' => 'pm@regd.test',
+            'name' => 'PM', 'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'manager',
         ]);
         $this->manager = Employee::factory()->create(['user_id' => $this->managerUser->id]);
@@ -90,7 +90,7 @@ class ManagerTimesheetScopeTest extends TestCase
     public function test_engineer_can_still_edit_their_own_draft(): void
     {
         $engineerUser = User::create([
-            'name' => 'Eng', 'email' => 'eng@regd.test',
+            'name' => 'Eng', 'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'), 'role' => 'user',
         ]);
         $engineer = Employee::factory()->create(['user_id' => $engineerUser->id]);

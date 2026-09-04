@@ -28,7 +28,7 @@ class ProfileControllerTest extends TestCase
     {
         return User::create(array_merge([
             'name' => ucfirst($role).'-'.uniqid(),
-            'email' => $role.'-'.uniqid().'@regd.test',
+            'email' => $role.'-'.uniqid().'@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => $role,
         ], $attributes));
@@ -66,7 +66,7 @@ class ProfileControllerTest extends TestCase
 
         $this->as($user)
             ->patchJson('/api/v1/auth/profile', [
-                'full_name_en' => 'Ahmed Rigid',
+                'full_name_en' => 'Tarek Salah',
                 'full_name_ar' => 'أحمد رجد',
                 'address' => '12 Nile St, Cairo',
             ])
@@ -74,11 +74,11 @@ class ProfileControllerTest extends TestCase
             ->assertJsonPath('data.user.employee.display_name', fn ($v) => $v !== null);
 
         $employee->refresh();
-        $this->assertSame('Ahmed Rigid', $employee->full_name_en);
+        $this->assertSame('Tarek Salah', $employee->full_name_en);
         $this->assertSame('أحمد رجد', $employee->full_name_ar);
         $this->assertSame('12 Nile St, Cairo', $employee->address);
         // The login/display name follows the employee's English name.
-        $this->assertSame('Ahmed Rigid', $user->fresh()->name);
+        $this->assertSame('Tarek Salah', $user->fresh()->name);
     }
 
     public function test_role_and_salary_are_never_self_editable(): void
@@ -105,13 +105,13 @@ class ProfileControllerTest extends TestCase
 
     public function test_email_must_be_unique(): void
     {
-        $taken = $this->makeUser('user', ['email' => 'taken@regd.test']);
+        $taken = $this->makeUser('user', ['email' => 'taken@cyclecraft.test']);
         $user = $this->makeUser('user');
 
         // BaseFormRequest emits the project envelope: errors live under
         // `error.details.<field>`, not Laravel's default `errors` key.
         $this->as($user)
-            ->patchJson('/api/v1/auth/profile', ['email' => 'taken@regd.test'])
+            ->patchJson('/api/v1/auth/profile', ['email' => 'taken@cyclecraft.test'])
             ->assertStatus(422)
             ->assertJsonPath('error.code', 'VALIDATION_ERROR')
             ->assertJsonPath('error.details.email', fn ($m) => is_array($m) && $m !== []);
@@ -119,13 +119,13 @@ class ProfileControllerTest extends TestCase
 
     public function test_user_can_keep_own_email(): void
     {
-        $user = $this->makeUser('user', ['email' => 'mine@regd.test']);
+        $user = $this->makeUser('user', ['email' => 'mine@cyclecraft.test']);
 
         // Re-submitting your own email must not trip the unique rule.
         $this->as($user)
-            ->patchJson('/api/v1/auth/profile', ['email' => 'mine@regd.test'])
+            ->patchJson('/api/v1/auth/profile', ['email' => 'mine@cyclecraft.test'])
             ->assertStatus(200)
-            ->assertJsonPath('data.user.email', 'mine@regd.test');
+            ->assertJsonPath('data.user.email', 'mine@cyclecraft.test');
     }
 
     public function test_phone_must_be_international_format(): void

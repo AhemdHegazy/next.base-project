@@ -6,7 +6,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Standard response envelope for the Rigid ERP API.
+ * Standard response envelope for the Cycle Craft ERP API.
  *
  * Every controller in the project uses this trait via the base
  * `Controller` class. The shape is intentionally simple so the React

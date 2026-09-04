@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — drop the marketplace-era columns from `users`.
+ * Cycle Craft ERP — drop the marketplace-era columns from `users`.
  *
  * `interests`, `area`, and `is_student` are leftovers from the previous
  * project this repo used to host. The ERP has no concept of any of them

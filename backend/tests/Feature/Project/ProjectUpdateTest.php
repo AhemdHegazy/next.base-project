@@ -36,7 +36,7 @@ class ProjectUpdateTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
@@ -312,7 +312,7 @@ class ProjectUpdateTest extends TestCase
     {
         $managerUser = User::create([
             'name' => 'Manager',
-            'email' => 'pm@regd.test',
+            'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'manager',
         ]);
@@ -322,13 +322,13 @@ class ProjectUpdateTest extends TestCase
 
         $original = User::create([
             'name' => 'Accountant one',
-            'email' => 'acc1@regd.test',
+            'email' => 'acc1@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'accountant',
         ]);
         $replacement = User::create([
             'name' => 'Accountant two',
-            'email' => 'acc2@regd.test',
+            'email' => 'acc2@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'accountant',
         ]);
@@ -351,9 +351,9 @@ class ProjectUpdateTest extends TestCase
 
     public function test_admin_can_add_and_remove_project_managers(): void
     {
-        $managerOne = $this->managerEmployee('pm1@regd.test');
-        $managerTwo = $this->managerEmployee('pm2@regd.test');
-        $managerThree = $this->managerEmployee('pm3@regd.test');
+        $managerOne = $this->managerEmployee('pm1@cyclecraft.test');
+        $managerTwo = $this->managerEmployee('pm2@cyclecraft.test');
+        $managerThree = $this->managerEmployee('pm3@cyclecraft.test');
         $project = $this->project(['project_manager_id' => $managerOne->id]);
         $project->managers()->sync([$managerOne->id, $managerTwo->id]);
 
@@ -373,8 +373,8 @@ class ProjectUpdateTest extends TestCase
 
     public function test_omitted_manager_ids_preserves_existing_managers(): void
     {
-        $managerOne = $this->managerEmployee('preserve1@regd.test');
-        $managerTwo = $this->managerEmployee('preserve2@regd.test');
+        $managerOne = $this->managerEmployee('preserve1@cyclecraft.test');
+        $managerTwo = $this->managerEmployee('preserve2@cyclecraft.test');
         $project = $this->project(['project_manager_id' => $managerOne->id]);
         $project->managers()->sync([$managerOne->id, $managerTwo->id]);
 
@@ -391,7 +391,7 @@ class ProjectUpdateTest extends TestCase
 
     public function test_admin_cannot_remove_every_project_manager(): void
     {
-        $managerOne = $this->managerEmployee('required-pm@regd.test');
+        $managerOne = $this->managerEmployee('required-pm@cyclecraft.test');
         $project = $this->project(['project_manager_id' => $managerOne->id]);
         $project->managers()->sync([$managerOne->id]);
 
@@ -415,8 +415,8 @@ class ProjectUpdateTest extends TestCase
      */
     public function test_manager_cannot_modify_manager_assignments(): void
     {
-        $manager = $this->managerEmployee('locked-pm@regd.test');
-        $otherManager = $this->managerEmployee('locked-other@regd.test');
+        $manager = $this->managerEmployee('locked-pm@cyclecraft.test');
+        $otherManager = $this->managerEmployee('locked-other@cyclecraft.test');
         $project = $this->project(['project_manager_id' => $manager->id]);
         $project->managers()->sync([$manager->id]);
 
@@ -445,10 +445,10 @@ class ProjectUpdateTest extends TestCase
      */
     public function test_manager_can_save_full_form_payload_with_unchanged_admin_only_fields(): void
     {
-        $manager = $this->managerEmployee('full-form-pm@regd.test');
+        $manager = $this->managerEmployee('full-form-pm@cyclecraft.test');
         $accountant = User::create([
             'name' => 'Accountant',
-            'email' => 'full-form-acc@regd.test',
+            'email' => 'full-form-acc@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'accountant',
         ]);

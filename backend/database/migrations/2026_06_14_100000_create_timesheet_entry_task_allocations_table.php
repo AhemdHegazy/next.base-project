@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Rigid ERP — Time Tracking × Task Management
+ * Cycle Craft ERP — Time Tracking × Task Management
  *
  * Junction table that splits a single timesheet day-cell's hours across
  * one or more project tasks. The cell total (`timesheet_entries.hours +

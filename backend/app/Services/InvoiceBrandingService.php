@@ -22,17 +22,34 @@ class InvoiceBrandingService
 
     private const CACHE_KEY = 'invoice_branding:current';
 
-    /** Default values used when the row is created on first read. */
-    private const DEFAULT_SIGNATURE = "For Rigid Engineering Consultants\nMohamed Ragab\nOperations Director\nRigid Engineering Consultants";
+    /**
+     * Default signature used when the row is created on first read.
+     *
+     * Built from `config('brand.*')` rather than a class constant so the
+     * identity lives in exactly one place — see `config/brand.php`.
+     */
+    private function defaultSignature(): string
+    {
+        $company = config('brand.company');
 
-    private const DEFAULT_FOOTER = "Mail: info@rigid-consultants.com\nWebsite: www.rigid-consultants.com\nTel/Fax: (+202) 37040190\nMobile: (+2) 01006044667\nAddress: 27 Mabossen Residence - Giza";
+        return "For {$company}\n".config('brand.signatory')."\n{$company}";
+    }
+
+    /** Default footer used when the row is created on first read. */
+    private function defaultFooter(): string
+    {
+        return 'Mail: '.config('brand.mail')."\n"
+            .'Website: '.config('brand.website')."\n"
+            .'Tel/Fax: '.config('brand.phone')."\n"
+            .'Address: '.config('brand.address');
+    }
 
     public function current(): InvoiceBranding
     {
         return Cache::remember(self::CACHE_KEY, self::CACHE_TTL, function (): InvoiceBranding {
             return InvoiceBranding::query()->first() ?? InvoiceBranding::create([
-                'signature_html' => self::DEFAULT_SIGNATURE,
-                'footer_html' => self::DEFAULT_FOOTER,
+                'signature_html' => $this->defaultSignature(),
+                'footer_html' => $this->defaultFooter(),
             ]);
         });
     }

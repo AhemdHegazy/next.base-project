@@ -53,13 +53,13 @@ class TaskAllocationTest extends TestCase
             'weekend_days' => [5, 6],
         ]);
 
-        $this->engineerUser = $this->makeUser('user', 'eng@regd.test');
+        $this->engineerUser = $this->makeUser('user', 'eng@cyclecraft.test');
         $this->engineer = Employee::factory()->create(['user_id' => $this->engineerUser->id]);
 
-        $this->otherEngineerUser = $this->makeUser('user', 'other@regd.test');
+        $this->otherEngineerUser = $this->makeUser('user', 'other@cyclecraft.test');
         Employee::factory()->create(['user_id' => $this->otherEngineerUser->id]);
 
-        $this->admin = $this->makeUser('admin', 'admin@regd.test');
+        $this->admin = $this->makeUser('admin', 'admin@cyclecraft.test');
 
         $client = Client::factory()->create();
         $service = Service::factory()->create();

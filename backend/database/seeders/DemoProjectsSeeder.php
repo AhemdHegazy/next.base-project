@@ -36,9 +36,9 @@ class DemoProjectsSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function (): void {
-            $manager = Employee::where('employee_code', 'RGD-0002')->first();
-            $accountant = User::where('email', 'accountant@regd.local')->first();
-            $admin = User::where('email', 'admin@regd.local')->first();
+            $manager = Employee::where('employee_code', 'CCT-0002')->first();
+            $accountant = User::where('email', 'accountant@cyclecraft.local')->first();
+            $admin = User::where('email', 'admin@cyclecraft.local')->first();
 
             foreach ($this->projectSpecs() as $spec) {
                 $project = Project::firstOrCreate(
@@ -84,7 +84,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-OH1',
                 'name' => 'DEMO — Over Hours (steel detailing)',
-                'client' => 'SBG', 'service' => 'Steel Design', 'kind' => 'T',
+                'client' => 'Delta Ridge Contracting', 'service' => 'Steel Design', 'kind' => 'T',
                 'country' => 'EG', 'status' => 'Active', 'accountant' => 'admin',
                 'est_hours_admin' => 40, 'est_hours_manager' => 40,
                 'contract' => 5_000_000, 'margin' => 4_000_000,
@@ -105,7 +105,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-EP1',
                 'name' => 'DEMO — Over Estimated Price (overtime heavy)',
-                'client' => 'Verde', 'service' => 'Concrete Design', 'kind' => 'C',
+                'client' => 'Nilebridge Developments', 'service' => 'Concrete Design', 'kind' => 'C',
                 'country' => 'SA', 'status' => 'Active', 'accountant' => 'accountant',
                 'est_hours_admin' => 100, 'est_hours_manager' => 100,
                 'contract' => 5_000_000, 'margin' => 3_000_000,
@@ -124,7 +124,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-OC1',
                 'name' => 'DEMO — Over Contract (over-collected)',
-                'client' => 'CIB', 'service' => 'Technical Report', 'kind' => 'T',
+                'client' => 'Qasr Aloun Group', 'service' => 'Technical Report', 'kind' => 'T',
                 'country' => 'AE', 'status' => 'Active', 'accountant' => 'accountant',
                 'est_hours_admin' => 200, 'est_hours_manager' => 200,
                 'contract' => 10_000_000, 'margin' => 8_000_000,
@@ -142,7 +142,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-NR1',
                 'name' => 'DEMO — Near Margin (85%)',
-                'client' => 'AlDAU', 'service' => 'Site Supervision', 'kind' => 'C',
+                'client' => 'Helios Bay Properties', 'service' => 'Site Supervision', 'kind' => 'C',
                 'country' => 'EG', 'status' => 'Active', 'accountant' => 'accountant',
                 'est_hours_admin' => 300, 'est_hours_manager' => 300,
                 'contract' => 6_000_000, 'margin' => 1_200_000,
@@ -159,7 +159,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-HL1',
                 'name' => 'DEMO — Healthy Alpha',
-                'client' => 'TAP', 'service' => 'Concrete Design', 'kind' => 'C',
+                'client' => 'Sirius Consult Partners', 'service' => 'Concrete Design', 'kind' => 'C',
                 'country' => 'EG', 'status' => 'Active', 'accountant' => 'accountant',
                 'est_hours_admin' => 200, 'est_hours_manager' => 200,
                 'contract' => 8_000_000, 'margin' => 6_000_000,
@@ -172,7 +172,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-PH1',
                 'name' => 'DEMO — On Hold Survey',
-                'client' => 'Verde', 'service' => 'Site Inspection', 'kind' => 'T',
+                'client' => 'Nilebridge Developments', 'service' => 'Site Inspection', 'kind' => 'T',
                 'country' => 'SA', 'status' => 'On Hold', 'accountant' => 'admin',
                 'est_hours_admin' => 80, 'est_hours_manager' => 80,
                 'contract' => 3_000_000, 'margin' => 2_000_000,
@@ -182,7 +182,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-CP1',
                 'name' => 'DEMO — Completed Tower',
-                'client' => 'CIB', 'service' => 'Concrete Design', 'kind' => 'C',
+                'client' => 'Qasr Aloun Group', 'service' => 'Concrete Design', 'kind' => 'C',
                 'country' => 'EG', 'status' => 'Completed', 'accountant' => 'accountant',
                 'est_hours_admin' => 120, 'est_hours_manager' => 120,
                 'contract' => 7_000_000, 'margin' => 5_000_000,
@@ -192,7 +192,7 @@ class DemoProjectsSeeder extends Seeder
             [
                 'code' => 'DEMO-AR1',
                 'name' => 'DEMO — Archived Annex',
-                'client' => 'SBG', 'service' => 'Shop Drawings', 'kind' => 'T',
+                'client' => 'Delta Ridge Contracting', 'service' => 'Shop Drawings', 'kind' => 'T',
                 'country' => 'AE', 'status' => 'Archived', 'accountant' => 'admin',
                 'est_hours_admin' => 60, 'est_hours_manager' => 60,
                 'contract' => 2_500_000, 'margin' => 1_800_000,

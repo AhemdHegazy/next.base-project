@@ -32,14 +32,14 @@ class ProjectManagerScopingTest extends TestCase
 
         $this->admin = User::create([
             'name' => 'Admin',
-            'email' => 'admin@regd.test',
+            'email' => 'admin@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'admin',
         ]);
 
         $this->managerUser = User::create([
             'name' => 'PM',
-            'email' => 'pm@regd.test',
+            'email' => 'pm@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'manager',
         ]);
@@ -49,7 +49,7 @@ class ProjectManagerScopingTest extends TestCase
 
         $this->engineerUser = User::create([
             'name' => 'Engineer',
-            'email' => 'eng@regd.test',
+            'email' => 'eng@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'user',
         ]);
@@ -125,7 +125,7 @@ class ProjectManagerScopingTest extends TestCase
         // force-narrowing to projects.accountant_id = the caller.
         $accountant = User::create([
             'name' => 'Accountant',
-            'email' => 'acc@regd.test',
+            'email' => 'acc@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => 'accountant',
         ]);

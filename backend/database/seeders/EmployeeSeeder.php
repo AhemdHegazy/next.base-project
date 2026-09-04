@@ -41,17 +41,17 @@ class EmployeeSeeder extends Seeder
         ];
 
         // Real employees linked to the three role-seeded users.
-        $admin = User::where('email', 'admin@regd.local')->first();
-        $manager = User::where('email', 'manager@regd.local')->first();
-        $engineer = User::where('email', 'engineer@regd.local')->first();
+        $admin = User::where('email', 'admin@cyclecraft.local')->first();
+        $manager = User::where('email', 'manager@cyclecraft.local')->first();
+        $engineer = User::where('email', 'engineer@cyclecraft.local')->first();
 
         $managerEmployee = $manager
             ? Employee::firstOrCreate(
                 ['user_id' => $manager->id],
                 [
-                    'employee_code' => 'RGD-0002',
-                    'full_name_en' => 'Rigid Manager',
-                    'full_name_ar' => 'مدير ريجد',
+                    'employee_code' => 'CCT-0002',
+                    'full_name_en' => 'Omar Fahmy',
+                    'full_name_ar' => 'عمر فهمي',
                     'department' => 'Engineering',
                     'position_id' => $positions['Engineering Manager']->id,
                     'employment_type' => EmploymentType::FullTime->value,
@@ -66,9 +66,9 @@ class EmployeeSeeder extends Seeder
             Employee::firstOrCreate(
                 ['user_id' => $admin->id],
                 [
-                    'employee_code' => 'RGD-0001',
-                    'full_name_en' => 'Rigid Admin',
-                    'full_name_ar' => 'مسؤول ريجد',
+                    'employee_code' => 'CCT-0001',
+                    'full_name_en' => 'Layla Hassan',
+                    'full_name_ar' => 'ليلى حسن',
                     'department' => 'Management',
                     'position_id' => $positions['Office Administrator']->id,
                     'employment_type' => EmploymentType::FullTime->value,
@@ -83,9 +83,9 @@ class EmployeeSeeder extends Seeder
             Employee::firstOrCreate(
                 ['user_id' => $engineer->id],
                 [
-                    'employee_code' => 'RGD-0003',
-                    'full_name_en' => 'Rigid Engineer',
-                    'full_name_ar' => 'مهندس ريجد',
+                    'employee_code' => 'CCT-0003',
+                    'full_name_en' => 'Nadia Saleh',
+                    'full_name_ar' => 'نادية صالح',
                     'department' => 'Engineering',
                     'position_id' => $positions['Structural Engineer']->id,
                     'employment_type' => EmploymentType::FullTime->value,

@@ -35,7 +35,7 @@ class PayrollPolicyTest extends TestCase
     {
         return User::create([
             'name' => ucfirst($role).' User',
-            'email' => $role.'@regd.test',
+            'email' => $role.'@cyclecraft.test',
             'password' => Hash::make('password'),
             'role' => $role,
         ]);
