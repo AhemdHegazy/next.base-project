@@ -162,10 +162,18 @@ export interface Timesheet {
    */
   pending_hours: number | null;
   /**
-   * Regular (non-overtime) hours for the week. Classified server-side
-   * against the employee's calendar-month commitment, so a week only
-   * shows overtime once that month's required hours are filled.
-   * `total_hours + total_overtime` is still the week's logged total.
+   * Hours-per-day used by the grid's display OT column. Full-time and
+   * freelance use Work Rules `standard_hours_per_day`; part-time is half.
+   * Not the payroll / review-card rule.
+   */
+  hours_per_day?: number;
+  /**
+   * Regular (non-overtime) hours for the week.
+   *
+   * On the review list this is the weekly working-days cap (working
+   * days in the sheet × hours-per-day). On show/salary it is still the
+   * monthly commitment split. `total_hours + total_overtime` is the
+   * week's logged total either way.
    */
   total_hours: number;
   total_overtime: number;
@@ -176,9 +184,9 @@ export interface Timesheet {
   month_commitments?: MonthCommitment[];
   /**
    * Public holidays whose date falls inside this week's range. Used to
-   * tint holiday columns and to classify those hours as overtime in the
-   * live grid preview. Weekend-landing holidays are included with
-   * `on_weekend: true` and do not count as holiday overtime.
+   * tint holiday columns. Weekend-landing holidays are included with
+   * `on_weekend: true`. Grid OT does not treat holiday hours as
+   * automatic overtime — only hours past hours-per-day.
    */
   holidays?: TimesheetHoliday[];
 
@@ -220,6 +228,20 @@ export interface TimesheetListParams {
   per_page?: number;
 }
 
+export interface TimesheetListKpis {
+  working_hours: number;
+  overtime_hours: number;
+  total_hours: number;
+  submitted: number;
+  approved: number;
+  rejected: number;
+  review_total: number;
+  draft_hours: number;
+  submitted_hours: number;
+  approved_hours: number;
+  rejected_hours: number;
+}
+
 export interface TimesheetListResponse {
   data: Timesheet[];
   meta: {
@@ -227,6 +249,7 @@ export interface TimesheetListResponse {
     per_page: number;
     total: number;
     last_page: number;
+    kpis?: TimesheetListKpis;
   };
 }
 

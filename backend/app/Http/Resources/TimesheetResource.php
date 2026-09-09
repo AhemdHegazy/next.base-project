@@ -43,19 +43,17 @@ class TimesheetResource extends JsonResource
             'is_partially_approved' => $this->isPartiallyApproved(),
             'is_fully_approved' => $this->isFullyApproved(),
             'pending_hours' => $this->pendingHours(),
-            // Regular vs overtime is classified against the employee's
-            // calendar-month commitment at read time (TimesheetService::
-            // attachClassifiedHours), never read from the stored columns.
-            // `total_hours` + `total_overtime` is still the week's logged
-            // total, so existing consumers keep their invariant.
+            // List rows: weekly working-days cap (TimesheetService::
+            // attachWeeklyListHours). Show / salary: monthly commitment
+            // (attachClassifiedHours). Either way `total_hours` +
+            // `total_overtime` is the week's logged total.
             'total_hours' => $this->classifiedRegularHours(),
             'total_overtime' => $this->classifiedOvertimeHours(),
             'filtered_hours' => $this->filteredHoursFor($request),
             'filtered_overtime' => $this->filteredOvertimeFor($request),
-            // Per-month commitment context for the week: how many hours
-            // that month requires and how many were already logged before
-            // this week. Lets the grid burn the same threshold locally
-            // while the engineer is still typing.
+            // Grid display OT: hours past this many hours on a given day.
+            'hours_per_day' => $this->displayHoursPerDay(),
+            // Per-month commitment context for salary preview / payroll.
             'month_commitments' => $this->resource->getAttribute('classified_months') ?? [],
             'holidays' => $this->resource->getAttribute('classified_holidays') ?? [],
             'submitted_at' => $this->submitted_at?->toIso8601String(),
@@ -98,6 +96,17 @@ class TimesheetResource extends JsonResource
         }
 
         return 0.0;
+    }
+
+    private function displayHoursPerDay(): float
+    {
+        $attributes = $this->resource->getAttributes();
+
+        if (array_key_exists('display_hours_per_day', $attributes)) {
+            return round((float) $attributes['display_hours_per_day'], 2);
+        }
+
+        return 8.0;
     }
 
     /**

@@ -170,7 +170,7 @@ class TimesheetController extends Controller
         }
 
         $query->with([
-            'employee',
+            'employee.employeeType',
             'approver',
             'entries' => function ($q) use ($entryProjectIds): void {
                 if (is_array($entryProjectIds)) {
@@ -186,17 +186,17 @@ class TimesheetController extends Controller
 
         $query->orderByDesc('week_start_date');
 
+        $kpiIds = (clone $query)->pluck('id')->all();
+
         $perPage = min(max((int) $request->input('per_page', 25), 1), 100);
         $paginator = $query->paginate($perPage);
 
-        // Hours / OT on this page are classified against each employee's
-        // calendar-month commitment, the same rule payroll pays on — a
-        // week only shows overtime once that month's required hours are
-        // filled. Scoped to the page, so it stays a bounded number of
-        // employee-month classifications.
-        $this->timesheets->attachClassifiedHours($paginator->getCollection(), $hoursProjectIds);
+        // Table Hours / OT: weekly working-days cap for this sheet.
+        // Cards: monthly commitment over the full filtered set (not the page).
+        $this->timesheets->attachWeeklyListHours($paginator->getCollection(), $hoursProjectIds);
+        $kpis = $this->timesheets->listHoursKpis($kpiIds, $hoursProjectIds);
 
-        return $this->paginated($paginator, TimesheetResource::class);
+        return $this->paginated($paginator, TimesheetResource::class, ['kpis' => $kpis]);
     }
 
     /**

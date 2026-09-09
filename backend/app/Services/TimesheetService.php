@@ -301,9 +301,8 @@ class TimesheetService
      * Stamp the month-classified regular/overtime split onto timesheets
      * (and their loaded entries) so the resources can emit it.
      *
-     * Regular vs overtime is not stored — it depends on how much of the
-     * employee's calendar-month commitment is already filled — so every
-     * endpoint that returns a TimesheetResource runs this first.
+     * Used by show / salary / employee-detail — the review list uses
+     * attachWeeklyListHours instead.
      *
      * @param  iterable<Timesheet>|Timesheet  $timesheets
      * @param  list<string>|null  $projectIds  Scope for `filtered_*` hours.
@@ -339,6 +338,7 @@ class TimesheetService
             $sheet->setAttribute('classified_overtime_hours', $split['overtime_hours']);
             $sheet->setAttribute('classified_months', $split['months']);
             $sheet->setAttribute('classified_holidays', $split['holidays'] ?? []);
+            $this->attachDisplayHoursPerDay($sheet);
 
             if ($projectIds !== null) {
                 $sheet->setAttribute('classified_filtered_regular_hours', $split['filtered_regular_hours']);
@@ -363,6 +363,224 @@ class TimesheetService
                 );
             }
         }
+    }
+
+    /**
+     * Stamp a weekly working-days Hours / OT split onto list rows.
+     *
+     * Unlike attachClassifiedHours this does not burn the monthly
+     * commitment: Hours = min(logged, working_days × hours_per_day) and
+     * OT is the remainder. Freelance has no cap. A project filter applies
+     * the cap to those project hours only.
+     *
+     * @param  iterable<Timesheet>|Timesheet  $timesheets
+     * @param  list<string>|null  $projectIds
+     */
+    public function attachWeeklyListHours(iterable|Timesheet $timesheets, ?array $projectIds = null): void
+    {
+        $sheets = $timesheets instanceof Timesheet ? [$timesheets] : $timesheets;
+        $sheets = $sheets instanceof Collection ? $sheets->all() : (is_array($sheets) ? $sheets : iterator_to_array($sheets));
+
+        if ($sheets === []) {
+            return;
+        }
+
+        $filter = is_array($projectIds) ? array_flip($projectIds) : null;
+
+        $ids = array_values(array_filter(array_map(
+            fn (Timesheet $sheet): ?string => $sheet->id,
+            $sheets,
+        )));
+
+        $entriesBySheet = DB::table('timesheet_entries')
+            ->whereIn('timesheet_id', $ids)
+            ->get(['timesheet_id', 'project_id', 'hours', 'overtime_hours'])
+            ->groupBy('timesheet_id');
+
+        foreach ($sheets as $sheet) {
+            $sheet->loadMissing(['employee.employeeType']);
+            $this->attachDisplayHoursPerDay($sheet);
+
+            $employee = $sheet->employee;
+            $loggedAll = 0.0;
+            $loggedFiltered = 0.0;
+
+            // Always read from the table, not the eager-loaded relation —
+            // a manager list constrains `entries` to led projects, but
+            // `total_hours` is still the whole week.
+            foreach ($entriesBySheet->get($sheet->id, collect()) as $entry) {
+                $total = round((float) $entry->hours + (float) $entry->overtime_hours, 2);
+                $loggedAll += $total;
+                if ($filter !== null
+                    && $entry->project_id !== null
+                    && isset($filter[$entry->project_id])
+                ) {
+                    $loggedFiltered += $total;
+                }
+            }
+
+            $cap = $employee
+                ? $this->compensation->weeklyHourCap(
+                    $employee,
+                    $sheet->week_start_date->copy()->startOfDay(),
+                    $sheet->week_end_date->copy()->startOfDay(),
+                )
+                : null;
+
+            $allSplit = $this->splitAgainstWeeklyCap($loggedAll, $cap);
+            $sheet->setAttribute('classified_regular_hours', $allSplit['regular']);
+            $sheet->setAttribute('classified_overtime_hours', $allSplit['overtime']);
+
+            if ($filter !== null) {
+                $filteredSplit = $this->splitAgainstWeeklyCap($loggedFiltered, $cap);
+                $sheet->setAttribute('classified_filtered_regular_hours', $filteredSplit['regular']);
+                $sheet->setAttribute('classified_filtered_overtime_hours', $filteredSplit['overtime']);
+            }
+        }
+    }
+
+    /**
+     * Monthly working / overtime KPIs for the full filtered timesheet set
+     * (not one page). Same classification payroll uses.
+     *
+     * @param  list<string>  $timesheetIds
+     * @param  list<string>|null  $projectIds
+     * @return array{
+     *     working_hours: float,
+     *     overtime_hours: float,
+     *     total_hours: float,
+     *     submitted: int,
+     *     approved: int,
+     *     rejected: int,
+     *     review_total: int,
+     *     draft_hours: float,
+     *     submitted_hours: float,
+     *     approved_hours: float,
+     *     rejected_hours: float
+     * }
+     */
+    public function listHoursKpis(array $timesheetIds, ?array $projectIds = null): array
+    {
+        $empty = [
+            'working_hours' => 0.0,
+            'overtime_hours' => 0.0,
+            'total_hours' => 0.0,
+            'submitted' => 0,
+            'approved' => 0,
+            'rejected' => 0,
+            'review_total' => 0,
+            'draft_hours' => 0.0,
+            'submitted_hours' => 0.0,
+            'approved_hours' => 0.0,
+            'rejected_hours' => 0.0,
+        ];
+
+        if ($timesheetIds === []) {
+            return $empty;
+        }
+
+        $classified = $this->compensation->classifyTimesheetHours($timesheetIds, $projectIds);
+        $sheets = Timesheet::query()
+            ->whereIn('id', $timesheetIds)
+            ->get(['id', 'status']);
+
+        $useFilter = $projectIds !== null;
+        $working = 0.0;
+        $overtime = 0.0;
+        $submitted = 0;
+        $approved = 0;
+        $rejected = 0;
+        $draftHours = 0.0;
+        $submittedHours = 0.0;
+        $approvedHours = 0.0;
+        $rejectedHours = 0.0;
+
+        foreach ($sheets as $sheet) {
+            $split = $classified[$sheet->id] ?? [
+                'regular_hours' => 0.0,
+                'overtime_hours' => 0.0,
+                'filtered_regular_hours' => 0.0,
+                'filtered_overtime_hours' => 0.0,
+            ];
+
+            $regular = $useFilter
+                ? (float) $split['filtered_regular_hours']
+                : (float) $split['regular_hours'];
+            $ot = $useFilter
+                ? (float) $split['filtered_overtime_hours']
+                : (float) $split['overtime_hours'];
+            $logged = $regular + $ot;
+
+            $working += $regular;
+            $overtime += $ot;
+
+            $status = $sheet->status instanceof TimesheetStatus
+                ? $sheet->status
+                : TimesheetStatus::tryFrom((string) $sheet->status);
+
+            if ($status === TimesheetStatus::Draft) {
+                $draftHours += $logged;
+            } elseif ($status === TimesheetStatus::Submitted) {
+                $submitted++;
+                $submittedHours += $logged;
+            } elseif ($status === TimesheetStatus::Approved) {
+                $approved++;
+                $approvedHours += $logged;
+            } elseif ($status === TimesheetStatus::Rejected) {
+                $rejected++;
+                $rejectedHours += $logged;
+            }
+        }
+
+        return [
+            'working_hours' => round($working, 2),
+            'overtime_hours' => round($overtime, 2),
+            'total_hours' => round($working + $overtime, 2),
+            'submitted' => $submitted,
+            'approved' => $approved,
+            'rejected' => $rejected,
+            'review_total' => $submitted + $approved + $rejected,
+            'draft_hours' => round($draftHours, 2),
+            'submitted_hours' => round($submittedHours, 2),
+            'approved_hours' => round($approvedHours, 2),
+            'rejected_hours' => round($rejectedHours, 2),
+        ];
+    }
+
+    /**
+     * @return array{regular: float, overtime: float}
+     */
+    private function splitAgainstWeeklyCap(float $logged, ?float $cap): array
+    {
+        $logged = round($logged, 2);
+        if ($cap === null) {
+            return ['regular' => $logged, 'overtime' => 0.0];
+        }
+
+        $regular = round(min($logged, max(0.0, $cap)), 2);
+
+        return [
+            'regular' => $regular,
+            'overtime' => round(max(0.0, $logged - $regular), 2),
+        ];
+    }
+
+    private function attachDisplayHoursPerDay(Timesheet $sheet): void
+    {
+        $employee = $sheet->employee;
+        if (! $employee) {
+            $sheet->loadMissing('employee.employeeType');
+            $employee = $sheet->employee;
+        } else {
+            $employee->loadMissing('employeeType');
+        }
+
+        $sheet->setAttribute(
+            'display_hours_per_day',
+            $employee
+                ? $this->compensation->displayDailyHours($employee)
+                : (float) $this->workRules->current()->standard_hours_per_day,
+        );
     }
 
     /**

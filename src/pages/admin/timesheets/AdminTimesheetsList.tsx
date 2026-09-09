@@ -71,7 +71,7 @@ import type { Timesheet, TimesheetStatus } from '@/types/timesheet';
 import { toLocalDateString } from '@/utils/localDate';
 import { AnimatedNumber } from '@/components/common/AnimatedNumber';
 import { cn } from '@/lib/utils';
-import { timesheetListHours, timesheetListStats } from '@/utils/timesheetListHours';
+import { timesheetListHours, timesheetListStats, timesheetListStatsFromKpis } from '@/utils/timesheetListHours';
 import { formatHours } from '@/utils/money';
 import { formatDuration, roundHours } from '@/utils/duration';
 import { segmentLabel } from '@/utils/timesheetSegment';
@@ -210,6 +210,11 @@ export default function AdminTimesheetsListPage() {
   // Search, project, employee and date-range are now all applied
   // server-side, so the page already holds exactly the rows we want.
   const timesheets = useMemo(() => data?.data ?? [], [data]);
+  const pageStats = useMemo(() => timesheetListStats(timesheets), [timesheets]);
+  const stats = useMemo(
+    () => (data?.meta.kpis ? timesheetListStatsFromKpis(data.meta.kpis) : pageStats),
+    [data?.meta.kpis, pageStats],
+  );
 
   function handleProjectChange(value: string) {
     setProjectId(value === ALL ? undefined : value);
@@ -251,7 +256,6 @@ export default function AdminTimesheetsListPage() {
     toast.success(`Exported ${timesheets.length} ${timesheets.length === 1 ? 'timesheet' : 'timesheets'}.`);
   };
 
-  const stats = useMemo(() => timesheetListStats(timesheets), [timesheets]);
   const hoursAreScoped = Boolean(projectId) || isManager;
   const filterHint = projectId ? 'this project' : isManager ? 'your projects' : 'this filter';
 

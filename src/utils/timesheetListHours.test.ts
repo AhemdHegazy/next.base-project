@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Timesheet } from '@/types/timesheet';
-import { timesheetListHours, timesheetListStats } from './timesheetListHours';
+import { timesheetListHours, timesheetListStats, timesheetListStatsFromKpis } from './timesheetListHours';
 
 function sheet(overrides: Partial<Timesheet> = {}): Timesheet {
   return {
@@ -113,6 +113,36 @@ describe('timesheetListStats', () => {
       submittedHours: 42,
       approvedHours: 32,
       rejectedHours: 11,
+    });
+  });
+
+  it('maps monthly list KPIs onto the card stats shape', () => {
+    expect(
+      timesheetListStatsFromKpis({
+        working_hours: 176,
+        overtime_hours: 32.5,
+        total_hours: 208.5,
+        submitted: 2,
+        approved: 2,
+        rejected: 0,
+        review_total: 4,
+        draft_hours: 20.5,
+        submitted_hours: 101,
+        approved_hours: 87,
+        rejected_hours: 0,
+      }),
+    ).toEqual({
+      workingHours: 176,
+      overtimeHours: 32.5,
+      totalHours: 208.5,
+      submitted: 2,
+      approved: 2,
+      rejected: 0,
+      reviewTotal: 4,
+      draftHours: 20.5,
+      submittedHours: 101,
+      approvedHours: 87,
+      rejectedHours: 0,
     });
   });
 });

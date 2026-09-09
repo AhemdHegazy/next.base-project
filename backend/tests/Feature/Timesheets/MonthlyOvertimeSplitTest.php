@@ -144,11 +144,10 @@ class MonthlyOvertimeSplitTest extends TestCase
 
     // ---- classification ------------------------------------------
 
-    public function test_no_overtime_while_the_month_commitment_is_unfilled(): void
+    public function test_review_list_uses_the_weekly_cap_not_the_month(): void
     {
-        // A 10h Monday and a 6h Saturday — the old daily/weekend rule
-        // called 8h of this overtime. Against a 176h month it is all
-        // regular.
+        // A 10h Monday and a 6h Saturday — weekly cap for 16–22 Aug is
+        // 5 working days × 8 = 40h, so 16h is all Hours.
         $timesheet = $this->makeDraftTimesheet('2026-08-16');
         $this->postAs("/api/v1/timesheets/{$timesheet->id}/entries/bulk", [
             'rows' => [
@@ -163,10 +162,11 @@ class MonthlyOvertimeSplitTest extends TestCase
         $this->assertSame(0.0, (float) $row['total_overtime']);
     }
 
-    public function test_overtime_starts_once_the_month_commitment_is_filled(): void
+    public function test_show_still_classifies_overtime_against_the_month(): void
     {
         // 168h already logged in August, then a 16h week: 8h fills the
-        // 176h commitment and the remaining 8h is overtime.
+        // 176h commitment and the remaining 8h is overtime — on show /
+        // payroll, not on the weekly list row.
         $this->seedAugustHours(168.0);
 
         $timesheet = $this->makeDraftTimesheet('2026-08-30');
@@ -178,16 +178,25 @@ class MonthlyOvertimeSplitTest extends TestCase
         ])->assertStatus(200);
 
         $row = $this->listRow($timesheet->id);
+        $this->assertSame(16.0, (float) $row['total_hours']);
+        $this->assertSame(0.0, (float) $row['total_overtime']);
 
-        $this->assertSame(8.0, (float) $row['total_hours']);
-        $this->assertSame(8.0, (float) $row['total_overtime']);
+        $show = $this->getAs("/api/v1/timesheets/{$timesheet->id}")
+            ->assertStatus(200)
+            ->json('data');
+        $this->assertSame(8.0, (float) $show['total_hours']);
+        $this->assertSame(8.0, (float) $show['total_overtime']);
+        $this->assertSame(8.0, (float) $show['hours_per_day']);
+
+        $kpis = $this->getAs('/api/v1/timesheets?per_page=100')
+            ->assertStatus(200)
+            ->json('meta.kpis');
+        $this->assertSame(176.0, (float) $kpis['working_hours']);
+        $this->assertSame(8.0, (float) $kpis['overtime_hours']);
     }
 
-    public function test_each_month_gets_its_own_commitment_on_a_straddling_week(): void
+    public function test_each_month_gets_its_own_commitment_on_show(): void
     {
-        // August is already full; September is empty. The Sun 30 Aug -
-        // Sat 5 Sep week must not carry August's exhaustion into
-        // September.
         $this->seedAugustHours(self::AUGUST_COMMITMENT);
 
         $timesheet = $this->makeDraftTimesheet('2026-08-30');
@@ -199,10 +208,14 @@ class MonthlyOvertimeSplitTest extends TestCase
         ])->assertStatus(200);
 
         $row = $this->listRow($timesheet->id);
+        $this->assertSame(14.0, (float) $row['total_hours']);
+        $this->assertSame(0.0, (float) $row['total_overtime']);
 
-        // August: 5h all overtime. September: 9h all regular.
-        $this->assertSame(9.0, (float) $row['total_hours']);
-        $this->assertSame(5.0, (float) $row['total_overtime']);
+        $show = $this->getAs("/api/v1/timesheets/{$timesheet->id}")
+            ->assertStatus(200)
+            ->json('data');
+        $this->assertSame(9.0, (float) $show['total_hours']);
+        $this->assertSame(5.0, (float) $show['total_overtime']);
     }
 
     public function test_month_commitment_context_is_exposed_for_the_grid(): void

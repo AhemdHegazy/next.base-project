@@ -19,6 +19,7 @@ import type {
   MonthlySalaryRow,
   MonthlySummaryRow,
   Timesheet,
+  TimesheetListKpis,
   TimesheetListParams,
   TimesheetListResponse,
   TimesheetSalary,
@@ -34,10 +35,35 @@ import type {
 export async function getTimesheets(
   params: TimesheetListParams = {},
 ): Promise<TimesheetListResponse> {
-  return laravelGetPaginated<Timesheet>(
+  const result = await laravelGetPaginated<Timesheet, { kpis?: TimesheetListKpis }>(
     '/timesheets',
     params as Record<string, string | number | boolean | undefined | null>,
   );
+
+  const kpis = result.meta.kpis;
+  if (!kpis) {
+    return result;
+  }
+
+  return {
+    ...result,
+    meta: {
+      ...result.meta,
+      kpis: {
+        working_hours: Number(kpis.working_hours) || 0,
+        overtime_hours: Number(kpis.overtime_hours) || 0,
+        total_hours: Number(kpis.total_hours) || 0,
+        submitted: Number(kpis.submitted) || 0,
+        approved: Number(kpis.approved) || 0,
+        rejected: Number(kpis.rejected) || 0,
+        review_total: Number(kpis.review_total) || 0,
+        draft_hours: Number(kpis.draft_hours) || 0,
+        submitted_hours: Number(kpis.submitted_hours) || 0,
+        approved_hours: Number(kpis.approved_hours) || 0,
+        rejected_hours: Number(kpis.rejected_hours) || 0,
+      },
+    },
+  };
 }
 
 /** GET /api/v1/timesheets/{id} — full timesheet with entries + project info. */

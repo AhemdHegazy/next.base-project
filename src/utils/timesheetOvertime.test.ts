@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWeekendDay, splitWeekOvertimeByRow } from './timesheetOvertime';
+import { isWeekendDay, splitDayOvertimeByRow, splitWeekOvertimeByRow } from './timesheetOvertime';
 import type { MonthCommitment } from '@/types/timesheet';
 
 const AUG: MonthCommitment[] = [
@@ -234,6 +234,57 @@ describe('splitWeekOvertimeByRow', () => {
       ['2026-08-05'],
     );
     expect(rows).toEqual([8]);
+  });
+});
+
+describe('splitDayOvertimeByRow', () => {
+  it('puts hours past 8 on a single cell into OT', () => {
+    expect(
+      splitDayOvertimeByRow(WEEK, 1, cells({ '0:2026-08-17': 10 }), 8),
+    ).toEqual([2]);
+  });
+
+  it('claims nothing at exactly hours-per-day', () => {
+    expect(
+      splitDayOvertimeByRow(WEEK, 1, cells({ '0:2026-08-17': 8 }), 8),
+    ).toEqual([0]);
+  });
+
+  it('claims nothing under hours-per-day', () => {
+    expect(
+      splitDayOvertimeByRow(WEEK, 1, cells({ '0:2026-08-17': 6 }), 8),
+    ).toEqual([0]);
+  });
+
+  it('shares one day cap across rows in row order', () => {
+    expect(
+      splitDayOvertimeByRow(
+        WEEK,
+        2,
+        cells({
+          '0:2026-08-17': 6,
+          '1:2026-08-17': 6,
+        }),
+        8,
+      ),
+    ).toEqual([0, 4]);
+  });
+
+  it('resets the cap each calendar day', () => {
+    expect(
+      splitDayOvertimeByRow(
+        WEEK,
+        1,
+        cells({ '0:2026-08-17': 10, '0:2026-08-18': 10 }),
+        8,
+      ),
+    ).toEqual([4]);
+  });
+
+  it('does not treat a holiday as automatic overtime', () => {
+    expect(
+      splitDayOvertimeByRow(WEEK, 1, cells({ '0:2026-08-19': 8 }), 8),
+    ).toEqual([0]);
   });
 });
 

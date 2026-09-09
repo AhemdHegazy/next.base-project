@@ -532,7 +532,9 @@ function TimesheetCard({
   const StatusIcon = STATUS_ICONS[timesheet.status];
   const segmentBaseline =
     segmentDayCount(timesheet.week_start_date, timesheet.week_end_date) * DAILY_BASELINE;
-  const progressPct = Math.min(100, (timesheet.total_hours / segmentBaseline) * 100);
+  const loggedHours =
+    (Number(timesheet.total_hours) || 0) + (Number(timesheet.total_overtime) || 0);
+  const progressPct = Math.min(100, (loggedHours / segmentBaseline) * 100);
   const breakdown = useMemo(() => aggregateEntries(timesheet.entries), [timesheet.entries]);
 
   return (
@@ -611,7 +613,7 @@ function TimesheetCard({
       )}
 
       <div className="mt-3 flex items-baseline gap-1">
-        <span className="text-lg font-bold text-foreground">{formatDuration(timesheet.total_hours)}</span>
+        <span className="text-lg font-bold text-foreground">{formatDuration(loggedHours)}</span>
       </div>
 
       {/* Progress bar — hours vs 40h baseline */}

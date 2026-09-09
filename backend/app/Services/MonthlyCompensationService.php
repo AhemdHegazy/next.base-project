@@ -740,6 +740,40 @@ class MonthlyCompensationService
     }
 
     /**
+     * Hours-per-day the timesheet grid uses for its display OT column.
+     * Freelance still sees the full-time day length; they just never
+     * earn overtime on reports or payroll.
+     */
+    public function displayDailyHours(Employee $employee): float
+    {
+        $rule = $this->workRules->current();
+        $scheme = $this->resolvePayScheme($employee);
+
+        return $scheme === PayScheme::PartTime
+            ? $this->monthCalculator->dailyHoursForPartTime($rule)
+            : $this->monthCalculator->dailyHoursForFullTime($rule);
+    }
+
+    /**
+     * Weekly Hours cap for the review table: working days in the sheet
+     * (weekends and public holidays excluded) × scheme daily hours.
+     * Null means freelance — no cap, never overtime.
+     */
+    public function weeklyHourCap(Employee $employee, Carbon $start, Carbon $end): ?float
+    {
+        $scheme = $this->resolvePayScheme($employee);
+        if ($scheme === PayScheme::Freelance) {
+            return null;
+        }
+
+        $rule = $this->workRules->current();
+        $daily = $this->dailyHoursForScheme($scheme, $rule);
+        $days = $this->monthCalculator->countWorkingDays($start, $end, $rule);
+
+        return round($days * $daily, 2);
+    }
+
+    /**
      * @return Collection<int, object>
      */
     private function fetchApprovedEntries(string $employeeId, Carbon $start, Carbon $end): Collection

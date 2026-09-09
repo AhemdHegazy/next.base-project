@@ -20,8 +20,10 @@ use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
- * Holiday hours classify as overtime on the timesheet list, and the
- * `holidays` payload is scoped to the week so a September feast does
+ * Holiday hours classify as overtime on payroll / the monthly list KPIs.
+ * The review-table Hours / OT columns use the weekly working-days cap,
+ * so an 8h holiday in an unfilled week is Hours 8 / OT 0.
+ * The `holidays` payload is scoped to the week so a September feast does
  * not appear on an August sheet.
  */
 class HolidayOvertimeSplitTest extends TestCase
@@ -66,7 +68,7 @@ class HolidayOvertimeSplitTest extends TestCase
         $this->engineer->projects()->attach($this->project->id, ['assigned_at' => now()]);
     }
 
-    public function test_holiday_entry_shows_as_overtime_on_the_list_row(): void
+    public function test_holiday_entry_is_not_automatic_overtime_on_the_weekly_list(): void
     {
         PublicHoliday::factory()->on('2026-08-19')->create(['name' => 'Test holiday']);
 
@@ -81,8 +83,8 @@ class HolidayOvertimeSplitTest extends TestCase
 
         $row = $this->listRow($timesheet->id);
 
-        $this->assertSame(0.0, (float) $row['total_hours']);
-        $this->assertSame(8.0, (float) $row['total_overtime']);
+        $this->assertSame(8.0, (float) $row['total_hours']);
+        $this->assertSame(0.0, (float) $row['total_overtime']);
     }
 
     public function test_holidays_payload_is_scoped_to_the_week(): void

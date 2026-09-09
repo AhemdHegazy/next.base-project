@@ -1,13 +1,12 @@
-import type { Timesheet } from '@/types/timesheet';
+import type { Timesheet, TimesheetListKpis } from '@/types/timesheet';
 
 /**
- * Hours shown on the review list.
+ * Hours shown on the review list table.
  *
- * `total_hours` / `total_overtime` arrive already classified against the
- * employee's calendar-month commitment (the server splits them; see
- * `TimesheetService::attachClassifiedHours`), so a week contributes
- * overtime only once that month's required hours are filled. A project
- * filter scopes both figures to that project's entries.
+ * `total_hours` / `total_overtime` arrive already classified against
+ * that sheet's weekly working-days cap (working days × hours-per-day).
+ * A project filter scopes both figures to that project's entries, with
+ * the same weekly cap applied to the scoped hours.
  */
 export function timesheetListHours(timesheet: Timesheet): { hours: number; overtime: number } {
   return {
@@ -76,5 +75,22 @@ export function timesheetListStats(timesheets: Timesheet[]): TimesheetListStats 
     submittedHours,
     approvedHours,
     rejectedHours,
+  };
+}
+
+/** Map the list endpoint's monthly KPI payload onto TimesheetListStats. */
+export function timesheetListStatsFromKpis(kpis: TimesheetListKpis): TimesheetListStats {
+  return {
+    workingHours: Number(kpis.working_hours) || 0,
+    overtimeHours: Number(kpis.overtime_hours) || 0,
+    totalHours: Number(kpis.total_hours) || 0,
+    submitted: Number(kpis.submitted) || 0,
+    approved: Number(kpis.approved) || 0,
+    rejected: Number(kpis.rejected) || 0,
+    reviewTotal: Number(kpis.review_total) || 0,
+    draftHours: Number(kpis.draft_hours) || 0,
+    submittedHours: Number(kpis.submitted_hours) || 0,
+    approvedHours: Number(kpis.approved_hours) || 0,
+    rejectedHours: Number(kpis.rejected_hours) || 0,
   };
 }

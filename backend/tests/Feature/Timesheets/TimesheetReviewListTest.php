@@ -190,9 +190,9 @@ class TimesheetReviewListTest extends TestCase
             'submitted_at' => now(),
         ]);
 
-        // 40h in a 176h August — under the month commitment, so none of it
-        // is overtime. Rows store the logged total; the split is classified
-        // at read time (see MonthlyOvertimeSplitTest for that rule).
+        // 40h in a 40h week (5 working days × 8) — weekly cap, so none of
+        // it is overtime. Rows store the logged total; the list classifies
+        // against that week's working days (see WeeklyOvertimeSplitTest).
         TimesheetEntry::create([
             'timesheet_id' => $ts->id,
             'project_id' => $this->managedProject->id,
@@ -282,9 +282,9 @@ class TimesheetReviewListTest extends TestCase
             'submitted_at' => now(),
         ]);
 
-        // 40h in a 176h August — under the month commitment, so none of it
-        // is overtime. Rows store the logged total; the split is classified
-        // at read time (see MonthlyOvertimeSplitTest for that rule).
+        // 40h in a 40h week (5 working days × 8) — weekly cap, so none of
+        // it is overtime. Rows store the logged total; the list classifies
+        // against that week's working days (see WeeklyOvertimeSplitTest).
         TimesheetEntry::create([
             'timesheet_id' => $ts->id,
             'project_id' => $this->managedProject->id,

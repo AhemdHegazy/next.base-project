@@ -39,7 +39,47 @@ function remainingByMonth(commitments: MonthCommitment[]): Map<string, number | 
 }
 
 /**
- * Split a week's cells into regular vs overtime the same way the server
+ * Grid display only: hours past `hoursPerDay` on a given calendar day
+ * are overtime. Remaining regular starts at `hoursPerDay` each day and
+ * is consumed in row order, so 6h + 6h on two projects is 4h OT on the
+ * second row — not 0, and not 2+2.
+ *
+ * Public holidays and weekends are not special here. Payroll and the
+ * review-list cards still use the monthly commitment.
+ */
+export function splitDayOvertimeByRow(
+  weekDates: string[],
+  rowCount: number,
+  cellHours: (rowIndex: number, workDate: string) => number,
+  hoursPerDay: number,
+): number[] {
+  const perRow = new Array<number>(rowCount).fill(0);
+  if (hoursPerDay <= 0 || rowCount === 0) {
+    return perRow;
+  }
+
+  const dates = [...weekDates].sort();
+
+  for (const date of dates) {
+    let remaining = roundHours(hoursPerDay);
+
+    for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+      const total = roundHours(cellHours(rowIndex, date));
+      if (total <= 0) {
+        continue;
+      }
+
+      const regular = roundHours(Math.min(total, remaining));
+      perRow[rowIndex] = roundHours(perRow[rowIndex] + roundHours(total - regular));
+      remaining = roundHours(Math.max(0, remaining - regular));
+    }
+  }
+
+  return perRow;
+}
+
+/**
+ * Split a week's cells into regular vs overtime the same way payroll
  * does: hours stay regular until that calendar month's commitment
  * (working days × hours-per-day, less approved paid leave) is filled,
  * and only what is logged past it is overtime.

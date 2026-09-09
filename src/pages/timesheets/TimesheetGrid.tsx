@@ -126,7 +126,7 @@ import {
 } from '@/utils/duration';
 import { formatHours } from '@/utils/money';
 import { allocationSum, cellValueFromAllocations, parseCellHours } from '@/utils/timesheetAllocations';
-import { splitWeekOvertimeByRow } from '@/utils/timesheetOvertime';
+import { splitDayOvertimeByRow } from '@/utils/timesheetOvertime';
 import { segmentLabel } from '@/utils/timesheetSegment';
 
 /**
@@ -439,16 +439,6 @@ function TimesheetGridBase({
     [weekDates, dayTotal],
   );
 
-  // Overtime is whatever the engineer logs past this calendar month's
-  // commitment, so it can't be derived from the week alone. The server
-  // sends how much of each month is already spent; we burn the rest
-  // locally in the same order it does, keeping the OT column live while
-  // hours are still being typed.
-  const monthCommitments = useMemo(
-    () => timesheet?.month_commitments ?? [],
-    [timesheet],
-  );
-
   const holidayByDate = useMemo(() => {
     const map = new Map<string, { date: string; name: string; on_weekend: boolean }>();
     for (const holiday of timesheet?.holidays ?? []) {
@@ -457,29 +447,31 @@ function TimesheetGridBase({
     return map;
   }, [timesheet]);
 
-  const holidayDates = useMemo(
-    () =>
-      (timesheet?.holidays ?? [])
-        .filter(holiday => !holiday.on_weekend)
-        .map(holiday => holiday.date),
-    [timesheet],
-  );
+  // Grid OT is display-only: hours past hours-per-day on that calendar
+  // day, shared across rows. Payroll and the review list do not use this.
+  const hoursPerDay = timesheet?.hours_per_day
+    || workRules?.standard_hours_per_day
+    || 8;
 
   const overtimeByRow = useMemo(
     () =>
-      splitWeekOvertimeByRow(
+      splitDayOvertimeByRow(
         weekDates,
         rows.length,
         (rowIndex, date) => parseCellHours(cells[cellKey(rows[rowIndex].key, date)]),
-        monthCommitments,
-        holidayDates,
+        hoursPerDay,
       ),
-    [rows, weekDates, cells, monthCommitments, holidayDates],
+    [rows, weekDates, cells, hoursPerDay],
   );
 
   const weekOvertime = useMemo(
     () => roundHours(overtimeByRow.reduce((sum, value) => sum + value, 0)),
     [overtimeByRow],
+  );
+
+  const weekRegular = useMemo(
+    () => roundHours(Math.max(0, grandTotal - weekOvertime)),
+    [grandTotal, weekOvertime],
   );
 
   // ----------------------------------------------------------------
@@ -583,9 +575,9 @@ function TimesheetGridBase({
             : parseCellHours(cells[key]);
 
         // Emit entry if it has hours or a note worth preserving. The
-        // server classifies `hours` into regular + OT at read time
-        // against the calendar-month commitment (holiday hours are
-        // always overtime); the frontend only sends the logged total.
+        // frontend only sends the logged total; regular vs OT is a
+        // read-time classification (daily on the grid, weekly on the
+        // review table, monthly on payroll).
         if (hours > 0 || note) {
           payload.push({
             ...rowIdentity,
@@ -1012,7 +1004,7 @@ function TimesheetGridBase({
         onSubmit={openSubmitDialog}
         canReopen={variant === 'admin' && !!timesheet.approved_through}
         onRequestReopen={() => setConfirmReopen(true)}
-        grandTotal={grandTotal}
+        grandTotal={weekRegular}
         overtimeTotal={weekOvertime}
         variant={variant}
         canReview={canReview}
@@ -1167,7 +1159,7 @@ function TimesheetGridBase({
                   </th>
                   <th
                     className="min-w-[68px] bg-amber-500/10 px-2 py-3 text-center font-semibold text-amber-800 dark:text-amber-400"
-                    title="Hours past the month's commitment, plus all hours on a public holiday"
+                    title="Hours past hours-per-day on that day (display only — not payroll)"
                   >
                     OT
                   </th>
@@ -1850,7 +1842,7 @@ function GridHeader({
     saveStatus = `Submitted ${timesheet.submitted_at ? format(parseISO(timesheet.submitted_at), 'd MMM HH:mm') : ''}`.trim();
   }
 
-  const hasAnyContent = grandTotal > 0;
+  const hasAnyContent = grandTotal > 0 || overtimeTotal > 0;
 
   return (
     <div className="flex flex-col gap-4 border-b border-border/80 pb-4 sm:flex-row sm:items-start sm:justify-between">
