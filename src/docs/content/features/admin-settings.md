@@ -34,17 +34,24 @@ roles: [admin]
 - **Overtime multiplier** — مضاعف الأوفر تايم (مثلاً 1.5).
 - **Weekend** — أيام نهاية الأسبوع (الافتراضي الجمعة + السبت). بتتشال من عدّ أيام العمل،
   لكن الساعات المسجلة فيها **عادية** زي أي يوم لحد ما التزام الشهر يكتمل.
+- **ساعات العطلة الرسمية** — أي ساعة تتسجّل في عطلة رسمية تقع على يوم عمل تتحسب **أوفر تايم**
+  بمضاعف الأوفر تايم، وبتملأ التزام الشهر كمان (الشغل في العطلة مش معناه إن الساعات هتتطلب بعدين).
+  العطلة اللي تقع على يوم ويكند بتتعامل زي أي جمعة.
 
 ### فترة الرواتب لكل شهر
 
 تحت قسم **Payroll** في نفس الصفحة فيه **قائمة السنة** و**12 شهر**. اختر أي شهر تشوف:
 
 - **فترة الشهر** وعدد **أيام العمل** فيه (بعد استبعاد نهاية الأسبوع والإجازات الرسمية).
+- **قائمة العطلات** في الشهر بالاسم والتاريخ — والعطلة اللي تقع على ويكند متعلّمة.
 - **Full-time month hours** و**Part-time month hours** — الالتزام اللي لازم يكتمل قبل أي أوفر تايم.
 - **أمثلة حساب الراتب** بأرقام الشهر ده نفسه (Full-time / Part-time / Freelance).
 
 الشهر الحالي متعلّم بوسم **Now**. الالتزام بيختلف من شهر لشهر لأن عدد أيام العمل بيختلف — عشان
 كده الأوفر تايم بيتحسب **لكل شهر لوحده**.
+
+> العطلات الرسمية بتسري حتى لو موديول الإجازات مقفول — تقدر تشوفها هنا، والتعديل من
+> **Leave → Public holidays** بس لما الموديول يكون شغال.
 
 > التغيير بيسري على تشغيل الرواتب الجديد فقط — **مش بأثر رجعي** على الشهور المعتمدة.
 
@@ -91,6 +98,10 @@ From **Settings → Work Rules**, set the numbers that feed payroll:
 - **Weekend** — the weekend days (Egyptian default Friday + Saturday). They are excluded
   from the working-day count, but hours logged on them are **regular** like any other day
   until the month's commitment is filled.
+- **Public-holiday hours** — every hour logged on a public holiday that falls on a working
+  day is **overtime** at the OT multiplier, and it still fills the month's commitment
+  (working the holiday never means owing the hours back later). A holiday that lands on a
+  weekend day behaves like any Friday.
 
 ### Payroll period per month
 
@@ -98,6 +109,7 @@ Under **Payroll** on the same page there is a **year dropdown** and the **twelve
 Pick any month to see:
 
 - its **period** and **working days** (weekends and public holidays excluded),
+- the **holiday list** for that month, by name and date — weekend-landing holidays are marked,
 - **Full-time month hours** and **Part-time month hours** — the commitment that must be
   filled before any hour is overtime,
 - **worked salary examples** using that month's own figures (full-time, part-time, and
@@ -105,6 +117,9 @@ Pick any month to see:
 
 The current month is tagged **Now**. The commitment changes month to month because the
 number of working days does — which is why overtime is counted **per month**.
+
+> Public holidays still apply if the Leave module is off — you can see them here, but
+> adding or editing them lives under **Leave → Public holidays** and needs that module on.
 
 > Changes apply to new payroll runs only — **not retroactively** to approved months.
 

@@ -58,6 +58,9 @@ roles: [admin, manager, user]
 
 > لو الأدمن قفل الموديول من **الإعدادات → Modules** تختفي كل صفحات الإجازات ويُحفظ كل شيء كما هو
 > لحين إعادة التفعيل.
+>
+> إضافة أو حذف عطلة رسمية بيحرّك التزام الرواتب وأوفر تايم التايم شيت. التواريخ المتحركة المُبذورة
+> (الأعياد الهجرية وشم النسيم) **تقديرات** تتأكد كل سنة من الجريدة الرسمية.
 
 <!-- LANG:EN -->
 
@@ -110,3 +113,7 @@ Engineers see their department, managers their team, admins everyone.
 
 > If an admin turns the module off in **Settings → Modules**, every leave page disappears and all
 > data is preserved until it's re-enabled.
+>
+> Adding or removing a public holiday moves payroll commitments and timesheet overtime. Seeded
+> movable dates (Eid holidays, Sham El-Nessim, Mawlid, Islamic New Year) are **estimates** to
+> confirm against the Official Gazette each year.

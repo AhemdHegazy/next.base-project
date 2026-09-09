@@ -43,10 +43,11 @@ class BulkSaveEntriesRequest extends FormRequest
             ],
             'rows.*.work_date' => ['required', 'date'],
             // `hours` is the TOTAL hours the engineer worked that day on
-            // that row. The server splits it into regular + overtime in
-            // TimesheetService based on the work_rules.weekend_days and
-            // standard_hours_per_day. Any inbound `overtime_hours` is
-            // silently ignored — the server is the sole source of truth.
+            // that row. The server classifies it into regular + overtime
+            // at read time against the calendar-month commitment (and
+            // treats public-holiday hours as overtime). Any inbound
+            // `overtime_hours` is silently ignored — the server is the
+            // sole source of truth.
             'rows.*.hours' => ['nullable', 'numeric', 'min:0', 'max:24'],
             'rows.*.notes' => ['nullable', 'string', 'max:1000'],
 

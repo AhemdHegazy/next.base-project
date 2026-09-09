@@ -449,6 +449,22 @@ function TimesheetGridBase({
     [timesheet],
   );
 
+  const holidayByDate = useMemo(() => {
+    const map = new Map<string, { date: string; name: string; on_weekend: boolean }>();
+    for (const holiday of timesheet?.holidays ?? []) {
+      map.set(holiday.date, holiday);
+    }
+    return map;
+  }, [timesheet]);
+
+  const holidayDates = useMemo(
+    () =>
+      (timesheet?.holidays ?? [])
+        .filter(holiday => !holiday.on_weekend)
+        .map(holiday => holiday.date),
+    [timesheet],
+  );
+
   const overtimeByRow = useMemo(
     () =>
       splitWeekOvertimeByRow(
@@ -456,8 +472,9 @@ function TimesheetGridBase({
         rows.length,
         (rowIndex, date) => parseCellHours(cells[cellKey(rows[rowIndex].key, date)]),
         monthCommitments,
+        holidayDates,
       ),
-    [rows, weekDates, cells, monthCommitments],
+    [rows, weekDates, cells, monthCommitments, holidayDates],
   );
 
   const weekOvertime = useMemo(
@@ -566,9 +583,9 @@ function TimesheetGridBase({
             : parseCellHours(cells[key]);
 
         // Emit entry if it has hours or a note worth preserving. The
-        // server splits `hours` into regular + OT on save based on
-        // weekend_days + standard_hours_per_day across that day's rows;
-        // the frontend only sends total hours.
+        // server classifies `hours` into regular + OT at read time
+        // against the calendar-month commitment (holiday hours are
+        // always overtime); the frontend only sends the logged total.
         if (hours > 0 || note) {
           payload.push({
             ...rowIdentity,
@@ -1097,6 +1114,7 @@ function TimesheetGridBase({
                   <th className="px-2 py-3 text-center font-medium text-muted-foreground">C/T</th>
                   {weekDates.map(date => {
                     const isWeekend = isWeekendDate(date);
+                    const holiday = holidayByDate.get(date);
                     const isFutureCol = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
                     const isToday = format(new Date(), 'yyyy-MM-dd') === date;
                     // The lock state lives on the column header — a 2px bar
@@ -1109,6 +1127,7 @@ function TimesheetGridBase({
                         className={cn(
                           'min-w-[70px] px-2 py-3 text-center font-medium',
                           isWeekend && 'bg-muted',
+                          holiday && 'bg-amber-500/10',
                           isFutureCol && 'text-muted-foreground/50',
                           isToday && 'bg-primary/10',
                           colState === 'approved' && 'border-t-2 border-t-emerald-500/50',
@@ -1116,11 +1135,13 @@ function TimesheetGridBase({
                           date === boundaryDate && 'border-l-2 border-l-border',
                         )}
                         title={
-                          colState === 'approved'
-                            ? 'Approved — feeds payroll'
-                            : colState === 'pending'
-                              ? 'Submitted, waiting on a reviewer'
-                              : undefined
+                          holiday?.name
+                            ? holiday.name
+                            : colState === 'approved'
+                              ? 'Approved — feeds payroll'
+                              : colState === 'pending'
+                                ? 'Submitted, waiting on a reviewer'
+                                : undefined
                         }
                       >
                         <div className="flex items-center justify-center gap-1">
@@ -1146,7 +1167,7 @@ function TimesheetGridBase({
                   </th>
                   <th
                     className="min-w-[68px] bg-amber-500/10 px-2 py-3 text-center font-semibold text-amber-800 dark:text-amber-400"
-                    title="Hours above the daily cap, plus all weekend hours"
+                    title="Hours past the month's commitment, plus all hours on a public holiday"
                   >
                     OT
                   </th>
@@ -1218,6 +1239,7 @@ function TimesheetGridBase({
                       const rawValue = cells[key] ?? '';
                       const hasNote = !!notesCells[key];
                       const isWeekend = isWeekendDate(date);
+                      const holiday = holidayByDate.get(date);
                       const isFuture = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
                       const cellState = dayState(date);
                       const isLocked = cellState !== 'open';
@@ -1248,12 +1270,14 @@ function TimesheetGridBase({
                           className={cn(
                             'px-1 py-1 group/cell relative',
                             isWeekend && 'bg-muted/30',
+                            holiday && 'bg-amber-500/[0.06]',
                             isFuture && 'bg-muted/50',
-                            // Lock state beats the weekend tint.
+                            // Lock state beats the weekend / holiday tint.
                             cellState === 'approved' && 'bg-emerald-500/[0.06]',
                             cellState === 'pending' && 'bg-amber-500/[0.06]',
                             date === boundaryDate && 'border-l-2 border-l-border',
                           )}
+                          title={holiday?.name}
                         >
                           <div className="relative">
                             <input

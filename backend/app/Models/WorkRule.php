@@ -72,7 +72,9 @@ class WorkRule extends Model
 
     /**
      * Whether the given calendar date falls on a configured weekend day.
-     * Hours logged on a weekend day count entirely as overtime.
+     * Weekend days are excluded from the working-day / commitment count;
+     * hours logged on them are regular until the month's commitment is
+     * filled — they are not overtime by virtue of being a weekend.
      */
     public function isWeekend(Carbon $date): bool
     {

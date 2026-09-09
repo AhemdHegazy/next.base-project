@@ -56,6 +56,7 @@ class DatabaseSeeder extends Seeder
             // Phase 4 — Leave Management (leave types catalog; balances
             // are allocated by admins via bulk-allocate, not seeded).
             LeaveTypeSeeder::class,
+            PublicHolidaySeeder::class,
 
             // ----------------------------------------------------------------
             // Demo / test dataset — full project journey end-to-end. Each of

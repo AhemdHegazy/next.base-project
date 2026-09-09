@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use App\Services\AccessService;
 use App\Services\ManagerScopeService;
+use App\Services\PublicHolidayCalendar;
 use App\Services\TaskRaciChainService;
+use App\Services\WorkingMonthCalculator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +32,16 @@ class AppServiceProvider extends ServiceProvider
         // kanban board renders up to 100 of them. A singleton makes that
         // two queries per request instead of two hundred.
         $this->app->singleton(TaskRaciChainService::class);
+
+        // Same reasoning as ManagerScopeService: WorkingMonthCalculator
+        // memos month summaries, and PublicHolidayCalendar memos a year's
+        // holiday rows. A timesheet list classifies many employees against
+        // the same handful of months; a fresh instance per injection would
+        // throw those memos away. The container is rebuilt every request
+        // (no Octane), so this is a per-request cache, not a cross-request
+        // one.
+        $this->app->singleton(PublicHolidayCalendar::class);
+        $this->app->singleton(WorkingMonthCalculator::class);
     }
 
     /**

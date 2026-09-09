@@ -17,11 +17,11 @@ use Illuminate\Support\Carbon;
 /**
  * ~4 months of weekly timesheets, created THROUGH TimesheetService so the
  * regular/overtime split and the denormalised totals are computed exactly
- * as production does (weekday day-cell: first 8h regular, rest overtime;
- * weekend day-cell: all overtime). We never hand-set totals.
+ * as production does (commitment-based OT, plus every hour on a working-day
+ * public holiday). We never hand-set totals.
  *
- * Day offsets within a Sun→Sat week: 0=Sun .. 4=Thu are weekdays (regular),
- * 5=Fri and 6=Sat are the Egyptian weekend (all overtime).
+ * Day offsets within a Sun→Sat week: 0=Sun .. 6=Sat. Weekend days are
+ * regular until the month commitment is filled; they are not OT by type.
  *
  * A plan describes one WEEK, but a timesheet row is a week clipped to a
  * calendar month, so a plan landing on a month end seeds two sheets — the days
@@ -67,18 +67,21 @@ class DemoTimesheetsSeeder extends Seeder
             ['emp' => 'DEMO-E02', 'project' => 'DEMO-OH1', 'nb' => null, 'week' => 12,
                 'days' => [0 => 8, 1 => 8], 'status' => 'approved'], // +16h = 56h total
 
-            // BREACH 2 (DEMO-EP1): DEMO-E03 logs 80h approved WEEKEND (overtime).
-            // cost = 80 × 15_000 × 1.5 = 1_800_000 > est_price 1_500_000.
+            // BREACH 2 (DEMO-EP1): DEMO-E03 logs 80h on working-day public
+            // holidays (always overtime; weekends no longer are). 16h × 5
+            // days = 80h, still under the 100h hours estimate.
+            // Full-timer: holiday hours fill the month base AND earn the
+            // 1.5× premium, so cost exceeds est_price 1_500_000.
+            // Dates (2026, week = Sundays before 2026-06-14):
+            //   Jan 25 / Mar 22 / Apr 13 / May 27 / May 28.
+            ['emp' => 'DEMO-E03', 'project' => 'DEMO-EP1', 'nb' => null, 'week' => 20,
+                'days' => [0 => 16], 'status' => 'approved'], // Sun 25 Jan
             ['emp' => 'DEMO-E03', 'project' => 'DEMO-EP1', 'nb' => null, 'week' => 12,
-                'days' => [5 => 8, 6 => 8], 'status' => 'approved'],
-            ['emp' => 'DEMO-E03', 'project' => 'DEMO-EP1', 'nb' => null, 'week' => 11,
-                'days' => [5 => 8, 6 => 8], 'status' => 'approved'],
-            ['emp' => 'DEMO-E03', 'project' => 'DEMO-EP1', 'nb' => null, 'week' => 10,
-                'days' => [5 => 8, 6 => 8], 'status' => 'approved'],
+                'days' => [0 => 16], 'status' => 'approved'], // Sun 22 Mar (Eid)
             ['emp' => 'DEMO-E03', 'project' => 'DEMO-EP1', 'nb' => null, 'week' => 9,
-                'days' => [5 => 8, 6 => 8], 'status' => 'approved'],
-            ['emp' => 'DEMO-E03', 'project' => 'DEMO-EP1', 'nb' => null, 'week' => 8,
-                'days' => [5 => 8, 6 => 8], 'status' => 'approved'], // 5 × 16h = 80h
+                'days' => [1 => 16], 'status' => 'approved'], // Mon 13 Apr (Sham)
+            ['emp' => 'DEMO-E03', 'project' => 'DEMO-EP1', 'nb' => null, 'week' => 3,
+                'days' => [3 => 16, 4 => 16], 'status' => 'approved'], // Wed–Thu 27–28 May (Adha)
 
             // NEAR MARGIN (DEMO-NR1): DEMO-E04 logs 85h approved regular.
             // cost = 85 × 12_000 = 1_020_000 = 85% of 1_200_000 margin.

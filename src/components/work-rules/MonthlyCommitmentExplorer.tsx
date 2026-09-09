@@ -12,9 +12,9 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CalendarDays } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
-import { PayrollPayExamples } from '@/components/work-rules/PayrollPayExamples';
+import { PayrollPeriodPanel } from '@/components/work-rules/PayrollPeriodPanel';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -28,7 +28,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkingMonths } from '@/hooks/useWorkRules';
 import { formatDuration } from '@/utils/duration';
 import { cn } from '@/lib/utils';
-import type { WorkingMonth } from '@/types/workRules';
 
 interface MonthlyCommitmentExplorerProps {
   hoursPerDay: number;
@@ -43,16 +42,6 @@ function yearOptions(currentYear: number): number[] {
     years.push(year);
   }
   return years;
-}
-
-function formatPeriod(month: WorkingMonth): string {
-  const start = new Date(`${month.start_date}T00:00:00`);
-  const end = new Date(`${month.end_date}T00:00:00`);
-  const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
-  return `${start.toLocaleDateString('en-GB', opts)} – ${end.toLocaleDateString('en-GB', {
-    ...opts,
-    year: 'numeric',
-  })}`;
 }
 
 export function MonthlyCommitmentExplorer({
@@ -187,62 +176,12 @@ export function MonthlyCommitmentExplorer({
           </div>
 
           {selected && (
-            <div className="space-y-3">
-              <div className="rounded-md bg-primary/5 px-3 py-2 text-sm">
-                <div className="flex items-start gap-2">
-                  <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0">
-                    <span className="text-muted-foreground">
-                      {selected.is_current ? 'Current period: ' : 'Period: '}
-                    </span>
-                    <span className="font-medium text-foreground">
-                      {formatPeriod(selected)}
-                    </span>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {selected.label} — {selected.working_days} working days
-                      {selected.public_holidays > 0
-                        ? ` (weekends and ${selected.public_holidays} public holiday${
-                            selected.public_holidays === 1 ? '' : 's'
-                          } excluded)`
-                        : ' (weekends excluded)'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div className="rounded-lg border bg-card px-3 py-2.5">
-                  <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Full-time month hours
-                  </p>
-                  <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-                    {formatDuration(selected.full_time_month_hours)}
-                  </p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {selected.working_days} days × {hoursPerDay || '—'} h
-                  </p>
-                </div>
-                <div className="rounded-lg border bg-card px-3 py-2.5">
-                  <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Part-time month hours
-                  </p>
-                  <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-                    {formatDuration(selected.part_time_month_hours)}
-                  </p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {selected.working_days} days × {hoursPerDay > 0 ? hoursPerDay / 2 : '—'} h
-                  </p>
-                </div>
-              </div>
-
-              <PayrollPayExamples
-                fullTimeMonthHours={selected.full_time_month_hours}
-                partTimeMonthHours={selected.part_time_month_hours}
-                hoursPerDay={hoursPerDay}
-                overtimeMultiplier={overtimeMultiplier}
-                periodLabel={selected.label}
-              />
-            </div>
+            <PayrollPeriodPanel
+              month={selected}
+              hoursPerDay={hoursPerDay}
+              overtimeMultiplier={overtimeMultiplier}
+              showMonthLabel
+            />
           )}
         </>
       )}

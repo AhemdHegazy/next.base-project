@@ -332,11 +332,13 @@ class TimesheetService
                 'filtered_overtime_hours' => 0.0,
                 'entries' => [],
                 'months' => [],
+                'holidays' => [],
             ];
 
             $sheet->setAttribute('classified_regular_hours', $split['regular_hours']);
             $sheet->setAttribute('classified_overtime_hours', $split['overtime_hours']);
             $sheet->setAttribute('classified_months', $split['months']);
+            $sheet->setAttribute('classified_holidays', $split['holidays'] ?? []);
 
             if ($projectIds !== null) {
                 $sheet->setAttribute('classified_filtered_regular_hours', $split['filtered_regular_hours']);

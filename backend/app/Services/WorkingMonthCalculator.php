@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\PublicHoliday;
 use App\Models\WorkRule;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -26,6 +25,7 @@ class WorkingMonthCalculator
 
     public function __construct(
         private readonly WorkRuleService $workRules,
+        private readonly PublicHolidayCalendar $holidays,
     ) {
     }
 
@@ -82,12 +82,15 @@ class WorkingMonthCalculator
      *     full_time_hours: float,
      *     part_time_hours: float,
      *     public_holidays: int,
+     *     holidays: list<array{date: string, name: string, name_ar: string|null, on_weekend: bool}>,
      *     is_current: bool
      * }>
      */
     public function yearSummary(int $year, ?Carbon $today = null): array
     {
         $today ??= Carbon::today();
+        $rule = $this->workRules->current();
+        $this->holidays->warmYear($year);
         $months = [];
 
         for ($month = 1; $month <= 12; $month++) {
@@ -107,6 +110,7 @@ class WorkingMonthCalculator
                 'full_time_hours' => $summary['full_time_hours'],
                 'part_time_hours' => $summary['part_time_hours'],
                 'public_holidays' => $this->countPublicHolidays($start, $end),
+                'holidays' => $this->monthHolidayDetail($year, $month, $rule),
                 'is_current' => (int) $today->year === $year && (int) $today->month === $month,
             ];
         }
@@ -114,16 +118,24 @@ class WorkingMonthCalculator
         return $months;
     }
 
-    /** Holidays that land on a day the month would otherwise have worked. */
+    /**
+     * Holidays that land on a day the month would otherwise have worked.
+     * Weekend-landing holidays are listed in `holidays` with `on_weekend`
+     * but do not count here — they do not shrink the commitment.
+     */
     public function countPublicHolidays(Carbon $start, Carbon $end, ?WorkRule $rule = null): int
     {
-        $rule ??= $this->workRules->current();
+        return count($this->holidays->effectiveSetBetween($start, $end));
+    }
 
-        return PublicHoliday::query()
-            ->between($start->toDateString(), $end->toDateString())
-            ->get()
-            ->reject(fn ($holiday) => $rule->isWeekend($holiday->date))
-            ->count();
+    /**
+     * @return list<array{date: string, name: string, name_ar: string|null, on_weekend: bool}>
+     */
+    private function monthHolidayDetail(int $year, int $month, WorkRule $rule): array
+    {
+        unset($rule);
+
+        return $this->holidays->forMonth($year, $month);
     }
 
     public function fullTimeMonthHours(int $year, int $month): float
@@ -139,12 +151,7 @@ class WorkingMonthCalculator
     public function countWorkingDays(Carbon $start, Carbon $end, ?WorkRule $rule = null): int
     {
         $rule ??= $this->workRules->current();
-        $holidaySet = PublicHoliday::query()
-            ->between($start->toDateString(), $end->toDateString())
-            ->pluck('date')
-            ->map(fn ($date) => $date->toDateString())
-            ->flip()
-            ->all();
+        $holidaySet = $this->holidays->effectiveSetBetween($start, $end);
 
         $count = 0;
 

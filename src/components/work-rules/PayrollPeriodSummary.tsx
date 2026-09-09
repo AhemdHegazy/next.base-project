@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarDays } from 'lucide-react';
 
 import { Feature } from '@/components/common/Feature';
-import { PayrollPayExamples } from '@/components/work-rules/PayrollPayExamples';
+import { formatPeriod, PayrollPeriodPanel } from '@/components/work-rules/PayrollPeriodPanel';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,8 +15,6 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWorkingMonths, useWorkRules } from '@/hooks/useWorkRules';
-import { formatDuration } from '@/utils/duration';
-import type { WorkingMonth } from '@/types/workRules';
 import { cn } from '@/lib/utils';
 
 interface PayrollPeriodSummaryProps {
@@ -32,114 +30,6 @@ interface PayrollPeriodSummaryProps {
   hoursPerDayOverride?: number;
   /** Live preview while editing OT multiplier on the settings form. */
   overtimeMultiplierOverride?: number;
-}
-
-/** `2026-09-01` → `Sep 1`; with the year when it closes the label. */
-function formatBound(date: string, withYear = false): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
-    month: 'short',
-    day: 'numeric',
-    ...(withYear ? { year: 'numeric' } : {}),
-  });
-}
-
-interface PeriodSummary {
-  periodLabel: string;
-  monthLabel: string;
-  workingDays: number;
-  publicHolidays: number;
-  full_time_month_hours: number;
-  part_time_month_hours: number;
-}
-
-function toSummary(month: WorkingMonth): PeriodSummary {
-  return {
-    periodLabel: `${formatBound(month.start_date)} – ${formatBound(month.end_date, true)}`,
-    monthLabel: month.label,
-    workingDays: month.working_days,
-    publicHolidays: month.public_holidays,
-    full_time_month_hours: month.full_time_month_hours,
-    part_time_month_hours: month.part_time_month_hours,
-  };
-}
-
-function PeriodDetails({
-  summary,
-  hoursPerDay,
-  overtimeMultiplier,
-  workRulesPath,
-  onNavigate,
-}: {
-  summary: PeriodSummary;
-  hoursPerDay: number;
-  overtimeMultiplier: number;
-  workRulesPath?: string;
-  onNavigate?: () => void;
-}) {
-  return (
-    <div className="space-y-3">
-      <div className="rounded-md bg-primary/5 px-3 py-2 text-sm">
-        <div className="flex items-start gap-2">
-          <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0">
-            <span className="text-muted-foreground">Current period: </span>
-            <span className="font-medium text-foreground">{summary.periodLabel}</span>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {summary.workingDays} working days
-              {summary.publicHolidays > 0
-                ? ` (weekends and ${summary.publicHolidays} public holiday${
-                    summary.publicHolidays === 1 ? '' : 's'
-                  } excluded)`
-                : ' (weekends excluded)'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <div className="rounded-lg border bg-card px-3 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-            Full-time month hours
-          </p>
-          <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-            {formatDuration(summary.full_time_month_hours)}
-          </p>
-          <p className="text-[10px] text-muted-foreground">
-            {summary.workingDays} days × {hoursPerDay || '—'} h
-          </p>
-        </div>
-        <div className="rounded-lg border bg-card px-3 py-2.5">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-            Part-time month hours
-          </p>
-          <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-            {formatDuration(summary.part_time_month_hours)}
-          </p>
-          <p className="text-[10px] text-muted-foreground">
-            {summary.workingDays} days × {hoursPerDay > 0 ? hoursPerDay / 2 : '—'} h
-          </p>
-        </div>
-      </div>
-
-      <PayrollPayExamples
-        fullTimeMonthHours={summary.full_time_month_hours}
-        partTimeMonthHours={summary.part_time_month_hours}
-        hoursPerDay={hoursPerDay}
-        overtimeMultiplier={overtimeMultiplier}
-        periodLabel={summary.monthLabel}
-      />
-
-      {workRulesPath && (
-        <Link
-          to={workRulesPath}
-          onClick={onNavigate}
-          className="inline-block text-xs font-medium text-primary underline-offset-4 hover:underline"
-        >
-          View work rules
-        </Link>
-      )}
-    </div>
-  );
 }
 
 export function PayrollPeriodSummary({
@@ -172,10 +62,10 @@ export function PayrollPeriodSummary({
       ? overtimeMultiplierOverride
       : (rules?.overtime_multiplier ?? 1.25);
 
-  const summary = useMemo(() => {
-    const current = months?.find(month => month.is_current);
-    return current ? toSummary(current) : null;
-  }, [months]);
+  const current = useMemo(
+    () => months?.find(month => month.is_current) ?? null,
+    [months],
+  );
 
   if (rulesLoading || monthsLoading) {
     return variant === 'trigger' ? (
@@ -191,23 +81,34 @@ export function PayrollPeriodSummary({
     );
   }
 
-  if (rulesError || monthsError || !summary) {
+  if (rulesError || monthsError || !current) {
     return null;
   }
 
-  const details = (
-    <PeriodDetails
-      summary={summary}
+  const panel = (
+    <PayrollPeriodPanel
+      month={current}
       hoursPerDay={hoursPerDay}
       overtimeMultiplier={overtimeMultiplier}
-      workRulesPath={workRulesPath}
-      onNavigate={() => setOpen(false)}
+      footer={
+        workRulesPath ? (
+          <Link
+            to={workRulesPath}
+            onClick={() => setOpen(false)}
+            className="inline-block text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            View work rules
+          </Link>
+        ) : undefined
+      }
     />
   );
 
   if (variant === 'inline') {
-    return <div className={cn('space-y-3', className)}>{details}</div>;
+    return <div className={cn('space-y-3', className)}>{panel}</div>;
   }
+
+  const periodLabel = formatPeriod(current);
 
   return (
     <div className={cn('flex items-center', className)}>
@@ -217,12 +118,12 @@ export function PayrollPeriodSummary({
         size="sm"
         className="h-9 max-w-[min(100vw-12rem,22rem)] gap-2 border-border/80 bg-background/60 px-2.5 font-normal"
         onClick={() => setOpen(true)}
-        aria-label={`Current period ${summary.periodLabel}. Open details.`}
+        aria-label={`Current period ${periodLabel}. Open details.`}
       >
         <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-xs sm:text-sm">
           <span className="text-muted-foreground">Current period: </span>
-          <span className="font-medium text-foreground">{summary.periodLabel}</span>
+          <span className="font-medium text-foreground">{periodLabel}</span>
         </span>
       </Button>
 
@@ -236,7 +137,7 @@ export function PayrollPeriodSummary({
               Overtime starts only once these hours are logged.
             </DialogDescription>
           </DialogHeader>
-          {details}
+          {panel}
         </DialogContent>
       </Dialog>
     </div>

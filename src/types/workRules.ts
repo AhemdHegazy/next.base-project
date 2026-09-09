@@ -17,8 +17,10 @@ export interface WorkRules {
   overtime_multiplier: number;
   /**
    * Days of the week considered weekend. JS Date.getDay() / Carbon
-   * dayOfWeek convention: 0=Sun, 1=Mon, …, 6=Sat. Hours logged on a
-   * weekend day count entirely as overtime. Default [5, 6] (Fri+Sat).
+   * dayOfWeek convention: 0=Sun, 1=Mon, …, 6=Sat. Weekend days are
+   * excluded from the working-day / commitment count; hours logged on
+   * them are regular until the month's commitment is filled. Default
+   * [5, 6] (Fri+Sat).
    */
   weekend_days: number[];
   /** Day of month on which salaries are paid (1–31). null = not configured. */
@@ -64,5 +66,18 @@ export interface WorkingMonth {
   part_time_month_hours: number;
   /** Public holidays that fell on an otherwise-working day. */
   public_holidays: number;
+  /**
+   * Every holiday in the month, including those that land on a weekend.
+   * `public_holidays` counts only the working-day ones; `on_weekend`
+   * explains why this list can be longer than that count.
+   */
+  holidays: WorkingMonthHoliday[];
   is_current: boolean;
+}
+
+export interface WorkingMonthHoliday {
+  date: string;
+  name: string;
+  name_ar: string | null;
+  on_weekend: boolean;
 }

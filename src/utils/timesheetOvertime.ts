@@ -59,6 +59,7 @@ export function splitWeekOvertimeByRow(
   rowCount: number,
   cellHours: (rowIndex: number, workDate: string) => number,
   commitments: MonthCommitment[],
+  holidayDates: string[] = [],
 ): number[] {
   const perRow = new Array<number>(rowCount).fill(0);
   if (commitments.length === 0) {
@@ -67,6 +68,7 @@ export function splitWeekOvertimeByRow(
 
   const remaining = remainingByMonth(commitments);
   const dates = [...weekDates].sort();
+  const holidaySet = new Set(holidayDates);
 
   for (const date of dates) {
     const key = monthKey(date);
@@ -82,6 +84,17 @@ export function splitWeekOvertimeByRow(
 
       const left = remaining.get(key);
       if (left === null) {
+        continue;
+      }
+
+      if (holidaySet.has(date)) {
+        // A public holiday is premium time: every hour on it is overtime.
+        // It still BURNS the monthly commitment, so working the holiday is
+        // never punished by owing the hours back later. Mirrored in
+        // MonthlyCompensationService::classifyEntries — keep both loops
+        // in step.
+        perRow[rowIndex] = roundHours(perRow[rowIndex] + total);
+        remaining.set(key, roundHours(Math.max(0, (left ?? 0) - total)));
         continue;
       }
 

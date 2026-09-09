@@ -6,7 +6,6 @@ use App\Enums\LeaveRequestStatus;
 use App\Enums\PayScheme;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
-use App\Models\PublicHoliday;
 use App\Models\WorkRule;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -18,6 +17,16 @@ use Illuminate\Support\Facades\DB;
  *
  * Overtime is determined by calendar-month hour commitment (adjusted for
  * approved paid leave), not by daily 8h caps or weekend rules on entries.
+ *
+ * Exception: hours logged on a public holiday that falls on an otherwise-
+ * working day are always overtime, and they still burn the monthly
+ * commitment so working the holiday is never owed back later. For a
+ * full-timer still under commitment that hour therefore lifts the
+ * pro-rated base *and* earns the premium — effectively
+ * `(1 + overtime_multiplier)` times the hourly equivalent. A part-timer
+ * has no base to pro-rate, so the same hour is `rate × multiplier`.
+ * Freelance is untouched (never overtime). Keep
+ * `src/utils/timesheetOvertime.ts` in step with `classifyEntries()`.
  */
 class MonthlyCompensationService
 {
@@ -28,6 +37,7 @@ class MonthlyCompensationService
     public function __construct(
         private readonly WorkRuleService $workRules,
         private readonly WorkingMonthCalculator $monthCalculator,
+        private readonly PublicHolidayCalendar $holidays,
     ) {
     }
 
@@ -103,35 +113,32 @@ class MonthlyCompensationService
         $month = (int) $start->month;
         $rule = $this->workRules->current();
         $multiplier = (float) $rule->overtime_multiplier;
-        $scheme = $this->resolvePayScheme($employee);
-
-        $monthHours = $this->monthBaseHours($scheme, $year, $month);
-        $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
-        $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
-        $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+        $ctx = $this->monthContext($employee, $year, $month);
 
         $entries = $this->fetchApprovedEntries($employee->id, $start, $end);
-        $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+        $classified = $this->classifyEntries($entries, $ctx['scheme'], $ctx['adjusted_base'], $ctx['holiday_set']);
 
         $pay = $this->computePay(
             $employee,
-            $scheme,
+            $ctx['scheme'],
             $classified['regular_hours'],
             $classified['overtime_hours'],
-            $adjustedBase,
-            $monthHours,
+            $ctx['adjusted_base'],
+            $ctx['month_hours'],
             $multiplier,
+            $classified['holiday_overtime_hours'],
         );
 
-        $lines = $this->buildProjectLines($classified['entry_splits'], $employee, $scheme, $adjustedBase, $monthHours, $multiplier);
+        $lines = $this->buildProjectLines($classified['entry_splits'], $employee, $ctx['scheme'], $ctx['adjusted_base'], $ctx['month_hours'], $multiplier);
 
         return array_merge($pay, [
-            'month_base_hours' => $monthHours,
-            'adjusted_base_hours' => $adjustedBase,
-            'paid_leave_days' => $paidLeaveDays,
+            'month_base_hours' => $ctx['month_hours'],
+            'adjusted_base_hours' => $ctx['adjusted_base'],
+            'paid_leave_days' => $ctx['paid_leave_days'],
             'logged_hours' => $classified['logged_hours'],
+            'holiday_overtime_hours' => $classified['holiday_overtime_hours'],
             'lines' => $lines,
-            'pay_scheme' => $scheme->value,
+            'pay_scheme' => $ctx['scheme']->value,
             'overtime_multiplier' => $multiplier,
         ]);
     }
@@ -151,16 +158,10 @@ class MonthlyCompensationService
     ): array {
         $monthStart = $this->monthCalculator->monthStart($year, $month);
         $monthEnd = $this->monthCalculator->monthEnd($year, $month);
-        $scheme = $this->resolvePayScheme($employee);
-        $rule = $this->workRules->current();
-
-        $monthHours = $this->monthBaseHours($scheme, $year, $month);
-        $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
-        $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
-        $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+        $ctx = $this->monthContext($employee, $year, $month);
 
         $entries = $this->fetchApprovedEntries($employee->id, $monthStart, $monthEnd);
-        $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+        $classified = $this->classifyEntries($entries, $ctx['scheme'], $ctx['adjusted_base'], $ctx['holiday_set']);
 
         $regular = 0.0;
         $overtime = 0.0;
@@ -181,7 +182,7 @@ class MonthlyCompensationService
             'regular_hours' => round($regular, 2),
             'overtime_hours' => round($overtime, 2),
             'logged_hours' => round($logged, 2),
-            'adjusted_base_hours' => $adjustedBase,
+            'adjusted_base_hours' => $ctx['adjusted_base'],
         ];
     }
 
@@ -271,17 +272,10 @@ class MonthlyCompensationService
             while ($cursor->lte($to)) {
                 $year = (int) $cursor->year;
                 $month = (int) $cursor->month;
-                $monthStart = $this->monthCalculator->monthStart($year, $month);
-                $monthEnd = $this->monthCalculator->monthEnd($year, $month);
-                $scheme = $this->resolvePayScheme($employee);
-                $rule = $this->workRules->current();
-                $monthHours = $this->monthBaseHours($scheme, $year, $month);
-                $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
-                $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
-                $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+                $ctx = $this->monthContext($employee, $year, $month);
 
-                $entries = $this->fetchApprovedEntries($employee->id, $monthStart, $monthEnd);
-                $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+                $entries = $this->fetchApprovedEntries($employee->id, $ctx['month_start'], $ctx['month_end']);
+                $classified = $this->classifyEntries($entries, $ctx['scheme'], $ctx['adjusted_base'], $ctx['holiday_set']);
                 $monthKey = sprintf('%04d-%02d', $year, $month);
 
                 foreach ($classified['entry_splits'] as $split) {
@@ -308,7 +302,7 @@ class MonthlyCompensationService
                     ];
                 }
 
-                $cursor = $monthEnd->copy()->addDay()->startOfMonth();
+                $cursor = $ctx['month_end']->copy()->addDay()->startOfMonth();
             }
         }
 
@@ -338,7 +332,8 @@ class MonthlyCompensationService
      *     filtered_regular_hours: float,
      *     filtered_overtime_hours: float,
      *     entries: array<string, array{regular_hours: float, overtime_hours: float}>,
-     *     months: list<array{month: string, adjusted_base_hours: float|null, prior_hours: float}>
+     *     months: list<array{month: string, adjusted_base_hours: float|null, prior_hours: float}>,
+     *     holidays: list<array{date: string, name: string, name_ar: string|null, on_weekend: bool}>
      * }>
      */
     public function classifyTimesheetHours(array $timesheetIds, ?array $projectIds = null): array
@@ -361,11 +356,13 @@ class MonthlyCompensationService
         // employee id => 'Y-m' => list of [timesheet id, week start] in that month.
         $sheetsByEmployeeMonth = [];
         $weekStarts = [];
+        $weekEnds = [];
 
         foreach ($sheets as $sheet) {
             $weekStart = Carbon::parse($sheet->week_start_date)->startOfDay();
             $weekEnd = Carbon::parse($sheet->week_end_date)->startOfDay();
             $weekStarts[$sheet->id] = $weekStart->toDateString();
+            $weekEnds[$sheet->id] = $weekEnd->toDateString();
             $cursor = $weekStart->copy()->startOfMonth();
 
             while ($cursor->lte($weekEnd)) {
@@ -376,7 +373,6 @@ class MonthlyCompensationService
             }
         }
 
-        $rule = $this->workRules->current();
         $out = [];
 
         foreach ($monthsByEmployee as $employeeId => $months) {
@@ -385,26 +381,21 @@ class MonthlyCompensationService
                 continue;
             }
 
-            $scheme = $this->resolvePayScheme($employee);
-            $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
-
             foreach ($months as [$year, $month]) {
-                $monthStart = $this->monthCalculator->monthStart($year, $month);
-                $monthEnd = $this->monthCalculator->monthEnd($year, $month);
-                $monthHours = $this->monthBaseHours($scheme, $year, $month);
-                $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
-                $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+                $ctx = $this->monthContext($employee, $year, $month);
 
-                $entries = $this->fetchEntries($employee->id, $monthStart, $monthEnd, 'preview');
-                $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+                $entries = $this->fetchEntries($employee->id, $ctx['month_start'], $ctx['month_end'], 'preview');
+                $classified = $this->classifyEntries($entries, $ctx['scheme'], $ctx['adjusted_base'], $ctx['holiday_set']);
                 $monthKey = sprintf('%04d-%02d', $year, $month);
+                $monthHolidays = $this->holidays->forMonth($year, $month);
 
                 // How much of this month's commitment each requested week
                 // inherits already spent. The grid needs it to burn the
                 // same threshold locally while hours are still being typed.
                 foreach ($sheetsByEmployeeMonth[$employeeId][$monthKey] ?? [] as $sheetId) {
                     $weekStart = $weekStarts[$sheetId] ?? null;
-                    if ($weekStart === null) {
+                    $weekEnd = $weekEnds[$sheetId] ?? null;
+                    if ($weekStart === null || $weekEnd === null) {
                         continue;
                     }
 
@@ -420,11 +411,18 @@ class MonthlyCompensationService
                         'month' => $monthKey,
                         // Freelance has no commitment and never earns OT,
                         // so it reports no threshold rather than a zero one.
-                        'adjusted_base_hours' => $scheme === PayScheme::Freelance
+                        'adjusted_base_hours' => $ctx['scheme'] === PayScheme::Freelance
                             ? null
-                            : round($adjustedBase, 2),
+                            : round($ctx['adjusted_base'], 2),
                         'prior_hours' => round($prior, 2),
                     ];
+
+                    foreach ($monthHolidays as $holiday) {
+                        if ($holiday['date'] < $weekStart || $holiday['date'] > $weekEnd) {
+                            continue;
+                        }
+                        $out[$sheetId]['holidays'][$holiday['date']] = $holiday;
+                    }
                 }
 
                 foreach ($classified['entry_splits'] as $split) {
@@ -458,13 +456,14 @@ class MonthlyCompensationService
             $out[$id]['overtime_hours'] = round($totals['overtime_hours'], 2);
             $out[$id]['filtered_regular_hours'] = round($totals['filtered_regular_hours'], 2);
             $out[$id]['filtered_overtime_hours'] = round($totals['filtered_overtime_hours'], 2);
+            $out[$id]['holidays'] = array_values($totals['holidays']);
         }
 
         return $out;
     }
 
     /**
-     * @return array{regular_hours: float, overtime_hours: float, filtered_regular_hours: float, filtered_overtime_hours: float, entries: array<string, mixed>, months: list<array<string, mixed>>}
+     * @return array{regular_hours: float, overtime_hours: float, filtered_regular_hours: float, filtered_overtime_hours: float, entries: array<string, mixed>, months: list<array<string, mixed>>, holidays: array<string, array<string, mixed>>}
      */
     private function emptyClassifiedTotals(): array
     {
@@ -475,6 +474,7 @@ class MonthlyCompensationService
             'filtered_overtime_hours' => 0.0,
             'entries' => [],
             'months' => [],
+            'holidays' => [],
         ];
     }
 
@@ -646,17 +646,10 @@ class MonthlyCompensationService
         ?Carbon $from,
         ?Carbon $to,
     ): array {
-        $monthStart = $this->monthCalculator->monthStart($year, $month);
-        $monthEnd = $this->monthCalculator->monthEnd($year, $month);
-        $scheme = $this->resolvePayScheme($employee);
-        $rule = $this->workRules->current();
-        $monthHours = $this->monthBaseHours($scheme, $year, $month);
-        $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
-        $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
-        $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+        $ctx = $this->monthContext($employee, $year, $month);
 
-        $entries = $this->fetchApprovedEntries($employee->id, $monthStart, $monthEnd);
-        $classified = $this->classifyEntries($entries, $scheme, $adjustedBase);
+        $entries = $this->fetchApprovedEntries($employee->id, $ctx['month_start'], $ctx['month_end']);
+        $classified = $this->classifyEntries($entries, $ctx['scheme'], $ctx['adjusted_base'], $ctx['holiday_set']);
 
         $regular = 0.0;
         $overtime = 0.0;
@@ -804,23 +797,36 @@ class MonthlyCompensationService
 
     /**
      * @param  Collection<int, object>  $entries
-     * @return array{logged_hours: float, regular_hours: float, overtime_hours: float, entry_splits: list<array<string, mixed>>}
+     * @param  array<string, true>  $holidaySet
+     * @return array{logged_hours: float, regular_hours: float, overtime_hours: float, holiday_overtime_hours: float, entry_splits: list<array<string, mixed>>}
      */
-    private function classifyEntries(Collection $entries, PayScheme $scheme, float $adjustedBase): array
+    private function classifyEntries(Collection $entries, PayScheme $scheme, float $adjustedBase, array $holidaySet = []): array
     {
         $remainingRegular = $scheme === PayScheme::Freelance ? PHP_FLOAT_MAX : $adjustedBase;
         $logged = 0.0;
         $regularTotal = 0.0;
         $overtimeTotal = 0.0;
+        $holidayOvertimeTotal = 0.0;
         $splits = [];
 
         foreach ($entries as $entry) {
             $total = round((float) $entry->hours + (float) $entry->overtime_hours, 2);
             $logged += $total;
+            $isHoliday = false;
 
             if ($scheme === PayScheme::Freelance) {
                 $regular = $total;
                 $overtime = 0.0;
+            } elseif (isset($holidaySet[substr((string) $entry->work_date, 0, 10)])) {
+                // A public holiday is premium time: every hour on it is overtime. It
+                // still BURNS the monthly commitment, so working the holiday is never
+                // punished by owing the hours back later. Mirrored in
+                // src/utils/timesheetOvertime.ts — keep both loops in step.
+                $isHoliday = true;
+                $regular = 0.0;
+                $overtime = $total;
+                $holidayOvertimeTotal += $total;
+                $remainingRegular = max(0.0, $remainingRegular - $total);
             } else {
                 $regular = min($total, max(0.0, $remainingRegular));
                 $overtime = max(0.0, $total - $regular);
@@ -843,6 +849,8 @@ class MonthlyCompensationService
                 'total_hours' => $total,
                 'regular_hours' => round($regular, 2),
                 'overtime_hours' => round($overtime, 2),
+                'holiday_overtime_hours' => round($isHoliday ? $total : 0.0, 2),
+                'is_public_holiday' => $isHoliday,
             ];
         }
 
@@ -850,6 +858,7 @@ class MonthlyCompensationService
             'logged_hours' => round($logged, 2),
             'regular_hours' => round($regularTotal, 2),
             'overtime_hours' => round($overtimeTotal, 2),
+            'holiday_overtime_hours' => round($holidayOvertimeTotal, 2),
             'entry_splits' => $splits,
         ];
     }
@@ -865,6 +874,7 @@ class MonthlyCompensationService
         float $adjustedBase,
         float $unadjustedMonthHours,
         float $multiplier,
+        float $holidayOvertimeHours = 0.0,
     ): array {
         $basicSalary = (int) $employee->basic_salary;
         $hourlyRate = (int) $employee->hourly_rate_piasters;
@@ -877,6 +887,7 @@ class MonthlyCompensationService
                 $adjustedBase,
                 $unadjustedMonthHours,
                 $multiplier,
+                $holidayOvertimeHours,
             ),
             PayScheme::PartTime => $this->computeHourlyCommitmentPay(
                 $hourlyRate,
@@ -898,7 +909,14 @@ class MonthlyCompensationService
         float $adjustedBase,
         float $unadjustedMonthHours,
         float $multiplier,
+        float $holidayOvertimeHours = 0.0,
     ): array {
+        // Commitment-fill measure is regular + holiday overtime: a holiday
+        // hour is premium AND still counts against the monthly base, so
+        // working it never means owing the hours back later. With
+        // holidayOvertimeHours === 0 this reproduces the three historical
+        // branches byte-identically (over / equal / under).
+        $filled = round($regularHours + $holidayOvertimeHours, 2);
         $logged = $regularHours + $overtimeHours;
 
         if ($adjustedBase <= 0 && $logged <= 0) {
@@ -915,20 +933,12 @@ class MonthlyCompensationService
         }
 
         $hourlyEquivalent = $basicSalary / $adjustedBase;
+        $overtimePay = (int) round($overtimeHours * $multiplier * $hourlyEquivalent);
+        $regularPay = $filled >= $adjustedBase
+            ? $basicSalary
+            : (int) round($basicSalary * ($filled / $adjustedBase));
 
-        if ($logged > $adjustedBase) {
-            $overtimePay = (int) round($overtimeHours * $multiplier * $hourlyEquivalent);
-
-            return $this->payResult($regularHours, $overtimeHours, $basicSalary, $overtimePay, 0, $basicSalary + $overtimePay);
-        }
-
-        if ($logged < $adjustedBase) {
-            $regularPay = (int) round($basicSalary * ($logged / $adjustedBase));
-
-            return $this->payResult($regularHours, $overtimeHours, $regularPay, 0, 0, $regularPay);
-        }
-
-        return $this->payResult($regularHours, $overtimeHours, $basicSalary, 0, 0, $basicSalary);
+        return $this->payResult($regularHours, $overtimeHours, $regularPay, $overtimePay, 0, $regularPay + $overtimePay);
     }
 
     /**
@@ -981,15 +991,18 @@ class MonthlyCompensationService
                     'client_id' => $split['client_id'],
                     'regular_hours' => 0.0,
                     'overtime_hours' => 0.0,
+                    'holiday_overtime_hours' => 0.0,
                 ];
             }
 
             $grouped[$key]['regular_hours'] += $split['regular_hours'];
             $grouped[$key]['overtime_hours'] += $split['overtime_hours'];
+            $grouped[$key]['holiday_overtime_hours'] += $split['holiday_overtime_hours'] ?? 0.0;
         }
 
         $totalRegular = round(array_sum(array_column($grouped, 'regular_hours')), 2);
         $totalOvertime = round(array_sum(array_column($grouped, 'overtime_hours')), 2);
+        $totalHolidayOvertime = round(array_sum(array_column($grouped, 'holiday_overtime_hours')), 2);
 
         $totalPay = $this->computePay(
             $employee,
@@ -999,6 +1012,7 @@ class MonthlyCompensationService
             $adjustedBase,
             $unadjustedMonthHours,
             $multiplier,
+            $totalHolidayOvertime,
         );
 
         $lines = [];
@@ -1006,6 +1020,7 @@ class MonthlyCompensationService
         foreach ($grouped as $row) {
             $lineRegular = round($row['regular_hours'], 2);
             $lineOvertime = round($row['overtime_hours'], 2);
+            $lineHolidayOvertime = round($row['holiday_overtime_hours'], 2);
 
             if ($scheme === PayScheme::PartTime || $scheme === PayScheme::Freelance) {
                 $linePay = $this->computePay(
@@ -1016,13 +1031,16 @@ class MonthlyCompensationService
                     $adjustedBase,
                     $unadjustedMonthHours,
                     $multiplier,
+                    $lineHolidayOvertime,
                 );
             } else {
                 $linePay = $this->allocateFullTimeLinePay(
                     $lineRegular,
                     $lineOvertime,
+                    $lineHolidayOvertime,
                     $totalRegular,
                     $totalOvertime,
+                    $totalHolidayOvertime,
                     $totalPay,
                 );
             }
@@ -1051,13 +1069,23 @@ class MonthlyCompensationService
     private function allocateFullTimeLinePay(
         float $lineRegular,
         float $lineOvertime,
+        float $lineHolidayOvertime,
         float $totalRegular,
         float $totalOvertime,
+        float $totalHolidayOvertime,
         array $totalPay,
     ): array {
-        $regularPay = $totalRegular > 0
-            ? (int) round($totalPay['regular_pay_piasters'] * ($lineRegular / $totalRegular))
-            : 0;
+        $lineFilled = $lineRegular + $lineHolidayOvertime;
+        $totalFilled = $totalRegular + $totalHolidayOvertime;
+
+        if ($totalFilled > 0) {
+            $regularPay = (int) round($totalPay['regular_pay_piasters'] * ($lineFilled / $totalFilled));
+        } elseif ($totalOvertime > 0) {
+            $regularPay = (int) round($totalPay['regular_pay_piasters'] * ($lineOvertime / $totalOvertime));
+        } else {
+            $regularPay = 0;
+        }
+
         $overtimePay = $totalOvertime > 0
             ? (int) round($totalPay['overtime_pay_piasters'] * ($lineOvertime / $totalOvertime))
             : 0;
@@ -1089,12 +1117,7 @@ class MonthlyCompensationService
             ->where('end_date', '>=', $monthStart->toDateString())
             ->get();
 
-        $holidaySet = PublicHoliday::query()
-            ->between($monthStart->toDateString(), $monthEnd->toDateString())
-            ->pluck('date')
-            ->map(fn ($date) => $date->toDateString())
-            ->flip()
-            ->all();
+        $holidaySet = $this->holidays->effectiveSet($year, $month);
 
         $total = 0.0;
 
@@ -1130,6 +1153,41 @@ class MonthlyCompensationService
         }
 
         return round($total, 2);
+    }
+
+    /**
+     * Shared month arithmetic used by every classify/pay entry point.
+     *
+     * @return array{
+     *     scheme: PayScheme,
+     *     month_hours: float,
+     *     daily_hours: float,
+     *     paid_leave_days: float,
+     *     adjusted_base: float,
+     *     holiday_set: array<string, true>,
+     *     month_start: Carbon,
+     *     month_end: Carbon
+     * }
+     */
+    private function monthContext(Employee $employee, int $year, int $month): array
+    {
+        $rule = $this->workRules->current();
+        $scheme = $this->resolvePayScheme($employee);
+        $monthHours = $this->monthBaseHours($scheme, $year, $month);
+        $dailyHours = $this->dailyHoursForScheme($scheme, $rule);
+        $paidLeaveDays = $this->paidLeaveWorkingDaysInMonth($employee, $year, $month, $rule);
+        $adjustedBase = max(0.0, $monthHours - ($paidLeaveDays * $dailyHours));
+
+        return [
+            'scheme' => $scheme,
+            'month_hours' => $monthHours,
+            'daily_hours' => $dailyHours,
+            'paid_leave_days' => $paidLeaveDays,
+            'adjusted_base' => $adjustedBase,
+            'holiday_set' => $this->holidays->effectiveSet($year, $month),
+            'month_start' => $this->monthCalculator->monthStart($year, $month),
+            'month_end' => $this->monthCalculator->monthEnd($year, $month),
+        ];
     }
 
     /**

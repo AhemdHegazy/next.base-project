@@ -57,6 +57,7 @@ class TimesheetResource extends JsonResource
             // this week. Lets the grid burn the same threshold locally
             // while the engineer is still typing.
             'month_commitments' => $this->resource->getAttribute('classified_months') ?? [],
+            'holidays' => $this->resource->getAttribute('classified_holidays') ?? [],
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'approved_by' => $this->approved_by,
             'approver' => $this->whenLoaded('approver', fn () => $this->approver ? [

@@ -196,6 +196,16 @@ function useLeaveInvalidation() {
   return () => queryClient.invalidateQueries({ queryKey: LEAVE_KEY });
 }
 
+function usePublicHolidayInvalidation() {
+  const queryClient = useQueryClient();
+
+  return () => {
+    queryClient.invalidateQueries({ queryKey: LEAVE_KEY });
+    queryClient.invalidateQueries({ queryKey: ['work-rules', 'months'] });
+    queryClient.invalidateQueries({ queryKey: ['timesheets'] });
+  };
+}
+
 export function useSubmitLeaveRequest() {
   const invalidate = useLeaveInvalidation();
 
@@ -337,7 +347,7 @@ export function useDeleteLeaveType() {
 }
 
 export function useCreatePublicHoliday() {
-  const invalidate = useLeaveInvalidation();
+  const invalidate = usePublicHolidayInvalidation();
 
   return useMutation({
     mutationFn: (payload: PublicHolidayPayload) => createPublicHoliday(payload),
@@ -346,7 +356,7 @@ export function useCreatePublicHoliday() {
 }
 
 export function useUpdatePublicHoliday() {
-  const invalidate = useLeaveInvalidation();
+  const invalidate = usePublicHolidayInvalidation();
 
   return useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: PublicHolidayPayload }) =>
@@ -356,7 +366,7 @@ export function useUpdatePublicHoliday() {
 }
 
 export function useDeletePublicHoliday() {
-  const invalidate = useLeaveInvalidation();
+  const invalidate = usePublicHolidayInvalidation();
 
   return useMutation({
     mutationFn: (id: string) => deletePublicHoliday(id),

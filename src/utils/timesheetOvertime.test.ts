@@ -116,6 +116,125 @@ describe('splitWeekOvertimeByRow', () => {
     const rows = splitWeekOvertimeByRow(WEEK, 1, cells({ '0:2026-08-17': 12 }), []);
     expect(rows).toEqual([0]);
   });
+
+  it('treats holiday hours as overtime while the commitment is unfilled', () => {
+    const commitments: MonthCommitment[] = [
+      { month: '2026-08', adjusted_base_hours: 176, prior_hours: 0 },
+    ];
+    const rows = splitWeekOvertimeByRow(
+      WEEK,
+      1,
+      cells({ '0:2026-08-19': 8 }),
+      commitments,
+      ['2026-08-19'],
+    );
+    expect(rows).toEqual([8]);
+  });
+
+  it('still burns the remainder when holiday hours fill the commitment', () => {
+    // 8h left; 8h on a holiday consumes them all, so the next day is OT.
+    const rows = splitWeekOvertimeByRow(
+      WEEK,
+      1,
+      cells({ '0:2026-08-19': 8, '0:2026-08-20': 4 }),
+      AUG,
+      ['2026-08-19'],
+    );
+    expect(rows).toEqual([12]);
+  });
+
+  it('never claims holiday overtime for a scheme with no commitment', () => {
+    const rows = splitWeekOvertimeByRow(
+      WEEK,
+      1,
+      cells({ '0:2026-08-19': 8 }),
+      [{ month: '2026-08', adjusted_base_hours: null, prior_hours: 0 }],
+      ['2026-08-19'],
+    );
+    expect(rows).toEqual([0]);
+  });
+
+  it('ignores holiday dates outside weekDates', () => {
+    const commitments: MonthCommitment[] = [
+      { month: '2026-08', adjusted_base_hours: 176, prior_hours: 0 },
+    ];
+    const rows = splitWeekOvertimeByRow(
+      WEEK,
+      1,
+      cells({ '0:2026-08-17': 8 }),
+      commitments,
+      ['2026-08-14'],
+    );
+    expect(rows).toEqual([0]);
+  });
+
+  it('classifies a holiday on the September side of a straddling week', () => {
+    const week = [
+      '2026-08-30',
+      '2026-08-31',
+      '2026-09-01',
+      '2026-09-02',
+      '2026-09-03',
+      '2026-09-04',
+      '2026-09-05',
+    ];
+    const commitments: MonthCommitment[] = [
+      { month: '2026-08', adjusted_base_hours: 176, prior_hours: 0 },
+      { month: '2026-09', adjusted_base_hours: 176, prior_hours: 0 },
+    ];
+    const rows = splitWeekOvertimeByRow(
+      week,
+      1,
+      cells({ '0:2026-08-31': 5, '0:2026-09-01': 8 }),
+      commitments,
+      ['2026-09-01'],
+    );
+    expect(rows).toEqual([8]);
+  });
+
+  it('shares holiday overtime across rows in date-then-row order', () => {
+    const commitments: MonthCommitment[] = [
+      { month: '2026-08', adjusted_base_hours: 176, prior_hours: 168 },
+    ];
+    const rows = splitWeekOvertimeByRow(
+      WEEK,
+      2,
+      cells({
+        '0:2026-08-19': 6,
+        '1:2026-08-19': 6,
+      }),
+      commitments,
+      ['2026-08-19'],
+    );
+    // Both rows' holiday hours are OT; the 8h remainder is burned by
+    // row 0 (6) then row 1 (2), matching server (work_date, id) order.
+    expect(rows).toEqual([6, 6]);
+  });
+
+  it('mirrors HolidayOvertimeTest headline numbers', () => {
+    // backend/tests/Feature/Payroll/HolidayOvertimeTest.php
+    // test_full_time_holiday_hours_are_overtime_and_still_fill_the_commitment
+    const week = [
+      '2026-08-02',
+      '2026-08-03',
+      '2026-08-04',
+      '2026-08-05',
+      '2026-08-06',
+      '2026-08-07',
+      '2026-08-08',
+    ];
+    const commitments: MonthCommitment[] = [
+      { month: '2026-08', adjusted_base_hours: 168, prior_hours: 0 },
+    ];
+    const rows = splitWeekOvertimeByRow(
+      week,
+      1,
+      cells({ '0:2026-08-05': 8 }),
+      commitments,
+      ['2026-08-05'],
+    );
+    expect(rows).toEqual([8]);
+  });
 });
 
 describe('isWeekendDay', () => {

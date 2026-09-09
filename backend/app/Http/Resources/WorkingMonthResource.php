@@ -32,6 +32,7 @@ class WorkingMonthResource extends JsonResource
             'full_time_month_hours' => (float) $this->resource['full_time_hours'],
             'part_time_month_hours' => (float) $this->resource['part_time_hours'],
             'public_holidays' => (int) $this->resource['public_holidays'],
+            'holidays' => $this->resource['holidays'] ?? [],
             'is_current' => (bool) $this->resource['is_current'],
         ];
     }

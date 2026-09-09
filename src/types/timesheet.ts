@@ -104,6 +104,13 @@ export interface MonthCommitment {
   prior_hours: number;
 }
 
+export interface TimesheetHoliday {
+  date: string;
+  name: string;
+  name_ar: string | null;
+  on_weekend: boolean;
+}
+
 export interface Timesheet {
   id: string;
   employee_id: string;
@@ -167,6 +174,13 @@ export interface Timesheet {
   filtered_overtime?: number | null;
   /** Commitment context for each calendar month this week touches. */
   month_commitments?: MonthCommitment[];
+  /**
+   * Public holidays whose date falls inside this week's range. Used to
+   * tint holiday columns and to classify those hours as overtime in the
+   * live grid preview. Weekend-landing holidays are included with
+   * `on_weekend: true` and do not count as holiday overtime.
+   */
+  holidays?: TimesheetHoliday[];
 
   submitted_at: string | null;
   approved_by: string | null;

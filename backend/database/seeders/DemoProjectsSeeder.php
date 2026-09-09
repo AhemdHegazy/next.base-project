@@ -101,9 +101,10 @@ class DemoProjectsSeeder extends Seeder
             // BREACH 2 — OVER ESTIMATED PRICE (without breaching hours).
             // est_hours_admin = 100, single assignee DEMO-E03 @ 15_000/hr →
             //   estimated_price = avg_rate × est_hours = 15_000 × 100 = 1_500_000.
-            // DemoTimesheetsSeeder logs 80h of APPROVED WEEKEND (overtime) time:
-            //   cost = 80 × 15_000 × 1.5 (OT multiplier) = 1_800_000.
-            //   cost_vs_estimated = 1_800_000 / 1_500_000 = 120% → breached.
+            // DemoTimesheetsSeeder logs 80h of APPROVED holiday overtime
+            // (working-day public holidays; weekends are no longer OT by type).
+            // Full-timer: those hours fill the month base AND earn the 1.5×
+            // premium, so actual_cost exceeds estimated_price 1_500_000.
             //   hours_used = 80/100 = 80% → NOT breached (isolates the price breach).
             // margin = 3_000_000 → cost_vs_margin = 60% (clean, no margin alert).
             // ----------------------------------------------------------------

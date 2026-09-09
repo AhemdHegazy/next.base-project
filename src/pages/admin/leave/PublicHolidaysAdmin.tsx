@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -339,6 +340,9 @@ function HolidayDialog({
 
   const saving = createMutation.isPending || updateMutation.isPending;
   const canSubmit = Boolean(date && name.trim());
+  const isPastMonth =
+    date !== null &&
+    date < new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
   const handleSubmit = () => {
     const nextErrors: Record<string, string> = {};
@@ -414,6 +418,15 @@ function HolidayDialog({
               placeholder="Pick the holiday date"
             />
             {errors.date && <p className="text-xs text-destructive">{errors.date}</p>}
+            {isPastMonth && (
+              <Alert className="mt-2">
+                <AlertDescription className="text-xs leading-relaxed">
+                  This date is in a past month. Hours already logged and approved on
+                  that day will be re-counted as overtime in reports and project
+                  costs. Issued payroll slips stay frozen.
+                </AlertDescription>
+              </Alert>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

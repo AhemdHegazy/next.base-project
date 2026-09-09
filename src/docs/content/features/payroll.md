@@ -14,9 +14,17 @@ roles: [admin, accountant]
 # الرواتب (Payroll)
 
 الرواتب بتتولّد شهريًا (من أول الشهر لآخره) من **التايم شيت المعتمد**. كل موظف له **التزام ساعات شهري**
-(أيام العمل في الشهر × ساعات اليوم، مع خصم الإجازات المدفوعة المعتمدة). الساعات بعد هذا الالتزام
-تُحسب **أوفر تايم** بمضاعف من **Work Rules**. قائمة التايم شيت وشبكة الأسبوع بتعرض **نفس** الحساب الشهري ده، فالأرقام في Time Tracking بتطابق اللي الرواتب بتدفعه. أنواع التوظيف (Full time / Part time / Freelance)
-تحدد الراتب الأساسي أو الأجر بالساعة. كل المبالغ بالجنيه المصري.
+(أيام العمل في الشهر × ساعات اليوم، مع خصم الإجازات المدفوعة المعتمدة). العطلات الرسمية بتقلّل
+الالتزام **وكمان** أي ساعة تتسجّل في عطلة (على يوم عمل) تتحسب **أوفر تايم** بمضاعف Work Rules.
+الساعات بعد الالتزام تتحسب أوفر تايم برضه. قائمة التايم شيت وشبكة الأسبوع بتعرض **نفس** الحساب
+الشهري ده، فالأرقام في Time Tracking بتطابق اللي الرواتب بتدفعه.
+
+للموظف **Full-time** اللي لسه تحت الالتزام: ساعة العطلة بترفع الراتب المُنَسَب **وكمان** تاخد العلاوة
+— فعليًا `(1 + المضاعف)` من مكافئ الساعة (مثلًا 2.5× لو المضاعف 1.5). للـ **Part-time** مفيش راتب
+أساسي يتناسب، فساعة العطلة = `الأجر × المضاعف`. الـ **Freelance** مش بيتأثر — الساعة عادية.
+
+أنواع التوظيف (Full time / Part time / Freelance) تحدد الراتب الأساسي أو الأجر بالساعة. كل المبالغ
+بالجنيه المصري.
 
 ## فترات الرواتب
 
@@ -61,6 +69,8 @@ roles: [admin, accountant]
 
 > مضاعف الأوفر تايم وساعات اليوم بتتحدد من **الإعدادات → Work Rules**. يوم الصرف (Payday) للعرض
 > والصرف فقط — فترة الحساب دائمًا شهر تقويمي كامل. التغيير بيسري على الفترات الجديدة فقط.
+> إضافة أو حذف عطلة رسمية في شهر فات يعيد تصنيف الساعات المعتمدة كأوفر تايم في التقارير وتكلفة
+> المشروع؛ **قسائم الرواتب المصروفة تفضل مجمّدة**.
 
 ## حسب الدور
 
@@ -77,9 +87,16 @@ roles: [admin, accountant]
 
 Payroll is generated for each **full calendar month** (1st through last day) from **approved
 timesheets**. Each employee has a **monthly hour commitment** (working days in that month × standard
-hours per day, reduced by approved paid leave). Hours beyond that commitment are **overtime** at the
-multiplier from **Work Rules**. The timesheet list and week grid show the **same** monthly
-classification, so what Time Tracking reports and what payroll pays agree.
+hours per day, reduced by approved paid leave). Public holidays **shrink that commitment** and hours
+logged on a holiday (that falls on a working day) are **overtime** at the Work Rules multiplier.
+Hours beyond the commitment are overtime too. The timesheet list and week grid show the **same**
+monthly classification, so what Time Tracking reports and what payroll pays agree.
+
+For a **full-timer** still under commitment, a holiday hour lifts the pro-rated base **and** earns
+the premium — effectively `(1 + multiplier)` times the hourly equivalent (e.g. 2.5× when the
+multiplier is 1.5). A **part-timer** has no base to pro-rate, so the same hour is `rate ×
+multiplier`. **Freelance** is unchanged — the hour stays regular.
+
 Employment types (Full time / Part time / Freelance) control whether
 pay is a monthly salary or hourly. All amounts are in EGP.
 
@@ -128,6 +145,8 @@ Project** chart.
 
 > The OT multiplier and hours‑per‑day come from **Settings → Work Rules**. **Payday** is payment
 > metadata only — payroll always runs on a full calendar month. Changes apply to new periods only.
+> Adding or removing a public holiday in a past month re-classifies already-approved hours as
+> overtime in reports and project costs; **issued payroll slips stay frozen**.
 
 ## By role
 

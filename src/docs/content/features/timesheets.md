@@ -29,7 +29,7 @@ roles: [admin, manager, user]
 
 1. اضغط **Add project row** لإضافة صف لمشروع، أو **Add non‑billable** لبند غير محسوب على عميل
    (اجتماعات، تدريب…).
-2. اكتب **إجمالي الساعات** في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30`. عمود **Total** و**Day total** بيتحسبوا تلقائيًا، وعمود **OT** بيعرض الإضافي: الساعات اللي بعد ما **التزام الشهر** يكتمل. التزام الشهر = **أيام العمل في الشهر × ساعات اليوم** (من Work Rules)، ناقص الإجازات المدفوعة المعتمدة. يعني اليوم الطويل أو شغل نهاية الأسبوع **مش إضافي في حد ذاته** — ولا ساعة تتحسب إضافي قبل ما ساعات الشهر تكتمل، وكل شهر بيتحسب لوحده. ده نفس الحساب اللي **الرواتب** بتدفع بيه.
+2. اكتب **إجمالي الساعات** في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30`. عمود **Total** و**Day total** بيتحسبوا تلقائيًا، وعمود **OT** بيعرض الإضافي: الساعات اللي بعد ما **التزام الشهر** يكتمل، **وكل ساعات العطلة الرسمية** بغض النظر عن الالتزام. التزام الشهر = **أيام العمل في الشهر × ساعات اليوم** (من Work Rules)، ناقص الإجازات المدفوعة المعتمدة. يعني اليوم الطويل أو شغل نهاية الأسبوع **مش إضافي في حد ذاته** — ولا ساعة تتحسب إضافي قبل ما ساعات الشهر تكتمل (ما عدا العطلة الرسمية)، وكل شهر بيتحسب لوحده. ده نفس الحساب اللي **الرواتب** بتدفع بيه.
 3. من **Add hours** أو عند تقسيم الساعات على مهام، استخدم خانتي **س** و**د** (ساعات ودقائق).
 4. التنقّل بالكيبورد زي الإكسل: **Tab** يمين، **Enter** تحت، **Shift+Enter** فوق.
 5. الحفظ تلقائي بعد ثانيتين من التوقف عن الكتابة (**All changes saved**)، أو اضغط **Save draft**.
@@ -42,7 +42,8 @@ roles: [admin, manager, user]
    وتسلّمه لوحده بعدين.
 7. ألوان الأيام في الشبكة بتوضّح حالة كل يوم:
    - **أخضر** = معتمد، وداخل الرواتب — مش هيتغيّر.
-   - **أصفر** = متسلّم ومستني مديرك.
+   - **أصفر (شريط أعلى العمود)** = متسلّم ومستني مديرك.
+   - **كهرماني (عمود العطلة)** = عطلة رسمية — كل الساعات فيه أوفر تايم.
    - **عادي (من غير لون)** = مفتوح لك تكتب فيه.
 
 > الموعد الافتراضي للتسليم: **الأحد 9:15 صباحًا**، وكل أسبوع من الأحد للسبت —
@@ -55,7 +56,7 @@ roles: [admin, manager, user]
 
 ## للمدير/الأدمن: المراجعة والاعتماد
 
-افتح **Timesheets** (طابور المراجعة) — يظهر لمن اتمنح **timesheets.view**. فوق فيه ثلاث بطاقات: **Total hours** (إجمالي ساعات العمل + الإضافي)، **Hours by status** (ساعات Draft / Submitted / Approved، شاملة الإضافي داخل كل حالة)، و**Review** (عدد الشيتات Submitted / Approved / Rejected). للمدير البطاقات والجدول بيعرضوا **ساعات مشاريعك بس** — مش إجمالي أسبوع المهندس على مشاريع مديرين تانيين. أعمدة **Hours / OT** في الجدول بتعكس **التزام الشهر** — نفس القاعدة اللي الرواتب بتستخدمها: الأسبوع ما بيعرضش إضافي غير لما ساعات الشهر المطلوبة تكتمل. الأسبوع اللي بيقع على شهرين بيتحسب على كل شهر لوحده.
+افتح **Timesheets** (طابور المراجعة) — يظهر لمن اتمنح **timesheets.view**. فوق فيه ثلاث بطاقات: **Total hours** (إجمالي ساعات العمل + الإضافي)، **Hours by status** (ساعات Draft / Submitted / Approved، شاملة الإضافي داخل كل حالة)، و**Review** (عدد الشيتات Submitted / Approved / Rejected). للمدير البطاقات والجدول بيعرضوا **ساعات مشاريعك بس** — مش إجمالي أسبوع المهندس على مشاريع مديرين تانيين. أعمدة **Hours / OT** في الجدول بتعكس **التزام الشهر** — نفس القاعدة اللي الرواتب بتستخدمها: الأسبوع ما بيعرضش إضافي غير لما ساعات الشهر المطلوبة تكتمل، **ما عدا ساعات العطلة الرسمية** اللي كلها أوفر تايم. الأسبوع اللي بيقع على شهرين بيتحسب على كل شهر لوحده.
 
 ![طابور مراجعة التايم شيت](../../screenshots/admin/timesheets-review.png)
 
@@ -126,7 +127,7 @@ Click **Open this week** (or any card) to open the week grid:
 
 1. Click **Add project row** for a project, or **Add non‑billable** for a category not billed to a
    client (meetings, training…).
-2. Type **total hours** into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30`. The **Total** column and **Day total** row compute automatically. The **OT** column is hours logged **after that calendar month's commitment is filled** — working days in the month x **Hours per day** (Work Rules), less approved paid leave. A long day or a weekend shift is **not overtime on its own**, nothing counts as overtime until the month's required hours are complete, and each month is counted separately. This is the same rule **Payroll** pays on.
+2. Type **total hours** into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30`. The **Total** column and **Day total** row compute automatically. The **OT** column is hours logged **after that calendar month's commitment is filled**, plus **every hour on a public holiday** regardless of commitment. Commitment = working days in the month x **Hours per day** (Work Rules), less approved paid leave. A long day or a weekend shift is **not overtime on its own**, nothing counts as overtime until the month's required hours are complete (except a public holiday), and each month is counted separately. This is the same rule **Payroll** pays on.
 3. From **Add hours** or when splitting time across tasks, use the **h** and **m** fields (whole hours and minutes).
 4. Excel‑style keyboard nav: **Tab** moves right, **Enter** down, **Shift+Enter** up.
 5. It auto‑saves ~2s after you stop typing (**All changes saved**), or click **Save draft**.
@@ -139,7 +140,8 @@ Click **Open this week** (or any card) to open the week grid:
    yours** — keep logging hours and submit them separately later.
 7. The day colours in the grid tell you where each day stands:
    - **Green** = approved and feeding payroll — settled.
-   - **Amber** = submitted, waiting on your manager.
+   - **Amber bar** (column header) = submitted, waiting on your manager.
+   - **Amber wash** (holiday column) = a public holiday — every hour on it is overtime.
    - **Plain** = open for you to edit.
 
 > Default deadline: **Sunday 9:15 AM**; each week runs Sunday → Saturday, split at every
@@ -159,7 +161,7 @@ bucket), and **Review** (sheet counts). For a manager those cards and the table 
 projects they lead**, not the engineer's full week on other PMs' work. When a project filter is
 active, hours narrow to that project. **Hours / OT** on the list and week grid use the **monthly hour
 commitment** — the same rule **Payroll** pays on, so a week shows overtime only once that
-month's required hours are filled. A week that straddles two months is classified against
+month's required hours are filled, **except public-holiday hours, which are always overtime**. A week that straddles two months is classified against
 each month separately.
 
 ![Timesheet review queue](../../screenshots/admin/timesheets-review.png)
