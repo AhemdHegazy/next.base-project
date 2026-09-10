@@ -117,6 +117,16 @@ export interface SidebarItemProps {
   disabled?: boolean;
   /** Small trailing pill next to the label, e.g. "Soon". */
   badge?: string;
+  /**
+   * Live count of items needing attention (e.g. leave requests awaiting
+   * review). Deliberately separate from `badge`, which is a muted static
+   * label — this renders in destructive red and, when the rail is
+   * collapsed and there is no room for a pill, degrades to a dot on the
+   * icon. Zero and undefined both render nothing.
+   */
+  count?: number;
+  /** Describes what `count` counts, for the accessible label. */
+  countLabel?: string;
   onClick?: () => void;
 }
 
@@ -129,14 +139,20 @@ export function SidebarItem({
   groupLabel,
   disabled,
   badge,
+  count,
+  countLabel = 'needing attention',
   onClick,
 }: SidebarItemProps) {
+  const showCount = !disabled && typeof count === 'number' && count > 0;
   const button = (
     <button
       type="button"
       onClick={disabled ? undefined : onClick}
       aria-disabled={disabled || undefined}
       aria-current={active && !disabled ? 'page' : undefined}
+      // The count is otherwise visual-only — and invisible entirely when the
+      // rail is collapsed down to a dot.
+      aria-label={showCount ? `${label}, ${count} ${countLabel}` : undefined}
       className={cn(
         'group relative flex items-center rounded-lg text-sm font-medium outline-none transition-colors duration-200 motion-reduce:transition-none',
         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card',
@@ -166,10 +182,31 @@ export function SidebarItem({
               : 'text-muted-foreground group-hover:text-foreground',
         )}
       />
+      {/* Collapsed rail has no room for a pill, so the count degrades to a
+          dot on the icon. The button is already `relative`. */}
+      {showCount && collapsed && (
+        <span
+          aria-hidden
+          className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-destructive ring-2 ring-card"
+        />
+      )}
       {!collapsed && <span className="truncate">{label}</span>}
       {!collapsed && badge && (
         <span className="ms-auto shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
           {badge}
+        </span>
+      )}
+      {!collapsed && showCount && (
+        <span
+          aria-hidden
+          className={cn(
+            'shrink-0 rounded-full bg-destructive px-1 text-center text-[10px] font-semibold leading-4 text-destructive-foreground',
+            'min-w-4',
+            // `badge` already claimed ms-auto; don't fight it for the slot.
+            badge ? 'ms-1' : 'ms-auto',
+          )}
+        >
+          {count > 99 ? '99+' : count}
         </span>
       )}
     </button>
@@ -189,6 +226,7 @@ export function SidebarItem({
         <span>
           {label}
           {badge ? ` · ${badge}` : ''}
+          {showCount ? ` · ${count} ${countLabel}` : ''}
         </span>
       </TooltipContent>
     </Tooltip>
@@ -205,6 +243,15 @@ export interface SidebarGroupProps {
   collapsed?: boolean;
   open: boolean;
   hasActiveChild?: boolean;
+  /**
+   * A child carries a live count needing attention. Surfaces a red dot on
+   * the closed header so the group advertises work without being expanded.
+   * Only meaningful while closed — once open, the child's own red pill is
+   * visible and a second indicator is redundant.
+   */
+  hasAlert?: boolean;
+  /** Announced on the header when `hasAlert` is set. */
+  alertLabel?: string;
   onToggle: () => void;
   /** Pre-rendered `SidebarItem` children (already flag/role filtered). */
   children: ReactNode;
@@ -216,6 +263,8 @@ export function SidebarGroup({
   collapsed,
   open,
   hasActiveChild,
+  hasAlert,
+  alertLabel,
   onToggle,
   children,
 }: SidebarGroupProps) {
@@ -232,6 +281,7 @@ export function SidebarGroup({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
+        aria-label={hasAlert && !open && alertLabel ? `${label}, ${alertLabel}` : undefined}
         className={cn(
           'group relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium outline-none transition-colors duration-200 motion-reduce:transition-none',
           'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card',
@@ -249,8 +299,14 @@ export function SidebarGroup({
         <span className="flex-1 truncate text-start">{label}</span>
         {/* When a child route is active but the group is closed, surface a
             dot so the user knows the active page lives inside. */}
-        {hasActiveChild && !open && (
+        {hasActiveChild && !open && !hasAlert && (
           <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+        )}
+        {/* Work waiting inside. Takes the same slot as the active-child dot —
+            two dots side by side would read as noise — and yields to the
+            child's own red pill once the group is open. */}
+        {hasAlert && !open && (
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-destructive" />
         )}
         <ChevronDown
           className={cn(

@@ -198,6 +198,209 @@ class LeaveBalanceTest extends LeaveTestCase
         $this->assertSame(0, $second);
     }
 
+    public function test_bulk_allocate_roles_user_creates_engineer_rows_only(): void
+    {
+        $type = $this->annualType(['default_days_per_year' => 21]);
+
+        $created = $this->as($this->admin)
+            ->postJson('/api/v1/admin/leave-balances/bulk-allocate', [
+                'year' => now()->year,
+                'roles' => ['user'],
+            ])
+            ->assertStatus(200)
+            ->json('data.created');
+
+        $this->assertSame(1, $created);
+        $this->assertTrue(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $this->engineer->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+        $this->assertFalse(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $this->managerEmployee->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+    }
+
+    public function test_bulk_allocate_day_overrides_land_on_new_rows_only(): void
+    {
+        $type = $this->annualType(['default_days_per_year' => 21]);
+        $existing = $this->allocate($this->engineer, $type, 10);
+
+        $this->as($this->admin)
+            ->postJson('/api/v1/admin/leave-balances/bulk-allocate', [
+                'year' => now()->year,
+                'leave_type_id' => $type->id,
+                'allocated_days' => 18,
+                'carried_forward_days' => 2,
+                'adjustment_days' => -1,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.created', 1);
+
+        $this->assertSame(10.0, $existing->fresh()->allocated_days);
+        $this->assertSame(0.0, (float) $existing->fresh()->carried_forward_days);
+
+        $managerRow = EmployeeLeaveBalance::query()
+            ->where('employee_id', $this->managerEmployee->id)
+            ->where('leave_type_id', $type->id)
+            ->first();
+        $this->assertNotNull($managerRow);
+        $this->assertSame(18.0, (float) $managerRow->allocated_days);
+        $this->assertSame(2.0, (float) $managerRow->carried_forward_days);
+        $this->assertSame(-1.0, (float) $managerRow->adjustment_days);
+
+        $log = $managerRow->adjustments()->first();
+        $this->assertSame(18.0, (float) $log->new_values['allocated_days']);
+        $this->assertSame(2.0, (float) $log->new_values['carried_forward_days']);
+        $this->assertSame(-1.0, (float) $log->new_values['adjustment_days']);
+    }
+
+    public function test_bulk_allocate_employee_ids_creates_only_those_rows(): void
+    {
+        $type = $this->annualType(['default_days_per_year' => 21]);
+
+        $created = $this->as($this->admin)
+            ->postJson('/api/v1/admin/leave-balances/bulk-allocate', [
+                'year' => now()->year,
+                'employee_ids' => [$this->engineer->id],
+            ])
+            ->assertStatus(200)
+            ->json('data.created');
+
+        $this->assertSame(1, $created);
+        $this->assertTrue(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $this->engineer->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+        $this->assertFalse(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $this->managerEmployee->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+    }
+
+    public function test_bulk_allocate_roles_accountant_creates_accountant_rows_only(): void
+    {
+        $type = $this->annualType(['default_days_per_year' => 21]);
+        $accountantUser = $this->makeUser('accountant');
+        $accountant = Employee::factory()->create(['user_id' => $accountantUser->id]);
+
+        $created = $this->as($this->admin)
+            ->postJson('/api/v1/admin/leave-balances/bulk-allocate', [
+                'year' => now()->year,
+                'roles' => ['accountant'],
+            ])
+            ->assertStatus(200)
+            ->json('data.created');
+
+        $this->assertSame(1, $created);
+        $this->assertTrue(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $accountant->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+        $this->assertFalse(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $this->engineer->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+    }
+
+    public function test_bulk_allocate_user_ids_creates_those_rows(): void
+    {
+        $type = $this->annualType(['default_days_per_year' => 21]);
+
+        $created = $this->as($this->admin)
+            ->postJson('/api/v1/admin/leave-balances/bulk-allocate', [
+                'year' => now()->year,
+                'user_ids' => [$this->engineerUser->id],
+            ])
+            ->assertStatus(200)
+            ->json('data.created');
+
+        $this->assertSame(1, $created);
+        $this->assertTrue(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $this->engineer->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+        $this->assertFalse(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $this->managerEmployee->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+    }
+
+    public function test_bulk_allocate_user_ids_provisions_accountant_without_employee(): void
+    {
+        $type = $this->annualType(['default_days_per_year' => 21]);
+        $accountant = $this->makeUser('accountant');
+        $this->assertNull($accountant->employee);
+
+        $created = $this->as($this->admin)
+            ->postJson('/api/v1/admin/leave-balances/bulk-allocate', [
+                'year' => now()->year,
+                'user_ids' => [$accountant->id],
+            ])
+            ->assertStatus(200)
+            ->json('data.created');
+
+        $this->assertSame(1, $created);
+        $accountant->refresh();
+        $this->assertNotNull($accountant->employee);
+        $this->assertTrue(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $accountant->employee->id)
+                ->where('leave_type_id', $type->id)
+                ->exists()
+        );
+    }
+
+    public function test_allocate_for_user_creates_balance_for_accountant_login(): void
+    {
+        $type = $this->annualType();
+        $accountant = $this->makeUser('accountant');
+
+        $this->as($this->admin)
+            ->postJson("/api/v1/admin/leave-balances/for-user/{$accountant->id}", [
+                'leave_type_id' => $type->id,
+                'year' => now()->year,
+                'allocated_days' => 15,
+            ])
+            ->assertStatus(201);
+
+        $accountant->refresh();
+        $this->assertNotNull($accountant->employee);
+        $this->assertTrue(
+            EmployeeLeaveBalance::query()
+                ->where('employee_id', $accountant->employee->id)
+                ->where('leave_type_id', $type->id)
+                ->where('year', now()->year)
+                ->exists()
+        );
+    }
+
+    public function test_bulk_allocate_rejects_invalid_role(): void
+    {
+        $this->as($this->admin)
+            ->postJson('/api/v1/admin/leave-balances/bulk-allocate', [
+                'year' => now()->year,
+                'roles' => ['superuser'],
+            ])
+            ->assertStatus(422);
+    }
+
     public function test_admin_balance_index_filters_by_year_and_search(): void
     {
         $type = $this->annualType();

@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   allocateEmployeeLeaveBalance,
+  allocateUserLeaveBalance,
   approveLeaveCancellation,
   approveLeaveRequest,
   bulkAllocateLeaveBalances,
@@ -49,6 +50,7 @@ import {
 import type {
   AdminLeaveBalancesParams,
   AllocateLeaveBalancePayload,
+  BulkAllocateLeaveBalancesPayload,
   LeaveCalendarParams,
   LeaveRequestListParams,
   LeaveTypePayload,
@@ -123,6 +125,30 @@ export function usePendingLeaveReview(params: PendingReviewParams = {}) {
     queryFn: () => getPendingLeaveReview(params),
     staleTime: 30 * 1000,
     placeholderData: (previous) => previous,
+  });
+}
+
+/**
+ * Badge count for the sidebar — how many requests await *this* user's
+ * decision. Deliberately reuses `/leave-requests/pending-review` with
+ * `per_page: 1` and reads `meta.total` (same recipe as
+ * `useOverdueTasksCount`), so there is no new endpoint to maintain and the
+ * server keeps owning the scoping: managers see only their
+ * ManagerScopeService reach, and everyone's own requests are excluded, so
+ * the count can never include a request you are not allowed to decide.
+ *
+ * Keyed under LEAVE_KEY so the existing leave invalidators already refresh
+ * it after an approve/reject — the badge drops the moment you act.
+ */
+export function usePendingLeaveReviewCount(enabled = true) {
+  return useQuery({
+    queryKey: [...LEAVE_KEY, 'pending-review', 'count'],
+    queryFn: () => getPendingLeaveReview({ per_page: 1 }),
+    staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
+    // Polling a hidden tab is wasted load.
+    refetchIntervalInBackground: false,
+    enabled,
   });
 }
 
@@ -384,6 +410,16 @@ export function useAllocateEmployeeLeaveBalance() {
   });
 }
 
+export function useAllocateUserLeaveBalance() {
+  const invalidate = useLeaveInvalidation();
+
+  return useMutation({
+    mutationFn: ({ userId, payload }: { userId: string; payload: AllocateLeaveBalancePayload }) =>
+      allocateUserLeaveBalance(userId, payload),
+    onSuccess: invalidate,
+  });
+}
+
 export function useUpdateLeaveBalance() {
   const invalidate = useLeaveInvalidation();
 
@@ -398,7 +434,7 @@ export function useBulkAllocateLeaveBalances() {
   const invalidate = useLeaveInvalidation();
 
   return useMutation({
-    mutationFn: (payload: { year: number; leave_type_id?: string }) =>
+    mutationFn: (payload: BulkAllocateLeaveBalancesPayload) =>
       bulkAllocateLeaveBalances(payload),
     onSuccess: invalidate,
   });

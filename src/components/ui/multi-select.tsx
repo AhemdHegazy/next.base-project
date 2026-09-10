@@ -19,6 +19,8 @@ export interface MultiSelectOption {
   label: string;
   /** Extra text included in the in-list search (e.g. project code). */
   keywords?: string;
+  /** Optional badge shown in the list (e.g. role). */
+  tag?: string;
 }
 
 interface MultiSelectProps {
@@ -31,6 +33,11 @@ interface MultiSelectProps {
   emptyText?: string;
   disabled?: boolean;
   className?: string;
+  contentClassName?: string;
+  id?: string;
+  /** Use inside a Dialog so the list stays above the modal and keeps focus. */
+  modal?: boolean;
+  'aria-label'?: string;
 }
 
 /**
@@ -48,6 +55,10 @@ export function MultiSelect({
   emptyText = 'No results.',
   disabled = false,
   className,
+  contentClassName,
+  id,
+  modal = false,
+  'aria-label': ariaLabel,
 }: MultiSelectProps) {
   const [open, setOpen] = React.useState(false);
 
@@ -67,13 +78,15 @@ export function MultiSelect({
         : `${selected.length} selected`;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal={modal}>
       <PopoverTrigger asChild>
         <Button
+          id={id}
           type="button"
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={ariaLabel}
           disabled={disabled}
           className={cn(
             'h-9 justify-between gap-2 overflow-hidden text-sm font-normal',
@@ -94,7 +107,16 @@ export function MultiSelect({
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[200px] p-0" align="start">
+      <PopoverContent
+        className={cn(
+          'w-[var(--radix-popover-trigger-width)] min-w-[200px] p-0',
+          contentClassName,
+        )}
+        align="start"
+        onCloseAutoFocus={(event) => {
+          if (modal) event.preventDefault();
+        }}
+      >
         <Command
           filter={(value, search) => {
             if (!search.trim()) return 1;
@@ -110,13 +132,13 @@ export function MultiSelect({
                 return (
                   <CommandItem
                     key={option.value}
-                    value={`${option.label} ${option.keywords ?? ''} ${option.value}`}
+                    value={`${option.label} ${option.keywords ?? ''} ${option.tag ?? ''} ${option.value}`}
                     onSelect={() => toggle(option.value)}
                     className="cursor-pointer"
                   >
                     <div
                       className={cn(
-                        'mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary',
+                        'mr-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary',
                         isSelected
                           ? 'bg-primary text-primary-foreground'
                           : 'opacity-60 [&_svg]:invisible',
@@ -124,9 +146,14 @@ export function MultiSelect({
                     >
                       <Check className="h-3 w-3" />
                     </div>
-                    <span className="truncate" title={option.label}>
+                    <span className="min-w-0 flex-1 truncate" title={option.label}>
                       {option.label}
                     </span>
+                    {option.tag && (
+                      <Badge variant="outline" className="ml-2 shrink-0 text-[10px] font-medium capitalize">
+                        {option.tag}
+                      </Badge>
+                    )}
                   </CommandItem>
                 );
               })}

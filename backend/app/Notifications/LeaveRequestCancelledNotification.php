@@ -4,8 +4,6 @@ namespace App\Notifications;
 
 use App\Models\LeaveRequest;
 use App\Notifications\Concerns\LeaveRequestPayload;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -13,10 +11,16 @@ use Illuminate\Notifications\Notification;
  *  - owner cancelled a pending request → reviewers are told;
  *  - reviewer approved an approved-leave cancellation
  *    (decidedByReviewer = true) → the employee is told.
+ *
+ * Deliberately NOT ShouldQueue: database channel only, so the whole job is one
+ * row insert, and with QUEUE_CONNECTION=database and no worker running it would
+ * never arrive at all. Dispatched after the enclosing transaction commits by
+ * the caller. Re-add ShouldQueue if a mail or broadcast channel is ever added
+ * to via().
  */
-class LeaveRequestCancelledNotification extends Notification implements ShouldQueue
+class LeaveRequestCancelledNotification extends Notification
 {
-    use LeaveRequestPayload, Queueable;
+    use LeaveRequestPayload;
 
     public function __construct(
         private readonly LeaveRequest $request,

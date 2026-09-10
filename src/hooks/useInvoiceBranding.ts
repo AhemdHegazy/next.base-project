@@ -4,11 +4,12 @@ import { toast } from '@/hooks/use-toast';
 
 const QUERY_KEY = 'invoice-branding';
 
-export function useInvoiceBranding() {
+export function useInvoiceBranding(enabled = true) {
   return useQuery({
     queryKey: [QUERY_KEY],
     queryFn: () => invoiceBrandingGateway.get(),
     staleTime: 60_000,
+    enabled,
   });
 }
 

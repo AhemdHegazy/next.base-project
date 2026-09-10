@@ -18,7 +18,7 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
  * Invoice ↔ payment status stays in lockstep:
- *  - creating an invoice with create_draft_payment writes a linked draft
+ *  - creating an invoice always writes a linked draft payment
  *  - mark-paid collects that draft
  *  - collecting the payment marks the invoice Paid
  */
@@ -83,13 +83,22 @@ class InvoicePaymentSyncTest extends TestCase
         ]);
     }
 
-    public function test_create_invoice_without_flag_does_not_create_a_payment(): void
+    public function test_create_invoice_always_creates_a_linked_draft_payment(): void
     {
-        $this->asAdmin()
-            ->postJson("/api/v1/projects/{$this->project->id}/invoices", $this->invoicePayload())
-            ->assertCreated();
+        $response = $this->asAdmin()
+            ->postJson("/api/v1/projects/{$this->project->id}/invoices", $this->invoicePayload([
+                'create_draft_payment' => false,
+            ]));
 
-        $this->assertSame(0, ProjectPayment::query()->count());
+        $response->assertCreated();
+        $invoiceId = $response->json('data.id');
+
+        $this->assertDatabaseHas('project_payments', [
+            'project_id' => $this->project->id,
+            'invoice_id' => $invoiceId,
+            'amount_piasters' => 200_000,
+            'collected' => false,
+        ]);
     }
 
     public function test_marking_invoice_paid_collects_linked_draft_payment(): void

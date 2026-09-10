@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Check, ChevronsUpDown } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Command,
@@ -18,6 +19,8 @@ export interface SearchableSelectOption {
   label: string;
   /** Extra text included in the in-list search (e.g. employee code). */
   keywords?: string;
+  /** Optional badge shown on the trigger and in the list (e.g. role). */
+  tag?: string;
 }
 
 interface SearchableSelectProps {
@@ -74,11 +77,15 @@ export function SearchableSelect({
             className,
           )}
         >
-          <span
-            className="min-w-0 flex-1 truncate text-left"
-            title={selected?.label}
-          >
-            {selected?.label ?? placeholder}
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            <span className="min-w-0 truncate" title={selected?.label}>
+              {selected?.label ?? placeholder}
+            </span>
+            {selected?.tag && (
+              <Badge variant="outline" className="shrink-0 text-[10px] font-medium capitalize">
+                {selected.tag}
+              </Badge>
+            )}
           </span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </Button>
@@ -108,7 +115,7 @@ export function SearchableSelect({
                 return (
                   <CommandItem
                     key={option.value}
-                    value={`${option.label} ${option.keywords ?? ''} ${option.value}`}
+                    value={`${option.label} ${option.keywords ?? ''} ${option.tag ?? ''} ${option.value}`}
                     onSelect={() => {
                       onChange(option.value);
                       setOpen(false);
@@ -121,9 +128,14 @@ export function SearchableSelect({
                         isSelected ? 'opacity-100' : 'opacity-0',
                       )}
                     />
-                    <span className="truncate" title={option.label}>
+                    <span className="min-w-0 flex-1 truncate" title={option.label}>
                       {option.label}
                     </span>
+                    {option.tag && (
+                      <Badge variant="outline" className="ml-2 shrink-0 text-[10px] font-medium capitalize">
+                        {option.tag}
+                      </Badge>
+                    )}
                   </CommandItem>
                 );
               })}

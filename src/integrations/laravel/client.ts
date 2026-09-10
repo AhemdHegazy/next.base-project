@@ -41,8 +41,11 @@ const buildUrl = (baseUrl: string, path: string): string => {
 
 /**
  * Default request timeout in milliseconds.
+ *
+ * Keep this above a single slow neighbour on `php artisan serve` (one
+ * request at a time). Uploads still override to 60s.
  */
-const DEFAULT_TIMEOUT = 10000; // 10 seconds
+const DEFAULT_TIMEOUT = 30_000;
 
 /**
  * Laravel API response structure.

@@ -33,6 +33,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Info,
   ListChecks,
   Loader2,
   MessageSquarePlus,
@@ -115,9 +116,11 @@ import type {
   TaskAllocation,
   Timesheet,
   TimesheetEntry,
+  TimesheetLeave,
   TimesheetSalary,
 } from '@/types/timesheet';
 import { budgetLabel } from '@/utils/projectBudgetLabels';
+import { timesheetGridLabel } from '@/utils/timesheetGridLabels';
 import {
   formatDuration,
   formatDurationForEdit,
@@ -126,7 +129,7 @@ import {
 } from '@/utils/duration';
 import { formatHours } from '@/utils/money';
 import { allocationSum, cellValueFromAllocations, parseCellHours } from '@/utils/timesheetAllocations';
-import { splitDayOvertimeByRow } from '@/utils/timesheetOvertime';
+import { splitDayOvertimeByRow, splitLoggedDayHours } from '@/utils/timesheetOvertime';
 import { segmentLabel } from '@/utils/timesheetSegment';
 
 /**
@@ -135,6 +138,45 @@ import { segmentLabel } from '@/utils/timesheetSegment';
  * Label each column from its own date rather than its position in the week.
  */
 const dayLabel = (date: string): string => format(parseISO(date), 'EEE');
+
+function leaveColumnLabel(leave: TimesheetLeave): string {
+  const name = leave.name.trim();
+  return name !== '' ? name : timesheetGridLabel('leaveFallback');
+}
+
+function FooterRowLabel({
+  label,
+  hint,
+  className,
+}: {
+  label: string;
+  hint: string;
+  className?: string;
+}) {
+  return (
+    <td colSpan={2} className={cn('sticky left-0 z-10 px-3 py-2 text-left font-bold', className)}>
+      <span className="inline-flex items-center gap-1.5">
+        {label}
+        <TooltipProvider delayDuration={200}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex text-muted-foreground hover:text-foreground"
+                aria-label={hint}
+              >
+                <Info className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-xs text-xs font-sans font-normal">
+              {hint}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </span>
+    </td>
+  );
+}
 
 /** Money is stored as integer piasters (1 EGP = 100 piasters). */
 const formatEgp = (piasters: number): string =>
@@ -447,11 +489,34 @@ function TimesheetGridBase({
     return map;
   }, [timesheet]);
 
-  // Grid OT is display-only: hours past hours-per-day on that calendar
-  // day, shared across rows. Payroll and the review list do not use this.
+  const leaveByDate = useMemo(() => {
+    const map = new Map<string, TimesheetLeave>();
+    for (const leave of timesheet?.leaves ?? []) {
+      map.set(leave.date, leave);
+    }
+    return map;
+  }, [timesheet]);
+
+  const paidLeaveFractions = useMemo(() => {
+    const fractions: Record<string, number> = {};
+    for (const leave of timesheet?.leaves ?? []) {
+      if (leave.is_paid) {
+        fractions[leave.date] = leave.fraction;
+      }
+    }
+    return fractions;
+  }, [timesheet]);
+
+  // Grid OT is display-only: daily cap on working days, all hours on
+  // weekends, public holidays, and full paid-leave days. Payroll and the
+  // review list do not use this.
   const hoursPerDay = timesheet?.hours_per_day
     || workRules?.standard_hours_per_day
     || 8;
+  const holidayDates = useMemo(
+    () => (timesheet?.holidays ?? []).map(holiday => holiday.date),
+    [timesheet],
+  );
 
   const overtimeByRow = useMemo(
     () =>
@@ -460,8 +525,11 @@ function TimesheetGridBase({
         rows.length,
         (rowIndex, date) => parseCellHours(cells[cellKey(rows[rowIndex].key, date)]),
         hoursPerDay,
+        weekendDays,
+        holidayDates,
+        paidLeaveFractions,
       ),
-    [rows, weekDates, cells, hoursPerDay],
+    [rows, weekDates, cells, hoursPerDay, weekendDays, holidayDates, paidLeaveFractions],
   );
 
   const weekOvertime = useMemo(
@@ -472,6 +540,43 @@ function TimesheetGridBase({
   const weekRegular = useMemo(
     () => roundHours(Math.max(0, grandTotal - weekOvertime)),
     [grandTotal, weekOvertime],
+  );
+
+  const dayHoursByDate = useMemo(() => {
+    const map = new Map<string, { regular: number; overtime: number }>();
+    for (const date of weekDates) {
+      map.set(
+        date,
+        splitLoggedDayHours(
+          date,
+          dayTotal(date),
+          hoursPerDay,
+          weekendDays,
+          holidayDates,
+          paidLeaveFractions,
+        ),
+      );
+    }
+    return map;
+  }, [weekDates, dayTotal, hoursPerDay, weekendDays, holidayDates, paidLeaveFractions]);
+
+  const restDayNotes = useMemo(
+    () =>
+      weekDates.flatMap(date => {
+        const holiday = holidayByDate.get(date);
+        if (holiday) {
+          return [{ date, label: holiday.name }];
+        }
+        const leave = leaveByDate.get(date);
+        if (leave) {
+          return [{ date, label: leaveColumnLabel(leave) }];
+        }
+        if (isWeekendDate(date)) {
+          return [{ date, label: 'Weekend' }];
+        }
+        return [];
+      }),
+    [weekDates, holidayByDate, leaveByDate, isWeekendDate],
   );
 
   // ----------------------------------------------------------------
@@ -509,10 +614,10 @@ function TimesheetGridBase({
   // actually decides each cell (see dayState below).
   const isReadOnly = !timesheet || variant === 'admin' || !timesheet.has_open_days;
 
-  // Project/Category + C/T + one per day + Total + OT, and the delete column
+  // Project/Category + C/T + one per day + Total, and the delete column
   // when the sheet is editable. Derived rather than hard-coded: a segment can
-  // be as short as one day, so a fixed 12 would break the empty-state row.
-  const emptyRowColSpan = weekDates.length + (isReadOnly ? 4 : 5);
+  // be as short as one day, so a fixed 11 would break the empty-state row.
+  const emptyRowColSpan = weekDates.length + (isReadOnly ? 3 : 4);
 
   // Pulled out as plain strings so memos and effects depend on the values
   // rather than on the timesheet object's identity.
@@ -1004,7 +1109,8 @@ function TimesheetGridBase({
         onSubmit={openSubmitDialog}
         canReopen={variant === 'admin' && !!timesheet.approved_through}
         onRequestReopen={() => setConfirmReopen(true)}
-        grandTotal={weekRegular}
+        grandTotal={grandTotal}
+        dayHoursTotal={weekRegular}
         overtimeTotal={weekOvertime}
         variant={variant}
         canReview={canReview}
@@ -1107,28 +1213,32 @@ function TimesheetGridBase({
                   {weekDates.map(date => {
                     const isWeekend = isWeekendDate(date);
                     const holiday = holidayByDate.get(date);
+                    const leave = leaveByDate.get(date);
                     const isFutureCol = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
                     const isToday = format(new Date(), 'yyyy-MM-dd') === date;
                     // The lock state lives on the column header — a 2px bar
                     // across seven headers reads instantly, where thirty
                     // tinted cells just read as noise.
                     const colState = dayState(date);
+                    const restLabel = holiday?.name
+                      ?? (leave ? leaveColumnLabel(leave) : isWeekend ? 'Weekend' : null);
                     return (
                       <th
                         key={date}
                         className={cn(
-                          'min-w-[70px] px-2 py-3 text-center font-medium',
+                          'min-w-[80px] px-2 py-3 text-center font-medium',
                           isWeekend && 'bg-muted',
-                          holiday && 'bg-amber-500/10',
+                          holiday && 'bg-amber-500/20',
+                          leave && !holiday && 'bg-sky-500/20',
                           isFutureCol && 'text-muted-foreground/50',
-                          isToday && 'bg-primary/10',
+                          isToday && !isWeekend && !holiday && !leave && 'bg-primary/10',
                           colState === 'approved' && 'border-t-2 border-t-emerald-500/50',
                           colState === 'pending' && 'border-t-2 border-t-amber-500/50',
                           date === boundaryDate && 'border-l-2 border-l-border',
                         )}
                         title={
-                          holiday?.name
-                            ? holiday.name
+                          restLabel
+                            ? restLabel
                             : colState === 'approved'
                               ? 'Approved — feeds payroll'
                               : colState === 'pending'
@@ -1148,6 +1258,20 @@ function TimesheetGridBase({
                         <div className="text-[10px] text-muted-foreground">
                           {format(parseISO(date), 'd')}
                         </div>
+                        {restLabel && (
+                          <div
+                            className={cn(
+                              'mt-0.5 text-[9px] font-semibold tracking-wide',
+                              holiday
+                                ? 'normal-case text-amber-800 dark:text-amber-400'
+                                : leave
+                                  ? 'normal-case text-sky-800 dark:text-sky-400'
+                                  : 'uppercase text-amber-800 dark:text-amber-400',
+                            )}
+                          >
+                            {restLabel}
+                          </div>
+                        )}
                       </th>
                     );
                   })}
@@ -1157,18 +1281,12 @@ function TimesheetGridBase({
                   >
                     Total
                   </th>
-                  <th
-                    className="min-w-[68px] bg-amber-500/10 px-2 py-3 text-center font-semibold text-amber-800 dark:text-amber-400"
-                    title="Hours past hours-per-day on that day (display only — not payroll)"
-                  >
-                    OT
-                  </th>
                   {!isReadOnly && <th className="w-10" />}
                 </tr>
               </thead>
 
               <tbody>
-                {rows.map((row, rowIndex) => {
+                {rows.map((row) => {
                   const total = rowTotal(row.key);
                   return (
                   <tr
@@ -1232,6 +1350,7 @@ function TimesheetGridBase({
                       const hasNote = !!notesCells[key];
                       const isWeekend = isWeekendDate(date);
                       const holiday = holidayByDate.get(date);
+                      const leave = leaveByDate.get(date);
                       const isFuture = isAfter(startOfDay(parseISO(date)), startOfDay(new Date()));
                       const cellState = dayState(date);
                       const isLocked = cellState !== 'open';
@@ -1261,15 +1380,16 @@ function TimesheetGridBase({
                           key={date}
                           className={cn(
                             'px-1 py-1 group/cell relative',
-                            isWeekend && 'bg-muted/30',
-                            holiday && 'bg-amber-500/[0.06]',
+                            isWeekend && 'bg-muted/50',
+                            holiday && 'bg-amber-500/15',
+                            leave && !holiday && 'bg-sky-500/15',
                             isFuture && 'bg-muted/50',
-                            // Lock state beats the weekend / holiday tint.
+                            // Lock state beats the weekend / holiday / leave tint.
                             cellState === 'approved' && 'bg-emerald-500/[0.06]',
                             cellState === 'pending' && 'bg-amber-500/[0.06]',
                             date === boundaryDate && 'border-l-2 border-l-border',
                           )}
-                          title={holiday?.name}
+                          title={holiday?.name ?? (leave ? leaveColumnLabel(leave) : undefined)}
                         >
                           <div className="relative">
                             <input
@@ -1431,9 +1551,6 @@ function TimesheetGridBase({
                     <td className="bg-muted/30 px-2 py-2 text-center font-mono text-sm font-semibold">
                       {formatDuration(total)}
                     </td>
-                    <td className="bg-amber-500/5 px-2 py-2 text-center font-mono text-sm tabular-nums text-amber-800 dark:text-amber-400">
-                      {formatDuration(overtimeByRow[rowIndex] ?? 0)}
-                    </td>
 
                     {!isReadOnly && (
                       <td className="px-1 py-2 text-right">
@@ -1470,10 +1587,66 @@ function TimesheetGridBase({
 
               {/* Day totals footer */}
               <tfoot>
-                <tr className="border-t-2 border-border bg-muted/50 font-mono text-sm font-semibold">
-                  <td colSpan={2} className="sticky left-0 z-10 bg-muted/50 px-3 py-2 text-right">
-                    Day total
+                <tr className="border-t-2 border-border bg-sky-500/10 font-mono text-sm">
+                  <FooterRowLabel
+                    label="Day hours"
+                    hint="Regular hours for each day — up to hours per day on working days, and 0 on weekends, public holidays, and full leave days."
+                    className="bg-sky-500/15 text-sky-900 dark:text-sky-200"
+                  />
+                  {weekDates.map(date => {
+                    const split = dayHoursByDate.get(date);
+                    return (
+                      <td
+                        key={date}
+                        className={cn(
+                          'px-2 py-2 text-center font-semibold text-sky-900 dark:text-sky-200',
+                          isWeekendDate(date) && 'bg-muted/40',
+                          holidayByDate.has(date) && 'bg-amber-500/15',
+                          leaveByDate.has(date) && !holidayByDate.has(date) && 'bg-sky-500/15',
+                        )}
+                      >
+                        {formatDuration(split?.regular ?? 0)}
+                      </td>
+                    );
+                  })}
+                  <td className="bg-sky-500/20 px-2 py-2 text-center text-base font-bold text-sky-900 dark:text-sky-200">
+                    {formatDuration(weekRegular)}
                   </td>
+                  {!isReadOnly && <td />}
+                </tr>
+                <tr className="bg-amber-500/10 font-mono text-sm">
+                  <FooterRowLabel
+                    label="Overtime"
+                    hint="Hours past the daily cap, plus every hour on weekends, public holidays, and full leave days. Display only — not used by payroll."
+                    className="bg-amber-500/15 text-amber-900 dark:text-amber-300"
+                  />
+                  {weekDates.map(date => {
+                    const split = dayHoursByDate.get(date);
+                    return (
+                      <td
+                        key={date}
+                        className={cn(
+                          'px-2 py-2 text-center font-semibold tabular-nums text-amber-900 dark:text-amber-300',
+                          isWeekendDate(date) && 'bg-muted/40',
+                          holidayByDate.has(date) && 'bg-amber-500/20',
+                          leaveByDate.has(date) && !holidayByDate.has(date) && 'bg-sky-500/20',
+                        )}
+                      >
+                        {formatDuration(split?.overtime ?? 0)}
+                      </td>
+                    );
+                  })}
+                  <td className="bg-amber-500/20 px-2 py-2 text-center text-base font-bold tabular-nums text-amber-900 dark:text-amber-300">
+                    {formatDuration(weekOvertime)}
+                  </td>
+                  {!isReadOnly && <td />}
+                </tr>
+                <tr className="border-t border-border bg-emerald-500/10 font-mono text-sm">
+                  <FooterRowLabel
+                    label="Day total"
+                    hint="Everything logged that day — regular hours plus overtime. Turns red if the day goes past 24 hours."
+                    className="bg-emerald-500/15 text-emerald-950 dark:text-emerald-200"
+                  />
                   {weekDates.map(date => {
                     const total = dayTotal(date);
                     const overflow = total > 24;
@@ -1481,7 +1654,10 @@ function TimesheetGridBase({
                       <td
                         key={date}
                         className={cn(
-                          'px-2 py-2 text-center',
+                          'px-2 py-2 text-center font-semibold text-emerald-950 dark:text-emerald-200',
+                          isWeekendDate(date) && 'bg-muted/40',
+                          holidayByDate.has(date) && 'bg-amber-500/15',
+                          leaveByDate.has(date) && !holidayByDate.has(date) && 'bg-sky-500/15',
                           overflow && 'bg-destructive/10 text-destructive',
                         )}
                       >
@@ -1489,11 +1665,8 @@ function TimesheetGridBase({
                       </td>
                     );
                   })}
-                  <td className="bg-primary/10 px-2 py-2 text-center text-base">
+                  <td className="bg-emerald-500/20 px-2 py-2 text-center text-base font-bold text-emerald-950 dark:text-emerald-200">
                     {formatDuration(grandTotal)}
-                  </td>
-                  <td className="bg-amber-500/10 px-2 py-2 text-center text-base tabular-nums text-amber-800 dark:text-amber-400">
-                    {formatDuration(weekOvertime)}
                   </td>
                   {!isReadOnly && <td />}
                 </tr>
@@ -1501,6 +1674,17 @@ function TimesheetGridBase({
             </table>
           </CardContent>
         </Card>
+
+        {restDayNotes.length > 0 && (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {restDayNotes.map((note, index) => (
+              <span key={note.date}>
+                {index > 0 && ' · '}
+                {format(parseISO(note.date), 'EEE d MMM')} — {note.label}
+              </span>
+            ))}
+          </p>
+        )}
 
         {/* Add row controls */}
         {!isReadOnly && (
@@ -1798,6 +1982,7 @@ function GridHeader({
   onSaveDraft,
   onSubmit,
   grandTotal,
+  dayHoursTotal,
   overtimeTotal,
   variant,
   canReview,
@@ -1818,6 +2003,7 @@ function GridHeader({
   onSaveDraft: () => void;
   onSubmit: () => void;
   grandTotal: number;
+  dayHoursTotal: number;
   overtimeTotal: number;
   variant: GridVariant;
   canReview: boolean;
@@ -1842,10 +2028,11 @@ function GridHeader({
     saveStatus = `Submitted ${timesheet.submitted_at ? format(parseISO(timesheet.submitted_at), 'd MMM HH:mm') : ''}`.trim();
   }
 
-  const hasAnyContent = grandTotal > 0 || overtimeTotal > 0;
+  const hasAnyContent = grandTotal > 0 || dayHoursTotal > 0 || overtimeTotal > 0;
 
   return (
-    <div className="flex flex-col gap-4 border-b border-border/80 pb-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="space-y-3 border-b border-border/80 pb-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="space-y-2">
         <h1 className="font-display text-lg font-bold tracking-tight text-foreground">
           {timesheet.employee?.display_name ?? 'Timesheet'}
@@ -1853,10 +2040,6 @@ function GridHeader({
         <p className="text-sm text-muted-foreground">
           {format(start, 'd MMM')} – {format(end, 'd MMM yyyy')}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <HoursChip label="Total" value={grandTotal} variant="total" />
-          <HoursChip label="OT" value={overtimeTotal} variant="overtime" />
-        </div>
         <p className="text-xs text-muted-foreground">
           {dirty ? (
             <span className="text-amber-600 dark:text-amber-400">Unsaved changes</span>
@@ -1950,33 +2133,67 @@ function GridHeader({
         )}
       </div>
     </div>
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <WeekSummaryCard
+          label="Week total"
+          value={grandTotal}
+          variant="week"
+        />
+        <WeekSummaryCard
+          label="Day hours"
+          value={dayHoursTotal}
+          variant="hours"
+        />
+        <WeekSummaryCard
+          label="Overtime"
+          value={overtimeTotal}
+          variant="overtime"
+        />
+      </div>
+    </div>
   );
 }
 
-function HoursChip({
+function WeekSummaryCard({
   label,
   value,
-  variant = 'default',
+  variant,
 }: {
   label: string;
   value: number;
-  variant?: 'default' | 'overtime' | 'total';
+  variant: 'week' | 'hours' | 'overtime';
 }) {
   return (
-    <span
+    <div
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums',
-        variant === 'overtime' &&
-          'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400',
-        variant === 'total' && 'border-primary/30 bg-primary/10 text-primary',
-        variant === 'default' && 'border-border bg-muted/50 text-foreground',
+        'rounded-lg border',
+        variant === 'week' && 'border-primary/40 bg-primary/10 px-4 py-3 shadow-sm',
+        variant === 'hours' && 'border-sky-500/30 bg-sky-500/10 px-3 py-2',
+        variant === 'overtime' && 'border-amber-500/30 bg-amber-500/10 px-3 py-2',
       )}
     >
-      <span className="font-sans text-[10px] font-medium uppercase tracking-wide opacity-70">
+      <p
+        className={cn(
+          'font-sans uppercase tracking-wide',
+          variant === 'week'
+            ? 'text-xs font-extrabold text-primary'
+            : 'text-[10px] font-bold text-muted-foreground',
+        )}
+      >
         {label}
-      </span>
-      {formatDuration(value)}
-    </span>
+      </p>
+      <p
+        className={cn(
+          'font-mono tabular-nums',
+          variant === 'week' && 'text-2xl font-extrabold text-foreground',
+          variant === 'hours' && 'text-lg font-bold text-sky-900 dark:text-sky-200',
+          variant === 'overtime' && 'text-lg font-bold text-amber-900 dark:text-amber-300',
+        )}
+      >
+        {formatDuration(value)}
+      </p>
+    </div>
   );
 }
 

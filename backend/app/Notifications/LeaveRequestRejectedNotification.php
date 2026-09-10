@@ -4,14 +4,20 @@ namespace App\Notifications;
 
 use App\Models\LeaveRequest;
 use App\Notifications\Concerns\LeaveRequestPayload;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-/** To the employee: their leave request was rejected (reason included). */
-class LeaveRequestRejectedNotification extends Notification implements ShouldQueue
+/**
+ * To the employee: their leave request was rejected (reason included).
+ *
+ * Deliberately NOT ShouldQueue: database channel only, so the whole job is one
+ * row insert, and with QUEUE_CONNECTION=database and no worker running it would
+ * never arrive at all. Dispatched after the enclosing transaction commits by
+ * the caller. Re-add ShouldQueue if a mail or broadcast channel is ever added
+ * to via().
+ */
+class LeaveRequestRejectedNotification extends Notification
 {
-    use LeaveRequestPayload, Queueable;
+    use LeaveRequestPayload;
 
     public function __construct(
         private readonly LeaveRequest $request,

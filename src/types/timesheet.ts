@@ -93,8 +93,9 @@ export interface ProjectBudgetWarning {
  *
  * `adjusted_base_hours` is that month's required hours after approved
  * paid leave (null for freelance — no commitment, never any overtime);
- * `prior_hours` is what the employee already logged that month before
- * this week. The grid burns the remainder locally so the Hours / OT
+ * `prior_hours` is hours that already filled that commitment before
+ * this week (regular + public-holiday hours — not overtime logged on a
+ * paid-leave day). The grid burns the remainder locally so the Hours / OT
  * columns stay live while the engineer types.
  */
 export interface MonthCommitment {
@@ -109,6 +110,16 @@ export interface TimesheetHoliday {
   name: string;
   name_ar: string | null;
   on_weekend: boolean;
+}
+
+/** Approved leave whose date falls inside this week's range. */
+export interface TimesheetLeave {
+  date: string;
+  name: string;
+  name_ar: string | null;
+  /** 1 = full day, 0.5 = half day. */
+  fraction: number;
+  is_paid: boolean;
 }
 
 export interface Timesheet {
@@ -171,7 +182,7 @@ export interface Timesheet {
    * Regular (non-overtime) hours for the week.
    *
    * On the review list this is the weekly working-days cap (working
-   * days in the sheet × hours-per-day). On show/salary it is still the
+   * days in the sheet × hours-per-day, less approved paid leave). On show/salary it is still the
    * monthly commitment split. `total_hours + total_overtime` is the
    * week's logged total either way.
    */
@@ -185,10 +196,18 @@ export interface Timesheet {
   /**
    * Public holidays whose date falls inside this week's range. Used to
    * tint holiday columns. Weekend-landing holidays are included with
-   * `on_weekend: true`. Grid OT does not treat holiday hours as
-   * automatic overtime — only hours past hours-per-day.
+   * `on_weekend: true`. Grid OT treats holiday hours as all overtime,
+   * same as weekend days.
    */
   holidays?: TimesheetHoliday[];
+  /**
+   * Approved leave (including unpaid, and cancellation-requested) whose
+   * date falls inside this week's range. Used to tint leave columns.
+   * Paid leave shrinks the daily regular cap (0 on a full day, half
+   * of hours-per-day on a half day); hours logged that day are OT and
+   * do not fill the monthly commitment.
+   */
+  leaves?: TimesheetLeave[];
 
   submitted_at: string | null;
   approved_by: string | null;

@@ -4,16 +4,16 @@ namespace App\Services;
 
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Composes the finance summary for a project by combining payment
- * data with hours from the reporting module.
+ * data with that project's approved hours.
  */
 class ProjectFinanceSummaryService
 {
     public function __construct(
         private readonly ProjectPaymentService $payments,
-        private readonly ReportingService $reporting,
         private readonly AccessService $access,
     ) {
     }
@@ -22,18 +22,14 @@ class ProjectFinanceSummaryService
     {
         $paymentSummary = $this->payments->summarize($project);
 
-        $totalHours = 0.0;
-        try {
-            $report = $this->reporting->timeTrackingReport(
-                now()->subYears(10),
-                now()->addYears(10),
-                ['project_ids' => [$project->id]]
-            );
-            $totalHours = (float) ($report['kpis']['total_hours'] ?? 0);
-        } catch (\Throwable) {
-            // Reporting may fail if timesheet tables are empty or
-            // feature flags are off — degrade gracefully.
-        }
+        // Approved hours for this project only. The time-tracking report
+        // classifies every entry across a 20-year window — far too heavy
+        // for a KPI card.
+        $totalHours = (float) DB::table('timesheet_entries as te')
+            ->join('timesheets as t', 't.id', '=', 'te.timesheet_id')
+            ->where('te.project_id', $project->id)
+            ->whereColumn('te.work_date', '<=', 't.approved_through')
+            ->sum(DB::raw('te.hours + te.overtime_hours'));
 
         // Actual price = estimated_hours_admin × avg(hourly_rate_piasters)
         // restricted to engineers (assigned employees whose linked user

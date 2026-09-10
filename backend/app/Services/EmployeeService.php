@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\EmployeeStatus;
 use App\Models\Employee;
+use App\Models\EmployeeType;
 use App\Models\User;
 use App\Services\AccountantScopeService;
 use Illuminate\Database\Eloquent\Builder;
@@ -206,6 +207,39 @@ class EmployeeService
         ]);
 
         return $employee->fresh(['user', 'manager', 'position', 'employeeType']);
+    }
+
+    /**
+     * Idempotent: return the existing employee row, or create a minimal
+     * one so a login (e.g. an accountant) can receive leave balances.
+     * Leave rows are keyed to `employees.id`, not `users.id`.
+     *
+     * @param  array<string, mixed>  $overrides
+     */
+    public function ensureEmployeeForUser(User $user, array $overrides = []): Employee
+    {
+        $existing = $user->employee;
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $fullTimeType = EmployeeType::query()->firstOrCreate(
+            ['code' => 'full_time'],
+            ['name' => 'Full Time', 'pay_scheme' => 'full_time', 'is_active' => true, 'sort_order' => 1],
+        );
+
+        $department = $user->role === 'accountant' ? 'Accounting' : 'Administration';
+
+        return $this->createForUser($user, array_merge([
+            'full_name_en' => $user->name,
+            'full_name_ar' => $user->name,
+            'department' => $department,
+            'employee_type_id' => $fullTimeType->id,
+            'hire_date' => now()->toDateString(),
+            'basic_salary' => 0,
+            'hourly_rate_piasters' => 0,
+            'status' => EmployeeStatus::Active->value,
+        ], $overrides));
     }
 
     public function updateEmployee(Employee $employee, array $data): Employee

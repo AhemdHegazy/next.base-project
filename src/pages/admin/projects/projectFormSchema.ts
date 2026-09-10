@@ -274,7 +274,7 @@ function egpToPiasters(value: string | undefined): number | null {
 
 export function formValuesToCreatePayload(
   values: ProjectFormValues,
-  includeFileUploaders = false,
+  isAdmin = false,
 ): ProjectCreatePayload {
   const payload: ProjectCreatePayload = {
     code: values.code.trim(),
@@ -300,7 +300,7 @@ export function formValuesToCreatePayload(
     next_payment_value_piasters: egpToPiasters(values.next_payment_value_egp),
     project_status_id: values.project_status_id,
   };
-  if (includeFileUploaders && values.manager_ids.length > 0) {
+  if (isAdmin && values.manager_ids.length > 0) {
     payload.file_uploader_manager_ids = values.file_uploader_manager_ids;
   }
   // Empty on create: omit both keys so the backend defaults to the
@@ -308,7 +308,7 @@ export function formValuesToCreatePayload(
   if (values.accountant_ids.length > 0) {
     payload.accountant_ids = values.accountant_ids;
     payload.accountant_id = values.accountant_ids[0];
-    if (includeFileUploaders) {
+    if (isAdmin) {
       payload.file_uploader_accountant_ids = values.file_uploader_accountant_ids;
     }
   }
@@ -317,18 +317,51 @@ export function formValuesToCreatePayload(
   // the team roster is saved separately via the members endpoint.
 }
 
+/**
+ * Fields `PUT /api/v1/projects/{id}` accepts from an administrator only.
+ * The backend rejects each of them the moment a non-admin submits a value
+ * that differs from what is persisted, so a manager saving the edit form
+ * must omit them outright instead of echoing the loaded project back.
+ *
+ * Echoing was not safe: the form mirrors `manager_ids[0]` into
+ * `project_manager_id`, and the manager roster the API returns is not
+ * ordered by the persisted primary PM — so every manager save of a
+ * multi-manager project 422'd on `project_manager_id`. The same hazard
+ * applies to the accountant, file-uploader and money fields, which the
+ * manager form renders read-only.
+ */
+const ADMIN_ONLY_UPDATE_FIELDS = [
+  'manager_ids',
+  'project_manager_id',
+  'accountant_ids',
+  'accountant_id',
+  'file_uploader_manager_ids',
+  'file_uploader_accountant_ids',
+  'estimated_hours_admin',
+  'contract_price_piasters',
+  'margin_price_piasters',
+] as const satisfies readonly (keyof ProjectUpdatePayload)[];
+
 export function formValuesToUpdatePayload(
   values: ProjectFormValues,
-  includeFileUploaders = false,
+  isAdmin = false,
 ): ProjectUpdatePayload {
   const payload: ProjectUpdatePayload = {
-    ...formValuesToCreatePayload(values, includeFileUploaders),
-    accountant_ids: values.accountant_ids,
-    accountant_id: values.accountant_ids[0] ?? null,
+    ...formValuesToCreatePayload(values, isAdmin),
   };
-  if (includeFileUploaders) {
-    payload.file_uploader_manager_ids = values.file_uploader_manager_ids;
-    payload.file_uploader_accountant_ids = values.file_uploader_accountant_ids;
+
+  if (!isAdmin) {
+    for (const field of ADMIN_ONLY_UPDATE_FIELDS) {
+      delete payload[field];
+    }
+    return payload;
   }
+
+  // An explicit empty list on update clears the assignment (unlike
+  // create, where omitting it defaults to the oldest accountant).
+  payload.accountant_ids = values.accountant_ids;
+  payload.accountant_id = values.accountant_ids[0] ?? null;
+  payload.file_uploader_manager_ids = values.file_uploader_manager_ids;
+  payload.file_uploader_accountant_ids = values.file_uploader_accountant_ids;
   return payload;
 }

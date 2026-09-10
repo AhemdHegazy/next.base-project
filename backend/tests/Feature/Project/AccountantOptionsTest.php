@@ -89,7 +89,8 @@ class AccountantOptionsTest extends TestCase
             ->assertStatus(200)
             ->json('data.0');
 
-        $this->assertSame(['id', 'name', 'email', 'role'], array_keys($row));
+        $this->assertSame(['id', 'name', 'email', 'role', 'employee_id'], array_keys($row));
+        $this->assertNull($row['employee_id']);
     }
 
     /**
@@ -114,6 +115,30 @@ class AccountantOptionsTest extends TestCase
         $this->as($engineer)
             ->getJson('/api/v1/users/options?role=accountant')
             ->assertStatus(403);
+    }
+
+    public function test_admin_can_list_every_login_role(): void
+    {
+        $engineer = $this->makeUser('user');
+
+        $ids = collect(
+            $this->as($this->admin)
+                ->getJson('/api/v1/users/options?roles[]=user&roles[]=manager&roles[]=accountant&roles[]=admin&status=active')
+                ->assertStatus(200)
+                ->json('data')
+        )->pluck('id')->all();
+
+        $this->assertContains($this->accountant->id, $ids);
+        $this->assertContains($engineer->id, $ids);
+        $this->assertContains($this->managerUser->id, $ids);
+        $this->assertContains($this->admin->id, $ids);
+    }
+
+    public function test_manager_cannot_request_a_roles_array(): void
+    {
+        $this->as($this->managerUser)
+            ->getJson('/api/v1/users/options?roles[]=user&roles[]=accountant')
+            ->assertStatus(422);
     }
 
     public function test_guests_are_denied(): void

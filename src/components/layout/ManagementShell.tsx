@@ -50,6 +50,8 @@ import { useAreaPath } from '@/hooks/useAreaPath';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useBreadcrumbs } from '@/contexts/BreadcrumbContext';
 import { useFeatureFlags } from '@/hooks/useFeatureFlags';
+import { usePendingLeaveReviewCount } from '@/hooks/useLeave';
+import { LEAVE_ENABLED } from '@/config/comingSoon';
 import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/lib/utils';
 import type { FeatureKey } from '@/types/featureFlags';
@@ -87,6 +89,13 @@ const NAV_SECTIONS: { id: NavSection; label: string }[] = [
   { id: 'workspace', label: 'My Workspace' },
 ];
 
+/**
+ * Names a live count a nav entry can display. One member today; the union
+ * exists so adding e.g. pending timesheets is a one-line change here plus a
+ * case in `badgeCounts`.
+ */
+export type NavBadgeSource = 'leave-pending';
+
 export type MainNavLeaf = {
   kind: 'leaf';
   icon: LucideIcon;
@@ -100,6 +109,13 @@ export type MainNavLeaf = {
   primaryOnly?: boolean;
   /** Render greyed-out with a "Soon" badge, bypassing flag gating. */
   soon?: boolean;
+  /**
+   * Surface a live red count on this item. The nav arrays are module-level
+   * consts and so can't hold live values — this names a *source*, which
+   * `SidebarNav` resolves from a hook. Keyed off this rather than the path
+   * because admin and manager use different paths for the same screen.
+   */
+  badgeSource?: NavBadgeSource;
 };
 
 export type MainNavGroup = {
@@ -119,6 +135,8 @@ export type MainNavGroup = {
    * (children are not rendered), bypassing flag gating.
    */
   soon?: boolean;
+  /** Show a red dot on the closed header when this source has a count. */
+  badgeSource?: NavBadgeSource;
 };
 
 export type MainNavEntry = MainNavLeaf | MainNavGroup;
@@ -205,6 +223,18 @@ function SidebarNav({
       ),
     [flagsQuery.data],
   );
+
+  // Live counts behind `badgeSource`. Gated three ways so a disabled module
+  // never polls: the module flag must be on, the build-time kill switch must
+  // not have greyed Leave out, and only reviewers (admin / manager) have a
+  // pending-review queue at all. The server still scopes the number itself.
+  const leaveBadgeEnabled =
+    !!currentRole && LEAVE_ENABLED && enabledFlags.has('leave');
+  const { data: pendingLeave } = usePendingLeaveReviewCount(leaveBadgeEnabled);
+  const badgeCounts: Record<NavBadgeSource, number> = {
+    'leave-pending': leaveBadgeEnabled ? (pendingLeave?.meta.total ?? 0) : 0,
+  };
+  const countFor = (source?: NavBadgeSource) => (source ? badgeCounts[source] : 0);
 
   const resolvedNav = useMemo<MainNavEntry[]>(() => {
     const flagsOk = (flags?: FeatureKey[]) =>
@@ -337,6 +367,8 @@ function SidebarNav({
         collapsed={collapsed}
         indent={!!groupLabel}
         groupLabel={groupLabel}
+        count={countFor(leaf.badgeSource)}
+        countLabel="awaiting review"
         onClick={() => handleNavigate(leaf.path)}
       />
     );
@@ -365,6 +397,8 @@ function SidebarNav({
         collapsed={collapsed}
         open={!!groupOpen[group.key]}
         hasActiveChild={group.children.some(child => isLeafActive(child))}
+        hasAlert={countFor(group.badgeSource) > 0}
+        alertLabel={`${countFor(group.badgeSource)} awaiting review`}
         onToggle={() => toggleGroup(group.key)}
       >
         {group.children.map(child => renderLeaf(child, group.label))}

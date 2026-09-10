@@ -377,6 +377,7 @@ Route::prefix('v1')->group(function () {
             Route::prefix('admin')->middleware('role:admin')->group(function () {
                 Route::get('leave-balances', [AdminLeaveBalanceController::class, 'index']);
                 Route::post('leave-balances/bulk-allocate', [AdminLeaveBalanceController::class, 'bulkAllocate']);
+                Route::post('leave-balances/for-user/{user}', [AdminLeaveBalanceController::class, 'storeForUser']);
                 Route::get('leave-balances/{balance}/adjustments', [AdminLeaveBalanceController::class, 'adjustments']);
                 Route::put('leave-balances/{balance}', [AdminLeaveBalanceController::class, 'update']);
                 Route::get('employees/{employee}/leave-balances', [AdminLeaveBalanceController::class, 'employeeBalances']);

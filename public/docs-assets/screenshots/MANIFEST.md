@@ -72,7 +72,7 @@ Detail pages have **inner tabs** — capture each tab separately (switch the tab
 |------|-----|--------------|
 | `admin/project-overview.png` | Overview | Client/service/sector/contract/status + Team + finance summary cards |
 | `admin/project-files.png` | Files | Upload file + Project Files list |
-| `admin/project-payments.png` | Payments | Payment progress, Next payment, Payment History, Add Payment |
+| `admin/project-payments.png` | Payments | Payment progress, Next payment, Payment History |
 | `admin/project-hours.png` | Hours | Estimated vs logged hours, filter by date, Hours by Engineer |
 | `admin/project-tasks.png` | Tasks | Tasks scoped to this project + New Task |
 | `admin/project-invoices.png` | Invoices | Invoices list, filters, New Invoice |

@@ -67,13 +67,14 @@ const managerNavItems: MainNavEntry[] = [
     icon: CalendarOff,
     label: 'Leave',
     key: 'leave',
+    badgeSource: 'leave-pending',
     section: 'people',
     flags: ['leave'],
     // Env kill switch: greys the whole group out to a "Soon" placeholder.
     soon: !LEAVE_ENABLED,
     children: [
       { kind: 'leaf', icon: CalendarDays, label: 'Leave requests', path: '/manager/leave', section: 'people', flags: ['leave'] },
-      { kind: 'leaf', icon: CalendarCheck, label: 'Approvals', path: '/manager/leave/approvals', section: 'people', flags: ['leave'] },
+      { kind: 'leaf', icon: CalendarCheck, label: 'Approvals', path: '/manager/leave/approvals', section: 'people', flags: ['leave'], badgeSource: 'leave-pending' },
       { kind: 'leaf', icon: CalendarRange, label: 'Leave calendar', path: '/manager/leave/calendar', section: 'people', flags: ['leave'] },
     ],
   },

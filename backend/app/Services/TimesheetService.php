@@ -332,12 +332,14 @@ class TimesheetService
                 'entries' => [],
                 'months' => [],
                 'holidays' => [],
+                'leaves' => [],
             ];
 
             $sheet->setAttribute('classified_regular_hours', $split['regular_hours']);
             $sheet->setAttribute('classified_overtime_hours', $split['overtime_hours']);
             $sheet->setAttribute('classified_months', $split['months']);
             $sheet->setAttribute('classified_holidays', $split['holidays'] ?? []);
+            $sheet->setAttribute('classified_leaves', $split['leaves'] ?? []);
             $this->attachDisplayHoursPerDay($sheet);
 
             if ($projectIds !== null) {
@@ -369,7 +371,8 @@ class TimesheetService
      * Stamp a weekly working-days Hours / OT split onto list rows.
      *
      * Unlike attachClassifiedHours this does not burn the monthly
-     * commitment: Hours = min(logged, working_days × hours_per_day) and
+     * commitment: Hours = min(logged, working_days × hours_per_day)
+     * after weekends, public holidays, and approved paid leave, and
      * OT is the remainder. Freelance has no cap. A project filter applies
      * the cap to those project hours only.
      *

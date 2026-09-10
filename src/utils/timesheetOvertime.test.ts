@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isWeekendDay, splitDayOvertimeByRow, splitWeekOvertimeByRow } from './timesheetOvertime';
+import {
+  isWeekendDay,
+  splitDayOvertimeByRow,
+  splitLoggedDayHours,
+  splitWeekOvertimeByRow,
+} from './timesheetOvertime';
 import type { MonthCommitment } from '@/types/timesheet';
 
 const AUG: MonthCommitment[] = [
@@ -281,10 +286,209 @@ describe('splitDayOvertimeByRow', () => {
     ).toEqual([4]);
   });
 
-  it('does not treat a holiday as automatic overtime', () => {
+  it('puts every weekend hour into OT', () => {
     expect(
-      splitDayOvertimeByRow(WEEK, 1, cells({ '0:2026-08-19': 8 }), 8),
-    ).toEqual([0]);
+      splitDayOvertimeByRow(
+        WEEK,
+        1,
+        cells({ '0:2026-08-21': 6, '0:2026-08-22': 10 }),
+        8,
+        [5, 6],
+      ),
+    ).toEqual([16]);
+  });
+
+  it('keeps the daily cap on working days in a 5-day week', () => {
+    expect(
+      splitDayOvertimeByRow(WEEK, 1, cells({ '0:2026-08-17': 10 }), 8, [5, 6]),
+    ).toEqual([2]);
+  });
+
+  it('uses a 4h cap for part-time working days', () => {
+    expect(
+      splitDayOvertimeByRow(WEEK, 1, cells({ '0:2026-08-17': 5 }), 4, [5, 6]),
+    ).toEqual([1]);
+  });
+
+  it('puts every public-holiday hour into OT', () => {
+    expect(
+      splitDayOvertimeByRow(
+        WEEK,
+        1,
+        cells({ '0:2026-08-19': 8 }),
+        8,
+        [5, 6],
+        ['2026-08-19'],
+      ),
+    ).toEqual([8]);
+  });
+
+  it('puts every full paid-leave hour into OT', () => {
+    expect(
+      splitDayOvertimeByRow(
+        WEEK,
+        1,
+        cells({ '0:2026-08-17': 8 }),
+        8,
+        [5, 6],
+        [],
+        { '2026-08-17': 1 },
+      ),
+    ).toEqual([8]);
+  });
+
+  it('caps a half-day of paid leave at 4h regular', () => {
+    expect(
+      splitDayOvertimeByRow(
+        WEEK,
+        1,
+        cells({ '0:2026-08-17': 8 }),
+        8,
+        [5, 6],
+        [],
+        { '2026-08-17': 0.5 },
+      ),
+    ).toEqual([4]);
+  });
+
+  it('caps a 3-working-day part-time week at 12h regular', () => {
+    // 1–5 Sep 2026: Tue–Thu working, Fri–Sat weekend. 4h × 3 = 12.
+    const week = [
+      '2026-09-01',
+      '2026-09-02',
+      '2026-09-03',
+      '2026-09-04',
+      '2026-09-05',
+    ];
+    expect(
+      splitDayOvertimeByRow(
+        week,
+        1,
+        cells({
+          '0:2026-09-01': 8,
+          '0:2026-09-02': 11,
+          '0:2026-09-03': 10,
+          '0:2026-09-05': 10,
+        }),
+        4,
+        [5, 6],
+      ),
+    ).toEqual([27]);
+  });
+
+  it('caps a 3-working-day full-time week at 24h regular', () => {
+    const week = [
+      '2026-09-01',
+      '2026-09-02',
+      '2026-09-03',
+      '2026-09-04',
+      '2026-09-05',
+    ];
+    expect(
+      splitDayOvertimeByRow(
+        week,
+        1,
+        cells({
+          '0:2026-09-01': 8,
+          '0:2026-09-02': 11,
+          '0:2026-09-03': 10,
+          '0:2026-09-05': 10,
+        }),
+        8,
+        [5, 6],
+      ),
+    ).toEqual([15]);
+  });
+});
+
+describe('splitLoggedDayHours', () => {
+  it('caps a full-time weekday at 8h regular', () => {
+    expect(splitLoggedDayHours('2026-08-17', 10, 8, [5, 6])).toEqual({
+      regular: 8,
+      overtime: 2,
+    });
+  });
+
+  it('caps a part-time weekday at 4h regular', () => {
+    expect(splitLoggedDayHours('2026-08-17', 5, 4, [5, 6])).toEqual({
+      regular: 4,
+      overtime: 1,
+    });
+  });
+
+  it('keeps hours under the cap as regular', () => {
+    expect(splitLoggedDayHours('2026-08-17', 3, 8, [5, 6])).toEqual({
+      regular: 3,
+      overtime: 0,
+    });
+  });
+
+  it('puts every weekend hour into OT', () => {
+    expect(splitLoggedDayHours('2026-08-21', 6, 8, [5, 6])).toEqual({
+      regular: 0,
+      overtime: 6,
+    });
+  });
+
+  it('puts every public-holiday hour into OT', () => {
+    expect(splitLoggedDayHours('2026-08-19', 8, 8, [5, 6], ['2026-08-19'])).toEqual({
+      regular: 0,
+      overtime: 8,
+    });
+  });
+
+  it('puts every full paid-leave hour into OT', () => {
+    expect(
+      splitLoggedDayHours('2026-08-17', 8, 8, [5, 6], [], { '2026-08-17': 1 }),
+    ).toEqual({
+      regular: 0,
+      overtime: 8,
+    });
+  });
+
+  it('caps a half-day of paid leave at 4h regular', () => {
+    expect(
+      splitLoggedDayHours('2026-08-17', 8, 8, [5, 6], [], { '2026-08-17': 0.5 }),
+    ).toEqual({
+      regular: 4,
+      overtime: 4,
+    });
+  });
+});
+
+describe('paid leave vs monthly remaining', () => {
+  it('treats full leave-day hours as overtime without burning remaining', () => {
+    const commitments: MonthCommitment[] = [
+      { month: '2026-08', adjusted_base_hours: 152, prior_hours: 0 },
+    ];
+    const rows = splitWeekOvertimeByRow(
+      WEEK,
+      1,
+      cells({ '0:2026-08-17': 8, '0:2026-08-18': 8 }),
+      commitments,
+      [],
+      { '2026-08-17': 1 },
+    );
+    // Leave day is 8 OT and does not fill 152, so the next day is still regular.
+    expect(rows).toEqual([8]);
+  });
+
+  it('burns only the half-day regular cap against remaining', () => {
+    const commitments: MonthCommitment[] = [
+      { month: '2026-08', adjusted_base_hours: 4, prior_hours: 0 },
+    ];
+    const rows = splitWeekOvertimeByRow(
+      WEEK,
+      1,
+      cells({ '0:2026-08-17': 8, '0:2026-08-18': 4 }),
+      commitments,
+      [],
+      { '2026-08-17': 0.5 },
+      8,
+    );
+    // 4h regular on the half-leave day fills the 4h remainder; extra 4h
+    // that day + the next 4h are OT.
+    expect(rows).toEqual([8]);
   });
 });
 

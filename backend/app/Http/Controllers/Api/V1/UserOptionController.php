@@ -9,32 +9,47 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Picker options for user-backed dropdowns that non-admins need.
+ * Picker options for user-backed dropdowns.
  *
  * The project form lets a manager pick the accountant who owns the
  * project's finances, but `/admin/users` is admin-only — a manager
  * hitting it gets a 403. Rather than widen that endpoint (it exposes
  * the whole directory plus suspension state and linked employee rows),
- * this returns just the accountants, as id + name + email.
+ * this returns slim id + name + email + role rows.
  *
- * The `role` filter is deliberately restricted to `accountant`: this is
- * not a general-purpose user directory for managers, and validation
- * rejects anything else with a 422 rather than quietly listing admins.
+ * Managers may only request `role=accountant` (the project-form picker).
+ * Admins may also pass `roles[]` so leave-balance allocation can list
+ * every login — engineers, managers, accountants, and admins — from
+ * the users table rather than the employee directory.
  */
 class UserOptionController extends Controller
 {
     /**
      * GET /api/v1/users/options?role=accountant
+     * GET /api/v1/users/options?roles[]=user&roles[]=manager&roles[]=accountant&roles[]=admin
      */
     public function index(Request $request): JsonResponse
     {
+        $isAdmin = $request->user()?->hasExactRole('admin') === true;
+
         $filters = $request->validate([
-            'role' => ['required', 'string', 'in:accountant'],
+            'role' => [
+                $isAdmin ? 'required_without:roles' : 'required',
+                'string',
+                $isAdmin ? 'in:user,manager,admin,accountant' : 'in:accountant',
+            ],
+            'roles' => [$isAdmin ? 'required_without:role' : 'prohibited', 'array', 'min:1'],
+            'roles.*' => ['string', 'in:user,manager,admin,accountant'],
             'status' => ['nullable', 'string', 'in:active,suspended'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $query = User::query()->where('role', $filters['role']);
+        $roles = $filters['roles'] ?? [$filters['role']];
+
+        $query = User::query()
+            ->with('employee:id,user_id')
+            ->whereIn('role', $roles);
 
         if (($filters['status'] ?? null) === 'active') {
             $query->whereNull('suspended_at');
@@ -45,7 +60,7 @@ class UserOptionController extends Controller
         $perPage = min(max((int) ($filters['per_page'] ?? 100), 1), 200);
 
         return $this->paginated(
-            $query->orderBy('created_at')->paginate($perPage),
+            $query->orderBy('name')->paginate($perPage),
             UserOptionResource::class,
         );
     }

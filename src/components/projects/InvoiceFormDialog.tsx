@@ -11,7 +11,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -74,9 +73,9 @@ export function InvoiceFormDialog({
 }: InvoiceFormDialogProps) {
   const isEdit = !!invoice;
 
-  const currencies = useActiveCurrencies();
-  const bankAccounts = useActiveBankAccounts();
-  const branding = useInvoiceBranding();
+  const currencies = useActiveCurrencies(open);
+  const bankAccounts = useActiveBankAccounts(open);
+  const branding = useInvoiceBranding(open);
   const createMutation = useCreateInvoice();
   const updateMutation = useUpdateInvoice();
 
@@ -94,7 +93,6 @@ export function InvoiceFormDialog({
   const [signature, setSignature] = useState('');
   const [footer, setFooter] = useState('');
   const [showOverrides, setShowOverrides] = useState(false);
-  const [alsoCreatePayment, setAlsoCreatePayment] = useState(false);
 
   const selectedCurrency = useMemo(
     () => currencyList.find((c) => c.id === currencyId),
@@ -138,7 +136,6 @@ export function InvoiceFormDialog({
       setSignature(branding.data?.signature_html ?? '');
       setFooter(branding.data?.footer_html ?? '');
       setShowOverrides(false);
-      setAlsoCreatePayment(false);
     }
   }, [open, invoice, currencyList, bankList, branding.data]);
 
@@ -209,7 +206,7 @@ export function InvoiceFormDialog({
       items: itemsPayload,
       signature_html: signature,
       footer_html: footer,
-      create_draft_payment: alsoCreatePayment,
+      ...(isEdit ? {} : { create_draft_payment: true }),
     };
 
     if (isEdit && invoice) {
@@ -472,18 +469,6 @@ export function InvoiceFormDialog({
         </div>
 
         <DialogFooter className="flex-wrap gap-y-2">
-          {!isEdit && (
-            <div className="flex items-center gap-2 mr-auto">
-              <Checkbox
-                id="also_payment"
-                checked={alsoCreatePayment}
-                onCheckedChange={(v) => setAlsoCreatePayment(v === true)}
-              />
-              <Label htmlFor="also_payment" className="cursor-pointer text-sm font-normal">
-                Also create a draft payment
-              </Label>
-            </div>
-          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

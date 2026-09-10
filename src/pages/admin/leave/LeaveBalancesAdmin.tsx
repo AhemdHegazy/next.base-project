@@ -41,6 +41,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { MultiSelect } from '@/components/ui/multi-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -56,15 +58,15 @@ import { cn } from '@/lib/utils';
 import { LaravelApiError, apiErrorMessage } from '@/integrations/laravel/client';
 import {
   useAdminLeaveBalances,
-  useAllocateEmployeeLeaveBalance,
+  useAllocateUserLeaveBalance,
   useBulkAllocateLeaveBalances,
   useLeaveBalanceAdjustments,
   useLeaveTypes,
   useUpdateLeaveBalance,
 } from '@/hooks/useLeave';
-import { useEmployeeOptions } from '@/hooks/useEmployees';
-import type { EmployeeOption } from '@/types/employee';
-import type { AdminLeaveBalancesParams, LeaveBalance, LeaveType } from '@/types/leave';
+import { useUserOptions } from '@/hooks/useUserOptions';
+import type { UserOption, UserOptionRole } from '@/services/userOptionsGateway';
+import type { AdminLeaveBalancesParams, BulkAllocateLeaveBalancesPayload, LeaveBalance, LeaveType } from '@/types/leave';
 
 const CURRENT_YEAR = new Date().getFullYear();
 // Current year ± 3 — mirrors the backend's allowed allocation window.
@@ -74,6 +76,30 @@ const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => CURRENT_YEAR - 3 + i);
 function fmtDays(value: number | string): string {
   const n = Number(value);
   return Number.isNaN(n) ? String(value) : String(Math.round(n * 100) / 100);
+}
+
+/** Login roles offered in the leave-balance people pickers (users table). */
+const LEAVE_PICKER_ROLES: UserOptionRole[] = ['user', 'manager', 'admin', 'accountant'];
+
+/** Picker tag for the login role. `user` is shown as engineer. */
+function userRoleTag(role: UserOptionRole | null | undefined): string | undefined {
+  if (role === 'user') return 'engineer';
+  if (role === 'manager') return 'manager';
+  if (role === 'accountant') return 'accountant';
+  if (role === 'admin') return 'admin';
+  return undefined;
+}
+
+function toUserPickerOptions(users: UserOption[]) {
+  return users.map(option => {
+    const tag = userRoleTag(option.role);
+    return {
+      value: option.id,
+      label: `${option.name} (${option.email})`,
+      keywords: [option.email, option.name, tag].filter(Boolean).join(' '),
+      tag,
+    };
+  });
 }
 
 export default function LeaveBalancesAdminPage() {
@@ -759,77 +785,195 @@ function BulkAllocateDialog({
   onClose: () => void;
 }) {
   const bulkMutation = useBulkAllocateLeaveBalances();
+  const userOptionsQuery = useUserOptions(LEAVE_PICKER_ROLES);
+  const users = useMemo(() => {
+    return [...(userOptionsQuery.data ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  }, [userOptionsQuery.data]);
+  const userSelectOptions = useMemo(() => toUserPickerOptions(users), [users]);
+  const usersLoading = userOptionsQuery.isLoading;
+
   const [year, setYear] = useState<number>(defaultYear);
   const [typeId, setTypeId] = useState<string>('all');
+  const [userIds, setUserIds] = useState<string[]>([]);
+  const [allocated, setAllocated] = useState('');
+  const [carried, setCarried] = useState('');
+  const [adjustment, setAdjustment] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const handleTypeChange = (value: string) => {
+    setTypeId(value);
+    if (value === 'all') {
+      setAllocated('');
+      return;
+    }
+    const picked = leaveTypes.find(type => type.id === value);
+    setAllocated(
+      picked?.default_days_per_year != null ? String(picked.default_days_per_year) : '',
+    );
+  };
 
   const handleSubmit = () => {
-    bulkMutation.mutate(
-      { year, leave_type_id: typeId === 'all' ? undefined : typeId },
-      {
-        onSuccess: result => {
-          toast.success(
-            result.created === 0
-              ? 'Nothing to create — every active employee already has a balance row.'
-              : `${result.created} balance ${result.created === 1 ? 'row' : 'rows'} created for ${year}.`,
-          );
-          onClose();
-        },
-        onError: error => {
-          toast.error(apiErrorMessage(error, 'Bulk allocation failed.'));
-        },
+    const nextErrors: Record<string, string> = {};
+    if (allocated.trim() !== '' && (Number.isNaN(Number(allocated)) || Number(allocated) < 0)) {
+      nextErrors.allocated_days = 'Enter a non-negative number';
+    }
+    if (carried.trim() !== '' && (Number.isNaN(Number(carried)) || Number(carried) < 0)) {
+      nextErrors.carried_forward_days = 'Enter a non-negative number';
+    }
+    if (adjustment.trim() !== '' && Number.isNaN(Number(adjustment))) {
+      nextErrors.adjustment_days = 'Enter a number (negative allowed)';
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const payload: BulkAllocateLeaveBalancesPayload = {
+      year,
+      leave_type_id: typeId === 'all' ? undefined : typeId,
+      ...(userIds.length > 0 ? { user_ids: userIds } : {}),
+    };
+    if (allocated.trim() !== '') payload.allocated_days = Number(allocated);
+    if (carried.trim() !== '') payload.carried_forward_days = Number(carried);
+    if (adjustment.trim() !== '') payload.adjustment_days = Number(adjustment);
+
+    bulkMutation.mutate(payload, {
+      onSuccess: result => {
+        toast.success(
+          result.created === 0
+            ? 'Nothing to create — every matching employee already has a balance row.'
+            : `${result.created} balance ${result.created === 1 ? 'row' : 'rows'} created for ${year}.`,
+        );
+        onClose();
       },
-    );
+      onError: error => {
+        toast.error(apiErrorMessage(error, 'Bulk allocation failed.'));
+      },
+    });
   };
 
   const saving = bulkMutation.isPending;
 
   return (
     <Dialog open onOpenChange={open => !open && !saving && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Bulk allocate balances</DialogTitle>
           <DialogDescription>
-            Creates missing balance rows for every active employee from the type defaults —
-            existing rows are never changed.
+            Creates missing balance rows for all active employees, or only the user accounts you pick
+            (engineers, managers, accountants, admins). Day fields override the type default on new
+            rows — existing rows are never changed.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Year</Label>
-            <Select value={String(year)} onValueChange={value => setYear(Number(value))}>
-              <SelectTrigger aria-label="Allocation year">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {YEAR_OPTIONS.map(y => (
-                  <SelectItem key={y} value={String(y)}>
-                    {y}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Year</Label>
+              <Select value={String(year)} onValueChange={value => setYear(Number(value))}>
+                <SelectTrigger aria-label="Allocation year">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {YEAR_OPTIONS.map(y => (
+                    <SelectItem key={y} value={String(y)}>
+                      {y}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Leave type</Label>
+              <Select value={typeId} onValueChange={handleTypeChange}>
+                <SelectTrigger aria-label="Leave type to allocate">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All types with a default</SelectItem>
+                  {leaveTypes.map(type => (
+                    <SelectItem key={type.id} value={type.id}>
+                      {type.name_en}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
+
           <div className="space-y-1.5">
-            <Label>Leave type</Label>
-            <Select value={typeId} onValueChange={setTypeId}>
-              <SelectTrigger aria-label="Leave type to allocate">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All types with a default</SelectItem>
-                {leaveTypes.map(type => (
-                  <SelectItem key={type.id} value={type.id}>
-                    {type.name_en}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label>People</Label>
+            <MultiSelect
+              modal
+              contentClassName="z-[200]"
+              className="h-10 w-full"
+              selected={userIds}
+              onChange={setUserIds}
+              disabled={usersLoading}
+              options={userSelectOptions}
+              placeholder={usersLoading ? 'Loading accounts…' : 'All active employees'}
+              searchPlaceholder="Search users…"
+              emptyText="No user accounts found."
+              aria-label="Users to allocate"
+            />
+            <p className="text-xs text-muted-foreground">
+              Leave empty to allocate every active employee. Search and pick specific user accounts
+              — engineers, managers, accountants, or admins.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="bulk-allocated">Allocated days</Label>
+              <Input
+                id="bulk-allocated"
+                type="number"
+                min={0}
+                step={0.5}
+                inputMode="decimal"
+                placeholder="Type default"
+                value={allocated}
+                onChange={event => setAllocated(event.target.value)}
+              />
+              {errors.allocated_days && (
+                <p className="text-xs text-destructive">{errors.allocated_days}</p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bulk-carried">Carried forward</Label>
+              <Input
+                id="bulk-carried"
+                type="number"
+                min={0}
+                step={0.5}
+                inputMode="decimal"
+                placeholder="0"
+                value={carried}
+                onChange={event => setCarried(event.target.value)}
+              />
+              {errors.carried_forward_days && (
+                <p className="text-xs text-destructive">{errors.carried_forward_days}</p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bulk-adjustment">Adjustment</Label>
+              <Input
+                id="bulk-adjustment"
+                type="number"
+                step={0.5}
+                inputMode="decimal"
+                placeholder="0"
+                value={adjustment}
+                onChange={event => setAdjustment(event.target.value)}
+              />
+              {errors.adjustment_days && (
+                <p className="text-xs text-destructive">{errors.adjustment_days}</p>
+              )}
+            </div>
           </div>
         </div>
 
         <p className="text-xs text-muted-foreground">
-          Types without a default days/year value are skipped.
+          Types without a default days/year value are skipped unless you pick one type and fill
+          allocated days.
         </p>
 
         <DialogFooter>
@@ -859,27 +1003,20 @@ function AllocateEmployeeDialog({
   defaultYear: number;
   onClose: () => void;
 }) {
-  const allocateMutation = useAllocateEmployeeLeaveBalance();
+  const allocateMutation = useAllocateUserLeaveBalance();
 
-  // `useEmployeeOptions` requires a role, so query the three roles and
-  // merge — together they cover every employee with a login.
-  const engineers = useEmployeeOptions('user');
-  const managers = useEmployeeOptions('manager');
-  const admins = useEmployeeOptions('admin');
+  // Users table — same people as /admin/users, tagged by login role.
+  const userOptionsQuery = useUserOptions(LEAVE_PICKER_ROLES);
 
-  const employees = useMemo(() => {
-    const byId = new Map<string, EmployeeOption>();
-    [engineers.data, managers.data, admins.data].forEach(result => {
-      result?.data.forEach(option => byId.set(option.id, option));
-    });
-    return Array.from(byId.values()).sort((a, b) =>
-      a.display_name.localeCompare(b.display_name),
-    );
-  }, [engineers.data, managers.data, admins.data]);
+  const users = useMemo(() => {
+    return [...(userOptionsQuery.data ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  }, [userOptionsQuery.data]);
 
-  const employeesLoading = engineers.isLoading || managers.isLoading || admins.isLoading;
+  const userSelectOptions = useMemo(() => toUserPickerOptions(users), [users]);
 
-  const [employeeId, setEmployeeId] = useState('');
+  const usersLoading = userOptionsQuery.isLoading;
+
+  const [userId, setUserId] = useState('');
   const [leaveTypeId, setLeaveTypeId] = useState('');
   const [year, setYear] = useState<number>(defaultYear);
   const [allocated, setAllocated] = useState('');
@@ -902,7 +1039,7 @@ function AllocateEmployeeDialog({
     const nextErrors: Record<string, string> = {};
     const allocatedNum = Number(allocated);
 
-    if (!employeeId) nextErrors.employee_id = 'Pick an employee';
+    if (!userId) nextErrors.user_id = 'Pick a user';
     if (!leaveTypeId) nextErrors.leave_type_id = 'Pick a leave type';
     if (allocated.trim() === '' || Number.isNaN(allocatedNum) || allocatedNum < 0) {
       nextErrors.allocated_days = 'Enter a non-negative number';
@@ -918,7 +1055,7 @@ function AllocateEmployeeDialog({
 
     allocateMutation.mutate(
       {
-        employeeId,
+        userId,
         payload: {
           leave_type_id: leaveTypeId,
           year,
@@ -929,7 +1066,7 @@ function AllocateEmployeeDialog({
       },
       {
         onSuccess: () => {
-          const name = employees.find(option => option.id === employeeId)?.display_name;
+          const name = users.find(option => option.id === userId)?.name;
           toast.success(`Balance allocated${name ? ` for ${name}` : ''}.`);
           onClose();
         },
@@ -961,7 +1098,7 @@ function AllocateEmployeeDialog({
   };
 
   const saving = allocateMutation.isPending;
-  const canSubmit = Boolean(employeeId && leaveTypeId && allocated.trim() !== '');
+  const canSubmit = Boolean(userId && leaveTypeId && allocated.trim() !== '');
 
   return (
     <Dialog open onOpenChange={open => !open && !saving && onClose()}>
@@ -969,28 +1106,28 @@ function AllocateEmployeeDialog({
         <DialogHeader>
           <DialogTitle>Allocate for employee</DialogTitle>
           <DialogDescription>
-            Creates one balance row for a single employee, type and year.
+            Creates one balance row for a single user account, type and year.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>
-              Employee<span className="ml-0.5 text-destructive">*</span>
+              User<span className="ml-0.5 text-destructive">*</span>
             </Label>
-            <Select value={employeeId} onValueChange={setEmployeeId} disabled={employeesLoading}>
-              <SelectTrigger aria-label="Pick an employee">
-                <SelectValue placeholder={employeesLoading ? 'Loading employees…' : 'Pick an employee'} />
-              </SelectTrigger>
-              <SelectContent>
-                {employees.map(option => (
-                  <SelectItem key={option.id} value={option.id}>
-                    {option.display_name} ({option.employee_code})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {errors.employee_id && <p className="text-xs text-destructive">{errors.employee_id}</p>}
+            <SearchableSelect
+              modal
+              contentClassName="z-[200]"
+              value={userId}
+              onChange={setUserId}
+              disabled={usersLoading}
+              options={userSelectOptions}
+              placeholder={usersLoading ? 'Loading accounts…' : 'Pick a user'}
+              searchPlaceholder="Search users…"
+              emptyText="No user accounts found."
+              aria-label="Pick a user"
+            />
+            {errors.user_id && <p className="text-xs text-destructive">{errors.user_id}</p>}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

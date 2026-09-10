@@ -7,6 +7,8 @@ use App\Enums\TimesheetStatus;
 use App\Models\Client;
 use App\Models\Employee;
 use App\Models\EmployeeType;
+use App\Models\LeaveRequest;
+use App\Models\LeaveType;
 use App\Models\Project;
 use App\Models\ProjectKind;
 use App\Models\PublicHoliday;
@@ -14,6 +16,7 @@ use App\Models\Service;
 use App\Models\Timesheet;
 use App\Models\User;
 use App\Models\WorkRule;
+use Illuminate\Support\Str;
 use Carbon\Carbon;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -142,6 +145,41 @@ class WeeklyOvertimeSplitTest extends TestCase
 
         $this->assertSame(8.0, (float) $row['total_hours']);
         $this->assertSame(0.0, (float) $row['total_overtime']);
+    }
+
+    public function test_one_paid_leave_day_shrinks_a_forty_hour_week_to_thirty_two(): void
+    {
+        $type = LeaveType::factory()->create([
+            'is_paid' => true,
+            'name_en' => 'Annual Leave',
+        ]);
+        LeaveRequest::create([
+            'request_number' => 'LR-'.substr(str_replace('-', '', (string) Str::uuid()), 0, 16),
+            'employee_id' => $this->engineer->id,
+            'leave_type_id' => $type->id,
+            'start_date' => '2026-08-03',
+            'end_date' => '2026-08-03',
+            'total_days' => 1,
+            'days_by_year' => ['2026' => 1.0],
+            'reason' => 'Day off.',
+            'status' => 'approved',
+        ]);
+
+        $timesheet = $this->makeDraftTimesheet('2026-08-02', '2026-08-08');
+        $this->postAs("/api/v1/timesheets/{$timesheet->id}/entries/bulk", [
+            'rows' => [
+                ['project_id' => $this->project->id, 'work_date' => '2026-08-02', 'hours' => 8.0],
+                ['project_id' => $this->project->id, 'work_date' => '2026-08-03', 'hours' => 8.0],
+                ['project_id' => $this->project->id, 'work_date' => '2026-08-04', 'hours' => 8.0],
+                ['project_id' => $this->project->id, 'work_date' => '2026-08-05', 'hours' => 8.0],
+                ['project_id' => $this->project->id, 'work_date' => '2026-08-06', 'hours' => 8.0],
+            ],
+        ])->assertStatus(200);
+
+        $row = $this->listRow($timesheet->id);
+
+        $this->assertSame(32.0, (float) $row['total_hours']);
+        $this->assertSame(8.0, (float) $row['total_overtime']);
     }
 
     public function test_freelance_never_gets_weekly_overtime(): void

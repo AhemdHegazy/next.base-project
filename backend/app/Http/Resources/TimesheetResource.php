@@ -56,6 +56,7 @@ class TimesheetResource extends JsonResource
             // Per-month commitment context for salary preview / payroll.
             'month_commitments' => $this->resource->getAttribute('classified_months') ?? [],
             'holidays' => $this->resource->getAttribute('classified_holidays') ?? [],
+            'leaves' => $this->resource->getAttribute('classified_leaves') ?? [],
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'approved_by' => $this->approved_by,
             'approver' => $this->whenLoaded('approver', fn () => $this->approver ? [

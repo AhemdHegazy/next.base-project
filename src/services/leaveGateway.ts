@@ -22,6 +22,7 @@ import {
 import type {
   AdminLeaveBalancesParams,
   AllocateLeaveBalancePayload,
+  BulkAllocateLeaveBalancesPayload,
   LeaveBalance,
   LeaveBalanceAdjustment,
   LeaveCalendarData,
@@ -271,6 +272,14 @@ export async function allocateEmployeeLeaveBalance(
   return await laravelPost<LeaveBalance>(`/admin/employees/${employeeId}/leave-balances`, payload);
 }
 
+/** Allocate against a login (`users.id`) — used by the leave-balance pickers. */
+export async function allocateUserLeaveBalance(
+  userId: string,
+  payload: AllocateLeaveBalancePayload,
+): Promise<LeaveBalance> {
+  return await laravelPost<LeaveBalance>(`/admin/leave-balances/for-user/${userId}`, payload);
+}
+
 export async function updateLeaveBalance(
   balanceId: string,
   payload: UpdateLeaveBalancePayload,
@@ -278,10 +287,9 @@ export async function updateLeaveBalance(
   return await laravelPut<LeaveBalance>(`/admin/leave-balances/${balanceId}`, payload);
 }
 
-export async function bulkAllocateLeaveBalances(payload: {
-  year: number;
-  leave_type_id?: string;
-}): Promise<{ created: number }> {
+export async function bulkAllocateLeaveBalances(
+  payload: BulkAllocateLeaveBalancesPayload,
+): Promise<{ created: number }> {
   return await laravelPost<{ created: number }>('/admin/leave-balances/bulk-allocate', payload);
 }
 

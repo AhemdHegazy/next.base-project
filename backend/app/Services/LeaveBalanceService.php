@@ -26,6 +26,10 @@ use Illuminate\Support\Facades\DB;
  */
 class LeaveBalanceService
 {
+    public function __construct(
+        private readonly EmployeeService $employees,
+    ) {}
+
     // ------------------------------------------------------------------
     // Reads
     // ------------------------------------------------------------------
@@ -205,47 +209,111 @@ class LeaveBalanceService
 
     /**
      * Create the year's balance rows for every ACTIVE employee that is
-     * missing one, seeding `allocated_days` from the type's default.
-     * Idempotent — existing rows are never touched.
+     * missing one. Seeds `allocated_days` from the type default unless
+     * an override is passed. Optional `$roles` (`user` / `manager` /
+     * `accountant`) narrows the run to those logins; optional
+     * `$employeeIds` limits it to specific people and wins over `$roles`.
+     * Optional `$userIds` (logins from the users table) is resolved to
+     * employee rows — a login without an HR row gets a minimal one so
+     * accountants can be allocated like everyone else. `$userIds` and
+     * `$employeeIds` merge when both are sent. Empty lists mean every
+     * active employee. Idempotent — existing rows are never touched.
      *
+     * @param  list<string>  $roles
+     * @param  list<string>  $employeeIds
+     * @param  list<string>  $userIds
      * @return int number of rows created
      */
-    public function bulkAllocate(int $year, ?string $leaveTypeId, User $actor): int
-    {
+    public function bulkAllocate(
+        int $year,
+        ?string $leaveTypeId,
+        User $actor,
+        array $roles = [],
+        array $employeeIds = [],
+        ?float $allocatedDays = null,
+        float $carriedForwardDays = 0,
+        float $adjustmentDays = 0,
+        array $userIds = [],
+    ): int {
+        $roles = array_values(array_filter($roles));
+        $employeeIds = array_values(array_filter($employeeIds));
+        $userIds = array_values(array_filter($userIds));
+
+        if ($userIds !== []) {
+            foreach (User::query()->whereIn('id', $userIds)->get() as $user) {
+                $employeeIds[] = $this->employees->ensureEmployeeForUser($user)->id;
+            }
+            $employeeIds = array_values(array_unique($employeeIds));
+        }
+
+        // Types without a default stay skipped unless the caller picked
+        // one type *and* supplied allocated_days (so a no-default type
+        // can still be bulk-seeded).
+        $requireDefault = $allocatedDays === null || $leaveTypeId === null;
+
         $types = LeaveType::query()
             ->active()
             ->where('deduct_from_balance', true)
-            ->whereNotNull('default_days_per_year')
             ->when($leaveTypeId, fn ($q) => $q->where('id', $leaveTypeId))
+            ->when($requireDefault, fn ($q) => $q->whereNotNull('default_days_per_year'))
             ->get();
 
         $created = 0;
+        $carried = round($carriedForwardDays, 2);
+        $adjustment = round($adjustmentDays, 2);
 
         foreach ($types as $type) {
-            Employee::query()->active()->chunkById(200, function ($employees) use ($type, $year, $actor, &$created) {
-                foreach ($employees as $employee) {
-                    $balance = EmployeeLeaveBalance::query()->firstOrCreate(
-                        [
-                            'employee_id' => $employee->id,
-                            'leave_type_id' => $type->id,
-                            'year' => $year,
-                        ],
-                        ['allocated_days' => $type->default_days_per_year]
-                    );
+            $allocated = round($allocatedDays ?? (float) $type->default_days_per_year, 2);
 
-                    if ($balance->wasRecentlyCreated) {
-                        $created++;
+            Employee::query()
+                ->active()
+                ->when(
+                    $employeeIds !== [],
+                    fn ($q) => $q->whereIn('employees.id', $employeeIds),
+                )
+                ->when(
+                    $employeeIds === [] && $roles !== [],
+                    fn ($q) => $q->whereHas(
+                        'user',
+                        fn ($u) => $u->whereIn('users.role', $roles),
+                    ),
+                )
+                ->chunkById(200, function ($employees) use ($type, $year, $actor, $allocated, $carried, $adjustment, &$created) {
+                    foreach ($employees as $employee) {
+                        $balance = EmployeeLeaveBalance::query()->firstOrCreate(
+                            [
+                                'employee_id' => $employee->id,
+                                'leave_type_id' => $type->id,
+                                'year' => $year,
+                            ],
+                            [
+                                'allocated_days' => $allocated,
+                                'carried_forward_days' => $carried,
+                                'adjustment_days' => $adjustment,
+                            ]
+                        );
 
-                        LeaveBalanceAdjustment::create([
-                            'balance_id' => $balance->id,
-                            'actor_id' => $actor->id,
-                            'old_values' => ['allocated_days' => 0],
-                            'new_values' => ['allocated_days' => (float) $type->default_days_per_year],
-                            'reason' => sprintf('Bulk allocation for %d.', $year),
-                        ]);
+                        if ($balance->wasRecentlyCreated) {
+                            $created++;
+
+                            LeaveBalanceAdjustment::create([
+                                'balance_id' => $balance->id,
+                                'actor_id' => $actor->id,
+                                'old_values' => [
+                                    'allocated_days' => 0,
+                                    'carried_forward_days' => 0,
+                                    'adjustment_days' => 0,
+                                ],
+                                'new_values' => [
+                                    'allocated_days' => $allocated,
+                                    'carried_forward_days' => $carried,
+                                    'adjustment_days' => $adjustment,
+                                ],
+                                'reason' => sprintf('Bulk allocation for %d.', $year),
+                            ]);
+                        }
                     }
-                }
-            });
+                });
         }
 
         return $created;

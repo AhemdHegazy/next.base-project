@@ -11,11 +11,12 @@ export function useCurrencies(params: { search?: string; is_active?: boolean; pe
   });
 }
 
-export function useActiveCurrencies() {
+export function useActiveCurrencies(enabled = true) {
   return useQuery({
     queryKey: [QUERY_KEY, 'active'],
     queryFn: () => currenciesGateway.list({ is_active: true, per_page: 100 }),
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 

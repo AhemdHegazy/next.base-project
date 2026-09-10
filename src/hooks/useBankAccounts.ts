@@ -11,11 +11,12 @@ export function useBankAccounts(params: { search?: string; is_active?: boolean; 
   });
 }
 
-export function useActiveBankAccounts() {
+export function useActiveBankAccounts(enabled = true) {
   return useQuery({
     queryKey: [QUERY_KEY, 'active'],
     queryFn: () => bankAccountsGateway.list({ is_active: true, per_page: 100 }),
     staleTime: 60_000,
+    enabled,
   });
 }
 

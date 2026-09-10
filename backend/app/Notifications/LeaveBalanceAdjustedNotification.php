@@ -3,15 +3,19 @@
 namespace App\Notifications;
 
 use App\Models\EmployeeLeaveBalance;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-/** To the employee: an admin manually adjusted their leave balance. */
-class LeaveBalanceAdjustedNotification extends Notification implements ShouldQueue
+/**
+ * To the employee: an admin manually adjusted their leave balance.
+ *
+ * Deliberately NOT ShouldQueue: database channel only, so the whole job is one
+ * row insert, and with QUEUE_CONNECTION=database and no worker running it would
+ * never arrive at all. Dispatched after the enclosing transaction commits by
+ * the caller. Re-add ShouldQueue if a mail or broadcast channel is ever added
+ * to via().
+ */
+class LeaveBalanceAdjustedNotification extends Notification
 {
-    use Queueable;
-
     public function __construct(
         private readonly EmployeeLeaveBalance $balance,
         private readonly string $reason,

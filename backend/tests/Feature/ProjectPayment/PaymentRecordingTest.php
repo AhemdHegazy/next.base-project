@@ -3,10 +3,14 @@
 namespace Tests\Feature\ProjectPayment;
 
 use App\Enums\AccessPermission;
+use App\Enums\TimesheetStatus;
 use App\Models\Employee;
 use App\Models\FeatureFlag;
 use App\Models\Project;
+use App\Models\Timesheet;
+use App\Models\TimesheetEntry;
 use App\Models\User;
+use Carbon\Carbon;
 use Database\Seeders\FeatureFlagSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -217,6 +221,22 @@ class PaymentRecordingTest extends TestCase
             ->assertJsonPath('data.payment_count', 1);
     }
 
+    public function test_finance_summary_hours_count_approved_entries_on_this_project_only(): void
+    {
+        $otherProject = Project::factory()->create([
+            'accountant_id' => $this->accountant->id,
+        ]);
+
+        $this->seedProjectHours($this->project, TimesheetStatus::Approved, '2026-04-05', 8.0, 2.0);
+        $this->seedProjectHours($this->project, TimesheetStatus::Draft, '2026-04-12', 10.0, 0.0);
+        $this->seedProjectHours($otherProject, TimesheetStatus::Approved, '2026-04-19', 5.0, 0.0);
+
+        $this->withHeaders(['Authorization' => $this->tokenFor($this->admin)])
+            ->getJson("/api/v1/projects/{$this->project->id}/finance-summary")
+            ->assertStatus(200)
+            ->assertJsonPath('data.total_hours', 10);
+    }
+
     public function test_accountant_without_actual_cost_grant_does_not_see_actual_price(): void
     {
         $this->project->update(['estimated_hours_admin' => 100]);
@@ -378,5 +398,34 @@ class PaymentRecordingTest extends TestCase
 
         $response->assertStatus(422)
             ->assertJsonValidationErrors('paid_on');
+    }
+
+    private function seedProjectHours(
+        Project $project,
+        TimesheetStatus $status,
+        string $weekStart,
+        float $regular,
+        float $overtime,
+    ): void {
+        $start = Carbon::parse($weekStart);
+        $timesheet = Timesheet::create([
+            'employee_id' => $this->engineerEmployee->id,
+            'week_start_date' => $start->toDateString(),
+            'week_end_date' => $start->copy()->addDays(6)->toDateString(),
+            'month' => (int) $start->format('n'),
+            'year' => (int) $start->format('Y'),
+            'status' => $status->value,
+            'total_hours' => $regular,
+            'total_overtime' => $overtime,
+        ]);
+
+        TimesheetEntry::create([
+            'timesheet_id' => $timesheet->id,
+            'project_id' => $project->id,
+            'work_date' => $start->copy()->addDay()->toDateString(),
+            'hours' => $regular,
+            'overtime_hours' => $overtime,
+            'is_billable' => true,
+        ]);
     }
 }

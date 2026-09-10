@@ -70,10 +70,67 @@ describe('formValuesToCreatePayload accountant assignments', () => {
     expect(payload.accountant_id).toBeUndefined();
   });
 
-  it('sends an empty accountant_ids list on update to clear the assignment', () => {
-    const payload = formValuesToUpdatePayload(baseValues);
+  it('sends an empty accountant_ids list on an admin update to clear the assignment', () => {
+    const payload = formValuesToUpdatePayload(baseValues, true);
 
     expect(payload.accountant_ids).toEqual([]);
     expect(payload.accountant_id).toBeNull();
+  });
+});
+
+describe('formValuesToUpdatePayload admin-only fields', () => {
+  const populatedValues: ProjectFormValues = {
+    ...baseValues,
+    project_manager_id: '77777777-7777-4777-8777-777777777777',
+    manager_ids: [
+      '33333333-3333-4333-8333-333333333333',
+      '44444444-4444-4444-8444-444444444444',
+    ],
+    accountant_ids: ['55555555-5555-4555-8555-555555555555'],
+    file_uploader_manager_ids: ['33333333-3333-4333-8333-333333333333'],
+    file_uploader_accountant_ids: ['55555555-5555-4555-8555-555555555555'],
+    estimated_hours_admin: '120',
+    estimated_hours_manager: '90',
+    contract_price_egp: '1000.00',
+    margin_price_egp: '250.00',
+  };
+
+  it('omits every admin-only field for a non-admin actor', () => {
+    const payload = formValuesToUpdatePayload(populatedValues, false);
+
+    expect(payload).not.toHaveProperty('manager_ids');
+    expect(payload).not.toHaveProperty('project_manager_id');
+    expect(payload).not.toHaveProperty('accountant_ids');
+    expect(payload).not.toHaveProperty('accountant_id');
+    expect(payload).not.toHaveProperty('file_uploader_manager_ids');
+    expect(payload).not.toHaveProperty('file_uploader_accountant_ids');
+    expect(payload).not.toHaveProperty('estimated_hours_admin');
+    expect(payload).not.toHaveProperty('contract_price_piasters');
+    expect(payload).not.toHaveProperty('margin_price_piasters');
+  });
+
+  it('keeps the fields a project manager is allowed to edit', () => {
+    const payload = formValuesToUpdatePayload(populatedValues, false);
+
+    expect(payload.name).toBe('Test Project');
+    expect(payload.estimated_hours_manager).toBe(90);
+    expect(payload.project_status_id).toBe('22222222-2222-4222-8222-222222222222');
+  });
+
+  it('still sends every admin-only field for an admin actor', () => {
+    const payload = formValuesToUpdatePayload(populatedValues, true);
+
+    expect(payload.manager_ids).toEqual([
+      '33333333-3333-4333-8333-333333333333',
+      '44444444-4444-4444-8444-444444444444',
+    ]);
+    expect(payload.project_manager_id).toBe('33333333-3333-4333-8333-333333333333');
+    expect(payload.accountant_ids).toEqual(['55555555-5555-4555-8555-555555555555']);
+    expect(payload.file_uploader_manager_ids).toEqual([
+      '33333333-3333-4333-8333-333333333333',
+    ]);
+    expect(payload.estimated_hours_admin).toBe(120);
+    expect(payload.contract_price_piasters).toBe(100000);
+    expect(payload.margin_price_piasters).toBe(25000);
   });
 });

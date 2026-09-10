@@ -10,6 +10,8 @@ use App\Http\Resources\EmployeeLeaveBalanceResource;
 use App\Http\Resources\LeaveBalanceAdjustmentResource;
 use App\Models\Employee;
 use App\Models\EmployeeLeaveBalance;
+use App\Models\User;
+use App\Services\EmployeeService;
 use App\Services\LeaveBalanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +25,7 @@ class LeaveBalanceController extends Controller
 {
     public function __construct(
         private readonly LeaveBalanceService $balances,
+        private readonly EmployeeService $employees,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -73,6 +76,18 @@ class LeaveBalanceController extends Controller
         // Bounded by (leave types × years for one employee) — small by
         // construction, so no pagination.
         return $this->success(data: EmployeeLeaveBalanceResource::collection($balances));
+    }
+
+    /**
+     * Create one allocation for a login (users table). Provisions a
+     * minimal employee row when the account has none yet — accountants
+     * are logins first, and leave balances are stored on employees.
+     */
+    public function storeForUser(StoreLeaveBalanceRequest $request, User $user): JsonResponse
+    {
+        $employee = $this->employees->ensureEmployeeForUser($user);
+
+        return $this->store($request, $employee);
     }
 
     /** Create one (employee, type, year) allocation. */
@@ -134,10 +149,20 @@ class LeaveBalanceController extends Controller
     /** Idempotent yearly allocation run for every active employee. */
     public function bulkAllocate(BulkAllocateLeaveBalancesRequest $request): JsonResponse
     {
+        $validated = $request->validated();
+
         $created = $this->balances->bulkAllocate(
-            (int) $request->validated('year'),
-            $request->validated('leave_type_id'),
+            (int) $validated['year'],
+            $validated['leave_type_id'] ?? null,
             $request->user(),
+            $validated['roles'] ?? [],
+            $validated['employee_ids'] ?? [],
+            array_key_exists('allocated_days', $validated) && $validated['allocated_days'] !== null
+                ? (float) $validated['allocated_days']
+                : null,
+            (float) ($validated['carried_forward_days'] ?? 0),
+            (float) ($validated['adjustment_days'] ?? 0),
+            $validated['user_ids'] ?? [],
         );
 
         return $this->success(

@@ -107,7 +107,7 @@ roles: [admin, manager, accountant, user]
 
 ![ملفات المشروع](../../screenshots/admin/project-files.png)
 
-**Payments (المدفوعات)** — تقدّم السداد، الدفعة القادمة، وسجل الدفعات مع **Add Payment**.
+**Payments (المدفوعات)** — تقدّم السداد، الدفعة القادمة، وسجل الدفعات. الدفعات تُنشأ تلقائيًا كمسودة عند إنشاء فاتورة.
 
 ![مدفوعات المشروع](../../screenshots/admin/project-payments.png)
 
@@ -120,7 +120,7 @@ roles: [admin, manager, accountant, user]
 ![مهام المشروع](../../screenshots/admin/project-tasks.png)
 
 **Invoices (الفواتير)** — فواتير المشروع، فلاتر (المعالجة الضريبية/الحالة/التاريخ)، وإنشاء فاتورة.
-وقت الإنشاء تقدر تعلّم **Also create a draft payment** عشان تتسجل دفعة مسودة مربوطة بالفاتورة. تعليم الفاتورة **Paid** بيعلّم الدفعة **collected**، وتعليم الدفعة collected بيعلّم الفاتورة Paid.
+إنشاء فاتورة يسجّل تلقائيًا **دفعة مسودة** مربوطة بها. تعليم الفاتورة **Paid** بيعلّم الدفعة **collected**، وتعليم الدفعة collected بيعلّم الفاتورة Paid.
 الأدمن يقدر يحذف أي فاتورة (مسودة أو مُرسلة أو مدفوعة أو ملغاة) من أيقونة سلة المهملات بعد التأكيد.
 الدفعات المرتبطة تفضل على المشروع لكن بتتنفصل عن الفاتورة المحذوفة.
 لما الأدمن أو المحاسب يبعت الفاتورة بالإيميل، المرسل الظاهر للعميل هو **حساب اللي ضغط إرسال** (الاسم والإيميل)، وممكن العميل يردّ عليه على نفس العنوان.
@@ -245,7 +245,7 @@ submitted + approved hours vs. estimate), and below them are **six tabs**:
 
 ![Project files](../../screenshots/admin/project-files.png)
 
-**Payments** — payment progress, next payment, and payment history with **Add Payment**.
+**Payments** — payment progress, next payment, and payment history. Payments are created automatically as drafts when you issue an invoice.
 
 ![Project payments](../../screenshots/admin/project-payments.png)
 
@@ -258,7 +258,7 @@ submitted + approved hours vs. estimate), and below them are **six tabs**:
 ![Project tasks](../../screenshots/admin/project-tasks.png)
 
 **Invoices** — the project's invoices, filters (tax treatment/status/date), and create an invoice.
-Check **Also create a draft payment** when creating to record a linked draft payment. Marking the invoice **Paid** marks that payment collected, and marking the payment collected marks the invoice Paid.
+Creating an invoice always records a linked **draft payment**. Marking the invoice **Paid** marks that payment collected, and marking the payment collected marks the invoice Paid.
 Admins can delete any invoice (draft, sent, paid, or cancelled) via the trash icon after confirmation.
 Linked payments stay on the project but are unlinked from the deleted invoice.
 When an admin or accountant emails an invoice, the client sees the **logged-in sender** (name and email) as From / Reply-To.

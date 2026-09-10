@@ -308,6 +308,17 @@ export interface AllocateLeaveBalancePayload {
   adjustment_days?: number;
 }
 
+export interface BulkAllocateLeaveBalancesPayload {
+  year: number;
+  leave_type_id?: string;
+  roles?: Array<'user' | 'manager' | 'accountant'>;
+  employee_ids?: string[];
+  user_ids?: string[];
+  allocated_days?: number;
+  carried_forward_days?: number;
+  adjustment_days?: number;
+}
+
 export interface UpdateLeaveBalancePayload {
   allocated_days?: number;
   carried_forward_days?: number;

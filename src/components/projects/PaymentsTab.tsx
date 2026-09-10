@@ -1,14 +1,12 @@
 /**
  * PaymentsTab — Shared component for project payments.
  *
- * Shows payment history, allows recording new payments linked to an
- * optional invoice, editing next payment details, and displays payment
- * progress.
+ * Shows payment history (created with invoices), next payment details,
+ * and payment progress. New payments are created from the Invoices tab.
  */
 
 import { useEffect, useState } from 'react';
 import {
-  Plus,
   Trash2,
   Receipt,
   Calendar,
@@ -24,13 +22,6 @@ import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -52,14 +43,12 @@ import {
 import { toast } from '@/hooks/use-toast';
 import {
   useProjectPayments,
-  useRecordPayment,
   useUpdatePayment,
   useMarkPaymentCollected,
   useDeletePayment,
   useUpdateNextPayment,
 } from '@/hooks/useProjectPayments';
 import { useProjectFinanceSummary } from '@/hooks/useProjectFinanceSummary';
-import { useProjectInvoices } from '@/hooks/useProjectInvoices';
 import { formatEgp } from '@/utils/formatting';
 import { DataTablePagination } from '@/components/common/DataTablePagination';
 import { CurrencyInput } from '@/components/common/CurrencyInput';
@@ -82,18 +71,10 @@ export function PaymentsTab({
 }: PaymentsTabProps) {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
-  const [showAddDialog, setShowAddDialog] = useState(false);
   const [showEditNextPayment, setShowEditNextPayment] = useState(false);
   const [editingPayment, setEditingPayment] = useState<ProjectPayment | null>(null);
   const [collectingPayment, setCollectingPayment] = useState<ProjectPayment | null>(null);
   const [deletePaymentId, setDeletePaymentId] = useState<string | null>(null);
-
-  // Add-payment form
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string>('none');
-  const [amount, setAmount] = useState('');
-  const [paidOn, setPaidOn] = useState<Date>(new Date());
-  const [collected, setCollected] = useState(true);
-  const [note, setNote] = useState('');
 
   // Edit-payment form
   const [editAmount, setEditAmount] = useState('');
@@ -109,9 +90,6 @@ export function PaymentsTab({
 
   const paymentsQuery = useProjectPayments(projectId, { page, per_page: perPage });
   const financeQuery = useProjectFinanceSummary(projectId);
-  // Load all invoices for the selector (capped at 100 — projects don't have thousands of invoices).
-  const invoicesQuery = useProjectInvoices(projectId, { per_page: 100 });
-  const recordMutation = useRecordPayment();
   const updateMutation = useUpdatePayment();
   const collectMutation = useMarkPaymentCollected();
   const deleteMutation = useDeletePayment();
@@ -120,7 +98,6 @@ export function PaymentsTab({
   const payments = paymentsQuery.data?.data ?? [];
   const meta = paymentsQuery.data?.meta;
   const finance = financeQuery.data;
-  const invoiceList = invoicesQuery.data?.data ?? [];
 
   // Available headroom = contract − (collected + drafts already committed).
   const totalCommittedPiasters =
@@ -128,27 +105,10 @@ export function PaymentsTab({
   const contractCap = finance?.contract_price_piasters ?? 0;
   const availablePiasters = Math.max(0, contractCap - totalCommittedPiasters);
 
-  const amountPiasters = amount ? Math.round(parseFloat(amount) * 100) : 0;
-  const exceedsAvailable = amountPiasters > availablePiasters;
-
   // For edit, the row's own amount is already counted in totalCommitted.
   const editAmountPiasters = editAmount ? Math.round(parseFloat(editAmount) * 100) : 0;
   const editCap = availablePiasters + (editingPayment?.amount_piasters ?? 0);
   const editExceedsAvailable = editAmountPiasters > editCap;
-
-  // Derive the selected invoice object for auto-fill logic.
-  const selectedInvoice = invoiceList.find((inv) => inv.id === selectedInvoiceId) ?? null;
-  const invoiceIsPaid = selectedInvoice?.status === 'paid';
-
-  // Auto-fill amount + date when an invoice is selected; lock collected if paid.
-  useEffect(() => {
-    if (!selectedInvoice) return;
-    const decimals = selectedInvoice.currency?.decimals ?? 2;
-    const factor = 10 ** decimals;
-    setAmount((selectedInvoice.total_minor_units / factor).toString());
-    setPaidOn(new Date(selectedInvoice.invoice_date));
-    if (invoiceIsPaid) setCollected(true);
-  }, [selectedInvoice, invoiceIsPaid]);
 
   // Hydrate the edit form whenever a different row is opened.
   useEffect(() => {
@@ -159,48 +119,6 @@ export function PaymentsTab({
       setEditNote(editingPayment.note ?? '');
     }
   }, [editingPayment]);
-
-  const resetAddForm = () => {
-    setSelectedInvoiceId('none');
-    setAmount('');
-    setPaidOn(new Date());
-    setCollected(true);
-    setNote('');
-  };
-
-  const handleRecordPayment = () => {
-    if (!amountPiasters || amountPiasters <= 0) {
-      toast({ title: 'Please enter a valid amount', variant: 'destructive' });
-      return;
-    }
-    if (exceedsAvailable) {
-      toast({
-        title: 'Amount exceeds remaining',
-        description: `Maximum allowed is ${formatEgp(availablePiasters)}.`,
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    recordMutation.mutate(
-      {
-        projectId,
-        data: {
-          amount_piasters: amountPiasters,
-          paid_on: format(paidOn, 'yyyy-MM-dd'),
-          collected,
-          note: note || null,
-          invoice_id: selectedInvoiceId === 'none' ? null : selectedInvoiceId,
-        },
-      },
-      {
-        onSuccess: () => {
-          setShowAddDialog(false);
-          resetAddForm();
-        },
-      },
-    );
-  };
 
   const handleUpdatePayment = () => {
     if (!editingPayment) return;
@@ -341,7 +259,7 @@ export function PaymentsTab({
 
       {/* Payments List */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader>
           <CardTitle className="text-base">
             Payment History ({finance?.payment_count ?? 0})
             {(finance?.draft_count ?? 0) > 0 && (
@@ -350,10 +268,6 @@ export function PaymentsTab({
               </span>
             )}
           </CardTitle>
-          <Button onClick={() => setShowAddDialog(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Payment
-          </Button>
         </CardHeader>
         <CardContent>
           {paymentsQuery.isLoading ? (
@@ -363,7 +277,7 @@ export function PaymentsTab({
           ) : payments.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <Receipt className="h-10 w-10 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">No payments recorded yet.</p>
+              <p className="text-sm">No payments yet. Creating an invoice records a draft payment here.</p>
             </div>
           ) : (
             <>
@@ -467,131 +381,6 @@ export function PaymentsTab({
           )}
         </CardContent>
       </Card>
-
-      {/* Add Payment Dialog */}
-      <Dialog
-        open={showAddDialog}
-        onOpenChange={(open) => {
-          if (!open) resetAddForm();
-          setShowAddDialog(open);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Record Payment</DialogTitle>
-            <DialogDescription>Add a new payment to this project.</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            {/* Invoice selector */}
-            <div className="space-y-1">
-              <Label htmlFor="invoice_link">Link to invoice (optional)</Label>
-              <Select
-                value={selectedInvoiceId}
-                onValueChange={(v) => {
-                  setSelectedInvoiceId(v);
-                  if (v === 'none') {
-                    setAmount('');
-                    setCollected(true);
-                  }
-                }}
-              >
-                <SelectTrigger id="invoice_link">
-                  <SelectValue placeholder="Select an invoice…" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">— None —</SelectItem>
-                  {invoiceList.map((inv) => {
-                    const decimals = inv.currency?.decimals ?? 2;
-                    const factor = 10 ** decimals;
-                    const major = (inv.total_minor_units / factor).toLocaleString(undefined, {
-                      minimumFractionDigits: decimals,
-                      maximumFractionDigits: decimals,
-                    });
-                    return (
-                      <SelectItem key={inv.id} value={inv.id}>
-                        {inv.invoice_number} — {inv.currency?.code ?? ''} {major}
-                        {inv.status === 'paid' ? ' · Paid' : ''}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="amount">Amount (EGP)</Label>
-                <span className="text-xs text-muted-foreground">
-                  Available: <span className="font-medium">{formatEgp(availablePiasters)}</span>
-                </span>
-              </div>
-              <CurrencyInput
-                id="amount"
-                value={amount}
-                onChange={setAmount}
-                placeholder="0.00"
-                aria-invalid={exceedsAvailable || undefined}
-                className={
-                  exceedsAvailable ? 'border-destructive focus-visible:ring-destructive' : ''
-                }
-              />
-              {exceedsAvailable && (
-                <p className="text-xs text-destructive">
-                  Amount exceeds the remaining contract balance ({formatEgp(availablePiasters)}).
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="paid_on">Payment Date</Label>
-              <DatePickerInput
-                value={paidOn}
-                onChange={(d) => d && setPaidOn(d)}
-                placeholder="Pick a date"
-              />
-            </div>
-            <div className="flex items-start gap-2 rounded-md border p-3">
-              <Checkbox
-                id="collected"
-                checked={collected}
-                onCheckedChange={(v) => setCollected(v === true)}
-                disabled={invoiceIsPaid}
-                className="mt-0.5"
-              />
-              <div className="space-y-0.5">
-                <Label htmlFor="collected" className="cursor-pointer">
-                  Collected
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {invoiceIsPaid
-                    ? 'Invoice is already paid — payment will be marked collected.'
-                    : 'Uncheck to save as a draft invoice — it won\'t count toward Total Paid or progress until you mark it collected.'}
-                </p>
-              </div>
-            </div>
-            <div>
-              <Label htmlFor="note">Note (optional)</Label>
-              <Input
-                id="note"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g., First installment"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setShowAddDialog(false); resetAddForm(); }}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleRecordPayment}
-              disabled={!amount || exceedsAvailable || recordMutation.isPending}
-            >
-              {recordMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {collected ? 'Record Payment' : 'Save Draft'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Edit Payment Dialog */}
       <Dialog open={!!editingPayment} onOpenChange={(open) => !open && setEditingPayment(null)}>

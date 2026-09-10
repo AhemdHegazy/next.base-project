@@ -29,7 +29,7 @@ roles: [admin, manager, user]
 
 1. اضغط **Add project row** لإضافة صف لمشروع، أو **Add non‑billable** لبند غير محسوب على عميل
    (اجتماعات، تدريب…).
-2. اكتب **إجمالي الساعات** في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30`. عمود **Total** (للصف) و**Day total** بيتحسبوا من اللي اتكتب. شارة **Total** فوق الشبكة = ساعات اليوم العادية (حد أقصى **ساعات اليوم** من Work Rules، حالياً 8)، وعمود **OT** = اللي فوق سقف اليوم ده. مثال: 10 ساعات في اليوم → 8 عادي + 2 إضافي؛ 8 → 0 إضافي؛ 6 → 6 عادي و 0 إضافي. لو مشروعين في نفس اليوم 6 + 6، الإضافي 4 ساعات على الصف اللي عدّى الـ 8. العمود ده **عرض في الشبكة بس** — مش بيمشي على تقارير المراجعة ولا الرواتب.
+2. اكتب **إجمالي الساعات** في خانات الأيام (**الأحد → السبت**) بصيغة **ساعات ودقائق** — مثل `6:30` أو `6 30`. عمود **Total** (للصف) بيتحسب من اللي اتكتب. فوق الشبكة ثلاث كروت: **Week total** (كل الساعات المسجّلة، أوضح كارت)، **Day hours** (العادية)، و**Overtime**. تحت الشبكة ثلاث صفوف بنفس الألوان: **Day hours** أزرق، **Overtime** كهرماني، **Day total** أخضر — ومجموع الأسبوع في عمود Total. أيقونة المعلومات جنب الاسم بتوضّح الصف. **الجمعة والسبت والعطل الرسمية والإجازة المعتمدة المدفوعة كلها إضافي في الشبكة**، وعمود اليوم مكتوب عليه Weekend أو اسم العطلة أو اسم الإجازة (بلون سماوي يفرّقه عن العطلة)، وفيه سطر تحت الجدول بيسمّي الأيام دي. أسبوع 5 أيام عمل = 40 / 20 ساعة عادي كحد أقصى، ناقص أي يوم إجازة مدفوعة (يوم إجازة كامل = سقف 32 ساعة). أسبوع قصير زي **1–5 سبتمبر** (3 أيام عمل) = 24 / 12. الإضافي في الشبكة **عرض بس** — مش بيمشي على تقارير المراجعة ولا الرواتب.
 3. من **Add hours** أو عند تقسيم الساعات على مهام، استخدم خانتي **س** و**د** (ساعات ودقائق).
 4. التنقّل بالكيبورد زي الإكسل: **Tab** يمين، **Enter** تحت، **Shift+Enter** فوق.
 5. الحفظ تلقائي بعد ثانيتين من التوقف عن الكتابة (**All changes saved**)، أو اضغط **Save draft**.
@@ -43,7 +43,9 @@ roles: [admin, manager, user]
 7. ألوان الأيام في الشبكة بتوضّح حالة كل يوم:
    - **أخضر** = معتمد، وداخل الرواتب — مش هيتغيّر.
    - **أصفر (شريط أعلى العمود)** = متسلّم ومستني مديرك.
-   - **كهرماني (عمود العطلة)** = عطلة رسمية (التلوين للتوضيح؛ OT الشبكة لسه سقف اليوم).
+   - **كهرماني (عمود العطلة)** = عطلة رسمية (ساعات اليوم ده كلها OT في الشبكة؛ الاسم ظاهر في رأس العمود وتحت الجدول).
+   - **سماوي (عمود الإجازة)** = إجازة معتمدة (مدفوعة أو غير مدفوعة). اليوم ده لسه تقدر تسجّل فيه؛ الساعات المسجّلة إضافي وما بتملّاش التزام الشهر. الإجازة المدفوعة بتقلّل الالتزام (مثال: شهر 170 ساعة − 3 أيام × 8 = **146**؛ لو سجّلت 146 على باقي أيام العمل تاخد الراتب الأساسي كامل، وأي ساعة فوق 146 إضافي).
+   - **عمود Weekend** = الجمعة أو السبت من Work Rules.
    - **عادي (من غير لون)** = مفتوح لك تكتب فيه.
 
 > الموعد الافتراضي للتسليم: **الأحد 9:15 صباحًا**، وكل أسبوع من الأحد للسبت —
@@ -56,7 +58,7 @@ roles: [admin, manager, user]
 
 ## للمدير/الأدمن: المراجعة والاعتماد
 
-افتح **Timesheets** (طابور المراجعة) — يظهر لمن اتمنح **timesheets.view**. فوق فيه ثلاث بطاقات: **Total hours** (ساعات العمل + الإضافي على **التزام الشهر**: أيام العمل بدون الويكند والعطل × ساعات اليوم، ناقص الإجازة المدفوعة — نفس قاعدة الرواتب)، **Hours by status**، و**Review**. أعمدة **Hours / OT** في الجدول تحت البطاقات **أسبوعية**: سقف الأسبوع = أيام العمل في الشيت × ساعات اليوم. مثال أسبوع 40 ساعة ولو المهندس اشتغل 48 → Hours 40 و OT 8؛ ولو اشتغل 30 حتى لو يوم فيه 10 ساعات → Hours 30 و OT 0. البطاقات والجدول مش لازم يجمعوا لنفس الرقم. للمدير البطاقات والجدول بيعرضوا **ساعات مشاريعك بس**.
+افتح **Timesheets** (طابور المراجعة) — يظهر لمن اتمنح **timesheets.view**. فوق فيه ثلاث بطاقات: **Total hours** (ساعات العمل + الإضافي على **التزام الشهر**: أيام العمل بدون الويكند والعطل × ساعات اليوم، ناقص الإجازة المدفوعة المعتمدة — نفس قاعدة الرواتب)، **Hours by status**، و**Review**. أعمدة **Hours / OT** في الجدول تحت البطاقات **أسبوعية**: سقف الأسبوع = أيام العمل في الشيت × ساعات اليوم، ناقص أيام الإجازة المدفوعة. مثال أسبوع 40 ساعة ولو المهندس اشتغل 48 → Hours 40 و OT 8؛ يوم إجازة واحد يخلي السقف 32؛ ولو اشتغل 30 حتى لو يوم فيه 10 ساعات → Hours 30 و OT 0. البطاقات والجدول مش لازم يجمعوا لنفس الرقم. للمدير البطاقات والجدول بيعرضوا **ساعات مشاريعك بس**.
 
 ![طابور مراجعة التايم شيت](../../screenshots/admin/timesheets-review.png)
 
@@ -127,7 +129,7 @@ Click **Open this week** (or any card) to open the week grid:
 
 1. Click **Add project row** for a project, or **Add non‑billable** for a category not billed to a
    client (meetings, training…).
-2. Type **total hours** into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30`. The row **Total** and **Day total** follow what you typed. The header **Total** chip is regular hours for the week (capped at **Hours per day** from Work Rules, currently 8, each day) and the **OT** column is whatever went past that day cap. Examples: 10h in a day → 8 regular + 2 OT; 8h → 0 OT; 6h → 6 regular and 0 OT. Two projects on the same day at 6h + 6h share one 8h cap, so 4h OT lands on the row that crossed 8. This OT column is **grid display only** — it does not feed the review-list reports or payroll.
+2. Type **total hours** into the day cells (**Sunday → Saturday**) as **hours and minutes** — e.g. `6:30` or `6 30`. The row **Total** follows what you typed. Above the grid, three cards: **Week total** (everything logged, the strongest card), **Day hours** (regular), and **Overtime**. Under the grid, three matching footer rows — **Day hours** in blue, **Overtime** in amber, **Day total** in green — with the week sum in the Total column. An info icon next to each label explains the row. **Friday, Saturday, public holidays, and approved paid leave are all overtime on the grid.** Those columns are labeled Weekend, the holiday name, or the leave type (sky tint, distinct from holidays), and a line under the grid lists them. A 5-working-day week caps regular at 40h / 20h, minus any paid leave day (one full leave day → 32h cap). A short week like **1–5 Sep** (3 working days) caps at 24h / 12h. Grid overtime is **display only** — it does not feed the review-list reports or payroll.
 3. From **Add hours** or when splitting time across tasks, use the **h** and **m** fields (whole hours and minutes).
 4. Excel‑style keyboard nav: **Tab** moves right, **Enter** down, **Shift+Enter** up.
 5. It auto‑saves ~2s after you stop typing (**All changes saved**), or click **Save draft**.
@@ -141,7 +143,9 @@ Click **Open this week** (or any card) to open the week grid:
 7. The day colours in the grid tell you where each day stands:
    - **Green** = approved and feeding payroll — settled.
    - **Amber bar** (column header) = submitted, waiting on your manager.
-   - **Amber wash** (holiday column) = a public holiday (tint only; grid OT still uses the day cap).
+   - **Amber wash** (holiday column) = a public holiday (every hour that day is OT on the grid; the name shows in the column header and under the grid).
+   - **Sky wash** (leave column) = approved leave (paid or unpaid). Cells stay editable; hours logged that day are overtime and do not fill the month. Paid leave also shrinks the monthly commitment (example: a 170h month − 3 days × 8h = **146h**; log 146h on the remaining working days and base salary is paid in full; hours above 146 are overtime).
+   - **Weekend column** = Friday or Saturday from Work Rules.
    - **Plain** = open for you to edit.
 
 > Default deadline: **Sunday 9:15 AM**; each week runs Sunday → Saturday, split at every
@@ -155,7 +159,7 @@ Click **Open this week** (or any card) to open the week grid:
 
 ## For the manager/admin: review & approval
 
-Open **Timesheets** (the review queue) — it shows for people granted **timesheets.view**. Three KPI cards sit above the filters: **Total hours** splits **working vs overtime against the monthly commitment** (working days excluding weekends and public holidays × hours per day, less approved paid leave — the same rule **Payroll** pays on), **Hours by status**, and **Review**. The **Hours / OT** columns in the table below are **weekly**: the week's cap is working days in that sheet × hours per day. Example: 48h in a 40h week → 40 Hours + 8 OT; 30h in a 40h week even with a 10h day → 30 Hours + 0 OT. The cards and the table are not supposed to add up to the same OT. For a manager those cards and the table count **hours on projects they lead**.
+Open **Timesheets** (the review queue) — it shows for people granted **timesheets.view**. Three KPI cards sit above the filters: **Total hours** splits **working vs overtime against the monthly commitment** (working days excluding weekends and public holidays × hours per day, less approved paid leave — the same rule **Payroll** pays on), **Hours by status**, and **Review**. The **Hours / OT** columns in the table below are **weekly**: the week's cap is working days in that sheet × hours per day, minus approved paid leave days. Example: 48h in a 40h week → 40 Hours + 8 OT; one leave day in that week → 32h cap; 30h in a 40h week even with a 10h day → 30 Hours + 0 OT. The cards and the table are not supposed to add up to the same OT. For a manager those cards and the table count **hours on projects they lead**.
 
 ![Timesheet review queue](../../screenshots/admin/timesheets-review.png)
 

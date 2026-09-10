@@ -39,29 +39,38 @@ function remainingByMonth(commitments: MonthCommitment[]): Map<string, number | 
 }
 
 /**
- * Grid display only: hours past `hoursPerDay` on a given calendar day
- * are overtime. Remaining regular starts at `hoursPerDay` each day and
- * is consumed in row order, so 6h + 6h on two projects is 4h OT on the
- * second row — not 0, and not 2+2.
+ * Grid display only. Working days split at `hoursPerDay` (8 full-time,
+ * 4 part-time) across rows in row order. Weekend days, public
+ * holidays, and full paid-leave days have no regular bucket — every
+ * hour is OT. A half-day of paid leave leaves `0.5 × hoursPerDay`.
  *
- * Public holidays and weekends are not special here. Payroll and the
- * review-list cards still use the monthly commitment.
+ * Payroll and the review-list cards still use the monthly commitment.
  */
 export function splitDayOvertimeByRow(
   weekDates: string[],
   rowCount: number,
   cellHours: (rowIndex: number, workDate: string) => number,
   hoursPerDay: number,
+  weekendDays: number[] = [],
+  holidayDates: string[] = [],
+  leaveFractions: Record<string, number> = {},
 ): number[] {
   const perRow = new Array<number>(rowCount).fill(0);
-  if (hoursPerDay <= 0 || rowCount === 0) {
+  if (rowCount === 0) {
     return perRow;
   }
 
   const dates = [...weekDates].sort();
+  const holidaySet = new Set(holidayDates);
+  const dailyCap = hoursPerDay > 0 ? roundHours(hoursPerDay) : 0;
 
   for (const date of dates) {
-    let remaining = roundHours(hoursPerDay);
+    const leaveFraction = clampLeaveFraction(leaveFractions[date]);
+    const noRegular =
+      isWeekendDay(date, weekendDays) || holidaySet.has(date) || leaveFraction >= 1;
+    let remaining = noRegular
+      ? 0
+      : roundHours(dailyCap * (1 - leaveFraction));
 
     for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
       const total = roundHours(cellHours(rowIndex, date));
@@ -76,6 +85,45 @@ export function splitDayOvertimeByRow(
   }
 
   return perRow;
+}
+
+/**
+ * Grid footer: one day's logged hours split into regular vs OT.
+ * Weekends, public holidays, and full paid-leave days have no regular bucket.
+ */
+export function splitLoggedDayHours(
+  workDate: string,
+  logged: number,
+  hoursPerDay: number,
+  weekendDays: number[] = [],
+  holidayDates: string[] = [],
+  leaveFractions: Record<string, number> = {},
+): HoursSplit {
+  const total = roundHours(Math.max(0, logged));
+  if (total <= 0) {
+    return { regular: 0, overtime: 0 };
+  }
+
+  const leaveFraction = clampLeaveFraction(leaveFractions[workDate]);
+  const noRegular =
+    isWeekendDay(workDate, weekendDays)
+    || holidayDates.includes(workDate)
+    || leaveFraction >= 1;
+  if (noRegular) {
+    return { regular: 0, overtime: total };
+  }
+
+  const cap = hoursPerDay > 0 ? roundHours(hoursPerDay * (1 - leaveFraction)) : 0;
+  const regular = roundHours(Math.min(total, cap));
+  return { regular, overtime: roundHours(total - regular) };
+}
+
+function clampLeaveFraction(value: number | undefined): number {
+  if (typeof value !== 'number' || Number.isNaN(value) || value <= 0) {
+    return 0;
+  }
+
+  return Math.min(1, value);
 }
 
 /**
@@ -100,6 +148,8 @@ export function splitWeekOvertimeByRow(
   cellHours: (rowIndex: number, workDate: string) => number,
   commitments: MonthCommitment[],
   holidayDates: string[] = [],
+  leaveFractions: Record<string, number> = {},
+  hoursPerDay = 8,
 ): number[] {
   const perRow = new Array<number>(rowCount).fill(0);
   if (commitments.length === 0) {
@@ -109,12 +159,19 @@ export function splitWeekOvertimeByRow(
   const remaining = remainingByMonth(commitments);
   const dates = [...weekDates].sort();
   const holidaySet = new Set(holidayDates);
+  const dailyCap = hoursPerDay > 0 ? roundHours(hoursPerDay) : 0;
 
   for (const date of dates) {
     const key = monthKey(date);
     if (!remaining.has(key)) {
       continue;
     }
+
+    const leaveFraction = clampLeaveFraction(leaveFractions[date]);
+    let dayRegularLeft =
+      leaveFraction > 0 && leaveFraction < 1
+        ? roundHours(dailyCap * (1 - leaveFraction))
+        : null;
 
     for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
       const total = roundHours(cellHours(rowIndex, date));
@@ -138,9 +195,19 @@ export function splitWeekOvertimeByRow(
         continue;
       }
 
-      const regular = roundHours(Math.min(total, left ?? 0));
+      if (leaveFraction >= 1) {
+        // Full paid leave: all hours OT, do not burn remaining.
+        perRow[rowIndex] = roundHours(perRow[rowIndex] + total);
+        continue;
+      }
+
+      const dayCap = dayRegularLeft === null ? left ?? 0 : Math.min(left ?? 0, dayRegularLeft);
+      const regular = roundHours(Math.min(total, dayCap));
       perRow[rowIndex] = roundHours(perRow[rowIndex] + roundHours(total - regular));
       remaining.set(key, roundHours(Math.max(0, (left ?? 0) - regular)));
+      if (dayRegularLeft !== null) {
+        dayRegularLeft = roundHours(Math.max(0, dayRegularLeft - regular));
+      }
     }
   }
 

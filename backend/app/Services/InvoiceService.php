@@ -94,7 +94,6 @@ class InvoiceService
      *   signature_html?: string|null,
      *   footer_html?: string|null,
      *   logo_path?: string|null,
-     *   create_draft_payment?: bool,
      * } $data
      */
     public function create(Project $project, array $data, User $createdBy): Invoice
@@ -134,16 +133,14 @@ class InvoiceService
             $this->recomputeTotals($invoice);
             $invoice->refresh();
 
-            if (! empty($data['create_draft_payment'])) {
-                ProjectPayment::create([
-                    'project_id' => $project->id,
-                    'invoice_id' => $invoice->id,
-                    'amount_piasters' => (int) $invoice->total_minor_units,
-                    'paid_on' => $invoice->invoice_date,
-                    'collected' => false,
-                    'created_by_user_id' => $createdBy->id,
-                ]);
-            }
+            ProjectPayment::create([
+                'project_id' => $project->id,
+                'invoice_id' => $invoice->id,
+                'amount_piasters' => (int) $invoice->total_minor_units,
+                'paid_on' => $invoice->invoice_date,
+                'collected' => false,
+                'created_by_user_id' => $createdBy->id,
+            ]);
 
             return $invoice->fresh(['items', 'client', 'currency', 'bankAccount.currency', 'createdBy']);
         });
