@@ -66,3 +66,10 @@ scripts/.docs-capture.env
 
 # Playwright MCP scratch output (snapshots, console logs)
 .playwright-mcp/
+
+# Local archives and Photoshop sources. GitHub rejects blobs over 100MB;
+# even deleted files still count if they remain in history.
+*.zip
+*.psd
+/psd/_transfer/
+/psd/parts/
